@@ -27,4 +27,4 @@ The 71-second reference established the scale of the pilot in frame, the deep bl
 
 ## Software
 
-Three.js and its glTF loader render the game. Blender builds the pilot and the granite material. The Fresnel function in `src/fresnel.glsl` comes from the MIT-licensed [shader-skills](https://github.com/gokayfem/shader-skills) library. Manrope and Barlow Condensed are self-hosted through Fontsource. Their notices and the Three.js and shader library notices ship in `public/licenses/`.
+Three.js and its glTF loader render the game. [Rapier](https://github.com/dimforge/rapier) handles rigid-body contacts through `@dimforge/rapier3d-compat`, which includes WebAssembly. The [Apache 2.0 license](../public/licenses/Rapier-Apache-2.0.txt) ships with the game. Blender builds the pilot and the granite material. The Fresnel function in `src/fresnel.glsl` comes from the MIT-licensed [shader-skills](https://github.com/gokayfem/shader-skills) library. Manrope and Barlow Condensed are self-hosted through Fontsource. Their notices and the Three.js and shader library notices ship in `public/licenses/`.

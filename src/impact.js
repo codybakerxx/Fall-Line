@@ -1,0 +1,306 @@
+import * as T from 'three'
+import R from '@dimforge/rapier3d-compat'
+import { clamp, smooth } from './world.js'
+
+const V = T.Vector3,
+  Q = T.Quaternion
+const zero = new V(),
+  axis = new V(1, 0, 0)
+const dt = 1 / 180
+export async function preparePhysics() {
+  await R.init()
+}
+
+// Cut a local patch from the existing non-uniform terrain, including the exact
+// mesh diagonals. Working near the origin keeps centimetre-scale joints precise.
+function groundMesh(w, land, o) {
+  const { xs, zs, h, nx } = land
+  const subset = (coords, x) => {
+    const a = coords.findIndex((v) => v > x - 128),
+      b = coords.findIndex((v) => v > x + 128)
+    return [Math.max(0, a - 1), b < 0 ? coords.length - 1 : b]
+  }
+  const [l, r] = subset(xs, o.x),
+    [a, b] = subset(zs, o.z)
+  const width = r - l + 1,
+    points = [],
+    indices = []
+  for (let j = a; j <= b; j++)
+    for (let i = l; i <= r; i++) {
+      const k = points.length / 3
+      points.push(xs[i] - o.x, h[j * nx + i] - o.y, zs[j] - o.z)
+      if (i < r && j < b) indices.push(k, k + width, k + 1, k + 1, k + width, k + width + 1)
+    }
+  const shape = R.ColliderDesc.trimesh(
+    new Float32Array(points),
+    new Uint32Array(indices),
+    R.TriMeshFlags.FIX_INTERNAL_EDGES,
+  )
+  w.createCollider(shape.setFriction(0.8).setRestitution(0.075))
+}
+
+// Each body is defined about its actual Blender pivot. The collider is offset
+// to put its centre of mass in the segment. Values are metres, kg and radians.
+function anatomy() {
+  const list = [
+    ['Pelvis', 11, [0.154, 0.093, 0.117], [0, 0, 0]],
+    [
+      'Torso',
+      27,
+      [0.174, 0.197, 0.156],
+      [0, 0.213, 0.024],
+      [-0.57, 0.47, -0.54, 0.54, -0.46, 0.46],
+      0.31,
+    ],
+    ['Helmet', 5.4, [0.151], [0, 0.121, -0.025], [-0.69, 0.88, -1.05, 1.05, -0.48, 0.48], 0.047],
+  ]
+  for (const s of [-1, 1]) {
+    const id = s < 0 ? 'L' : 'R'
+    list.push(
+      [
+        'Upper' + id,
+        2.65,
+        [0.09, 0.072],
+        [0, -0.154, 0],
+        [-1.04, 1.7, -1.2, 1.2, s < 0 ? -2.39 : -0.17, s < 0 ? 0.17 : 2.39],
+        0.029,
+      ],
+      ['Lower' + id, 1.6, [0.082, 0.057], [0, -0.134, 0], [-0.08, 2.32]],
+      [
+        'Glove' + id,
+        0.63,
+        [0.042, 0.052],
+        [0, -0.072, -0.012],
+        [-0.73, 0.73, -0.62, 0.62, -0.46, 0.46],
+        0.0023,
+      ],
+      [
+        'Thigh' + id,
+        8.52,
+        [0.133, 0.089],
+        [0, -0.212, 0],
+        [-0.57, 1.86, -0.63, 0.63, s < 0 ? -1.04 : -0.15, s < 0 ? 0.15 : 1.04],
+        0.118,
+      ],
+      ['Shin' + id, 3.85, [0.14, 0.066], [0, -0.2, 0], [-2.38, 0.032]],
+      [
+        'Boot' + id,
+        1.46,
+        [0.061, 0.065, 0.132],
+        [0, -0.037, -0.061],
+        [-1.07, 0.46, -0.41, 0.41, -0.34, 0.34],
+        0.008,
+      ],
+    )
+  }
+  return list
+}
+
+const qa = new Q(),
+  qb = new Q(),
+  qc = new Q(),
+  angles = new T.Euler(),
+  allowed = new T.Euler(),
+  v = new V(),
+  dv = new V(),
+  torque = new V()
+// Damped angular stops with equal-and-opposite impulses on both connected
+// bodies. Inside the envelope, only weak passive resistance remains.
+function limitJoint(p) {
+  const { body, parent, limits: L, inertia } = p
+  if (!inertia) return
+  qa.copy(parent.rotation())
+  qb.copy(qa).invert().multiply(qc.copy(body.rotation()))
+  angles.setFromQuaternion(qb, 'ZXY')
+  allowed.set(
+    clamp(angles.x, L[0], L[1]),
+    clamp(angles.y, L[2], L[3]),
+    clamp(angles.z, L[4], L[5]),
+    'ZXY',
+  )
+  qc.setFromEuler(allowed).multiply(qb.invert())
+  const angle = Math.acos(Math.min(1, Math.abs(qc.w))) * 2
+  torque.set(qc.x, qc.y, qc.z).applyQuaternion(qa).normalize()
+  dv.copy(body.angvel()).sub(parent.angvel())
+  const against = Math.min(0, dv.dot(torque) * Math.sign(qc.w))
+  const force = angle > 0.003 ? Math.sign(qc.w) * (angle * 1820 - against * 44) : 0
+  torque
+    .multiplyScalar(force)
+    .addScaledVector(dv, -2.8)
+    .multiplyScalar(inertia * dt)
+  torque.clampLength(0, inertia * 6)
+  body.applyTorqueImpulse(torque, true)
+  parent.applyTorqueImpulse(torque.negate(), true)
+}
+
+export class Impact {
+  constructor(pilot, run, scenery = []) {
+    this.world = new R.World({ x: 0, y: -9.81, z: 0 })
+    const w = this.world
+    w.timestep = dt
+    w.numSolverIterations = 10
+    w.maxCcdSubsteps = 4
+    this.time = 0
+    this.acc = 0
+    this.age = 0
+    this.rest = 0
+    this.speed = run.speed
+    this.pilot = pilot
+    this.parts = []
+    this.level = 0
+    this.sound = 0
+    this.splash = false
+    this.water = false
+    this.finished = false
+    const f = run.f
+    const origin = (this.origin = new V(run.x, run.contactY ?? run.y, run.z))
+    const velocity = new V(Math.sin(f.yaw) * f.speed, f.vy, -Math.cos(f.yaw) * f.speed)
+    const rewind = velocity.clone().normalize().multiplyScalar(-1.12)
+    // Back the rigid model up by one body length. The upstream collision
+    // trigger samples the pelvis, whereas the head or hand can arrive first.
+    groundMesh(w, run.world, origin)
+    for (const source of scenery) {
+      for (const proxy of source.getColliders(origin.x, origin.y, origin.z, 33)) {
+        const { shape, x, y, z, hx, hy, hz, yaw = 0, roll = 0, r, vx = 0 } = proxy
+        const cd =
+          shape === 'cylinder' ? R.ColliderDesc.cylinder(hy, r) : R.ColliderDesc.cuboid(hx, hy, hz)
+        const moving = vx
+          ? w.createRigidBody(
+              R.RigidBodyDesc.kinematicVelocityBased()
+                .setTranslation(x - origin.x, y - origin.y, z - origin.z)
+                .setLinvel(vx, 0, 0),
+            )
+          : undefined
+        if (!moving) cd.setTranslation(x - origin.x, y - origin.y, z - origin.z)
+        w.createCollider(
+          cd
+            .setRotation(new Q().setFromEuler(new T.Euler(0, yaw, roll, 'YXZ')))
+            .setFriction(0.68)
+            .setRestitution(0.12),
+          moving,
+        )
+      }
+    }
+    pilot.root.updateMatrixWorld(true)
+    const byName = {}
+    // Resolve intrinsic yaw, pitch and bank rates about the actual flight axes.
+    const spin = new V(0, 0, -(run.rollRate || 0)).applyQuaternion(pilot.root.quaternion)
+    spin.add(new V(run.pitchRate || 0, 0, 0).applyAxisAngle(new V(0, 1, 0), -f.yaw))
+    spin.y -= run.turnRate || 0
+    spin.clampLength(0, 6)
+    for (const [name, mass, shape, offset, limits, inertia] of anatomy()) {
+      const node = pilot.joints[name]
+      const pivot = node.getWorldPosition(new V()).sub(pilot.root.position).add(rewind)
+      const rotation = node.getWorldQuaternion(new Q())
+      const body = w.createRigidBody(
+        R.RigidBodyDesc.dynamic()
+          .setTranslation(pivot.x, pivot.y, pivot.z)
+          .setRotation(rotation)
+          .setCcdEnabled(true)
+          .setAngularDamping(1.52)
+          .setLinearDamping(0.19),
+      )
+      const desc =
+        shape.length === 1
+          ? R.ColliderDesc.ball(...shape)
+          : shape.length === 2
+            ? R.ColliderDesc.capsule(...shape)
+            : R.ColliderDesc.roundCuboid(...shape, 0.012)
+      w.createCollider(
+        desc
+          .setTranslation(...offset)
+          .setMass(mass)
+          .setFriction(0.68)
+          .setRestitution(0.075),
+        body,
+      )
+      const point = body.worldCom()
+      body.setLinvel(new V().crossVectors(spin, new V().copy(point).sub(rewind)).add(velocity), true)
+      body.setAngvel(spin, true)
+      const parent = byName[node.parent.name]
+      if (parent) {
+        const hinge = limits.length === 2
+        const desc = hinge
+          ? R.JointData.revolute(node.position, zero, axis)
+          : R.JointData.spherical(node.position, zero)
+        const joint = w.createImpulseJoint(desc, parent, body, true)
+        joint.setContactsEnabled(false)
+        if (hinge) {
+          joint.setLimits(...limits)
+          joint.configureMotorVelocity(0, 1.6)
+        }
+      }
+      this.parts.push({ node, body, parent, limits, inertia, mass, name })
+      byName[name] = body
+    }
+    this.pelvis = byName.Pelvis
+    this.center = pilot.root.position.clone()
+    this.limbs = byName
+    this.sync()
+  }
+  advance(delta) {
+    if (this.finished) return
+    this.age += delta
+    // Ease out of a brief slow-motion interval immediately after impact.
+    this.acc += delta * (0.39 + 0.61 * smooth(0.24, 0.93, this.age))
+    this.sound = 0
+    this.splash = false
+    while (this.acc >= dt) {
+      this.step()
+      this.acc -= dt
+    }
+    this.sync()
+    this.finished = (this.age > 1.75 && this.rest > 0.42) || this.age > 4.8
+  }
+  step() {
+    const w = this.world
+    let energy = 0
+    const last = v.copy(this.pelvis.linvel()).length()
+    for (const part of this.parts) {
+      const { body, mass } = part
+      limitJoint(part)
+      const com = body.worldCom()
+      const immersed = clamp(0.48 - (com.y + this.origin.y) / 0.29)
+      if (immersed > 0) {
+        this.splash = !this.water || this.splash
+        this.water = true
+        const u = v.copy(body.linvel())
+        // Quadratic drag at entry, followed by buoyancy and rotational damping.
+        const drag = Math.min(0.48, immersed * dt * (5.6 + 1.64 * u.length()))
+        u.multiplyScalar(-drag * mass)
+        u.y += mass * dt * immersed * 18.4
+        body.applyImpulse(u, true)
+      }
+      const a = v.copy(body.angvel())
+      const max = immersed > 0 ? 12 : 38
+      if (a.lengthSq() > max * max) body.setAngvel(a.setLength(max), true)
+      energy += mass * (v.copy(body.linvel()).lengthSq() + 0.013 * v.copy(body.angvel()).lengthSq())
+    }
+    w.step()
+    this.speed = v.copy(this.pelvis.linvel()).length()
+    this.sound = Math.max(this.sound, last - this.speed)
+    this.time += dt
+    this.rest = energy < 7 ? this.rest + dt : 0
+  }
+  sync() {
+    const root = this.pilot.root
+    root.visible = true
+    root.quaternion.identity()
+    root.position.copy(this.origin).add(this.pelvis.translation())
+    this.parts[0].node.position.set(0, 0, 0)
+    for (const { node, body, parent } of this.parts) {
+      if (parent)
+        node.quaternion
+          .copy(parent.rotation())
+          .invert()
+          .multiply(qc.copy(body.rotation()))
+          .normalize()
+      else node.quaternion.copy(body.rotation()).normalize()
+    }
+    this.center.copy(root.position).lerp(v.copy(this.limbs.Torso.worldCom()).add(this.origin), 0.56)
+    this.pilot.refreshCloth(this.time, smooth(0.01, 0.49, this.time))
+  }
+  dispose() {
+    this.world.free()
+  }
+}

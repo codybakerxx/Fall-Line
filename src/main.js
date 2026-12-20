@@ -19,6 +19,12 @@ const fmt = (n) => Math.round(n).toLocaleString('en-US')
 const next = () => new Promise((done) => requestAnimationFrame(done))
 const keys = new Set()
 let run, renderer, camera, scene, pilot, flora, town, bridge, landscape, world
+let impact = null,
+  Impact = null,
+  thudAt = 0
+const impactEye = new T.Vector3()
+const startEye = new T.Vector3()
+const mist = new T.Group()
 let mode = 'loading',
   elapsed = 0,
   head = false,
@@ -64,14 +70,19 @@ function screen(name) {
   mode = stage.dataset.screen = name
   clear()
   $('home').hidden = name !== 'home'
-  $('hud').hidden = name !== 'play'
+  $('hud').hidden = name !== 'play' || !!impact
+  $('skip').hidden = name !== 'play' || !impact
   $('overlay').hidden = !['pause', 'select', 'result'].includes(name)
   document.querySelector('.tools').hidden = name !== 'home' && name !== 'play'
-  $('cam').hidden = $('menu').hidden = name !== 'play'
+  $('menu').hidden = name !== 'play'
+  $('cam').hidden = name !== 'play' || !!impact
   $('loading').hidden = true
   frozen = false
 }
 function place(i = run.index, home = false) {
+  impact?.dispose()
+  impact = null
+  mist.visible = false
   run.reset(i, home)
   screen(home ? 'home' : 'play')
   if (!home) sound.start()
@@ -216,6 +227,10 @@ function action() {
     return
   }
   if (mode !== 'play') return
+  if (impact) {
+    place()
+    return
+  }
   if (run.action()) {
     controlTime = elapsed
     // Ignore the walk input that triggered an exit. Keep steering on deployment.
@@ -230,12 +245,13 @@ function action() {
   }
 }
 function switchCam() {
+  if (impact) return
   head = !head
   orbit = tilt = 0
 }
 function controls() {
   stage.classList.toggle('touchDevice', touch)
-  $('enter').onclick = () => place()
+  $('enter').onclick = $('skip').onclick = () => place()
   $('choose').onclick = select
   $('back').onclick = back
   $('menu').onclick = pause
@@ -329,7 +345,95 @@ function controls() {
     mouse = null
   }
 }
+function observeImpact(dt) {
+  const point = impact.center
+  const u = smooth(0, 0.55, impact.age)
+  const yaw = run.yaw + 0.86 + 0.24 * smooth(0, 3.2, impact.age)
+  const back = 4.3 + Math.min(2.2, impact.speed * 0.046) + Math.max(0, 1 - camera.aspect)
+  impactEye.set(-Math.sin(yaw) * back, 2.16 + 0.5 * u, Math.cos(yaw) * back)
+  impactEye.lerpVectors(startEye, impactEye, u).add(point)
+  // Keep the observer on the visible side of the cliff on glancing impacts.
+  for (let k = 1; k <= 7; k++) {
+    const t = k / 7
+    const g = run.floor(mix(point.x, impactEye.x, t), mix(point.z, impactEye.z, t))
+    impactEye.y = Math.max(impactEye.y, point.y + (g + 0.28 - point.y) / t)
+  }
+  camera.position.copy(impactEye)
+  camera.fov = mix(camera.fov, 58 + 9 * Math.max(0, 1 - camera.aspect), 1 - Math.exp(-4 * dt))
+  camera.updateProjectionMatrix()
+  camera.lookAt(point)
+  camera.updateMatrixWorld()
+  if (mist.visible) animateSplash(impact.time - mist.userData.start)
+  landscape(camera, elapsed, point)
+  town.update(elapsed, camera)
+  bridge.update(elapsed)
+  flora.update(camera, elapsed)
+  renderer.render(scene, camera)
+}
+function createSplash() {
+  const g = new T.BufferGeometry()
+  const points = new Float32Array(3 * 135)
+  const speed = new Float32Array(points.length)
+  for (let i = 0; i < speed.length; i += 3) {
+    const a = i * 2.39996,
+      r = 1.1 + (i % 8) * 0.38
+    speed[i] = Math.cos(a) * r
+    speed[i + 1] = 1.3 + (5 * ((i * 13) % 73)) / 73
+    speed[i + 2] = Math.sin(a) * r
+  }
+  g.setAttribute('position', new T.BufferAttribute(points, 3))
+  const spray = new T.Points(
+    g,
+    new T.PointsMaterial({
+      color: 0xe0f6ff,
+      transparent: true,
+      size: 0.061,
+      opacity: 0.72,
+      depthWrite: false,
+    }),
+  )
+  spray.userData.speed = speed
+  spray.frustumCulled = false
+  const ring = new T.Mesh(
+    new T.RingGeometry(0.94, 1, 64),
+    new T.MeshBasicMaterial({ color: 0xd8f3fd, transparent: true, opacity: 0.6, depthWrite: false }),
+  )
+  ring.rotation.x = -Math.PI / 2
+  mist.add(spray, ring)
+  mist.visible = false
+  scene.add(mist)
+}
+function animateSplash(t) {
+  if (t > 1.9) {
+    mist.visible = false
+    return
+  }
+  const [spray, ring] = mist.children,
+    attr = spray.geometry.attributes.position,
+    speed = spray.userData.speed
+  for (let i = 0; i < speed.length; i += 3) {
+    attr.setXYZ(i / 3, t * speed[i], t * (speed[i + 1] - 4.9 * t), t * speed[i + 2])
+  }
+  attr.needsUpdate = true
+  spray.material.opacity = 0.75 * (1 - smooth(0.18, 1.25, t))
+  ring.material.opacity = 0.45 * (1 - smooth(0.08, 1.9, t))
+  ring.scale.setScalar(0.54 + 2.77 * t)
+}
 function tick(dt) {
+  if (impact) {
+    impact.advance(dt)
+    if (impact.splash) {
+      mist.visible = true
+      mist.userData.start = impact.time
+      mist.position.set(impact.center.x, 0.035, impact.center.z)
+      sound.pulse(1.35, 0.98, 2350)
+    } else if (impact.sound > 1.05 && impact.time > thudAt) {
+      sound.pulse(Math.min(1.5, 0.37 + impact.sound * 0.16), 0.25, 410)
+      thudAt = impact.time + 0.11
+    }
+    if (impact.finished) result()
+    return
+  }
   const press = (...codes) => (codes.some((k) => keys.has(k)) ? 1 : 0)
   const turn = clamp(sx + press('KeyD', 'ArrowRight') - press('KeyA', 'ArrowLeft'), -1, 1)
   const forward = clamp(sy + press('KeyW', 'ArrowUp') - press('KeyS', 'ArrowDown'), -1, 1)
@@ -338,8 +442,28 @@ function tick(dt) {
     run.step(1 / 120, { turn, forward, run: press('ShiftLeft', 'ShiftRight') })
     acc -= 1 / 120
   }
-  if (run.mode === 'crashed' || run.mode === 'landed') {
-    sound.pulse(1.5, 0.52, 550)
+  if (run.mode === 'crashed' && Impact) {
+    // Keep the final animated pose, then let rigid bodies take control.
+    pilot.root.position.set(run.x, run.contactY ?? run.y, run.z)
+    pilot.root.rotation.set(run.f.pitch, -run.yaw, -run.f.bank * (1 - 0.76 * run.f.chute), 'YXZ')
+    pilot.update({
+      time: elapsed,
+      flight: run.f.flight,
+      spread: run.f.spread,
+      bank: run.f.bank / 1.1,
+      chute: run.f.chute,
+    })
+    startEye.subVectors(camera.position, pilot.root.position)
+    if (head || startEye.length() < 3 || startEye.length() > 11)
+      startEye.set(-Math.sin(run.yaw) * 4.2, 1.7, Math.cos(run.yaw) * 4.2)
+    head = false
+    thudAt = 0
+    bridge.update(elapsed)
+    impact = new Impact(pilot, run, [town, flora, bridge])
+    screen('play')
+    sound.pulse(0.87, 0.22, 490)
+  } else if (run.mode === 'crashed' || run.mode === 'landed') {
+    sound.pulse(0.78, 0.4, 440)
     result()
   }
 }
@@ -457,6 +581,10 @@ function hud() {
   }
 }
 function render(dt) {
+  if (impact) {
+    observeImpact(dt)
+    return
+  }
   const home = mode === 'home' || (mode === 'select' && overlayOrigin === 'home')
   const f = run.f,
     fly = f?.flight || 0,
@@ -531,9 +659,16 @@ function loop(now) {
     dt = clamp(raw, 0, 0.15)
   last = now
   if (mode === 'play' || mode === 'home') {
-    elapsed += dt
-    if (mode === 'play') tick(dt)
-    sound.update(run.speed, run.walk, mode === 'play', dt)
+    // Keep world motion (especially the train) on the same clock as the pilot.
+    if (impact) {
+      const before = impact.time
+      tick(dt)
+      elapsed += impact.time - before
+    } else {
+      elapsed += dt
+      if (mode === 'play') tick(dt)
+    }
+    sound.update(impact?.speed ?? run.speed, run.walk, mode === 'play', dt)
     if (raw < 10) {
       fps += raw
       frames++
@@ -581,6 +716,14 @@ async function start() {
   sun.position.set(-0.78, 0.49, -0.38)
   scene.add(sky, sun)
   const loading = createPilot()
+  createSplash()
+  // Preload physics in parallel so the large WASM module never stalls an exit.
+  const ready = import('./impact.js')
+    .then(async (m) => {
+      await m.preparePhysics()
+      Impact = m.Impact
+    })
+    .catch((e) => console.warn('Impact effects unavailable', e))
   await next()
   world = terrain(low)
   $('progress').textContent = 'Carving the valley'
@@ -592,6 +735,7 @@ async function start() {
   bridge = addBridge(scene, world)
   flora = addFlora(scene, world)
   pilot = await loading
+  await ready
   scene.add(pilot.root)
   run = new Run(
     world,

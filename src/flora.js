@@ -300,7 +300,43 @@ export function forest({ height, shade, noise, starts }) {
     }
     return false
   }
-  return { cells, collide }
+  // Reuse the flight collision hash. Physics only needs the trees close to the
+  // impact site, regardless of the render distance or current billboard LOD.
+  function getColliders(x, y, z, radius = 20) {
+    const out = []
+    const reach = radius + 5
+    for (let i = Math.floor((x - reach) / 16); i <= Math.floor((x + reach) / 16); i++) {
+      for (let j = Math.floor((z - reach) / 16); j <= Math.floor((z + reach) / 16); j++) {
+        const bucket = collisions.get(hash(i, j))
+        if (!bucket) continue
+        for (let k = 0; k < bucket.length; k += 5) {
+          const tx = bucket[k],
+            ty = bucket[k + 1],
+            tz = bucket[k + 2],
+            h = bucket[k + 3],
+            birch = bucket[k + 4]
+          if (y < ty - 100 || y > ty + h + 100) continue
+          const crown = h * (birch ? 0.139 : 0.128)
+          if ((x - tx) ** 2 + (z - tz) ** 2 > (radius + crown) ** 2) continue
+          const cylinder = (lo, hi, r) => {
+            out.push({
+              shape: 'cylinder',
+              x: tx,
+              y: ty + h * (lo + hi) * 0.5,
+              z: tz,
+              r,
+              hy: h * (hi - lo) * 0.5,
+            })
+          }
+          cylinder(-0.08, 0.96, Math.max(0.1, h * 0.016))
+          cylinder(birch ? 0.35 : 0.18, birch ? 0.81 : 0.55, crown)
+          cylinder(birch ? 0.81 : 0.55, 0.93, h * (birch ? 0.071 : 0.059))
+        }
+      }
+    }
+    return out
+  }
+  return { cells, collide, getColliders }
 }
 
 function treeBatches(scene, low, cells) {
@@ -532,7 +568,7 @@ function ledgeGarden(scene, { height, shade, starts, noise, low }) {
 }
 
 export function addFlora(scene, world) {
-  const { cells, collide } = forest(world)
+  const { cells, collide, getColliders } = forest(world)
   const draw = treeBatches(scene, world.low, cells)
   const sway = ledgeGarden(scene, world)
   const { x, z } = world.starts[0]
@@ -540,6 +576,7 @@ export function addFlora(scene, world) {
   sway(x, z, 0)
   return {
     collide,
+    getColliders,
     update(camera, time = 0) {
       const { x, z } = camera.position
       draw(x, z)

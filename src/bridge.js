@@ -165,9 +165,10 @@ export function addBridge(scene, { height }) {
   train.box(glass, 10.34, 2.83, 0, 0.12, 1.45, 2.93)
   for (const side of [-1, 1]) train.box(0xffedaf, 10.38, 1.5, side * 1.01, 0.15, 0.25, 0.4)
   const cars = train.flush()
+  const trainSpeed = 18
   cars.position.y = DECK
   function update(time) {
-    cars.position.x = -1560 + ((time * 18 + 360) % 660)
+    cars.position.x = -1560 + ((time * trainSpeed + 360) % 660)
   }
   update(0)
   function collide(x, y, z) {
@@ -186,5 +187,90 @@ export function addBridge(scene, { height }) {
     if (y < h - 11.2) return false
     return y <= h + 1.5 || d > 3.3
   }
-  return { update, collide }
+  // Use the same arch stations as the rendered ribs. A rotated box for the
+  // truss depth leaves the fly-through below it completely open.
+  const solids = []
+  function solid(x, y, z, hx, hy, hz, roll = 0) {
+    solids.push({ shape: 'box', x, y, z: z + Z, hx, hy, hz, yaw: 0, roll })
+  }
+  solid(mid, DECK - 1.21, 0, width / 2, 1.29, 4.65)
+  for (const s of [-1, 1]) {
+    solid(mid, DECK + 0.56, 4.4 * s, width / 2, 0.61, 0.08)
+    solid(mid, DECK - 3.25, 4 * s, width / 2, 1.1, 0.28)
+  }
+  for (const { x, base } of towers) {
+    solid(x, base + 11, 0, 6, 11, 8)
+    solid(x, (base + 22 + DECK - 3) / 2, 0, 1.25, (DECK - 3 - base - 22) / 2, 6)
+    solid(x, DECK - 4, 0, 3, 1.5, 6)
+  }
+  for (let i = 0; i < bays; i++) {
+    const span = (2 * HALF) / bays
+    const x = CENTRE - HALF + span * i
+    const h = arch(x),
+      k = arch(x + span)
+    const roll = Math.atan2(k - h, span)
+    const length = Math.hypot(span, k - h)
+    solid(
+      x + span / 2,
+      (h + k) / 2 - 4.5,
+      0,
+      length / 2 + 0.1,
+      4.5 * Math.cos(roll) + 0.9,
+      5.58,
+      roll,
+    )
+    for (const side of [-1, 1]) {
+      solid(x, (h + DECK - 3) / 2, side * 4.5, 0.57, (DECK - 3 - h) / 2, 0.74)
+      if (i < 7 || i >= 13) {
+        const rise = DECK - 3 - h
+        solid(
+          x + span / 2,
+          h + rise / 2,
+          side * 4.5,
+          Math.hypot(span, rise) / 2,
+          0.39,
+          0.52,
+          Math.atan2(rise, span),
+        )
+      }
+    }
+  }
+  for (const x of [-1514.5, -1075.5]) solid(x, DECK + 1, 0, 5.5, 7.2, 5.45)
+
+  function getColliders(x, y, z, radius = 20) {
+    if (Math.abs(z - Z) > radius + 8 || y > DECK + 110) return []
+    const nearby = (o) => {
+      const sin = Math.abs(Math.sin(o.roll)),
+        cos = Math.abs(Math.cos(o.roll))
+      if (Math.abs(y - o.y) > 100 + sin * o.hx + cos * o.hy) return false
+      const dx = Math.max(0, Math.abs(x - o.x) - cos * o.hx - sin * o.hy)
+      const dz = Math.max(0, Math.abs(z - o.z) - o.hz)
+      return dx * dx + dz * dz <= radius * radius
+    }
+    const out = solids.filter(nearby)
+    // Include carriages approaching the contact patch during the tumble.
+    const travel = trainSpeed * 4.8
+    for (let i = 0; i < 4; i++) {
+      const car = {
+        shape: 'box',
+        x: cars.position.x - i * 21,
+        vx: trainSpeed,
+        y: DECK + 2.2,
+        z: Z,
+        hx: 10.35,
+        hy: 2,
+        hz: 1.63,
+        yaw: 0,
+        roll: 0,
+      }
+      if (
+        car.x + car.hx + travel > WEST &&
+        car.x - car.hx < EAST &&
+        nearby({ ...car, x: car.x + travel / 2, hx: car.hx + travel / 2 })
+      )
+        out.push(car)
+    }
+    return out
+  }
+  return { update, collide, getColliders }
 }

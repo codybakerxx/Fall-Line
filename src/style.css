@@ -734,3 +734,13 @@ kbd {
     font-size: 0.67rem;
   }
 }
+
+#skip {
+  position: absolute;
+  bottom: var(--bottom);
+  right: var(--side);
+  padding: 12px 20px;
+  border-radius: 24px;
+  font-size: 0.9rem;
+  background: #0e1c28af;
+}

@@ -91,6 +91,7 @@ export function addLandmarks(scene, { height, starts, low }) {
     opacity: 0.38,
   })
   const obstructions = [],
+    solids = [],
     socks = [],
     boats = []
   const ground = batch(scene, 'Roads and landing marks', decal)
@@ -98,7 +99,34 @@ export function addLandmarks(scene, { height, starts, low }) {
   const structure = batch(scene, 'Lyse village', lit)
   let seed = 8301
   const random = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296
-  function obstacle(x, y, z, width, height, depth, angle = 0) {
+  function obstacle(x, y, z, width, height, depth, angle = 0, eave = height) {
+    const hx = width / 2,
+      hz = depth / 2
+    if (width < 0.1) {
+      solids.push({ shape: 'cylinder', x, y: y + height / 2, z, r: 0.055, hy: height / 2 })
+    } else {
+      // Keep the forgiving flight bounds separate from rigid-body contacts.
+      const hy = (eave + 1.4) / 2
+      solids.push({ shape: 'box', x, y: y + eave - hy, z, hx, hy, hz, yaw: angle })
+      if (eave < height) {
+        const span = hx + 0.52,
+          rise = height - eave + 0.35
+        for (const side of [-1, 1]) {
+          const offset = side * span * 0.5
+          solids.push({
+            shape: 'box',
+            x: x + Math.cos(angle) * offset,
+            y: y + (height + eave) * 0.5 - 0.09,
+            z: z - Math.sin(angle) * offset,
+            hx: Math.hypot(span, rise) / 2,
+            hy: 0.1,
+            hz: hz + 0.45,
+            yaw: angle,
+            roll: -side * Math.atan2(rise, span),
+          })
+        }
+      }
+    }
     obstructions.push({
       x,
       z,
@@ -241,7 +269,7 @@ export function addLandmarks(scene, { height, starts, low }) {
     frame(x, y, z, angle)
     box(0x736e63, 0, -0.7, 0, 2 * a + 0.09, 1.42, 2 * b + 0.08)
     box(color, 0, e * 0.5, 0, 2 * a, e, 2 * b)
-    obstacle(x, y, z, 2 * a, roof, 2 * b, angle)
+    obstacle(x, y, z, 2 * a, roof, 2 * b, angle, e)
 
     for (const sign of [-1, 1]) {
       const g = sign * b,
@@ -642,6 +670,13 @@ export function addLandmarks(scene, { height, starts, low }) {
   update(0)
   return {
     update,
+    getColliders(x, y, z, radius = 20) {
+      return solids.filter((o) => {
+        if (Math.abs(y - o.y) > 100 + o.hy) return false
+        const reach = radius + (o.r ?? Math.hypot(o.hx, o.hz))
+        return (x - o.x) ** 2 + (z - o.z) ** 2 <= reach ** 2
+      })
+    },
     collide(x, y, z) {
       for (const o of obstructions) {
         if (y > o.top || y < o.bottom) continue

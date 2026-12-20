@@ -23,6 +23,10 @@ export class Run {
       reason: '',
       ready: false,
       exploring: false,
+      contactY: null,
+      turnRate: 0,
+      pitchRate: 0,
+      rollRate: 0,
     })
     this.y = this.floor(x, this.z) + 0.96
     this.probe()
@@ -91,7 +95,13 @@ export class Run {
       this.probe()
     } else if (this.mode === 'air') {
       const f = this.f
+      const yaw = f.yaw,
+        pitch = f.pitch,
+        bank = f.bank
       stepFlight(f, dt, { turn, pitch: brake ? 1 : -forward })
+      this.turnRate = (f.yaw - yaw) / dt
+      this.pitchRate = (f.pitch - pitch) / dt
+      this.rollRate = (f.bank - bank) / dt
       this.yaw = f.yaw
       this.x += Math.sin(f.yaw) * f.speed * dt
       this.z -= Math.cos(f.yaw) * f.speed * dt
@@ -105,6 +115,7 @@ export class Run {
       if (this.blocked(this.x, this.y, this.z)) {
         this.finish(false, 'Clipped an obstacle')
       } else if (this.y <= surface + feet) {
+        this.contactY = this.y
         this.y = surface + feet
         const slope = Math.hypot(
           this.floor(this.x + 0.9, this.z) - h,

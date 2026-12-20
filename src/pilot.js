@@ -92,7 +92,9 @@ function makeWing(parent, sign, material) {
   mesh.castShadow = mesh.receiveShadow = true
   parent.add(mesh)
   const inner = vec(),
-    outer = vec()
+    outer = vec(),
+    hem = vec(),
+    elbow = vec()
 
   function legEdge(p, side, t) {
     if (t < 0.52) p.lerpVectors(side.hip, side.knee, t / 0.52)
@@ -100,13 +102,23 @@ function makeWing(parent, sign, material) {
     p.x += side.sign * 0.028
   }
 
-  return function deform(time, spread, chute, sides) {
+  return function deform(time, spread, chute, sides, collapse = 0, gravity = null) {
     const side = sides[sign === 1 ? 1 : 0]
     const full = spread * spread * (3 - 2 * spread)
     // The arm panels unzip and fold away when the pilot grabs the toggles.
     mesh.visible = tail || chute < 0.51
     if (!mesh.visible) return
     const deploy = max(0, 1 - chute * 2)
+    // As the suit loses pressure, gather the hem up the thigh. If an arm
+    // swings overhead, take up more cloth before it can stretch taut.
+    let gather = 0
+    if (!tail && collapse > 0) {
+      const reach = side.cuff.distanceTo(side.knee)
+      gather = collapse * min(0.92, 0.5 + max(0, reach - 1.05))
+      legEdge(hem, side, 1 - gather)
+      elbow.lerpVectors(side.shoulder, side.cuff, 0.485)
+      elbow.subVectors(side.elbow, elbow)
+    } else hem.copy(side.ankle)
     for (let j = 0; j <= rows; j++) {
       const v = j / rows
       const round = sin(PI * v)
@@ -115,13 +127,15 @@ function makeWing(parent, sign, material) {
         legEdge(outer, sides[1], v * (0.71 + 0.29 * full))
       } else {
         if (v < 0.4) inner.lerpVectors(side.shoulder, side.hip, v / 0.4)
-        else legEdge(inner, side, ((v - 0.4) / 0.6) * 0.92)
+        else legEdge(inner, side, ((v - 0.4) / 0.6) * 0.92 * (1 - gather))
         inner.x += sign * 0.021 * sin(PI * v)
-        outer.lerpVectors(side.cuff, side.ankle, Math.pow(v, 0.836))
-        outer.x += sign * (v * 0.052 - full * 0.079 * round)
-        outer.y += 0.036 * v
+        outer.lerpVectors(side.cuff, hem, Math.pow(v, 0.836))
+        outer.x += sign * (v * 0.052 * (1 - collapse) - full * 0.079 * round)
+        outer.y += 0.036 * v * (1 - collapse)
         outer.lerp(inner, 1 - deploy)
       }
+      const bend = tail ? 0 : collapse * (1 - v) ** 4
+      const sag = collapse * round * min(0.058, 0.14 * inner.distanceTo(outer))
       const pressure = (0.047 + 0.03 * round) * full
       const binding = min(1, j * 0.65, (rows - j) * 0.5)
       // Centimetre-scale folds on a loose suit, millimetre-scale ripples at speed.
@@ -130,16 +144,24 @@ function makeWing(parent, sign, material) {
         const u = i / cols
         const n = j * (cols + 1) + i
         const mid = 4 * u * (1 - u)
-        const x = mix(inner.x, outer.x, u)
-        const y = mix(inner.y, outer.y, u) - (tail ? 0.03 * mid * v : 0.021 * mid * (1 - full))
+        let x = mix(inner.x, outer.x, u)
+        let y = mix(inner.y, outer.y, u) - (tail ? 0.03 * mid * v : 0.021 * mid * (1 - full))
         const folded = sin(u * ribs * PI + v * 3) * 0.025 * (1 - full)
         const ripple =
           (flutter * sin(8 * u + 1.8 * v) + 0.002 * sin(12 * u - time * 14 + 19 * v)) * full
-        const z =
+        let z =
           mix(inner.z, outer.z, u) +
-          0.037 +
-          (tail ? 0.016 : 0) +
+          (tail ? 0.053 : 0.037) * (1 - 0.72 * collapse) +
           (folded + ripple * (0.7 + 0.85 * v)) * mid
+        if (collapse > 0) {
+          // Pin the leading edge to the bent elbow. Slack hangs down in
+          // world space even when the pilot tumbles upside down.
+          const pin = bend * min(u / 0.485, (1 - u) / 0.515)
+          const drape = mid * sag
+          x += elbow.x * pin + gravity.x * drape
+          y += elbow.y * pin + gravity.y * drape
+          z += elbow.z * pin + gravity.z * drape
+        }
         const thick = binding * seam[i] * (0.008 + pressure * (0.76 + 0.24 * bulge[i]))
         positions.setXYZ(n, x, y, z + thick)
         positions.setXYZ(n + count, x, y, z - thick * 1.39)
@@ -294,12 +316,23 @@ export async function createPilot() {
       calf: limb('Shin'),
       boot: limb('Boot'),
       shoulder: vec(),
+      elbow: vec(),
       cuff: vec(),
       hip: vec(),
       knee: vec(),
       ankle: vec(),
     }
   })
+  const bones = [pelvis, torso, head]
+  for (const { upper, fore, hand, thigh, calf, boot } of sides) {
+    bones.push(upper, fore, hand, thigh, calf, boot)
+  }
+  const joints = Object.fromEntries(bones.map((bone) => [bone.name, bone]))
+  const rest = bones.map((bone) => ({
+    position: bone.position.clone(),
+    rotation: bone.rotation.clone(),
+    scale: bone.scale.clone(),
+  }))
   const sleeve = nylon(false)
   const panels = [
     makeWing(pelvis, -1, sleeve),
@@ -307,7 +340,32 @@ export async function createPilot() {
     makeWing(pelvis, 0, nylon(true)),
   ]
   const canopy = makeCanopy(root)
+  const gravity = vec()
+  const orientation = new T.Quaternion()
   let phase = 0
+  let ragdoll = false
+
+  function bindCloth(time, spread, chute, collapse = 0) {
+    for (const side of sides) {
+      anchor(side.shoulder, side.upper, pelvis)
+      anchor(side.elbow, side.fore, pelvis)
+      anchor(side.cuff, side.hand, pelvis, -0.054)
+      anchor(side.hip, side.thigh, pelvis)
+      anchor(side.knee, side.calf, pelvis)
+      anchor(side.ankle, side.boot, pelvis)
+    }
+    for (const panel of panels) panel(time, spread, chute, sides, collapse, gravity)
+  }
+
+  // Physics owns the fifteen local transforms until update() resumes.
+  function refreshCloth(time = 0, collapse = 0) {
+    ragdoll = true
+    const t = min(1, max(0, collapse))
+    pelvis.getWorldQuaternion(orientation)
+    gravity.set(0, -1, 0).applyQuaternion(orientation.invert())
+    bindCloth(time, 1 - t, 0, t * t * (3 - 2 * t))
+    canopy(0, 0, time, sides)
+  }
 
   function update({
     time = 0,
@@ -319,6 +377,15 @@ export async function createPilot() {
     chute = 0,
     crashed = false,
   } = {}) {
+    if (ragdoll) {
+      ragdoll = false
+      phase = 0
+      bones.forEach((bone, i) => {
+        bone.position.copy(rest[i].position)
+        bone.rotation.copy(rest[i].rotation)
+        bone.scale.copy(rest[i].scale)
+      })
+    }
     const feet = 1 - min(1, flight + chute)
     const stride = walk * feet
     const breath = sin(time * 2.1)
@@ -379,15 +446,10 @@ export async function createPilot() {
         'ZXY',
       )
       hand.rotation.set(0.063, s * 0.18, -0.159 * s * spread)
-      anchor(side.shoulder, upper, pelvis)
-      anchor(side.cuff, hand, pelvis, -0.054)
-      anchor(side.hip, thigh, pelvis)
-      anchor(side.knee, calf, pelvis)
-      anchor(side.ankle, boot, pelvis)
     }
-    for (const panel of panels) panel(time, spread, chute, sides)
+    bindCloth(time, spread, chute)
     canopy(crashed ? 0 : chute, bank, time, sides)
   }
   update()
-  return { root, update }
+  return { root, update, joints, refreshCloth }
 }
