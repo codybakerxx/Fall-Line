@@ -1,0 +1,549 @@
+// Deterministic boreal woodland. All branches, leaves, flowers and blades are
+// generated here. The atlas is painted once, before the first frame.
+import * as T from 'three'
+
+const clamp = (x) => Math.min(1, Math.max(0, x))
+function seeded(s) {
+  return () => (s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296
+}
+const TAU = Math.PI * 2
+const SLOTS = 8
+
+function treeAtlas(low) {
+  const rnd = seeded(29803)
+  const tile = low ? 160 : 256
+  const canvas = document.createElement('canvas')
+  canvas.width = tile * SLOTS
+  canvas.height = 2 * tile
+  const ctx = canvas.getContext('2d')
+  ctx.scale(tile / 256, tile / 256)
+  ctx.lineCap = 'round'
+  function twig(x, y, dx, dy, w, color) {
+    ctx.strokeStyle = color
+    ctx.lineWidth = w
+    ctx.beginPath()
+    ctx.moveTo(x, y)
+    ctx.lineTo(x + dx, y + dy)
+    ctx.stroke()
+  }
+  function tint(palette, t) {
+    return palette[Math.min(palette.length - 1, Math.floor(clamp(t) * palette.length))]
+  }
+  const pine = [
+    '#111f1c',
+    '#1a2c23',
+    '#253b2d',
+    '#344931',
+    '#435936',
+    '#5a6f3c',
+    '#768544',
+    '#9a9d53',
+  ]
+  const birch = [
+    '#1c2b1c',
+    '#2a3d1d',
+    '#3c5120',
+    '#516a27',
+    '#6f8433',
+    '#8a993b',
+    '#adad47',
+    '#cbc660',
+  ]
+  for (let n = 0; n < SLOTS; n++) {
+    ctx.save()
+    ctx.translate(n * 256 + 128, 0)
+    ctx.beginPath()
+    ctx.rect(-125, 4, 250, 505)
+    ctx.clip()
+    const broad = n >= 5,
+      lean = (rnd() - 0.5) * 19
+    const center = (y) => (1 - y / 510) * lean + Math.sin(y / 92 + n) * 2
+    const bark = broad ? '#746f55' : '#3b3328'
+    for (let y = 510; y > 15; y -= 16) {
+      const d = (y / 510) * 7 + 1.4
+      twig(center(y), y, center(y - 16) - center(y), -16, d, bark)
+      twig(
+        center(y) - d * 0.3,
+        y,
+        center(y - 16) - center(y),
+        -16,
+        d * 0.31,
+        broad ? '#b0a882' : '#70604a',
+      )
+    }
+    if (!broad) {
+      // Spruce boughs in whorls, with drooping secondaries and upturned tips.
+      const end = [431, 400, 429, 440, 365][n],
+        spread = [95, 108, 78, 102, 94][n]
+      const droop = [0.39, 0.32, 0.57, 0.17, 0.48][n]
+      for (let y = end; y > 20; y -= 8 + rnd() * 6) {
+        const f = y / end
+        const maxLength = spread * Math.pow(f, 0.77) * (1 - 0.19 * f)
+        for (let q = 0; q < 4; q++) {
+          const side = q % 2 ? -1 : 1
+          const reach = q < 2 ? 0.75 + rnd() * 0.56 : 0.1 + rnd() * 0.76
+          const dx = side * reach * maxLength,
+            dy = (droop + (rnd() - 0.5) * 0.28) * maxLength
+          const light = (1 - f) * 0.14 + (side < 0 ? 0.17 : 0) + (rnd() - 0.55) * 0.34
+          const x0 = center(y),
+            y0 = y + (rnd() - 0.5) * 13
+          const count = Math.floor(4 + Math.abs(dx) * 0.31)
+          for (let i = 0; i <= count; i++) {
+            const t = i / count
+            const x = x0 + dx * t,
+              h = y0 + dy * (t + 0.23 * Math.sin(3.8 * t))
+            const len = (0.6 + rnd()) * (6 + 16 * f) * (1 - 0.58 * t)
+            const val = light + t * 0.3 + rnd() * 0.23
+            const u = side * len * (0.15 + rnd() * 0.62),
+              v = len * ((i % 3 === 0 ? -0.57 : 0.94) - 0.31 * t + rnd() * 0.28)
+            twig(x, h, u, v, 2.8 + f * 4, tint(pine, val - 0.19))
+            twig(x, h - 1, u, v * 0.79, 1.35 + rnd() * 2, tint(pine, val))
+            twig(
+              x + u * 0.55,
+              h + v * 0.5,
+              side * (1 + rnd() * 5),
+              v * 0.64,
+              1.05 + rnd(),
+              tint(pine, val + 0.16),
+            )
+          }
+        }
+      }
+    } else {
+      // A crown of irregular, individually shaded leaf sprays on pale forks.
+      const sprays = []
+      for (let j = 0; j < 27; j++) {
+        const y = 405 - j * 13 + rnd() * 12
+        const side = j % 2 ? -1 : 1
+        const dx = side * (0.46 + rnd() * 0.54) * 90 * Math.sin(0.3 + (2.7 * y) / 480)
+        const dy = -Math.min(y - 48, 47 + rnd() * 82)
+        const x = center(y)
+        twig(x, y, 0.48 * dx, 0.35 * dy, 3.5, bark)
+        twig(x + 0.48 * dx, y + 0.35 * dy, 0.52 * dx, 0.65 * dy, 2, bark)
+        for (let k = 0; k < 6; k++) {
+          const f = 0.23 + 0.77 * rnd()
+          const a = x + f * dx + (rnd() - 0.45) * 36,
+            b = y + dy * f - rnd() * 16
+          twig(
+            x + dx * f * 0.67,
+            y + dy * f * 0.6,
+            a - x - dx * f * 0.67,
+            b - y - dy * f * 0.6,
+            1.2,
+            bark,
+          )
+          sprays.push([a, b, rnd() * 0.35 + (115 - a) * 0.00155 + (440 - b) * 0.00046])
+        }
+      }
+      sprays.sort((a, b) => b[1] - a[1])
+      for (const [x, y, v] of sprays) {
+        const radius = 10 + rnd() * 16
+        for (let i = 0; i < 62; i++) {
+          const angle = rnd() * TAU,
+            d = Math.sqrt(rnd()) * radius
+          const u = Math.cos(angle) * d,
+            w = Math.sin(angle) * d * 1.3
+          ctx.fillStyle = tint(birch, v - (u * 0.4 + w) * 0.012 + rnd() * 0.4 - 0.17)
+          ctx.fillRect(x + u, y + w, 2 + rnd() * 4, 2 + rnd() * 5)
+        }
+      }
+    }
+    ctx.restore()
+  }
+  const map = new T.CanvasTexture(canvas)
+  map.colorSpace = T.SRGBColorSpace
+  return map
+}
+
+// Kept in sync with the open meadow and cottages in landmarks.js.
+const orchard = [
+  [-223, -2210],
+  [-194, -2254],
+  [-169, -2340],
+  [-175, -2415],
+  [-92, -2330],
+  [-48, -2397],
+  [8, -2397],
+  [47, -2414],
+  [154, -2383],
+  [174, -2332],
+  [164, -2272],
+  [191, -2218],
+  [132, -2168],
+  [-8, -2164],
+  [-65, -2160],
+  [-118, -2170],
+  [-172, -2160],
+  [200, -2160],
+  [227, -2310],
+  [232, -2387],
+  [206, -2451],
+]
+const cellSize = 144
+const hash = (x, z) => x + z * 2048
+const stride = 10 // root, height, linear tint, atlas cell, terrain derivatives
+
+export function forest({ height, shade, noise, starts }) {
+  const rnd = seeded(129301)
+  const tiles = new Map(),
+    collisions = new Map()
+  function plant(x, z, scale, birch, village = false) {
+    if (Math.abs(x) > 1150 && Math.abs(x) < 1550) {
+      const s = starts[x < 0 ? 1 : 2]
+      if (Math.hypot(x - s.x, (z - s.lz) * 0.65) < 85) return
+    }
+    if (!village && Math.abs(x) < 260 && z > -2480 && z < -2100) return
+    const y = height(x, z)
+    if (y < 2 || y > 740) return
+    const dx = (height(x + 2, z) - height(x - 2, z)) * 0.25
+    const dz = (height(x, z + 2) - height(x, z - 2)) * 0.25
+    if (dx * dx + dz * dz > 1.6) return
+    const light = shade(x, z)
+    const s = scale * (birch ? 0.83 : 1) * (0.6 + 0.4 * clamp((755 - y) / 190))
+    const index = birch ? 5 + Math.floor(rnd() * 3) : Math.floor(rnd() * 5)
+    const sun = (0.73 + rnd() * 0.52) * (0.8 + clamp(-0.6 * dx - 0.35 * dz + 0.35) * 0.4)
+    const tx = Math.floor(x / cellSize),
+      tz = Math.floor(z / cellSize)
+    const key = hash(tx, tz)
+    let tile = tiles.get(key)
+    if (!tile) {
+      tile = { x: (tx + 0.5) * cellSize, z: (tz + 0.5) * cellSize, rows: [], d: 0 }
+      tiles.set(key, tile)
+    }
+    const warm = (birch ? 0.9 : 0.99) + (rnd() - 0.5) * 0.44
+    tile.rows.push(
+      x,
+      y,
+      z,
+      s,
+      sun * (0.34 + 0.83 * light) * warm,
+      sun * (0.45 + 0.61 * light),
+      sun * (0.71 + 0.18 * light) * (1.05 - (rnd() - 0.5) * 0.44),
+      index,
+      dx,
+      dz,
+    )
+    const id = hash(Math.floor(x / 16), Math.floor(z / 16))
+    let bucket = collisions.get(id)
+    if (!bucket) {
+      bucket = []
+      collisions.set(id, bucket)
+    }
+    bucket.push(x, y, z, s, birch)
+  }
+  for (const [x, z] of orchard) {
+    plant(x, z, 10 + 4 * rnd(), true, true)
+    plant(x + 2 + rnd() * 3, z + 4 * rnd() - 2, 8 + 5 * rnd(), false, true)
+    if (rnd() < 0.55) plant(x - 3, z + 3, 9 + rnd() * 2, true, true)
+  }
+  // Jittered groves follow the grain of the valley. Thin them into isolated
+  // wind-pruned trees at the treeline. Canopy cover varies on three scales.
+  for (let x0 = -3400; x0 < 3400; x0 += 27) {
+    for (let z0 = -5000; z0 < 1500; z0 += 27) {
+      const x = x0 + rnd() * 27,
+        z = z0 + rnd() * 27,
+        y = height(x, z)
+      if (y < 1 || y > 742) continue
+      const cover = clamp(
+        (noise(x / 193, z / 193) * 0.63 + noise(x / 68, z / 68) * 0.37 - 0.22) * 2.3,
+      )
+      if (rnd() > cover + 0.09) continue
+      const size = 10 + noise(x / 65 + 22, z / 65) * 11
+      const n = Math.floor(5 + 26 * cover * clamp((765 - y) / 190))
+      const birch = noise(x / 92 - 7, z / 92) > 0.69 || y > 615
+      for (let i = 0; i < n; i++) {
+        const a = TAU * rnd(),
+          d = Math.sqrt(rnd()) * 20
+        plant(
+          x + Math.cos(a) * d,
+          z + Math.sin(a) * d,
+          size * (0.42 + rnd() * 0.79),
+          rnd() < 0.84 ? birch : !birch,
+        )
+      }
+    }
+  }
+  const cells = Array.from(tiles.values())
+  for (const cell of cells) {
+    const rows = cell.rows
+    // Shuffle once, so lowering distant tree density never removes a whole grove.
+    for (let i = rows.length / stride - 1; i > 0; i--) {
+      const j = Math.floor(rnd() * (i + 1))
+      for (let c = 0; c < stride; c++) {
+        const a = i * stride + c,
+          b = j * stride + c,
+          v = rows[a]
+        rows[a] = rows[b]
+        rows[b] = v
+      }
+    }
+    cell.rows = new Float32Array(rows)
+  }
+  function collide(x, y, z) {
+    for (let i = Math.floor((x - 5) / 16); i <= Math.floor((x + 5) / 16); i++) {
+      for (let j = Math.floor((z - 5) / 16); j <= Math.floor((z + 5) / 16); j++) {
+        const bucket = collisions.get(hash(i, j))
+        if (!bucket) continue
+        for (let k = 0; k < bucket.length; k += 5) {
+          const h = bucket[k + 3],
+            f = (y - bucket[k + 1]) / h
+          if (f < -0.12 || f > 1.02) continue
+          const taper = bucket[k + 4]
+            ? f > 0.22
+              ? Math.sin(3.9 * (f - 0.22))
+              : 0
+            : clamp((1 - f) * 1.15)
+          const r = 0.42 + h * (0.016 + 0.143 * taper)
+          if ((x - bucket[k]) ** 2 + (z - bucket[k + 2]) ** 2 < r * r) return true
+        }
+      }
+    }
+    return false
+  }
+  return { cells, collide }
+}
+
+function treeBatches(scene, low, cells) {
+  const capacity = low ? 16600 : 34100
+  const buffer = new T.InstancedInterleavedBuffer(new Float32Array(stride * capacity), stride)
+  buffer.setUsage(T.DynamicDrawUsage)
+  function batch(material, name) {
+    const geo = new T.InstancedBufferGeometry()
+    const plane = new T.PlaneGeometry(1, 1)
+    geo.index = plane.index
+    geo.attributes = plane.attributes
+    geo.setAttribute('root', new T.InterleavedBufferAttribute(buffer, 4, 0))
+    geo.setAttribute('variation', new T.InterleavedBufferAttribute(buffer, 4, 4))
+    geo.setAttribute('slope', new T.InterleavedBufferAttribute(buffer, 2, 8))
+    const mesh = new T.Mesh(geo, material)
+    mesh.frustumCulled = false
+    mesh.name = name
+    geo.instanceCount = 0
+    scene.add(mesh)
+    return geo
+  }
+  const mat = new T.MeshBasicMaterial({ map: treeAtlas(low), alphaTest: 0.31, side: T.DoubleSide })
+  // Cylindrical facing, with a small tilt to keep crowns visible on steep dives.
+  // Mirror the painted key light as the player turns their back to the sun.
+  mat.onBeforeCompile = (shader) => {
+    shader.vertexShader =
+      'attribute vec4 root,variation; varying vec3 tint;\n' +
+      shader.vertexShader.replace(
+        '#include <begin_vertex>',
+        `
+      vec3 right=normalize(vec3(viewMatrix[0].x,0.,viewMatrix[2].x)+vec3(1e-5,0.,0.));
+      vec3 away=vec3(right.z,0.,-right.x);
+      float tilt=clamp(normalize(cameraPosition-root.xyz).y-.46,0.,.53);
+      float width=variation.w>4.5 ? .68 : .49;
+      vec3 transformed=root.xyz+root.w*(right*position.x*width+
+        vec3(0.,uv.y-.028,0.)+away*tilt*uv.y);
+      float u=dot(right,vec3(-.78,.49,-.38))<0.?uv.x:1.-uv.x;
+      vMapUv.x=(variation.w+u)/${SLOTS}.;
+      tint=variation.rgb*mix(.56,1.15,smoothstep(.0,.94,uv.y));
+      `,
+      )
+    shader.fragmentShader =
+      'varying vec3 tint;\n' +
+      shader.fragmentShader.replace(
+        '#include <map_fragment>',
+        '#include <map_fragment>\ndiffuseColor.rgb*=tint;',
+      )
+  }
+  const woodland = batch(mat, 'Spruce and birch')
+  const shadowMat = new T.MeshBasicMaterial({
+    color: 0x0e1a19,
+    transparent: true,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -2,
+    side: T.DoubleSide,
+  })
+  shadowMat.forceSinglePass = true
+  shadowMat.onBeforeCompile = (shader) => {
+    shader.vertexShader =
+      'attribute vec4 root; attribute vec2 slope; varying vec2 ellipse;\n' +
+      shader.vertexShader.replace(
+        '#include <begin_vertex>',
+        `
+      ellipse=2.*position.xy;
+      vec2 across=vec2(-.437,.9)*position.x*.49;
+      vec2 along=vec2(.9,.437)*(position.y*.78+.12);
+      vec2 p=(across+along)*root.w;
+      vec3 transformed=root.xyz+vec3(p.x,.10+dot(slope,p),p.y);`,
+      )
+    shader.fragmentShader =
+      'varying vec2 ellipse;\n' +
+      shader.fragmentShader.replace(
+        '#include <color_fragment>',
+        'diffuseColor.a=.50*(1.-smoothstep(.02,1.,dot(ellipse,ellipse)));',
+      )
+  }
+  const shadows = batch(shadowMat, 'Woodland contact shadows')
+
+  // Refill one pair of instance buffers only when a new area comes into view.
+  // Always include close groves, even under the mobile triangle budget.
+  let px = Infinity,
+    pz = Infinity
+  return (x, z) => {
+    if ((px - x) ** 2 + (pz - z) ** 2 < 64 ** 2) return
+    px = x
+    pz = z
+    let near = 0,
+      far = 0
+    const fade = low ? 690 : 990
+    for (const cell of cells) {
+      cell.d = Math.hypot(x - cell.x, z - cell.z)
+      const weight = 1 / (1 + (Math.max(0, cell.d - 260) / fade) ** 2.8)
+      cell.amount = (cell.rows.length / stride) * weight
+      if (cell.d <= 260) near += cell.amount
+      else far += cell.amount
+    }
+    // Scale density in the distance instead of clipping whole mountainsides
+    // when the player approaches the most heavily wooded stretches.
+    const fraction = clamp((capacity - near) / Math.max(1, far))
+    cells.sort((a, b) => a.d - b.d)
+    let count = 0,
+      contact = 0
+    for (const cell of cells) {
+      if (cell.d > 5000 || count >= capacity) break
+      const n = Math.min(capacity - count, Math.round(cell.amount * (cell.d <= 260 ? 1 : fraction)))
+      if (n < 1) continue
+      buffer.array.set(cell.rows.subarray(0, n * stride), count * stride)
+      count += n
+      if (cell.d < 810) contact = count
+    }
+    woodland.instanceCount = count
+    shadows.instanceCount = Math.min(contact, low ? 2780 : 5400)
+    buffer.clearUpdateRanges()
+    if (count) buffer.addUpdateRange(0, count * stride)
+    buffer.needsUpdate = true
+  }
+}
+
+// Bent, tapered ribbons with shaded bases. Wind is phased in world space so
+// flowers on a single stem move together and gusts travel across each ledge.
+function ledgeGarden(scene, { height, shade, starts, noise, low }) {
+  const wind = { value: 0 }
+  const mat = new T.MeshBasicMaterial({ vertexColors: true, side: T.DoubleSide })
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.grassTime = wind
+    shader.vertexShader =
+      'attribute float bend; uniform float grassTime;\n' +
+      shader.vertexShader.replace(
+        '#include <begin_vertex>',
+        `
+      vec3 transformed=position;
+      float gust=sin(grassTime*1.85+position.x*1.43+position.z*.67);
+      transformed.x+=bend*(.019*gust+.007*sin(grassTime*5.+position.z*3.));
+      transformed.z+=bend*.012*gust;
+      `,
+      )
+  }
+  const gardens = []
+  for (const [num, site] of starts.entries()) {
+    const rnd = seeded(132 + 871 * num)
+    const vertices = [],
+      colors = [],
+      flex = [],
+      indices = []
+    const sedges = [0x858447, 0xaaa45e, 0x778044, 0xb4995e, 0xb6a168, 0x777339, 0xbeb674, 0x788548]
+    const petals = [0xe4d4ef, 0xb775aa, 0xe594af, 0xe8b249, 0xede7ca, 0xc68fb2, 0x87669d]
+    const color = new T.Color()
+    function vertex(x, y, z, k, b) {
+      vertices.push(x, y, z)
+      colors.push(color.r * k, color.g * k, color.b * k)
+      flex.push(b)
+      return flex.length - 1
+    }
+    function stalk(x, y, z, h, w, u, v, angle, flower) {
+      const dx = Math.sin(angle) * w,
+        dz = Math.cos(angle) * w
+      const a = vertex(x - dx, y - 0.025, z - dz, 0.18, 0)
+      vertex(x + dx, y - 0.025, z + dz, 0.23, 0)
+      vertex(x + u * 0.37 - dx * 0.71, y + 0.61 * h, z + v * 0.37 - dz * 0.71, 0.67, h)
+      vertex(x + u * 0.37 + dx * 0.71, y + 0.61 * h, z + v * 0.37 + dz * 0.71, 0.88, h)
+      vertex(x + u, y + h, z + v, 1.14, h * 3)
+      indices.push(a, a + 1, a + 2, a + 2, a + 1, a + 3, a + 2, a + 3, a + 4)
+      if (!flower) return
+      x += u
+      y += h
+      z += v
+      color.setHex(flower)
+      const r = 0.009 + rnd() * 0.011
+      const base = vertex(x, y - r * 0.3, z, 0.72, h * 3)
+      for (let i = 0; i < 5; i++) {
+        const t = (TAU * i) / 5
+        vertex(
+          x + r * Math.cos(t),
+          y + r * (0.55 + rnd()),
+          z + r * Math.sin(t),
+          0.95 + rnd() * 0.38,
+          h * 3,
+        )
+        indices.push(base, base + i + 1, base + ((i + 1) % 5) + 1)
+      }
+    }
+    // Wider scatter at the back of each shelf, close patches along the footpath.
+    for (let i = 0; i < (low ? 365 : 740); i++) {
+      const side = rnd() < 0.5 ? -1 : 1,
+        d = 0.99 + Math.pow(rnd(), 1.62) * 11
+      const x0 = site.x + side * d,
+        z0 = site.edge + 0.28 + Math.pow(rnd(), 1.28) * 15
+      const patch = noise(x0 * 0.53 + 4.7, z0 * 0.53 + 32)
+      if (patch < 0.22) continue
+      const light = 0.51 + 0.64 * shade(x0, z0)
+      const green = sedges[Math.floor(rnd() * sedges.length)]
+      const flower = rnd() < 0.17 ? petals[Math.floor(rnd() * petals.length)] : 0
+      const size = (0.085 + 0.34 * patch) * (0.56 + rnd() * 0.77)
+      const blades = low ? 8 : 10
+      for (let j = 0; j < blades; j++) {
+        const t = rnd() * TAU,
+          r = 0.16 * Math.sqrt(rnd())
+        const a = Math.sin(t),
+          b = Math.cos(t)
+        const x = x0 + a * r,
+          z = z0 + b * r
+        const y = height(x, z)
+        if (Math.abs(y - (site.altitude ?? height(site.x, site.z))) > 6) continue
+        const bloom = flower && j < 3
+        const h = size * (bloom ? 1.32 + rnd() * 0.39 : 0.38 + rnd() * 0.68)
+        const spread = h * (bloom ? 0.16 : 0.15 + r * 3)
+        const w = bloom ? 0.0032 : 0.004 + rnd() * 0.009
+        color.setHex(green).multiplyScalar(light * (0.64 + rnd() * 0.68))
+        stalk(x, y, z, h, w, spread * (a + 0.29), spread * b, rnd() * TAU, bloom ? flower : 0)
+      }
+    }
+    const geometry = new T.BufferGeometry()
+    geometry.setAttribute('position', new T.Float32BufferAttribute(vertices, 3))
+    geometry.setAttribute('color', new T.Float32BufferAttribute(colors, 3))
+    geometry.setAttribute('bend', new T.Float32BufferAttribute(flex, 1))
+    geometry.setIndex(indices)
+    const mesh = new T.Mesh(geometry, mat)
+    mesh.name = 'Alpine sedge • ' + site.name
+    scene.add(mesh)
+    gardens.push({ mesh, site })
+  }
+  return (x, z, t) => {
+    wind.value = t
+    for (const { mesh, site } of gardens)
+      mesh.visible = (site.x - x) ** 2 + (site.z - z) ** 2 < 108 ** 2
+  }
+}
+
+export function addFlora(scene, world) {
+  const { cells, collide } = forest(world)
+  const draw = treeBatches(scene, world.low, cells)
+  const sway = ledgeGarden(scene, world)
+  const { x, z } = world.starts[0]
+  draw(x, z)
+  sway(x, z, 0)
+  return {
+    collide,
+    update(camera, time = 0) {
+      const { x, z } = camera.position
+      draw(x, z)
+      sway(x, z, time)
+    },
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "name": "fall-line",
+  "version": "0.1.0",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "dev": "vite --host 0.0.0.0",
+    "build": "vite build --base=./",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "@fontsource-variable/manrope": "^5.3.2",
+    "@fontsource/barlow-condensed": "^5.3.1",
+    "three": "0.180.0"
+  },
+  "devDependencies": {
+    "vite": "7.3.1"
+  }
+}

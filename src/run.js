@@ -1,0 +1,133 @@
+import { launch, stepFlight } from './flight.js'
+import { clamp, starts } from './world.js'
+
+export class Run {
+  constructor(world, blocked = () => false) {
+    this.world = world
+    this.blocked = blocked
+    this.reset(0)
+  }
+  reset(index = this.index, preview = false) {
+    this.index = index
+    const { x, z, yaw } = starts[index]
+    Object.assign(this, {
+      x,
+      z: preview ? 1.35 : z,
+      yaw,
+      speed: 0,
+      walk: 0,
+      mode: 'walk',
+      f: null,
+      distance: 0,
+      max: 0,
+      reason: '',
+      ready: false,
+      exploring: false,
+    })
+    this.y = this.floor(x, this.z) + 0.96
+    this.probe()
+  }
+  explore() {
+    if (this.mode !== 'landed') return false
+    this.mode = 'walk'
+    this.speed = this.walk = this.max = this.distance = 0
+    this.f = null
+    this.exploring = true
+    this.reason = ''
+    this.probe()
+    return true
+  }
+  floor(x, z) {
+    return Math.max(0, this.world.height(x, z))
+  }
+  get clearance() {
+    return Math.max(0, this.y - this.floor(this.x, this.z) - 0.96)
+  }
+  probe() {
+    const dx = Math.sin(this.yaw),
+      dz = -Math.cos(this.yaw)
+    this.ready = false
+    for (let j = 0.35; j < 4.6; j += 0.4) {
+      if (this.floor(this.x + j * dx, this.z + j * dz) < this.y - 5) {
+        this.ready = true
+        break
+      }
+    }
+  }
+  action() {
+    if (this.mode === 'walk') {
+      if (!this.ready) return false
+      this.mode = 'air'
+      this.exploring = false
+      this.f = launch(8 + Math.max(0, this.speed) * 0.45)
+      this.f.yaw = this.yaw
+      this.walk = 0
+      return true
+    }
+    if (this.mode === 'air' && !this.f.opening && this.f.time > 0.75) {
+      this.f.opening = 0.001
+      return true
+    }
+    return false
+  }
+  step(dt, { turn = 0, forward = 0, run = false, brake = false } = {}) {
+    if (this.mode === 'walk') {
+      this.yaw += turn * dt * 1.93
+      const pace = forward * (run ? 5.8 : 3.35)
+      this.speed += (pace - this.speed) * (1 - Math.exp(-dt * 13))
+      const x = this.x + Math.sin(this.yaw) * this.speed * dt,
+        z = this.z - Math.cos(this.yaw) * this.speed * dt
+      const h = this.world.height(x, z),
+        y = h + 0.96
+      const steep = Math.abs(y - this.y) > 0.0005 + Math.abs(dt * this.speed) * 1.1
+      if (!steep && h > 0 && !this.blocked(x, y, z)) {
+        this.x = x
+        this.z = z
+        this.y = y
+      } else {
+        this.speed = 0
+      }
+      this.walk += (clamp(Math.abs(this.speed) / 3.35) - this.walk) * (1 - Math.exp(-dt * 10))
+      this.probe()
+    } else if (this.mode === 'air') {
+      const f = this.f
+      stepFlight(f, dt, { turn, pitch: brake ? 1 : -forward })
+      this.yaw = f.yaw
+      this.x += Math.sin(f.yaw) * f.speed * dt
+      this.z -= Math.cos(f.yaw) * f.speed * dt
+      this.y += f.vy * dt
+      this.speed = Math.hypot(f.vy, f.speed)
+      this.distance += f.speed * dt
+      this.max = Math.max(this.max, this.speed * 3.6)
+      const h = this.world.height(this.x, this.z)
+      const surface = Math.max(h, 0)
+      const feet = 0.96 - 0.58 * f.flight
+      if (this.blocked(this.x, this.y, this.z)) {
+        this.finish(false, 'Clipped an obstacle')
+      } else if (this.y <= surface + feet) {
+        this.y = surface + feet
+        const slope = Math.hypot(
+          this.floor(this.x + 0.9, this.z) - h,
+          this.floor(this.x, this.z + 0.9) - h,
+        )
+        const safe = f.chute > 0.95 && f.vy > -6.8 && f.speed < 15 && h > 0 && slope < 0.86
+        this.finish(
+          safe,
+          safe
+            ? starts.some((s) => Math.hypot(this.x - s.x, this.z - s.lz) < 25)
+              ? 'On target'
+              : 'Safe landing'
+            : h <= 0
+              ? 'Water landing'
+              : slope >= 0.86
+                ? 'Hit the mountainside'
+                : 'Hard landing',
+        )
+      }
+    }
+  }
+  finish(safe, reason) {
+    this.mode = safe ? 'landed' : 'crashed'
+    this.reason = reason
+  }
+}

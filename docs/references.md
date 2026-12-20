@@ -1,0 +1,30 @@
+# Art and motion references
+
+The map is an original composite. Its fictional exit names, village, railway alignment, flight paths and distances belong to this game. The links below document visual research. No external photographs, footage, game models or music are bundled.
+
+## Player-provided recording
+
+The 71-second reference established the scale of the pilot in frame, the deep blue wingsuit and the alternation between open views and close passes.
+
+| Approximate section | Visual observation | Game decision |
+| --- | --- | --- |
+| 0–12 s | Chase view and steel structures | The camera follows the pilot from behind with limited roll. A railway crosses Birch Ridge. |
+| 12–27 s | Tree tops and narrow walls | The forest floor and side gullies provide close ground references for speed. |
+| 35–49 s | Rail traffic, bright snow and darker rock | A moving passenger train crosses the gorge. High peaks catch snow above the valley. |
+| 60–70 s | Low, warm light and a clear suit silhouette | Warm directional light contrasts with blue fabric and the cooler shaded faces. |
+
+## Norway photo study
+
+- [Kjerag, Fjord Norway](https://www.fjordnorway.com/en/attractions/kjerag) informed the sense of scale between the plateau, steep face and water.
+- [SBK BASE in Lysebotn, Fjord Norway](https://www.fjordnorway.com/en/see-and-do/sbk-base-in-lysebotn) and [Visit Norway](https://www.visitnorway.com/listings/sbk-base-in-lysebotn/501781/) informed the relationship of the settlement to the fjord and the small scale of a jumper on a ledge.
+- [Heli Boogie gallery image, Base Access](https://www.baseaccess.org/event-details/heli-boogie) shows contrasting suit colors against cliff rock and distant water.
+- [Kjerag wingsuit photograph, db-uk](https://www.flickr.com/photos/db-uk/2625191581) informed the scale and angle of the starting view.
+- [BASE jumping landing photo, Wikimedia Commons](https://commons.wikimedia.org/wiki/File:BASE_jumping_Landing.jpg) informed canopy scale relative to the shore and forest.
+- [Jokke’s adventure on the Troll Wall, Red Bull TV](https://www.redbull.com/nz-en/episodes/jokkes-adventure-on-the-troll-wall-jokkes-adventures-s01-e01) and [Goksøyra POV](https://www.redbull.com/int-en/videos/red-bull-skydive-team-pov-goksoyra) supplied additional image references for cliffs and the first-person view.
+- [Haakon Lundkvist’s Romsdalen photo essay](https://www.haakonlundkvist.com/kommersiell-og-trykksaker/kongetur-med-tom-erik-heimen) informed the layered ridges and low-angle mountain light.
+- [Romsdalshorn photo coverage, Fri Flyt](https://www.friflyt.no/skiprofiler/kilian-jornet/hvem-er-raskest-av-en-basehopper-og-kilian-jornet-paa-romsdalshorn) informed the relationship between the suit silhouette and rock walls.
+- [National Geographic’s Fly gallery](https://www.detpress.com/natgeo/shows/fly/photos/) supplied additional equipment and posture references from several locations.
+
+## Software
+
+Three.js and its glTF loader render the game. Blender builds the pilot and the granite material. The Fresnel function in `src/fresnel.glsl` comes from the MIT-licensed [shader-skills](https://github.com/gokayfem/shader-skills) library. Manrope and Barlow Condensed are self-hosted through Fontsource. Their notices and the Three.js and shader library notices ship in `public/licenses/`.

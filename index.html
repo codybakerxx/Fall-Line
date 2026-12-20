@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover,user-scalable=no"
+    />
+    <meta name="theme-color" content="#122536" />
+    <title>Fall Line • Wingsuit Norway</title>
+    <link rel="icon" href="./mark.svg" />
+  </head>
+  <body>
+    <svg class="defs" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <symbol id="wings" viewBox="0 0 54 26">
+        <path
+          fill="currentColor"
+          d="M0 2h20l7 8 7-8h20l-5 5H36l-9 10-9-10H5zm8 8h9l10 11 10-11h9l-5 5h-3L27 26 16 15h-3z"
+        />
+      </symbol>
+      <symbol id="volume" viewBox="0 0 24 24">
+        <path d="M11 4 5.5 9H2v6h3.5l5.5 5zM15 8q4 4 0 8M18 4q8 8 0 16" />
+      </symbol>
+      <symbol id="quiet" viewBox="0 0 24 24">
+        <path d="M11 4 5.5 9H2v6h3.5l5.5 5zM16 9l6 6m0-6-6 6" />
+      </symbol>
+      <symbol id="mountain" viewBox="0 0 24 24">
+        <path d="m2 19 9-15 5 8 2-3 5 10zM7 11l4 2 3-3" />
+      </symbol>
+      <symbol id="camera" viewBox="0 0 24 24">
+        <path d="M3 6h4l1.5-2h7L17 6h4v14H3Z" />
+        <circle cx="12" cy="13" r="4" />
+      </symbol>
+      <symbol id="pause" viewBox="0 0 24 24"><path stroke-width="3.8" d="M8 5v14M16 5v14" /></symbol>
+      <symbol id="reset" viewBox="0 0 24 24"><path d="M4 11a8 8 0 1 1 2 7M4 5v6h6" /></symbol>
+      <symbol id="close" viewBox="0 0 24 24"><path d="M5 5l14 14M5 19 19 5" /></symbol>
+      <symbol id="chute" viewBox="0 0 24 24">
+        <path d="M2 11a10 9 0 0 1 20 0H2l9 9h2l9-9m-14 0q0-7 4-9 4 2 4 9l-4 9Z" />
+      </symbol>
+      <symbol id="expand" viewBox="0 0 24 24">
+        <path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5" />
+      </symbol>
+    </svg>
+    <main id="stage" data-screen="loading">
+      <canvas id="view"></canvas>
+      <div class="vignette"></div>
+      <div id="loading">
+        <svg class="brand"><use href="#wings" /></svg><span id="progress">Loading the fjord</span
+        ><i></i>
+      </div>
+      <section id="home" hidden>
+        <div class="hero">
+          <div class="region"><span class="flag"></span>Western Norway</div>
+          <h1>FALL<span>LINE</span></h1>
+          <div class="sport">
+            <svg class="brand"><use href="#wings" /></svg>Wingsuit BASE
+          </div>
+          <div class="actions">
+            <button class="hot" id="enter">Start flight</button>
+            <button class="choose blur" id="choose">
+              <svg><use href="#mountain" /></svg><span id="current">Eagle Rock</span
+              ><span class="chev"></span>
+            </button>
+          </div>
+        </div>
+        <div class="location">
+          <i></i><span id="viewpoint">Eagle Rock</span><b></b><span id="elevation">1,040 m</span>
+        </div>
+      </section>
+      <div class="tools" hidden>
+        <button title="Full screen" aria-label="Full screen" id="full">
+          <svg><use href="#expand" /></svg>
+        </button>
+        <button title="Sound" aria-label="Sound" id="sound">
+          <svg><use href="#volume" /></svg>
+        </button>
+        <button title="Switch view (C)" aria-label="Switch view" id="cam" hidden>
+          <svg><use href="#camera" /></svg>
+        </button>
+        <button title="Pause (Esc)" aria-label="Pause" id="menu" hidden>
+          <svg><use href="#pause" /></svg>
+        </button>
+      </div>
+      <section id="hud" hidden>
+        <div class="hudHead">
+          <svg class="brand"><use href="#wings" /></svg><span id="status"></span>
+        </div>
+        <div id="stats">
+          <div><strong id="spd">0</strong><small>km/h</small></div>
+          <div><strong id="alt">0</strong><small id="heightUnit">m above sea</small></div>
+          <div class="glide"><strong id="ratio">0</strong><small>Glide</small></div>
+        </div>
+        <div id="hint"></div>
+        <div id="course"><i></i><span>Landing field</span></div>
+        <div class="touch">
+          <div id="stick"><i></i></div>
+          <button id="jump" class="hot">
+            <svg class="brand"><use href="#wings" /></svg><strong>Jump</strong>
+          </button>
+        </div>
+        <div id="help"></div>
+      </section>
+      <section id="overlay" hidden>
+        <div class="dialog">
+          <button id="back" aria-label="Close">
+            <svg><use href="#close" /></svg>
+          </button>
+          <div class="label" id="kicker"></div>
+          <h2 id="headline"></h2>
+          <div id="details"></div>
+          <div id="buttons"></div>
+        </div>
+      </section>
+    </main>
+    <script type="module" src="./src/main.js"></script>
+  </body>
+</html>
