@@ -18,6 +18,7 @@
           d="M0 2h20l7 8 7-8h20l-5 5H36l-9 10-9-10H5zm8 8h9l10 11 10-11h9l-5 5h-3L27 26 16 15h-3z"
         />
       </symbol>
+      <symbol id="play" viewBox="0 0 24 24"><path d="M7 4 20 12 7 20Z" fill="currentColor" /></symbol>
       <symbol id="volume" viewBox="0 0 24 24">
         <path d="M11 4 5.5 9H2v6h3.5l5.5 5zM15 8q4 4 0 8M18 4q8 8 0 16" />
       </symbol>
@@ -103,6 +104,37 @@
       <button id="skip" hidden class="blur">
         <svg><use href="#reset"></use></svg>Try again
       </button>
+      <section id="replay" hidden aria-label="Flight replay">
+        <div class="hudHead"><i></i><span id="replayTitle">Replay</span></div>
+        <button class="blur" id="finishReplay" aria-label="Exit replay">
+          <svg><use href="#close" /></svg>
+        </button>
+        <div id="transport" class="blur">
+          <div class="timeline">
+            <i hidden id="eventMark"></i>
+            <input
+              type="range"
+              id="seek"
+              aria-label="Replay position"
+              min="0"
+              step="0.001"
+              value="0"
+              max="1"
+            />
+          </div>
+          <div class="playControls">
+            <button id="playback" aria-label="Pause replay">
+              <svg><use href="#pause" /></svg>
+            </button>
+            <span id="stamp"></span>
+            <button id="highlight" hidden>Impact</button>
+            <button id="rate" aria-label="Playback speed">1×</button>
+            <button id="angle" aria-label="Change replay camera">
+              <svg><use href="#camera" /></svg><span>Chase</span>
+            </button>
+          </div>
+        </div>
+      </section>
       <section id="overlay" hidden>
         <div class="dialog">
           <button id="back" aria-label="Close">

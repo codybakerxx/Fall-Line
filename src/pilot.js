@@ -102,7 +102,15 @@ function makeWing(parent, sign, material) {
     p.x += side.sign * 0.028
   }
 
-  return function deform(time, spread, chute, sides, collapse = 0, gravity = null) {
+  return function deform(
+    time,
+    spread,
+    chute,
+    sides,
+    collapse = 0,
+    gravity = null,
+    pressureRatio = 1,
+  ) {
     const side = sides[sign === 1 ? 1 : 0]
     const full = spread * spread * (3 - 2 * spread)
     // The arm panels unzip and fold away when the pilot grabs the toggles.
@@ -136,7 +144,7 @@ function makeWing(parent, sign, material) {
       }
       const bend = tail ? 0 : collapse * (1 - v) ** 4
       const sag = collapse * round * min(0.058, 0.14 * inner.distanceTo(outer))
-      const pressure = (0.047 + 0.03 * round) * full
+      const pressure = (0.047 + 0.03 * round) * full * (0.64 + 0.36 * pressureRatio)
       const binding = min(1, j * 0.65, (rows - j) * 0.5)
       // Centimetre-scale folds on a loose suit, millimetre-scale ripples at speed.
       const flutter = sin(33 * v - time * 19) * 0.0035 + sin(21 * v - time * 11) * 0.002
@@ -152,7 +160,7 @@ function makeWing(parent, sign, material) {
         let z =
           mix(inner.z, outer.z, u) +
           (tail ? 0.053 : 0.037) * (1 - 0.72 * collapse) +
-          (folded + ripple * (0.7 + 0.85 * v)) * mid
+          (folded + ripple * (0.7 + 0.85 * v) * (0.5 + 0.5 * pressureRatio)) * mid
         if (collapse > 0) {
           // Pin the leading edge to the bent elbow. Slack hangs down in
           // world space even when the pilot tumbles upside down.
@@ -177,6 +185,7 @@ function makeWing(parent, sign, material) {
 function makeCanopy(root) {
   const rig = new T.Group(),
     sail = new T.Group()
+  rig.name = 'Parachute'
   root.add(rig)
   rig.add(sail)
   const cells = 9,
@@ -345,7 +354,7 @@ export async function createPilot() {
   let phase = 0
   let ragdoll = false
 
-  function bindCloth(time, spread, chute, collapse = 0) {
+  function bindCloth(time, spread, chute, collapse = 0, airspeed = 44) {
     for (const side of sides) {
       anchor(side.shoulder, side.upper, pelvis)
       anchor(side.elbow, side.fore, pelvis)
@@ -354,7 +363,8 @@ export async function createPilot() {
       anchor(side.knee, side.calf, pelvis)
       anchor(side.ankle, side.boot, pelvis)
     }
-    for (const panel of panels) panel(time, spread, chute, sides, collapse, gravity)
+    const pressureRatio = min(1.32, (airspeed / 44) ** 2)
+    for (const panel of panels) panel(time, spread, chute, sides, collapse, gravity, pressureRatio)
   }
 
   // Physics owns the fifteen local transforms until update() resumes.
@@ -376,6 +386,7 @@ export async function createPilot() {
     bank = 0,
     chute = 0,
     crashed = false,
+    airspeed = 44,
   } = {}) {
     if (ragdoll) {
       ragdoll = false
@@ -447,7 +458,7 @@ export async function createPilot() {
       )
       hand.rotation.set(0.063, s * 0.18, -0.159 * s * spread)
     }
-    bindCloth(time, spread, chute)
+    bindCloth(time, spread, chute, 0, airspeed)
     canopy(crashed ? 0 : chute, bank, time, sides)
   }
   update()

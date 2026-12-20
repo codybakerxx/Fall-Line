@@ -567,10 +567,142 @@ function ledgeGarden(scene, { height, shade, starts, noise, low }) {
   }
 }
 
+// Mown turf. Two overlapping densities share one draw and one wind field.
+// Each 8 m square owns its seed. Only squares beyond the fully faded edges
+// enter or leave the buffer, even when a replay seeks backwards.
+function meadow(scene, { starts, height, shade, noise, low }) {
+  const width = 8
+  const outer = low ? 90 : 166
+  const inner = low ? 156 : 315
+  const capacity = 25 * outer + 9 * inner
+  const geom = new T.InstancedBufferGeometry()
+  const rows = new T.InstancedInterleavedBuffer(new Float32Array(8 * capacity), 8)
+  rows.setUsage(T.DynamicDrawUsage)
+  geom.setAttribute('tuft', new T.InterleavedBufferAttribute(rows, 4, 0))
+  geom.setAttribute('pigment', new T.InterleavedBufferAttribute(rows, 4, 4))
+  const blades = [],
+    colors = []
+  const rand = seeded(481)
+  for (let i = 0; i < (low ? 6 : 8); i++) {
+    const a = i * 2.39996,
+      lean = 0.17 + rand() * 0.68
+    const u = Math.cos(a),
+      v = Math.sin(a)
+    const w = (low ? 0.077 : 0.059) * (0.7 + rand() * 0.5)
+    const x = u * 0.35,
+      z = v * 0.35
+    blades.push(
+      x - v * w,
+      0,
+      z + u * w,
+      x + v * w,
+      0,
+      z - u * w,
+      x + u * lean,
+      0.67 + rand() * 0.49,
+      z + v * lean,
+    )
+    const sun = 0.95 + rand() * 0.48
+    colors.push(0.17, 0.21, 0.16, 0.25, 0.27, 0.21, sun, sun * 0.97, sun * 0.81)
+  }
+  geom.setAttribute('position', new T.Float32BufferAttribute(blades, 3))
+  geom.setAttribute('color', new T.Float32BufferAttribute(colors, 3))
+  const mat = new T.MeshBasicMaterial({ vertexColors: true, side: T.DoubleSide })
+  const wind = { value: 0 }
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.fieldTime = wind
+    shader.vertexShader =
+      'attribute vec4 tuft,pigment; uniform float fieldTime;\n' +
+      shader.vertexShader.replace(
+        '#include <begin_vertex>',
+        `
+        float radius = pigment.a < 0. ? 7.88 : 15.85;
+        float fade = 1.-smoothstep(radius*.47,radius,distance(tuft.xyz,cameraPosition));
+        float c=cos(pigment.a), s=sin(pigment.a);
+        vec2 delta=mat2(c,s,-s,c)*position.xz;
+        float wave=sin(dot(tuft.xz,vec2(1.34,.82))-fieldTime*2.13);
+        delta+=position.y*vec2(.17+.16*wave,.068*sin(fieldTime*3.53+tuft.x));
+        vec3 transformed=tuft.xyz+vec3(delta.x,position.y,delta.y)*tuft.w*fade;
+        transformed.y-=.012;
+        vColor.rgb*=pigment.rgb;
+      `,
+      )
+  }
+  const mesh = new T.Mesh(geom, mat)
+  mesh.name = 'Landing meadow'
+  mesh.visible = mesh.frustumCulled = false
+  geom.instanceCount = 0
+  scene.add(mesh)
+
+  const tint = new T.Color()
+  const green = new T.Color(0x73963d),
+    straw = new T.Color(0xd0b45a)
+  let count = 0
+  function square(site, i, j, dense) {
+    const random = seeded(Math.imul(i, 73856093) ^ Math.imul(j, 19349663) ^ (dense ? 113 : 947))
+    for (let k = 0; k < (dense ? inner : outer); k++) {
+      const x = width * (i + random()),
+        z = width * (j + random())
+      const r = Math.hypot(x - site.x, z - site.lz)
+      // Fade before the village road, and mow back around each cloth panel.
+      const clearance = Math.min(
+        Math.abs(r - 4) - 0.58,
+        Math.abs(r - 12) - 1.45,
+        Math.abs(r - 25) - 1.06,
+      )
+      if (r >= 81 || clearance < 0.04) continue
+      const y = height(x, z)
+      if (Math.abs(y - site.level) > 3) continue
+      const patch = noise(x * 0.49, z * 0.49)
+      const scale = clamp((81 - r) / 12) * clamp(clearance * 1.7)
+      const h = (0.065 + patch * 0.105) * (0.7 + random() * 0.64) * scale
+      const light = 0.34 + shade(x, z) * 0.57
+      tint
+        .copy(green)
+        .lerp(straw, 0.5 * patch * random() ** 2)
+        .multiplyScalar(light * (0.65 + random() * 0.66))
+      const offset = count++ * 8
+      const data = rows.array
+      data[offset] = x
+      data[offset + 1] = y
+      data[offset + 2] = z
+      data[offset + 3] = h
+      tint.toArray(data, offset + 4)
+      data[offset + 7] = (dense ? -1 : 1) * (0.01 + random() * TAU)
+    }
+  }
+  let prevX, prevZ
+  return ({ x, y, z }, t) => {
+    wind.value = t
+    const site = starts.find(
+      (s) => Math.abs(s.level - y) < 20 && (x - s.x) ** 2 + (z - s.lz) ** 2 < 99 ** 2,
+    )
+    mesh.visible = Boolean(site)
+    if (!site) return
+    const cx = Math.floor(x / width),
+      cz = Math.floor(z / width)
+    if (prevX === cx && prevZ === cz) return
+    prevX = cx
+    prevZ = cz
+    count = 0
+    for (let a = -2; a <= 2; a++) {
+      for (let b = -2; b <= 2; b++) {
+        square(site, cx + a, cz + b, false)
+        if (Math.abs(a) < 2 && Math.abs(b) < 2) square(site, cx + a, cz + b, true)
+      }
+    }
+    geom.instanceCount = count
+    rows.clearUpdateRanges()
+    if (count) rows.addUpdateRange(0, 8 * count)
+    rows.needsUpdate = true
+  }
+}
+
 export function addFlora(scene, world) {
   const { cells, collide, getColliders } = forest(world)
   const draw = treeBatches(scene, world.low, cells)
   const sway = ledgeGarden(scene, world)
+  const grass = meadow(scene, world)
   const { x, z } = world.starts[0]
   draw(x, z)
   sway(x, z, 0)
@@ -581,6 +713,7 @@ export function addFlora(scene, world) {
       const { x, z } = camera.position
       draw(x, z)
       sway(x, z, time)
+      grass(camera.position, time)
     },
   }
 }

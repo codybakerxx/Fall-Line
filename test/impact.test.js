@@ -124,3 +124,72 @@ test('a moving carriage deflects the pilot sideways at the viaduct', async (t) =
   }
   assert.ok(hitX > 0.1, 'moving train transfers lateral momentum')
 })
+
+test('banked cliff strike keeps the leading glove outside the rock and every joint attached', async (t) => {
+  const pilot = await loadPilot(t)
+  const x = 0,
+    z = -4.5,
+    y = world.height(x, z) + 0.38
+  const f = { speed: 56, vy: -20, yaw: 1.86 }
+  const run = { world, x, y, z, contactY: y, f, speed: Math.hypot(f.speed, f.vy) }
+  pilot.root.position.set(x, y, z)
+  pilot.root.rotation.set(Math.atan2(f.vy, f.speed) + 0.17, -f.yaw, -0.08, 'YXZ')
+  pilot.update({ flight: 1, spread: 1, bank: 0.08 })
+  const impact = new Impact(pilot, run, [])
+  t.after(() => impact.dispose())
+  const p = new Vector3()
+  function check() {
+    for (const { body, node, parent } of impact.parts) {
+      p.copy(body.worldCom()).add(impact.origin)
+      assert.ok(p.y > world.height(p.x, p.z), node.name + ' crossed the cliff')
+      assert.ok(p.copy(body.angvel()).length() <= 38.01, node.name + ' spun out')
+      if (!parent) continue
+      p.copy(node.position).applyQuaternion(parent.rotation()).add(parent.translation())
+      assert.ok(p.distanceTo(body.translation()) < 0.025, node.name + ' separated')
+    }
+  }
+  check()
+  for (let i = 0; i < 4; i++) impact.advance(0.12, check)
+  assert.ok(impact.center.x > 4, 'retains tangential momentum')
+  assert.ok(impact.speed < run.speed)
+})
+
+test('replay callbacks see identical fixed-step motion across variable render intervals', async (t) => {
+  const pilot = await loadPilot(t)
+  function trace(intervals) {
+    const y = world.height(0, -2300) + 0.38
+    const f = { speed: 53, vy: -34, yaw: 0 }
+    pilot.root.position.set(0, y, -2300)
+    pilot.root.rotation.set(-0.36, 0, -0.19, 'YXZ')
+    pilot.update({ flight: 1, spread: 1, bank: 0.19 })
+    const impact = new Impact(pilot, {
+      world,
+      x: 0,
+      y,
+      z: -2300,
+      f,
+      speed: Math.hypot(f.speed, f.vy),
+    })
+    const result = []
+    try {
+      for (const delta of intervals)
+        impact.advance(delta, (state) => {
+          assert.equal(state, impact)
+          if (state.steps % 3 !== 0) return
+          state.sync()
+          result.push([
+            state.time,
+            ...state.center.toArray(),
+            ...pilot.joints.Torso.quaternion.toArray(),
+          ])
+        })
+    } finally {
+      impact.dispose()
+    }
+    return result
+  }
+  const fixed = trace(Array(72).fill(1 / 60))
+  const variable = trace(Array(6).fill([0.011, 0.136, 0.022, 0.031]).flat())
+  assert.ok(fixed.length > 40)
+  assert.deepEqual(variable, fixed)
+})

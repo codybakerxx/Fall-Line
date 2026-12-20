@@ -36,7 +36,44 @@ function groundMesh(w, land, o) {
     new Uint32Array(indices),
     R.TriMeshFlags.FIX_INTERNAL_EDGES,
   )
-  w.createCollider(shape.setFriction(0.8).setRestitution(0.075))
+  return w.createCollider(shape.setFriction(0.8).setRestitution(0.045))
+}
+
+// The flight contact probe is at the pelvis. At grazing incidence even a
+// metre of rewind along the flight path can leave the far arm behind a cliff.
+// Sweep the actual limb shapes from the clear side of the face, then shift
+// every joint together by the least distance needed to clear the rock.
+function placeOnSurface(ground, land, origin, parts) {
+  const { x, z } = origin
+  const h = land.height
+  const normal = new V(
+    h(x - 0.02, z) - h(x + 0.02, z),
+    0.04,
+    h(x, z - 0.02) - h(x, z + 0.02),
+  ).normalize()
+  const margin = 2
+  const shift = normal.clone().multiplyScalar(margin)
+  const inward = normal.clone().negate()
+  const from = new V()
+  let distance = margin
+  for (const { body } of parts) {
+    const c = body.collider(0)
+    from.copy(c.translation()).add(shift)
+    const hit = ground.castShape(zero, c.shape, from, c.rotation(), inward, 0.008, distance, true)
+    if (hit) distance = Math.min(distance, hit.time_of_impact)
+  }
+  if (distance < margin) {
+    shift.multiplyScalar(1 - distance / margin)
+    for (const { body } of parts) body.setTranslation(from.copy(body.translation()).add(shift), true)
+  }
+}
+
+// Integrate smoothstep analytically. At the same wall time, long and short
+// render frames now feed exactly the same number of fixed steps to the solver.
+function simulationTime(age) {
+  const t = clamp((age - 0.24) / 0.69)
+  const eased = 0.69 * t * t * t * (1 - 0.5 * t) + Math.max(0, age - 0.93)
+  return age * 0.39 + 0.61 * eased
 }
 
 // Each body is defined about its actual Blender pivot. The collider is offset
@@ -122,8 +159,8 @@ function limitJoint(p) {
   const angle = Math.acos(Math.min(1, Math.abs(qc.w))) * 2
   torque.set(qc.x, qc.y, qc.z).applyQuaternion(qa).normalize()
   dv.copy(body.angvel()).sub(parent.angvel())
-  const against = Math.min(0, dv.dot(torque) * Math.sign(qc.w))
-  const force = angle > 0.003 ? Math.sign(qc.w) * (angle * 1820 - against * 44) : 0
+  const correctionRate = dv.dot(torque) * Math.sign(qc.w)
+  const force = angle > 0.003 ? Math.sign(qc.w) * Math.max(0, angle * 1820 - correctionRate * 60) : 0
   torque
     .multiplyScalar(force)
     .addScaledVector(dv, -2.8)
@@ -139,9 +176,8 @@ export class Impact {
     const w = this.world
     w.timestep = dt
     w.numSolverIterations = 10
-    w.maxCcdSubsteps = 4
     this.time = 0
-    this.acc = 0
+    this.steps = 0
     this.age = 0
     this.rest = 0
     this.speed = run.speed
@@ -155,10 +191,11 @@ export class Impact {
     const f = run.f
     const origin = (this.origin = new V(run.x, run.contactY ?? run.y, run.z))
     const velocity = new V(Math.sin(f.yaw) * f.speed, f.vy, -Math.cos(f.yaw) * f.speed)
-    const rewind = velocity.clone().normalize().multiplyScalar(-1.12)
-    // Back the rigid model up by one body length. The upstream collision
-    // trigger samples the pelvis, whereas the head or hand can arrive first.
-    groundMesh(w, run.world, origin)
+    const onSurface = run.contactY != null || scenery.length === 0
+    // Only obstacles use the path offset. A water entry is already clear of
+    // terrain and the water force is continuous through the surface.
+    const rewind = onSurface ? new V() : velocity.clone().normalize().multiplyScalar(-1.12)
+    const ground = groundMesh(w, run.world, origin)
     for (const source of scenery) {
       for (const proxy of source.getColliders(origin.x, origin.y, origin.z, 33)) {
         const { shape, x, y, z, hx, hy, hz, yaw = 0, roll = 0, r, vx = 0 } = proxy
@@ -196,7 +233,7 @@ export class Impact {
         R.RigidBodyDesc.dynamic()
           .setTranslation(pivot.x, pivot.y, pivot.z)
           .setRotation(rotation)
-          .setCcdEnabled(true)
+          .setSoftCcdPrediction(0.15)
           .setAngularDamping(1.52)
           .setLinearDamping(0.19),
       )
@@ -233,24 +270,31 @@ export class Impact {
       this.parts.push({ node, body, parent, limits, inertia, mass, name })
       byName[name] = body
     }
+    if (onSurface && run.world.height(origin.x, origin.z) > 0) {
+      placeOnSurface(ground, run.world, origin, this.parts)
+      w.propagateModifiedBodyPositionsToColliders()
+    }
     this.pelvis = byName.Pelvis
     this.center = pilot.root.position.clone()
     this.limbs = byName
     this.sync()
   }
-  advance(delta) {
-    if (this.finished) return
-    this.age += delta
-    // Ease out of a brief slow-motion interval immediately after impact.
-    this.acc += delta * (0.39 + 0.61 * smooth(0.24, 0.93, this.age))
+  advance(delta, onStep) {
+    if (this.finished || !Number.isFinite(delta) || delta <= 0) return
+    this.age = Math.min(4.8, this.age + delta)
+    const end = Math.floor(simulationTime(this.age) / dt + 1e-8)
     this.sound = 0
     this.splash = false
-    while (this.acc >= dt) {
+    while (this.steps < end) {
       this.step()
-      this.acc -= dt
+      onStep?.(this)
+      if (this.time > simulationTime(1.75) && this.rest > 0.42) {
+        this.finished = true
+        break
+      }
     }
     this.sync()
-    this.finished = (this.age > 1.75 && this.rest > 0.42) || this.age > 4.8
+    if (this.age >= 4.8) this.finished = true
   }
   step() {
     const w = this.world
@@ -276,10 +320,23 @@ export class Impact {
       if (a.lengthSq() > max * max) body.setAngvel(a.setLength(max), true)
       energy += mass * (v.copy(body.linvel()).lengthSq() + 0.013 * v.copy(body.angvel()).lengthSq())
     }
-    w.step()
+    // A single hard CCD sweep can stop the first hand or foot while the rest
+    // of the rig travels a full frame. Advance all joints together with soft
+    // predictive contacts and shorter solver steps during fast impacts.
+    const substeps = clamp(Math.ceil((this.speed * dt) / 0.085), 1, 6)
+    w.timestep = dt / substeps
+    for (let n = 0; n < substeps; n++) {
+      w.step()
+      // A glancing impulse into a light glove can spin the forearm more
+      // than a full turn before the next joint-limit update.
+      for (const { body } of this.parts) {
+        const spin = v.copy(body.angvel())
+        if (spin.lengthSq() > 38 * 38) body.setAngvel(spin.setLength(38), true)
+      }
+    }
     this.speed = v.copy(this.pelvis.linvel()).length()
     this.sound = Math.max(this.sound, last - this.speed)
-    this.time += dt
+    this.time = ++this.steps * dt
     this.rest = energy < 7 ? this.rest + dt : 0
   }
   sync() {

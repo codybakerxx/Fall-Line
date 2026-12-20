@@ -1,0 +1,54 @@
+import * as T from 'three'
+import { smooth } from './world.js'
+
+// A tiny orthographic pass contains just the pilot, including the live suit.
+// The terrain samples it along the sunlight direction even in helmet view.
+export function pilotShadow(renderer, pilot, world) {
+  const size = world.low ? 128 : 256
+  const mask = new T.WebGLRenderTarget(size, size, {
+    depthBuffer: false,
+    minFilter: T.LinearMipmapLinearFilter,
+    generateMipmaps: true,
+  })
+  const light = new T.OrthographicCamera(-1.5, 1.5, 1.5, -1.5, 0.03, 13)
+  const dir = new T.Vector3(-0.78, 0.49, -0.38).normalize()
+  const projection = new T.Matrix4()
+  const uniforms = {
+    silhouette: { value: mask.texture },
+    sunMatrix: { value: projection },
+    shadowStrength: { value: 0 },
+  }
+  const shade = new T.MeshBasicMaterial({ side: T.DoubleSide, depthTest: false, depthWrite: false })
+  const casters = new T.Scene()
+  casters.background = new T.Color(0)
+  casters.overrideMaterial = shade
+  // Share the world-space rig for one extra render pass without reparenting it.
+  casters.children.push(pilot.root)
+  const canopy = pilot.root.getObjectByName('Parachute')
+  const center = new T.Vector3()
+  function draw() {
+    const root = pilot.root,
+      p = root.position
+    const altitude = p.y - world.height(p.x, p.z)
+    uniforms.shadowStrength.value = 1 - smooth(14, 24, altitude)
+    if (!uniforms.shadowStrength.value) return
+    // Frame the complete canopy and suspension lines when deployed.
+    const wide = canopy?.visible
+    light.zoom = wide ? 0.225 : 1
+    light.updateProjectionMatrix()
+    center.copy(p)
+    if (wide) center.y += 2.2
+    light.position.copy(center).addScaledVector(dir, 6.5)
+    light.lookAt(center)
+    light.updateMatrixWorld()
+    projection.multiplyMatrices(light.projectionMatrix, light.matrixWorldInverse)
+    const visible = root.visible
+    const prior = renderer.getRenderTarget()
+    root.visible = true
+    renderer.setRenderTarget(mask)
+    renderer.render(casters, light)
+    renderer.setRenderTarget(prior)
+    root.visible = visible
+  }
+  return { draw, uniforms }
+}

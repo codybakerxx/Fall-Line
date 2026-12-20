@@ -23,6 +23,14 @@ A hard landing or collision switches the pilot to a 15-part ragdoll. The camera 
 
 The game remembers your best landed distance for each launch in local browser storage. Audio is synthesized locally. Use the sound button to mute it. A full-screen button appears when the browser supports the Fullscreen API.
 
+## Watch a replay
+
+Choose **Watch replay** from the pause menu while airborne or from the results after a landing or crash. The current run stays in memory until you restart, leave the exit or start exploring on foot. No video is recorded or uploaded.
+
+Crashes open at half speed on the last approach and tumble. Tap **Full flight** to see everything from launch or **Impact** to zoom back in. The orange tick marks contact. Drag the timeline to seek and drag the scene to orbit. The camera button cycles through chase, side, overhead and front views. Tap the speed indicator to switch between 1×, ½×, ¼× and 2×.
+
+On a keyboard, press **V** from pause or results. Use **Space** to play or pause, **C** to switch camera and **← / →** to step through the motion. **Esc** returns to the previous menu. Choose **Resume** after reviewing a paused run to keep flying.
+
 ## Explore the valley
 
 All three exits share one continuous landscape. The names, elevations, flight model and landing zones are game design choices. **Never use this game to train for a real jump or plan a route.**

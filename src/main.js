@@ -1,4 +1,8 @@
 import './style.css'
+import { createDebris } from './debris.js'
+import { FlightTape } from './replay.js'
+import { playback } from './player.js'
+import { pilotShadow } from './shadow.js'
 import { addBridge } from './bridge.js'
 import * as T from 'three'
 import { terrain, starts, clamp, mix, smooth } from './world.js'
@@ -15,6 +19,10 @@ const stage = $('stage'),
 const touch = navigator.maxTouchPoints > 0 || matchMedia('(pointer:coarse)').matches
 const low = touch || (navigator.hardwareConcurrency || 6) < 5
 const sound = new Sound()
+const tape = new FlightTape()
+let replayFrom, shadow, debris
+const player = playback(tape, sound, closeReplay)
+const floor = (x, z) => run.floor(x, z)
 const fmt = (n) => Math.round(n).toLocaleString('en-US')
 const next = () => new Promise((done) => requestAnimationFrame(done))
 const keys = new Set()
@@ -70,6 +78,7 @@ function screen(name) {
   mode = stage.dataset.screen = name
   clear()
   $('home').hidden = name !== 'home'
+  $('replay').hidden = name !== 'replay'
   $('hud').hidden = name !== 'play' || !!impact
   $('skip').hidden = name !== 'play' || !impact
   $('overlay').hidden = !['pause', 'select', 'result'].includes(name)
@@ -80,6 +89,8 @@ function screen(name) {
   frozen = false
 }
 function place(i = run.index, home = false) {
+  tape.reset()
+  acc = 0
   impact?.dispose()
   impact = null
   mist.visible = false
@@ -139,7 +150,40 @@ function select() {
     .querySelectorAll('[data-site]')
     .forEach((b) => (b.onclick = () => place(+b.dataset.site, overlayOrigin === 'home')))
 }
+function startReplay() {
+  if (!tape.duration) return
+  replayFrom = mode
+  screen('replay')
+  player.open()
+  last = performance.now()
+}
+function closeReplay() {
+  if (mode !== 'replay') return
+  player.pause()
+  // A replay temporarily poses the same pilot. Restore the live run exactly.
+  if (impact) {
+    impact.sync()
+    pilot.root.getObjectByName('Container').scale.z = 1 - 0.42 * run.f.chute
+    mist.visible = impact.water
+    if (tape.splash) {
+      mist.position.set(tape.splash.x, 0.035, tape.splash.z)
+      mist.userData.start = tape.splash.t - tape.contact
+    }
+  } else mist.visible = false
+  if (replayFrom === 'result') result()
+  else {
+    screen('play')
+    pause()
+  }
+}
+function replayButton() {
+  return tape.duration > 0 ? [['Watch replay', startReplay]] : []
+}
 function pause() {
+  if (mode === 'replay') {
+    player.pause()
+    return
+  }
   if (mode !== 'play') return
   dialog(
     'pause',
@@ -161,14 +205,11 @@ function pause() {
             ['Camera / restart', 'C / R'],
           ],
     ),
-    [
-      ['Resume', resume],
-      ['Restart', () => place()],
-      ['Launch sites', select],
-    ],
+    [['Resume', resume], ...replayButton(), ['Restart', () => place()], ['Launch sites', select]],
   )
 }
 function resume() {
+  sound.start()
   screen('play')
   last = performance.now()
 }
@@ -199,14 +240,12 @@ function result() {
     ['Top speed', peak],
   ]
   if (safe) data.push(['Best landed distance', fmt(best) + ' m'])
-  const actions = [
-    ['Fly again', () => place()],
-    ['Launch sites', select],
-  ]
+  const actions = [['Fly again', () => place()], ...replayButton(), ['Launch sites', select]]
   if (safe)
     actions.push([
       'Explore on foot',
       () => {
+        tape.reset()
         run.explore()
         currentHelp = ''
         orbit = tilt = 0
@@ -235,13 +274,15 @@ function action() {
     controlTime = elapsed
     // Ignore the walk input that triggered an exit. Keep steering on deployment.
     if (!run.f.opening) {
+      tape.reset(elapsed)
+      tape.record(run, true)
       // The takeoff stick re-centres while the thumb is still touching the screen.
       keys.clear()
       sx = sy = 0
       $('stick').firstElementChild.style.transform = ''
     }
     orbit = tilt = 0
-    sound.pulse(1.15, run.f.opening ? 0.84 : 0.42, run.f.opening ? 1900 : 700)
+    sound.event(run.f.opening ? 'deploy' : 'jump')
   }
 }
 function switchCam() {
@@ -274,6 +315,15 @@ function controls() {
     if (e.metaKey || e.ctrlKey || e.altKey || e.repeat) return
     const k = e.code
     if (k === 'Tab') return
+    if (mode === 'replay') {
+      if (k === 'Space' || k.startsWith('Arrow') || k === 'Home' || k === 'End') e.preventDefault()
+      player.key(k)
+      return
+    }
+    if (k === 'KeyV' && ['result', 'pause'].includes(mode)) {
+      startReplay()
+      return
+    }
     if (e.target.tagName === 'BUTTON' && k === 'Enter') return
     if (k === 'Space' && e.target.tagName === 'BUTTON' && mode !== 'play') return
     if (k === 'Space' || k.startsWith('Arrow')) e.preventDefault()
@@ -327,7 +377,7 @@ function controls() {
   }
   $('jump').onclick = action
   canvas.onpointerdown = (e) => {
-    if (mode !== 'play') return
+    if (mode !== 'play' && mode !== 'replay') return
     mouse = { id: e.pointerId, x: e.clientX, y: e.clientY }
     canvas.setPointerCapture(e.pointerId)
   }
@@ -335,9 +385,12 @@ function controls() {
     if (mouse?.id !== e.pointerId) return
     const dx = (e.clientX - mouse.x) * 0.005,
       dy = (e.clientY - mouse.y) * 0.004
-    if (run.mode === 'walk') run.yaw += dx
-    else orbit += dx
-    tilt = clamp(tilt - dy, -0.82, 0.68)
+    if (mode === 'replay') player.rotate(dx, dy)
+    else {
+      if (run.mode === 'walk') run.yaw += dx
+      else orbit += dx
+      tilt = clamp(tilt - dy, -0.82, 0.68)
+    }
     mouse.x = e.clientX
     mouse.y = e.clientY
   }
@@ -346,7 +399,10 @@ function controls() {
   }
 }
 function observeImpact(dt) {
-  const point = impact.center
+  // Hold at the waterline as the pilot submerges. Looking below an opaque
+  // surface would send the ground avoidance camera straight up.
+  const point = target.copy(impact.center)
+  if (impact.water) point.y = Math.max(0.28, point.y)
   const u = smooth(0, 0.55, impact.age)
   const yaw = run.yaw + 0.86 + 0.24 * smooth(0, 3.2, impact.age)
   const back = 4.3 + Math.min(2.2, impact.speed * 0.046) + Math.max(0, 1 - camera.aspect)
@@ -364,11 +420,7 @@ function observeImpact(dt) {
   camera.lookAt(point)
   camera.updateMatrixWorld()
   if (mist.visible) animateSplash(impact.time - mist.userData.start)
-  landscape(camera, elapsed, point)
-  town.update(elapsed, camera)
-  bridge.update(elapsed)
-  flora.update(camera, elapsed)
-  renderer.render(scene, camera)
+  drawWorld(point, elapsed)
 }
 function createSplash() {
   const g = new T.BufferGeometry()
@@ -421,14 +473,15 @@ function animateSplash(t) {
 }
 function tick(dt) {
   if (impact) {
-    impact.advance(dt)
+    impact.advance(dt, (hit) => tape.capture(hit))
+    if (impact.finished) tape.capture(impact, true)
     if (impact.splash) {
       mist.visible = true
-      mist.userData.start = impact.time
-      mist.position.set(impact.center.x, 0.035, impact.center.z)
-      sound.pulse(1.35, 0.98, 2350)
+      mist.userData.start = tape.splash.t - tape.contact
+      mist.position.set(tape.splash.x, 0.035, tape.splash.z)
+      sound.event('splash')
     } else if (impact.sound > 1.05 && impact.time > thudAt) {
-      sound.pulse(Math.min(1.5, 0.37 + impact.sound * 0.16), 0.25, 410)
+      sound.event('impact', Math.min(1.4, 0.23 + impact.sound * 0.15))
       thudAt = impact.time + 0.11
     }
     if (impact.finished) result()
@@ -440,6 +493,7 @@ function tick(dt) {
   acc += dt
   while (acc >= 1 / 120) {
     run.step(1 / 120, { turn, forward, run: press('ShiftLeft', 'ShiftRight') })
+    if (run.f) tape.record(run, run.mode !== 'air')
     acc -= 1 / 120
   }
   if (run.mode === 'crashed' && Impact) {
@@ -448,6 +502,7 @@ function tick(dt) {
     pilot.root.rotation.set(run.f.pitch, -run.yaw, -run.f.bank * (1 - 0.76 * run.f.chute), 'YXZ')
     pilot.update({
       time: elapsed,
+      airspeed: run.speed,
       flight: run.f.flight,
       spread: run.f.spread,
       bank: run.f.bank / 1.1,
@@ -460,8 +515,9 @@ function tick(dt) {
     thudAt = 0
     bridge.update(elapsed)
     impact = new Impact(pilot, run, [town, flora, bridge])
+    tape.capture(impact, true)
     screen('play')
-    sound.pulse(0.87, 0.22, 490)
+    if (run.reason !== 'Water landing') sound.event('impact', 0.78)
   } else if (run.mode === 'crashed' || run.mode === 'landed') {
     sound.pulse(0.78, 0.4, 440)
     result()
@@ -600,6 +656,7 @@ function render(dt) {
     time: elapsed,
     dt,
     walk: run.walk,
+    airspeed: run.speed,
     flight: fly,
     spread: f?.spread || 0,
     bank: bank / 1.1,
@@ -645,11 +702,16 @@ function render(dt) {
     camera.rotateZ(-bank * 0.24)
   }
   camera.updateMatrixWorld()
-  landscape(camera, elapsed, pos)
-  town.update(elapsed, camera)
-  bridge.update(elapsed)
-  flora.update(camera, elapsed)
   if (mode === 'play') hud()
+  drawWorld(pos, elapsed)
+}
+function drawWorld(point, time) {
+  landscape(camera, time, point)
+  town.update(time, camera)
+  bridge.update(time)
+  flora.update(camera, time)
+  debris(tape, mode === 'replay' ? time - tape.start : tape.duration)
+  shadow.draw()
   renderer.render(scene, camera)
 }
 function loop(now) {
@@ -658,6 +720,18 @@ function loop(now) {
   const raw = (now - last) * 0.001,
     dt = clamp(raw, 0, 0.15)
   last = now
+  if (mode === 'replay') {
+    const frame = player.update(dt, camera, pilot, floor)
+    if (frame) {
+      mist.visible = !!tape.splash && frame.t >= tape.splash.t
+      if (mist.visible) {
+        mist.position.set(tape.splash.x, 0.035, tape.splash.z)
+        animateSplash(frame.t - tape.splash.t)
+      }
+      drawWorld(pilot.root.position, frame.clock)
+    }
+    return
+  }
   if (mode === 'play' || mode === 'home') {
     // Keep world motion (especially the train) on the same clock as the pilot.
     if (impact) {
@@ -668,7 +742,13 @@ function loop(now) {
       elapsed += dt
       if (mode === 'play') tick(dt)
     }
-    sound.update(impact?.speed ?? run.speed, run.walk, mode === 'play', dt)
+    sound.update(impact?.speed ?? run.speed, run.walk, mode === 'play', dt, {
+      bank: run.f?.bank || 0,
+      chute: impact ? 0 : run.f?.chute || 0,
+      spread: impact ? 0 : run.f?.spread || 0,
+      near: run.clearance,
+      underwater: !!impact && impact.center.y < 0,
+    })
     if (raw < 10) {
       fps += raw
       frames++
@@ -709,6 +789,7 @@ async function start() {
   resize()
   addEventListener('resize', () => {
     resize()
+    player.redraw()
     frozen = false
   })
   const sky = new T.HemisphereLight(0xe7f5ff, 0xc8bba6, 2.32)
@@ -728,13 +809,15 @@ async function start() {
   world = terrain(low)
   $('progress').textContent = 'Carving the valley'
   await next()
-  landscape = addLandscape(scene, world)
+  pilot = await loading
+  debris = createDebris(scene, world)
+  shadow = pilotShadow(renderer, pilot, world)
+  landscape = addLandscape(scene, world, shadow)
   await next()
   $('progress').textContent = 'Preparing the exit'
   town = addLandmarks(scene, world)
   bridge = addBridge(scene, world)
   flora = addFlora(scene, world)
-  pilot = await loading
   await ready
   scene.add(pilot.root)
   run = new Run(
