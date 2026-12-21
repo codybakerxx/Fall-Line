@@ -1,4 +1,4 @@
-# Fall-Line
+# Fall Line
 
 **A single-player, open-world wingsuit game for the web.** Walk out to a cliff in a fictional Norwegian fjord, jump, bank through the terrain and land under canopy. Fly any heading or use the orange diamond to find a marked landing field. A safe landing unlocks **Explore on foot**.
 
@@ -6,18 +6,36 @@
 
 Choose **Eagle Rock** and press **Start flight**. Walk forward until the jump prompt appears. The pilot stops at the drop. Jump, then release the movement controls for a neutral glide. Watch the clearance readout and use the parachute prompt. Aim for the rings in the waterfront village. Use the camera button to switch between the chase and first-person views.
 
-| Action | PC | Touch |
-| --- | --- | --- |
-| Walk and turn | W/S and A/D, or arrow keys | Left stick |
-| Run | Hold Shift while walking | Use full stick for walking speed |
-| Look around | Drag on the scene | Swipe on the scene |
-| Jump, then deploy | Space | Jump, then Deploy |
-| Bank and turn | A/D | Stick left or right |
-| Dive and pull up | W/S | Stick up or down |
-| Speed up or brake with canopy | W/S | Stick up or down |
-| Change perspective | C | Camera button |
-| Pause and choose another site | P or Esc | Pause button |
-| Return to launch | R | Pause, then Restart |
+## Controls
+
+Use a mouse, a standard-layout gamepad or the touch controls. When using a controller, press a button to wake it. If the browser has muted game audio, tap the sound button to unlock it.
+
+| Action | PC | Gamepad | Touch |
+| --- | --- | --- | --- |
+| Walk and turn | W/S and A/D, or arrows | Left stick | Left stick |
+| Run | Hold Shift | Hold either bumper | Full stick walks |
+| Look around | Drag the scene | Right stick | Swipe the scene |
+| Center the view | F or double-click | Press right stick | Double-tap the scene |
+| Jump, then deploy | Space | A | Jump, then Deploy |
+| Bank | A/D | Left stick sideways | Stick sideways |
+| Dive or pull up | W/S | Left stick up/down | Stick up/down |
+| Barrel roll | Shift + A/D | Bumper + left/right | Stunt + left/right |
+| Invert or recover | Shift + S | Bumper + down | Stunt + down |
+| Tornado dive | Hold Shift + W | Hold bumper + up | Hold Stunt + up |
+| Speed up or brake under canopy | W/S | Left stick up/down | Stick up/down |
+| Switch perspective | C | Y | Camera button |
+| Pause | P or Esc | Start | Pause button |
+| Restart | R | Pause, then Restart | Pause, then Restart |
+
+The camera keeps its angle through push-off and deployment. On the ground the camera retracts near solid terrain. Turning the view leaves steering under your control. Use the D-pad, A and B to navigate menus.
+
+Give the wings 1.3 seconds to inflate. Hold the modifier and push one direction. Center the stick or release the modifier before starting another roll. A running exit with forward held goes into a dive. Release and press the modifier again for the tornado. Both steering and pitch reverse in inverted flight. The chase camera keeps the horizon readable while the helmet camera rolls with the pilot.
+
+## Graphics and performance
+
+Open the sliders on the title screen, or **Pause → Graphics**. Select **Low**, **Medium**, **High** or **Ultra**. Changing presets reloads the terrain at the selected exit and clears the current replay. The **Frame rate** toggle or **F3** displays the active preset, measured frame rate and actual rendering resolution.
+
+Touch devices start on Low. Most desktop browsers start on High. For a quick visual comparison, try the same exit looking down at the path and then turn toward the sun. High and Ultra use a detailed Blender pilot, scanned stone, HDR reflections and three shadow cascades. Post-processing needs a WebGL 2 float color buffer. The engine falls back to direct rendering when unavailable.
 
 A hard landing or collision switches the pilot to a 15-part ragdoll. The camera swings around in brief slow motion as the body tumbles. The wings fold with the limbs. Water adds drag, spray and buoyancy. Press **Space** or **R**, or tap **Try again**, to skip the impact and return to the exit.
 
@@ -43,7 +61,7 @@ All three exits share one continuous landscape. The names, elevations, flight mo
 
 ## Run locally
 
-Use Node.js 22.12+ or 24, npm and a WebGL 2 browser. The two generated assets are included. You only need Blender to change them.
+Use Node.js 22.12+ or 24, npm and a WebGL 2 browser. All runtime assets are included. Blender is only needed to regenerate the pilot meshes and granite tile.
 
 ```sh
 npm ci
@@ -61,6 +79,8 @@ Serve the contents of `dist/` over HTTP or HTTPS. The production build uses rela
 
 ## Project notes
 
+- [Test each feature and compare detail levels](docs/playtest.md)
+- [Sound design and measured mix levels](docs/audio.md)
 - [World, assets, controls and verification](docs/development.md)
 - [Flight equations, assumptions and measured trajectories](docs/flight.md)
 - [Video and photographic references](docs/references.md)

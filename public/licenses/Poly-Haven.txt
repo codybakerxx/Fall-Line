@@ -1,0 +1,21 @@
+Poly Haven assets
+CC0 1.0 Universal
+https://creativecommons.org/publicdomain/zero/1.0/
+https://polyhaven.com/license
+
+Kloppenheim 06 (Pure Sky) by Greg Zaal and Jarod Guest
+https://polyhaven.com/a/kloppenheim_06_puresky
+kloppenheim.hdr is the original 1K equirectangular HDR file.
+
+Mossy Rock by Rob Tuytel
+https://polyhaven.com/a/mossy_rock
+rock-diff.webp, rock-nor_gl.webp, rock-arm.webp
+
+Aerial Rocks 02 by Rob Tuytel
+https://polyhaven.com/a/aerial_rocks_02
+wall-diff.webp, wall-nor_gl.webp, wall-arm.webp
+
+Both 1K JPG sets were transcoded to WebP for distribution. The maps are
+diffuse color, OpenGL tangent-space normal and packed ambient occlusion,
+roughness and metalness. The terrain combines them with the generated
+granite and talus. These credits apply only to the listed assets.

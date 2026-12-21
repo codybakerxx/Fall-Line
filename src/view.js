@@ -1,0 +1,78 @@
+import { Vector3 } from 'three'
+
+// Accumulate angles instead of reconstructing them from a lookAt vector.
+// This preserves the camera's right vector across zenith and nadir.
+export class Orbit {
+  constructor() {
+    this.reset()
+  }
+  reset() {
+    this.yaw = this.pitch = this.x = this.y = 0
+  }
+  drag(dx, dy) {
+    this.x += dx
+    this.y -= dy
+  }
+  center() {
+    this.x = Math.round(this.yaw / (2 * Math.PI)) * 2 * Math.PI
+    this.y = Math.round(this.pitch / (2 * Math.PI)) * 2 * Math.PI
+  }
+  update(dt) {
+    const alpha = -Math.expm1(-32 * dt)
+    this.yaw += (this.x - this.yaw) * alpha
+    this.pitch += (this.y - this.pitch) * alpha
+  }
+}
+const ray = new Vector3()
+export function chase(camera, pivot, yaw, pitch, range, floor) {
+  camera.rotation.set(pitch, -yaw, 0, 'YXZ')
+  ray.set(0, 0, 1).applyQuaternion(camera.quaternion)
+  // Pull the boom inward on contact, without changing the requested angles.
+  let r = range
+  for (let i = 1; i <= 12; i++) {
+    const q = (i / 12) * range
+    if (pivot.y + q * ray.y >= floor(pivot.x + q * ray.x, pivot.z + q * ray.z) + 0.19) continue
+    let a = q - range / 12,
+      b = q
+    for (let j = 0; j < 6; j++) {
+      const t = (a + b) / 2
+      if (pivot.y + t * ray.y < floor(pivot.x + t * ray.x, pivot.z + t * ray.z) + 0.19) b = t
+      else a = t
+    }
+    r = Math.max(0.05, a)
+    break
+  }
+  camera.position.copy(pivot).addScaledVector(ray, r)
+  return r
+}
+
+function stick(state, a, b, x, y) {
+  const d = Math.hypot(x, y)
+  const k = d > 0.13 ? Math.pow(Math.min(1, (d - 0.13) / 0.87), 1.36) / d : 0
+  state[a] = x * k || 0
+  state[b] = y * k || 0
+}
+// Gamepad API button order for the standard mapping. Button edges are
+// independent of the animation or physics tick rate held by the browser.
+export class Pad {
+  constructor() {
+    this.mask = 0
+    this.read(null)
+  }
+  read(gamepad) {
+    const axes = gamepad?.axes || []
+    stick(this, 'x', 'y', axes[0] || 0, -(axes[1] || 0))
+    stick(this, 'rx', 'ry', axes[2] || 0, axes[3] || 0)
+    let bits = 0
+    gamepad?.buttons.forEach((b, i) => {
+      if (b.pressed) bits |= 1 << i
+    })
+    this.down = bits & ~this.mask
+    this.mask = bits
+    this.bumper = !!(bits & 48)
+    this.connected = !!gamepad
+  }
+  pressed(button) {
+    return !!(this.down & (1 << button))
+  }
+}

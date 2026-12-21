@@ -1,7 +1,7 @@
-// All sound is generated in the browser. The looping layers share one mono
-// noise buffer, with different offsets and playback speeds for stereo width.
+// A small stereo wind tunnel. Continuous layers sample the same noise at
+// unrelated offsets and rates. Only discrete contacts spawn new sources.
 const unit = (x) => Math.max(0, Math.min(1, x))
-const vary = () => 0.9 + Math.random() * 0.2
+const vary = (amount = 0.1) => 1 + (Math.random() * 2 - 1) * amount
 
 export class Sound {
   enabled = true
@@ -26,7 +26,8 @@ export class Sound {
 
   build(c) {
     this.on = false
-    const noise = (this.noise = c.createBuffer(1, Math.floor(c.sampleRate * 4.13), c.sampleRate))
+    this.hits = new Set()
+    const noise = (this.noise = c.createBuffer(1, Math.floor(c.sampleRate * 5.29), c.sampleRate))
     const samples = noise.getChannelData(0)
     for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1
 
@@ -37,55 +38,84 @@ export class Sound {
     depth.Q.value = -3
     const rumbleCut = c.createBiquadFilter()
     rumbleCut.type = 'highpass'
-    rumbleCut.frequency.value = 36
+    rumbleCut.frequency.value = 35
     rumbleCut.Q.value = -3
-    const limiter = c.createDynamicsCompressor()
-    limiter.threshold.value = -11
-    limiter.knee.value = 8
-    limiter.ratio.value = 6
-    limiter.attack.value = 0.003
-    limiter.release.value = 0.16
-    master.connect(depth).connect(rumbleCut).connect(limiter).connect(c.destination)
+    const compressor = c.createDynamicsCompressor()
+    compressor.threshold.value = -13
+    compressor.knee.value = 9
+    compressor.ratio.value = 4
+    compressor.attack.value = 0.006
+    compressor.release.value = 0.19
+    // Compression has a finite attack time. Round any overlapping impact
+    // peaks after it, while leaving normal levels entirely linear.
+    const safety = c.createWaveShaper()
+    safety.curve = Float32Array.from({ length: 2049 }, (_, i) => {
+      const x = i / 1024 - 1
+      const above = Math.abs(x) - 0.46
+      return above < 0 ? x : Math.sign(x) * (0.46 + 0.35 * Math.tanh(above / 0.35))
+    })
+    master
+      .connect(depth)
+      .connect(rumbleCut)
+      .connect(compressor)
+      .connect(safety)
+      .connect(c.destination)
 
-    const layer = (pan, rate, modulate = false) => {
+    // Most of the rush lives below 500 Hz. Two gentle shelves keep the
+    // direction cues in the upper mids without a constant bright hiss.
+    const wind = c.createBiquadFilter()
+    wind.type = 'highshelf'
+    wind.frequency.value = 310
+    wind.gain.value = -6.5
+    const veil = c.createBiquadFilter()
+    veil.type = 'highshelf'
+    veil.frequency.value = 1390
+    veil.gain.value = -7.5
+    wind.connect(veil).connect(master)
+    const layer = (pan, rate, resonance = 0, destination = wind) => {
       const s = c.createBufferSource()
       s.buffer = noise
       s.loop = true
       s.playbackRate.value = rate
       const filter = c.createBiquadFilter()
-      filter.type = modulate ? 'bandpass' : 'lowpass'
-      filter.Q.value = modulate ? 0.84 : -2
+      filter.type = resonance ? 'bandpass' : 'lowpass'
+      filter.Q.value = resonance || -2
       const gain = c.createGain()
       gain.gain.value = 0
       s.connect(filter).connect(gain)
-      const out = modulate ? gain.connect(c.createGain()) : gain
-      this.route(c, out, pan)
+      this.route(c, gain, pan, destination)
       s.start(0, Math.random() * noise.duration)
-      return { filter, gain, out }
+      return { filter, gain }
     }
-    this.air = [layer(-0.85, 0.83), layer(0.85, 0.92)]
-    this.wash = layer(0, 0.74)
-    this.fabric = layer(0, 1.09, true)
+    this.air = [layer(-0.88, 0.73), layer(0.88, 0.85)]
+    this.wash = layer(0, 0.64)
+    this.spin = [layer(-0.96, 0.94, 0.81), layer(0.96, 0.79, 0.81)]
 
-    // Modulate the fabric in audio time so flutter continues even between frames.
-    const tremolo = c.createGain()
-    tremolo.gain.value = 0.34
-    const flutter = (this.flutter = c.createOscillator())
-    flutter.frequency.value = 17
-    flutter.connect(tremolo).connect(this.fabric.out.gain)
-    flutter.start()
+    // Two loose edges beat at different rates. Offset their slower motions
+    // too, so the suit doesn't sound like a motor held at one speed.
+    this.fabric = [-1, 1].map((side) => {
+      const out = c.createGain()
+      out.connect(master)
+      const cloth = layer(side * 0.59, 1 + side * 0.065, 1.18, out)
+      const flutter = c.createOscillator()
+      const tremolo = c.createGain()
+      tremolo.gain.value = 0.49
+      flutter.frequency.value = 15
+      flutter.connect(tremolo).connect(out.gain)
+      flutter.start()
+      return { ...cloth, flutter }
+    })
   }
 
-  route(c, node, pan) {
+  route(c, node, pan, destination = this.master) {
     if (pan && c.createStereoPanner) {
       const p = c.createStereoPanner()
       p.pan.value = pan
-      node.connect(p).connect(this.master)
-    } else node.connect(this.master)
+      node.connect(p).connect(destination)
+    } else node.connect(destination)
   }
 
-  // A short, filtered noise burst or a low resonant body tone. Sources stop
-  // automatically and are never retained by the mixer.
+  // A short, filtered noise burst or a low resonant body tone.
   burst(volume, length, from, to, delay = 0, pan = 0, tone = false, attack = 0.008) {
     const c = this.ctx
     if (!c || !this.enabled || volume <= 0) return
@@ -99,6 +129,7 @@ export class Sound {
     } else {
       const filter = c.createBiquadFilter()
       pitch = filter.frequency
+      filter.Q.value = -2
       src.buffer = this.noise
       src.loop = true
       src.connect(filter).connect(gain)
@@ -108,39 +139,78 @@ export class Sound {
     gain.gain.setValueAtTime(0, t)
     gain.gain.linearRampToValueAtTime(volume, t + Math.min(attack, length * 0.5))
     gain.gain.exponentialRampToValueAtTime(0.0001, t + length)
+    gain.gain.linearRampToValueAtTime(0, t + length + 0.008)
     this.route(c, gain, pan)
+    const hits = this.hits
+    hits.add(src)
+    src.onended = () => hits.delete(src)
     if (tone) src.start(t)
     else src.start(t, Math.random() * this.noise.duration)
     src.stop(t + length + 0.01)
   }
 
   pulse(vol = 1, len = 0.17, freq = 340) {
-    this.burst(vol, len, freq, 100, 0, 0, false, 0.02)
+    this.burst(0.82 * vol, len, freq * vary(), 100, 0, 0, false, 0.026)
+  }
+
+  boot(weight) {
+    const side = (this.foot *= -1) * vary()
+    const force = weight * vary(0.14)
+    const pitch = vary(0.15)
+    // Rubber heel, outsole flex and two quiet pieces of grit sliding clear.
+    this.burst(0.46 * force, 0.23 * vary(), 420 * pitch, 104, 0, side * 0.29)
+    this.burst(0.047 * force, 0.17, 118 * pitch, 57, 0, side * 0.17, true, 0.014)
+    this.burst(0.098 * force, 0.22 * vary(), 2080 * vary(), 490, 0.032 * vary(), side * 0.41)
+    for (const delay of [0.063, 0.094]) {
+      this.burst(
+        0.05 * force * vary(0.5),
+        0.076 * vary(),
+        3180 * vary(0.26),
+        740,
+        delay * vary(0.28),
+        side * 0.5,
+      )
+    }
   }
 
   event(kind, strength = 1) {
     if (!this.ctx || !this.enabled) return
-    const s = Math.min(1.5, strength)
+    const s = Math.min(1.5, strength) * vary(0.06)
     const pitch = vary()
     if (kind === 'jump') {
-      this.burst(0.6 * s, 0.32, 920, 180)
-      this.burst(0.23 * s, 0.81, 260, 2250, 0.06, 0.15, false, 0.23)
+      this.step = 0
+      this.boot(s)
+      // Loading the trailing foot, then drawing the sleeves into the airflow.
+      this.burst(0.32 * s, 0.39, 1130 * pitch, 172, 0.035, -0.12, false, 0.049)
+      for (const side of [-1, 1]) {
+        this.burst(
+          0.21 * s,
+          1.04,
+          215 * vary(),
+          1670 * pitch,
+          0.057 * vary(),
+          side * 0.65,
+          false,
+          0.37,
+        )
+        this.burst(0.082 * s, 0.31, 2180 * vary(), 245, 0.68 * vary(), side * 0.7, false, 0.04)
+      }
     } else if (kind === 'deploy') {
       // Bridle, line stretch, then the broader pressure wave from inflation.
-      this.burst(0.29 * s, 0.29, 4200, 710, 0, -0.35)
-      this.burst(0.55 * s, 0.34, 2100, 310, 0.15, 0.38)
-      this.burst(1.4 * s, 1.04, 1250, 170, 0.36, 0, false, 0.08)
-      this.burst(0.14 * s, 0.51, 107, 42, 0.41, 0, true, 0.026)
+      this.burst(0.17 * s, 0.33, 3500 * pitch, 710, 0, -0.35, false, 0.018)
+      this.burst(0.36 * s, 0.38, 1800 * vary(), 310, 0.15, 0.38, false, 0.028)
+      this.burst(0.79 * s, 1.14, 960 * pitch, 170, 0.36, 0, false, 0.12)
+      this.burst(0.11 * s, 0.51, 98 * pitch, 42, 0.41, 0, true, 0.026)
     } else if (kind === 'impact') {
-      this.burst(0.94 * s, 0.32, 795 * pitch, 135)
-      this.burst(0.18 * s, 0.23, 139 * pitch, 46, 0, 0, true)
-      this.burst(0.18 * s, 0.44, 2740 * pitch, 430, 0.02, Math.random() - 0.5)
+      this.burst(0.73 * s, 0.32, 665 * pitch, 135)
+      this.burst(0.105 * s, 0.23, 125 * pitch, 46, 0, 0, true)
+      this.burst(0.14 * s, 0.44, 2450 * pitch, 430, 0.02, Math.random() - 0.5)
     } else if (kind === 'splash') {
-      this.burst(1.11 * s, 0.88, 1720, 150)
+      this.burst(0.79 * s, 0.88, 1480 * pitch, 150, 0, 0, false, 0.038)
       for (const side of [-1, 1]) {
-        this.burst(0.35 * s, 1.65, 5800 * vary(), 470, 0.04, 0.8 * side, false, 0.14)
+        this.burst(0.25 * s, 1.65, 4520 * vary(), 470, 0.04, 0.8 * side, false, 0.14)
       }
-      this.burst(0.12 * s, 0.47, 190, 57, 0.015, 0, true)
+      this.burst(0.083 * s, 0.47, 180 * pitch, 57, 0.015, 0, true)
     }
   }
 
@@ -149,7 +219,15 @@ export class Sound {
     walk,
     active,
     dt,
-    { bank = 0, chute = 0, spread = 0, near = Infinity, underwater = false } = {},
+    {
+      bank = 0,
+      chute = 0,
+      spread = 0,
+      near = Infinity,
+      underwater = false,
+      stuntRate = 0,
+      roll = 0,
+    } = {},
   ) {
     const c = this.ctx
     if (!c) return
@@ -157,40 +235,60 @@ export class Sound {
     const on = this.enabled && active
     if (this.on !== on) {
       this.on = on
-      this.master.gain.setTargetAtTime(on ? 1 : 0, t, 0.034)
+      this.master.gain.setTargetAtTime(on ? 1 : 0, t, on ? 0.046 : 0.015)
+      if (!on) {
+        this.step = 0
+        // Don't let an old deployment or splash play after seeking or restarting.
+        for (const src of this.hits) src.stop(t + 0.085)
+        this.hits.clear()
+      }
     }
     if (!on || c.state !== 'running') return
-    const air = unit(speed / 60)
+    const air = unit(Math.abs(speed) / 91) ** 0.78
     const carve = unit(Math.abs(bank))
     const proximity = unit(1 - Math.max(0, near) / 45) * air
+    const spin = unit(Math.abs(stuntRate) / 6.8) * spread
+    const sway = Math.sin(roll)
+    const lean = bank * 0.21 * (1 - 0.65 * spin) + sway * spin * 0.29
     const gust =
-      Math.sin(1.47 * t) * 0.09 + Math.sin(2.31 * t + 0.6) * 0.06 + Math.sin(0.43 * t) * 0.15
-    const mod = (param, value, lag = 0.097) => param.setTargetAtTime(value, t, lag)
-    mod(this.depth.frequency, underwater ? 440 : Math.min(c.sampleRate * 0.45, 17000), 0.045)
-    mod(this.wash.filter.frequency, 180 + 208 * air + 80 * gust)
-    mod(this.wash.gain.gain, (0.087 + 0.61 * air + 0.13 * proximity) * (1 + gust))
+      Math.sin(1.47 * t) * 0.064 + Math.sin(2.31 * t + 0.6) * 0.043 + Math.sin(0.43 * t) * 0.096
+    const mod = (param, value, lag = 0.096) => param.setTargetAtTime(value, t, lag)
+    mod(this.depth.frequency, underwater ? 395 : Math.min(c.sampleRate * 0.45, 17000), 0.045)
+    mod(this.wash.filter.frequency, 155 + 112 * air + 68 * gust)
+    mod(this.wash.gain.gain, (0.083 + 0.92 * air + 0.12 * proximity) * (1 + gust))
     for (let i = 0; i < 2; i++) {
       const side = i * 2 - 1
       const stream = this.air[i]
-      const rush = air * (1 - chute * 0.38)
-      const eddy = Math.sin(t * (2.7 + 0.8 * side)) * 0.057
-      mod(stream.filter.frequency, 720 + rush * 2640 + 830 * proximity + 430 * gust)
+      const rush = air * (1 - chute * 0.4)
+      const eddy = Math.sin(t * (2.7 + 0.8 * side)) * 0.074
+      mod(stream.filter.frequency, 485 + rush * 2150 + 650 * proximity + 310 * gust)
       mod(
         stream.gain.gain,
-        (0.028 + rush * 0.32 + 0.09 * proximity) * (1 + gust + eddy + side * bank * 0.24),
+        (0.034 + rush * 0.56 + 0.064 * proximity) * (1 + gust + eddy + side * lean),
+        0.096 - 0.052 * spin,
+      )
+      // Each face of the wing catches the flow in turn. Continuous gain and
+      // filter sweeps follow the recorded angle, including slow-motion replays.
+      const pressure = 0.5 + 0.5 * sway * side
+      const sweep = this.spin[i]
+      mod(sweep.filter.frequency, 190 + 275 * air + 685 * pressure + 195 * eddy, 0.042)
+      mod(sweep.gain.gain, (0.15 + 0.47 * air) * spin * (0.16 + 0.84 * pressure), 0.047)
+      const flap = this.fabric[i]
+      const flutter = 1 + 0.23 * Math.sin(t * (6.3 + side)) + gust
+      mod(flap.flutter.frequency, (8 + air * 13 + carve * 4 + spin * 5 + side * 1.73) * flutter)
+      mod(flap.filter.frequency, 365 + 425 * air + 194 * carve + 105 * eddy)
+      mod(
+        flap.gain.gain,
+        (spread * air * (0.064 + 0.039 * carve + spin * 0.038) + chute * 0.048) * flutter,
       )
     }
-    mod(this.flutter.frequency, 9 + air * 14 + carve * 4 + gust * 14)
-    mod(this.fabric.filter.frequency, 550 + 685 * air + 330 * carve)
-    mod(this.fabric.gain.gain, (spread * air * (0.114 + 0.095 * carve) + chute * 0.094) * (1 + gust))
 
     // Half of the animated stride at 10.5 radians/sec, alternating boots.
+    if (Math.abs(speed) > 6 || spread || chute) return
     this.step += dt * 10.5 * unit(walk * 1.5)
     if (this.step >= Math.PI) {
       this.step %= Math.PI
-      this.foot *= -1
-      this.burst(0.56 * walk, 0.23, 580 * vary(), 116, 0, this.foot * 0.37)
-      this.burst(0.096 * walk, 0.26, 2910 * vary(), 660, 0.032, this.foot * 0.43)
+      this.boot(walk)
     }
   }
 }

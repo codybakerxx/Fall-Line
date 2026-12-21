@@ -1,0 +1,145 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { Sound } from '../src/audio.js'
+
+// Record calls to the real mixer, including scheduled gain changes and source
+// lifetimes. No speakers, Web Audio polyfill or timing-sensitive waits in CI.
+function record({ stereo = true } = {}) {
+  const sources = []
+  const c = { currentTime: 0, state: 'running', sampleRate: 44100, destination: {} }
+  class Param {
+    setValueAtTime(value, t) {
+      assert.ok(Number.isFinite(value))
+      assert.ok(t >= c.currentTime)
+      this.value = value
+    }
+    setTargetAtTime(value, t, lag) {
+      assert.ok(lag > 0)
+      this.setValueAtTime(value, t)
+    }
+    linearRampToValueAtTime(value, t) {
+      this.setValueAtTime(value, t)
+    }
+    exponentialRampToValueAtTime(value, t) {
+      assert.ok(value > 0)
+      this.setValueAtTime(value, t)
+    }
+  }
+  c.createBuffer = (channels, count, rate) => ({
+    duration: count / rate,
+    getChannelData: () => new Float32Array(count),
+  })
+  const node = () => ({
+    frequency: new Param(),
+    gain: new Param(),
+    Q: {},
+    pan: {},
+    connect(to) {
+      this.to = to
+      return to
+    },
+  })
+  c.createBufferSource = c.createOscillator = () => ({
+    ...node(),
+    playbackRate: {},
+    start(time, offset) {
+      this.startTime = time
+      this.offset = offset
+      sources.push(this)
+    },
+    stop(time) {
+      this.stopTime = time
+    },
+  })
+  c.createGain = c.createBiquadFilter = node
+  if (stereo) c.createStereoPanner = node
+  c.createDynamicsCompressor = () => ({
+    ...node(),
+    threshold: {},
+    knee: {},
+    ratio: {},
+    attack: {},
+    release: {},
+  })
+  c.createWaveShaper = () => (c.safety = node())
+  const sound = new Sound()
+  sound.build(c)
+  sound.ctx = c
+  return { sound, c, sources }
+}
+
+test('Airspeed swells and brightens the wind, immersion muffles it and headroom stays bounded', () => {
+  const { sound, c } = record()
+  let last = 0,
+    hz = 0
+  for (const speed of [0, 10, 44, 65, 85]) {
+    sound.update(speed, 0, true, 1 / 60)
+    assert.ok(sound.air[0].gain.gain.value > last)
+    assert.ok(sound.air[0].filter.frequency.value > hz)
+    last = sound.air[0].gain.gain.value
+    hz = sound.air[0].filter.frequency.value
+  }
+  sound.update(7, 0, true, 1 / 60, { underwater: true })
+  assert.ok(sound.depth.frequency.value < 450)
+  const { curve, to } = c.safety
+  assert.equal(to, c.destination)
+  assert.equal(curve[1024], 0)
+  assert.ok(curve.at(-1) < 0.8 && curve[0] > -0.8)
+  assert.ok(curve.every((v, i) => !i || v >= curve[i - 1]))
+})
+
+test('A roll sweeps through the stereo field, holds silent when inverted and needs no transient sources', () => {
+  const { sound, sources } = record()
+  const count = sources.length
+  for (const side of [1, -1]) {
+    const move = { spread: 1, roll: (side * Math.PI) / 2, stuntRate: side * 7 }
+    sound.update(53, 0, true, 1 / 60, move)
+    const [left, right] = sound.spin.map((layer) => layer.gain.gain.value)
+    assert.equal(Math.sign(right - left), side)
+    assert.ok(sound.fabric.every((layer) => layer.gain.gain.value > 0))
+  }
+  sound.update(53, 0, true, 1 / 60, { spread: 1, roll: Math.PI, stuntRate: 0 })
+  assert.ok(sound.spin.every((layer) => layer.gain.gain.value === 0))
+  assert.equal(sources.length, count)
+})
+
+test('Stride timing alternates feet and stops with the push off, even if walk is still fading', () => {
+  const { sound, c } = record()
+  const sides = []
+  const boot = sound.boot.bind(sound)
+  sound.boot = (force) => {
+    boot(force)
+    sides.push(Math.sign(sound.foot))
+  }
+  for (let i = 0; i < 60; i++) {
+    c.currentTime += 1 / 60
+    sound.update(3.3, 1, true, 1 / 60)
+  }
+  assert.deepEqual(sides, [-1, 1, -1])
+  sound.event('jump')
+  sound.update(8, 1, true, 0.35)
+  assert.deepEqual(sides, [-1, 1, -1, 1])
+  assert.ok([...sound.hits].every((s) => s.stopTime > s.startTime))
+})
+
+test('Pause and mute stop scheduled sounds, including in mono fallback', () => {
+  const { sound, c, sources } = record({ stereo: false })
+  sound.update(44, 0, true, 1 / 60)
+  for (const event of ['deploy', 'impact', 'splash']) sound.event(event)
+  const pending = [...sound.hits]
+  assert.ok(pending.length > 0)
+  c.currentTime = 0.01
+  sound.update(0, 0, false, 0)
+  assert.equal(sound.master.gain.value, 0)
+  assert.ok(pending.every((s) => s.stopTime <= c.currentTime + 0.09))
+  assert.equal(sound.hits.size, 0)
+  sound.enabled = false
+  const count = sources.length
+  sound.update(44, 0, true, 1 / 60)
+  sound.event('jump')
+  assert.equal(sources.length, count)
+  assert.equal(sound.master.gain.value, 0)
+  sound.enabled = true
+  sound.update(44, 0, true, 1 / 60)
+  assert.equal(sound.master.gain.value, 1)
+})

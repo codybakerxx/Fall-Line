@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { uvFor } from './surfaces.js'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 
 const { sin, cos, PI, max, min, abs } = Math
@@ -6,17 +7,17 @@ const mix = (a, b, k) => a + (b - a) * k
 const vec = (x, y, z) => new T.Vector3(x, y, z)
 
 // Sewn graphics stay attached to the panels through every change of shape.
-function nylon(tail) {
-  const w = 192,
-    h = 256
-  const data = new Uint8Array(w * h * 4)
+function nylon(tail, detail) {
+  const w = detail ? 768 : 192,
+    h = detail ? 1024 : 256
+  const data = new Uint8ClampedArray(w * h * 4)
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
       const u = (x + 0.5) / w,
         v = (y + 0.5) / h
       const edge = tail ? 2 * min(u, 1 - u) : 1 - u
       const fade = 0.52 + 0.48 * sin(PI * (0.8 * v + 0.17))
-      let color = [17, 117 + 25 * edge, 250]
+      let color = [19, 125 + 35 * edge, 244]
       if (edge < 0.11 || v > 0.955) color = [19, 55, 126]
       if (edge < 0.032 || v > 0.983) color = [13, 30, 56]
       if (v > 0.931 && v < 0.945) color = [68, 191, 255]
@@ -30,17 +31,28 @@ function nylon(tail) {
         if (a > 0 && a < 0.04 && d < 0.134) color = [240, 253, 255]
         if (a > 0.069 && a < 0.098 && d < 0.072) color = [119, 217, 255]
       }
-      const weave = 0.981 + 0.019 * cos(x * PI) * cos(y * PI)
-      data.set([...color.map((c) => c * fade * weave), 255], (y * w + x) * 4)
+      const channel = abs(sin(PI * (tail ? 12 : 8) * u))
+      const thread = channel < 0.038 && y % 9 < 5
+      if (detail && thread) color = [146, 205, 245]
+      const reinforcement = x % 37 < 2 || y % 35 < 2 ? 0.953 : 1
+      const crease = sin(94 * v + sin(u * 33) * 2.5 + 12 * u) * (0.026 + 0.031 * edge)
+      const weave = (0.962 + 0.022 * cos(x * PI) * cos(y * PI) + crease) * reinforcement
+      const offset = 4 * (y * w + x)
+      const l = fade * weave
+      data[offset] = color[0] * l
+      data[offset + 1] = color[1] * l
+      data[offset + 2] = color[2] * l
+      data[offset + 3] = 255
     }
   }
-  const tex = new T.DataTexture(data, w, h)
+  const tex = new T.DataTexture(new Uint8Array(data.buffer), w, h)
   tex.colorSpace = T.SRGBColorSpace
   tex.magFilter = T.LinearFilter
   tex.minFilter = T.LinearMipmapLinearFilter
   tex.generateMipmaps = true
   tex.needsUpdate = true
   return new T.MeshStandardMaterial({
+    name: 'Ram-air ripstop',
     map: tex,
     vertexColors: true,
     roughness: 0.47,
@@ -50,23 +62,80 @@ function nylon(tail) {
 
 // Two skins meet at the binding. Their width follows the limbs, not a fixed
 // animation clip, so a bank or a bent knee actually twists the inflated ribs.
-function makeWing(parent, sign, material) {
+function makeWing(parent, sign, material, detail) {
   const tail = sign === 0
-  const ribs = tail ? 10 : 6
-  const cols = ribs * 6,
-    rows = 19
+  const ribs = detail ? (tail ? 12 : 8) : tail ? 10 : 6
+  const steps = detail ? 9 : 6
+  const cols = ribs * steps,
+    rows = detail ? 36 : 19
   const count = (cols + 1) * (rows + 1)
   const geo = new T.BufferGeometry()
   const positions = new T.BufferAttribute(new Float32Array(6 * count), 3)
   positions.setUsage(T.DynamicDrawUsage)
   geo.setAttribute('position', positions)
+  const normal = new T.BufferAttribute(new Float32Array(count * 6), 3).setUsage(T.DynamicDrawUsage)
+  geo.setAttribute('normal', normal)
+  // A regular two-sided grid needs a single finite difference at each
+  // vertex. Avoid walking every triangle six times per vertex per frame.
+  const span = 3 * (cols + 1)
+  function clothNormals() {
+    const p = positions.array,
+      arr = normal.array
+    for (let face = 0; face < 2; face++) {
+      const winding = (face === 0) === sign >= 0 ? 1 : -1
+      let k = face * 3 * count
+      for (let j = 0; j <= rows; j++) {
+        const a = j > 0 ? -span : 0,
+          b = j < rows ? span : 0
+        for (let i = 0; i <= cols; i++, k += 3) {
+          const left = i > 0 ? k - 3 : k,
+            right = i < cols ? k + 3 : k
+          const ux = p[right] - p[left],
+            uy = p[right + 1] - p[left + 1],
+            uz = p[right + 2] - p[left + 2]
+          const vx = p[k + b] - p[k + a],
+            vy = p[k + b + 1] - p[k + a + 1],
+            vz = p[k + b + 2] - p[k + a + 2]
+          const x = vy * uz - vz * uy,
+            y = vz * ux - vx * uz,
+            z = vx * uy - vy * ux
+          const d = x * x + y * y + z * z
+          if (d > 1e-22) {
+            const mul = winding / Math.sqrt(d)
+            arr[k] = x * mul
+            arr[k + 1] = y * mul
+            arr[k + 2] = z * mul
+          } else {
+            arr[k] = arr[k + 1] = 0
+            arr[k + 2] = face === 0 ? 1 : -1
+          }
+        }
+      }
+    }
+    normal.needsUpdate = true
+  }
+  const folding = new Float32Array(count),
+    flutterScale = new Float32Array(count)
+  const sinU = new Float32Array(cols + 1),
+    cosU = new Float32Array(cols + 1)
+  for (let i = 0; i <= cols; i++) {
+    const u = i / cols
+    sinU[i] = sin(12 * u)
+    cosU[i] = cos(12 * u)
+    for (let j = 0; j <= rows; j++) {
+      const v = j / rows,
+        idx = j * (cols + 1) + i
+      folding[idx] = sin(u * ribs * PI + v * 3) * 0.025
+      flutterScale[idx] = sin(8 * u + 1.8 * v)
+    }
+  }
   const indices = [],
     color = [],
     uv = []
   const bulge = [],
     seam = []
   for (let i = 0; i <= cols; i++) {
-    bulge[i] = Math.pow(abs(sin((i / 6) * PI)), 0.6)
+    bulge[i] = Math.pow(abs(sin((i / steps) * PI)), 0.6)
     seam[i] = min(1, i, cols - i)
   }
   for (let face = 0; face < 2; face++) {
@@ -88,6 +157,7 @@ function makeWing(parent, sign, material) {
   geo.setAttribute('color', new T.Float32BufferAttribute(color, 3))
   geo.setAttribute('uv', new T.Float32BufferAttribute(uv, 2))
   const mesh = new T.Mesh(geo, material)
+  mesh.name = tail ? 'Leg wing' : 'Arm wing'
   mesh.frustumCulled = false
   mesh.castShadow = mesh.receiveShadow = true
   parent.add(mesh)
@@ -147,6 +217,8 @@ function makeWing(parent, sign, material) {
       const pressure = (0.047 + 0.03 * round) * full * (0.64 + 0.36 * pressureRatio)
       const binding = min(1, j * 0.65, (rows - j) * 0.5)
       // Centimetre-scale folds on a loose suit, millimetre-scale ripples at speed.
+      const sinV = sin(19 * v - time * 14),
+        cosV = cos(19 * v - time * 14)
       const flutter = sin(33 * v - time * 19) * 0.0035 + sin(21 * v - time * 11) * 0.002
       for (let i = 0; i <= cols; i++) {
         const u = i / cols
@@ -154,9 +226,8 @@ function makeWing(parent, sign, material) {
         const mid = 4 * u * (1 - u)
         let x = mix(inner.x, outer.x, u)
         let y = mix(inner.y, outer.y, u) - (tail ? 0.03 * mid * v : 0.021 * mid * (1 - full))
-        const folded = sin(u * ribs * PI + v * 3) * 0.025 * (1 - full)
-        const ripple =
-          (flutter * sin(8 * u + 1.8 * v) + 0.002 * sin(12 * u - time * 14 + 19 * v)) * full
+        const folded = folding[n] * (1 - full)
+        const ripple = (flutter * flutterScale[n] + 0.002 * (sinU[i] * cosV + cosU[i] * sinV)) * full
         let z =
           mix(inner.z, outer.z, u) +
           (tail ? 0.053 : 0.037) * (1 - 0.72 * collapse) +
@@ -176,21 +247,22 @@ function makeWing(parent, sign, material) {
       }
     }
     positions.needsUpdate = true
-    geo.computeVertexNormals()
+    clothNormals()
   }
 }
 
 // An arched, nine-cell ram-air canopy. The two skins have independent camber.
 // Steering the inflated wing deflects its tips and the attached line fan.
-function makeCanopy(root) {
+function makeCanopy(root, detail) {
   const rig = new T.Group(),
     sail = new T.Group()
   rig.name = 'Parachute'
   root.add(rig)
   rig.add(sail)
   const cells = 9,
-    nx = cells * 8,
-    nz = 24
+    strips = detail ? 16 : 8,
+    nx = cells * strips,
+    nz = detail ? 40 : 24
   const pos = [],
     rgb = [],
     index = []
@@ -219,7 +291,7 @@ function makeCanopy(root) {
         if (d > 0.14 && d < 0.241) c = white
         else if (d >= 0.241 && d < 0.32) c = bright
         if (t > 0.89 && t <= 0.92) c = bright
-        const ao = i % 8 ? 1 : 0.61
+        const ao = i % strips ? 0.955 + 0.045 * sin(t * 42 + x * 6) ** 2 : 0.58
         rgb.push(c.r * ao, c.g * ao, c.b * ao)
         if (i < nx && j < nz) {
           if (face === 1) index.push(k, l, l + 1, k, l + 1, k + 1)
@@ -229,7 +301,7 @@ function makeCanopy(root) {
     }
   }
   const offset = (nx + 1) * (nz + 1)
-  for (let i = 0; i <= nx; i += 8) {
+  for (let i = 0; i <= nx; i += strips) {
     for (let j = 0; j < nz; j++) {
       const a = i + j * (nx + 1),
         b = a + nx + 1
@@ -245,6 +317,7 @@ function makeCanopy(root) {
     geo,
     new T.MeshStandardMaterial({
       vertexColors: true,
+      name: 'Canopy ripstop',
       roughness: 0.59,
       side: T.DoubleSide,
     }),
@@ -301,8 +374,28 @@ function anchor(out, joint, parent, y = 0) {
   }
 }
 
-export async function createPilot() {
-  const { scene } = await new GLTFLoader().loadAsync('./pilot.glb')
+export async function createPilot(tier = 0) {
+  const loader = new GLTFLoader()
+  const detail = tier >= 2
+  const [base, high] = await Promise.all([
+    loader.loadAsync('./pilot.glb'),
+    detail ? loader.loadAsync('./pilot-hi.glb') : null,
+  ])
+  const scene = (high || base).scene
+  const swaps = []
+  if (high)
+    scene.traverse((node) => {
+      if (!node.isMesh) return
+      const far = base.scene.getObjectByName(node.name)
+      uvFor(far.geometry, 4)
+      swaps.push([node, node.geometry, far.geometry])
+    })
+  let close = true
+  function lod(distance) {
+    if (!detail || (close ? distance < 9 : distance > 7.9)) return
+    close = !close
+    for (const [mesh, near, far] of swaps) mesh.geometry = close ? near : far
+  }
   const root = new T.Group()
   root.name = 'Pilot'
   root.add(scene)
@@ -342,13 +435,13 @@ export async function createPilot() {
     rotation: bone.rotation.clone(),
     scale: bone.scale.clone(),
   }))
-  const sleeve = nylon(false)
+  const sleeve = nylon(false, detail)
   const panels = [
-    makeWing(pelvis, -1, sleeve),
-    makeWing(pelvis, 1, sleeve),
-    makeWing(pelvis, 0, nylon(true)),
+    makeWing(pelvis, -1, sleeve, detail),
+    makeWing(pelvis, 1, sleeve, detail),
+    makeWing(pelvis, 0, nylon(true, detail), detail),
   ]
-  const canopy = makeCanopy(root)
+  const canopy = makeCanopy(root, detail)
   const gravity = vec()
   const orientation = new T.Quaternion()
   let phase = 0
@@ -380,12 +473,16 @@ export async function createPilot() {
   function update({
     time = 0,
     dt = 0,
+    cycle,
+    exitTime = 0,
+    trim = 0,
     walk = 0,
     flight = 0,
     spread = 0,
     bank = 0,
     chute = 0,
     crashed = false,
+    stuntRate = 0,
     airspeed = 44,
   } = {}) {
     if (ragdoll) {
@@ -400,22 +497,26 @@ export async function createPilot() {
     const feet = 1 - min(1, flight + chute)
     const stride = walk * feet
     const breath = sin(time * 2.1)
-    phase += dt * 10.5 * min(1, walk * 1.5)
+    phase = cycle ?? phase + dt * 10.5 * min(1, walk * 1.5)
+    const push = sin(PI * min(1, exitTime / 0.68)) ** 2
+    const twist = max(-1, min(1, stuntRate * 0.13)) * spread
+    const dive = max(0, -trim) * flight
+    const pull = max(0, trim) * flight
     const swing = sin(phase)
     pelvis.position.y = (0.014 * cos(phase * 2) - 0.017) * stride
     pelvis.rotation.set(
-      -flight * PI * 0.5 + 0.058 * chute,
+      -flight * PI * 0.5 + 0.058 * chute - 0.162 * push,
       -0.113 * swing * stride,
       0.037 * cos(phase) * stride,
       'XYZ',
     )
     torso.rotation.set(
-      0.106 * flight - 0.111 * stride - 0.038 * feet + 0.008 * breath,
-      0.211 * swing * stride + 0.054 * bank * flight,
+      0.106 * flight + 0.095 * pull - 0.066 * dive - 0.111 * stride - 0.038 * feet + 0.008 * breath,
+      0.211 * swing * stride + 0.054 * bank * flight + 0.086 * twist,
       0.038 * bank * flight,
     )
     head.rotation.set(
-      0.842 * flight + 0.063 * feet + 0.02 * breath,
+      0.842 * flight + 0.2 * push + 0.115 * pull - 0.12 * dive + 0.063 * feet + 0.02 * breath,
       -0.255 * bank - 0.097 * swing * stride + feet * 0.08 * sin(0.6 * time),
       0.043 * bank,
     )
@@ -424,12 +525,17 @@ export async function createPilot() {
       const { sign: s, upper, fore, hand, thigh, calf, boot } = side
       const step = swing * s * stride
       const lift = max(0, s * cos(phase)) * stride
-      const steer = bank * s
+      const steer = (bank + twist * 0.75) * s
       const fold = flight * (1 - spread)
       thigh.rotation.set(
-        0.45 * step + 0.34 * lift + 0.21 * fold + 0.41 * chute + 0.041 * feet,
+        0.45 * step +
+          push * (0.22 + 0.34 * s) +
+          0.34 * lift +
+          0.21 * fold +
+          0.41 * chute +
+          0.041 * feet,
         -0.058 * s,
-        s * (0.052 + 0.439 * spread + 0.056 * chute),
+        s * (0.052 + (0.439 - 0.1 * dive) * spread + 0.056 * chute),
         'ZXY',
       )
       calf.rotation.x =
@@ -437,6 +543,7 @@ export async function createPilot() {
         0.73 * lift -
         0.18 * flight -
         0.31 * fold -
+        push * (0.34 + 0.18 * s) -
         0.61 * chute +
         0.049 * steer * flight
       boot.rotation.set(
@@ -445,9 +552,21 @@ export async function createPilot() {
         0,
       )
       upper.rotation.set(
-        -0.32 * step - 0.11 * feet - 0.12 * spread * steer - 0.14 * chute,
+        -0.32 * step -
+          0.3 * push -
+          0.16 * pull +
+          0.08 * dive -
+          0.11 * feet -
+          0.12 * spread * steer -
+          0.14 * chute,
         s * 0.077,
-        s * (0.166 + 0.017 * breath + 1.113 * spread + 0.45 * fold + 1.758 * chute),
+        s *
+          (0.166 +
+            0.017 * breath +
+            (1.113 - 0.19 * dive + 0.072 * pull - 0.145 * abs(twist) - 0.064 * twist * s) * spread +
+            0.52 * push +
+            0.45 * fold +
+            1.758 * chute),
         'ZXY',
       )
       fore.rotation.set(
@@ -462,5 +581,5 @@ export async function createPilot() {
     canopy(crashed ? 0 : chute, bank, time, sides)
   }
   update()
-  return { root, update, joints, refreshCloth }
+  return { root, update, joints, refreshCloth, lod }
 }

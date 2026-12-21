@@ -1,5 +1,5 @@
 import { launch, stepFlight } from './flight.js'
-import { clamp, starts } from './world.js'
+import { clamp, starts, smooth } from './world.js'
 
 export class Run {
   constructor(world, blocked = () => false) {
@@ -16,6 +16,8 @@ export class Run {
       yaw,
       speed: 0,
       walk: 0,
+      cycle: 0,
+      exitStride: 0,
       mode: 'walk',
       f: null,
       distance: 0,
@@ -65,7 +67,9 @@ export class Run {
       this.exploring = false
       this.f = launch(8 + Math.max(0, this.speed) * 0.45)
       this.f.yaw = this.yaw
-      this.walk = 0
+      // Carry the last footfall across the takeoff impulse. Its influence
+      // decays as the legs extend and the torso pitches into flight.
+      this.exitStride = this.walk
       return true
     }
     if (this.mode === 'air' && !this.f.opening && this.f.time > 0.75) {
@@ -74,7 +78,7 @@ export class Run {
     }
     return false
   }
-  step(dt, { turn = 0, forward = 0, run = false, brake = false } = {}) {
+  step(dt, { turn = 0, forward = 0, run = false, brake = false, stunt = false } = {}) {
     if (this.mode === 'walk') {
       this.yaw += turn * dt * 1.93
       const pace = forward * (run ? 5.8 : 3.35)
@@ -92,16 +96,19 @@ export class Run {
         this.speed = 0
       }
       this.walk += (clamp(Math.abs(this.speed) / 3.35) - this.walk) * (1 - Math.exp(-dt * 10))
+      this.cycle += dt * 10.5 * Math.min(1, this.walk * 1.5)
       this.probe()
     } else if (this.mode === 'air') {
       const f = this.f
       const yaw = f.yaw,
         pitch = f.pitch,
-        bank = f.bank
-      stepFlight(f, dt, { turn, pitch: brake ? 1 : -forward })
+        roll = f.bank * (1 - 0.76 * f.chute) + f.roll
+      stepFlight(f, dt, { turn, pitch: brake ? 1 : -forward, stunt })
+      this.walk = this.exitStride * (1 - smooth(0, 0.44, f.time))
+      this.cycle += dt * 10.5 * Math.min(1, this.walk * 1.5)
       this.turnRate = (f.yaw - yaw) / dt
       this.pitchRate = (f.pitch - pitch) / dt
-      this.rollRate = (f.bank - bank) / dt
+      this.rollRate = (f.bank * (1 - 0.76 * f.chute) + f.roll - roll) / dt
       this.yaw = f.yaw
       this.x += Math.sin(f.yaw) * f.speed * dt
       this.z -= Math.cos(f.yaw) * f.speed * dt

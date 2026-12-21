@@ -1,6 +1,8 @@
 // Deterministic boreal woodland. All branches, leaves, flowers and blades are
 // generated here. The atlas is painted once, before the first frame.
 import * as T from 'three'
+import { addGroves, crownFade } from './groves.js'
+import { addScree, pathCentre } from './scree.js'
 
 const clamp = (x) => Math.min(1, Math.max(0, x))
 function seeded(s) {
@@ -9,9 +11,9 @@ function seeded(s) {
 const TAU = Math.PI * 2
 const SLOTS = 8
 
-function treeAtlas(low) {
+function treeAtlas(level) {
   const rnd = seeded(29803)
-  const tile = low ? 160 : 256
+  const tile = [160, 256, 448, 512][level]
   const canvas = document.createElement('canvas')
   canvas.width = tile * SLOTS
   canvas.height = 2 * tile
@@ -339,8 +341,10 @@ export function forest({ height, shade, noise, starts }) {
   return { cells, collide, getColliders }
 }
 
-function treeBatches(scene, low, cells) {
-  const capacity = low ? 16600 : 34100
+function treeBatches(scene, level, cells, time) {
+  const fade = crownFade(level, false)
+  const capacity = [16600, 24700, 34100, 45300][level]
+  const low = !level
   const buffer = new T.InstancedInterleavedBuffer(new Float32Array(stride * capacity), stride)
   buffer.setUsage(T.DynamicDrawUsage)
   function batch(material, name) {
@@ -354,35 +358,43 @@ function treeBatches(scene, low, cells) {
     const mesh = new T.Mesh(geo, material)
     mesh.frustumCulled = false
     mesh.name = name
+    mesh.userData.flora = material.transparent ? 'shade' : 'billboard'
     geo.instanceCount = 0
     scene.add(mesh)
     return geo
   }
-  const mat = new T.MeshBasicMaterial({ map: treeAtlas(low), alphaTest: 0.31, side: T.DoubleSide })
+  const mat = new T.MeshBasicMaterial({ map: treeAtlas(level), alphaTest: 0.31, side: T.DoubleSide })
   // Cylindrical facing, with a small tilt to keep crowns visible on steep dives.
   // Mirror the painted key light as the player turns their back to the sun.
   mat.onBeforeCompile = (shader) => {
+    shader.uniforms.groveTime = time
     shader.vertexShader =
-      'attribute vec4 root,variation; varying vec3 tint;\n' +
+      'attribute vec4 root,variation; varying vec3 tint; varying float distant; uniform float groveTime;\n' +
       shader.vertexShader.replace(
         '#include <begin_vertex>',
         `
-      vec3 right=normalize(vec3(viewMatrix[0].x,0.,viewMatrix[2].x)+vec3(1e-5,0.,0.));
+      vec3 right=normalize(vec3(cameraPosition.z-root.z+1e-5,0.,root.x-cameraPosition.x));
       vec3 away=vec3(right.z,0.,-right.x);
       float tilt=clamp(normalize(cameraPosition-root.xyz).y-.46,0.,.53);
       float width=variation.w>4.5 ? .68 : .49;
       vec3 transformed=root.xyz+root.w*(right*position.x*width+
         vec3(0.,uv.y-.028,0.)+away*tilt*uv.y);
+      ${level ? fade.vertex : 'distant=1.;'}
+      float phase = dot(root.xz,vec2(.17,.28)) - groveTime*1.41;
+      transformed.xz += vec2(.008,.003)*sin(phase)*uv.y*uv.y*root.w;
+      if (distant==0.) transformed=root.xyz;
       float u=dot(right,vec3(-.78,.49,-.38))<0.?uv.x:1.-uv.x;
       vMapUv.x=(variation.w+u)/${SLOTS}.;
       tint=variation.rgb*mix(.56,1.15,smoothstep(.0,.94,uv.y));
       `,
       )
     shader.fragmentShader =
-      'varying vec3 tint;\n' +
+      'varying vec3 tint; varying float distant;\n' +
       shader.fragmentShader.replace(
         '#include <map_fragment>',
-        '#include <map_fragment>\ndiffuseColor.rgb*=tint;',
+        `${level ? fade.fragment : ''}
+        #include <map_fragment>
+        diffuseColor.rgb*=tint;`,
       )
   }
   const woodland = batch(mat, 'Spruce and birch')
@@ -459,7 +471,8 @@ function treeBatches(scene, low, cells) {
 
 // Bent, tapered ribbons with shaded bases. Wind is phased in world space so
 // flowers on a single stem move together and gusts travel across each ledge.
-function ledgeGarden(scene, { height, shade, starts, noise, low }) {
+function ledgeGarden(scene, { height, shade, starts, noise }, level) {
+  const segments = [2, 3, 5, 6][level]
   const wind = { value: 0 }
   const mat = new T.MeshBasicMaterial({ vertexColors: true, side: T.DoubleSide })
   mat.onBeforeCompile = (shader) => {
@@ -495,44 +508,62 @@ function ledgeGarden(scene, { height, shade, starts, noise, low }) {
     function stalk(x, y, z, h, w, u, v, angle, flower) {
       const dx = Math.sin(angle) * w,
         dz = Math.cos(angle) * w
-      const a = vertex(x - dx, y - 0.025, z - dz, 0.18, 0)
-      vertex(x + dx, y - 0.025, z + dz, 0.23, 0)
-      vertex(x + u * 0.37 - dx * 0.71, y + 0.61 * h, z + v * 0.37 - dz * 0.71, 0.67, h)
-      vertex(x + u * 0.37 + dx * 0.71, y + 0.61 * h, z + v * 0.37 + dz * 0.71, 0.88, h)
-      vertex(x + u, y + h, z + v, 1.14, h * 3)
-      indices.push(a, a + 1, a + 2, a + 2, a + 1, a + 3, a + 2, a + 3, a + 4)
-      if (!flower) return
+      let last
+      for (let i = 0; i < segments; i++) {
+        const t = i / segments
+        const a = x + u * t * t,
+          b = z + v * t * t
+        const width = flower ? 1 - t * 0.53 : Math.sqrt(1 - t * t)
+        const y1 = y + h * t * (1.27 - 0.27 * t) - 0.018 * (1 - t)
+        const j = vertex(a - dx * width, y1, b - dz * width, 0.18 + 0.85 * t, h * t * t * 3)
+        vertex(a + dx * width, y1, b + dz * width, 0.23 + 1.04 * t, h * t * t * 3)
+        if (i) indices.push(last, last + 1, j, j, last + 1, j + 1)
+        last = j
+      }
       x += u
       y += h
       z += v
+      const end = vertex(x, y, z, 1.17, h * 3)
+      indices.push(last, last + 1, end)
+      if (!flower) return
+      const r = 0.012 + rnd() * 0.015
+      color.setHex(0xf4bc50)
+      const base = vertex(x, y, z, 0.87, h * 3)
       color.setHex(flower)
-      const r = 0.009 + rnd() * 0.011
-      const base = vertex(x, y - r * 0.3, z, 0.72, h * 3)
       for (let i = 0; i < 5; i++) {
-        const t = (TAU * i) / 5
-        vertex(
-          x + r * Math.cos(t),
-          y + r * (0.55 + rnd()),
-          z + r * Math.sin(t),
-          0.95 + rnd() * 0.38,
-          h * 3,
-        )
-        indices.push(base, base + i + 1, base + ((i + 1) % 5) + 1)
+        const t = (TAU * i) / 5 + angle
+        const point = (d, f, k) =>
+          vertex(
+            x + Math.cos(t + d) * r * f,
+            y + r * k,
+            z + Math.sin(t + d) * r * f,
+            0.92 + 0.32 * k,
+            h * 3,
+          )
+        const j = point(-0.58, 0.67, 0.39)
+        point(0.58, 0.67, 0.36)
+        indices.push(base, j, j + 1)
+        if (level > 0) {
+          point(-0.28, 1, 0.68)
+          point(0.28, 1, 0.77)
+          const middle = point(0, 0.8, 0.42)
+          indices.push(j, j + 2, middle, j + 2, j + 3, middle, j + 3, j + 1, middle, j + 1, j, middle)
+        }
       }
     }
     // Wider scatter at the back of each shelf, close patches along the footpath.
-    for (let i = 0; i < (low ? 365 : 740); i++) {
+    for (let i = 0; i < [365, 625, 910, 1340][level]; i++) {
       const side = rnd() < 0.5 ? -1 : 1,
-        d = 0.99 + Math.pow(rnd(), 1.62) * 11
-      const x0 = site.x + side * d,
-        z0 = site.edge + 0.28 + Math.pow(rnd(), 1.28) * 15
+        d = 1.56 + Math.pow(rnd(), 1.62) * 11
+      const z0 = site.edge + 0.28 + Math.pow(rnd(), 1.28) * 15
+      const x0 = pathCentre(site, z0) + side * d
       const patch = noise(x0 * 0.53 + 4.7, z0 * 0.53 + 32)
       if (patch < 0.22) continue
       const light = 0.51 + 0.64 * shade(x0, z0)
       const green = sedges[Math.floor(rnd() * sedges.length)]
       const flower = rnd() < 0.17 ? petals[Math.floor(rnd() * petals.length)] : 0
       const size = (0.085 + 0.34 * patch) * (0.56 + rnd() * 0.77)
-      const blades = low ? 8 : 10
+      const blades = [8, 9, 10, 12][level]
       for (let j = 0; j < blades; j++) {
         const t = rnd() * TAU,
           r = 0.16 * Math.sqrt(rnd())
@@ -556,21 +587,28 @@ function ledgeGarden(scene, { height, shade, starts, noise, low }) {
     geometry.setAttribute('bend', new T.Float32BufferAttribute(flex, 1))
     geometry.setIndex(indices)
     const mesh = new T.Mesh(geometry, mat)
+    mesh.userData.flora = 'sedge'
     mesh.name = 'Alpine sedge • ' + site.name
     scene.add(mesh)
     gardens.push({ mesh, site })
   }
   return (x, z, t) => {
     wind.value = t
-    for (const { mesh, site } of gardens)
-      mesh.visible = (site.x - x) ** 2 + (site.z - z) ** 2 < 108 ** 2
+    for (const { mesh, site } of gardens) {
+      const d = (site.x - x) ** 2 + (site.z - z) ** 2
+      mesh.visible = d < 108 ** 2
+      if (mesh.visible) {
+        const n = mesh.geometry.index.count
+        mesh.geometry.setDrawRange(0, d < 26 ** 2 ? n : 3 * Math.floor(n / (d < 52 ** 2 ? 6 : 15)))
+      }
+    }
   }
 }
 
 // Mown turf. Two overlapping densities share one draw and one wind field.
 // Each 8 m square owns its seed. Only squares beyond the fully faded edges
 // enter or leave the buffer, even when a replay seeks backwards.
-function meadow(scene, { starts, height, shade, noise, low }) {
+function meadow(scene, { starts, height, shade, noise, low }, level) {
   const width = 8
   const outer = low ? 90 : 166
   const inner = low ? 156 : 315
@@ -581,9 +619,10 @@ function meadow(scene, { starts, height, shade, noise, low }) {
   geom.setAttribute('tuft', new T.InterleavedBufferAttribute(rows, 4, 0))
   geom.setAttribute('pigment', new T.InterleavedBufferAttribute(rows, 4, 4))
   const blades = [],
+    indices = [],
     colors = []
   const rand = seeded(481)
-  for (let i = 0; i < (low ? 6 : 8); i++) {
+  for (let i = 0; i < [6, 8, 8, 10][level]; i++) {
     const a = i * 2.39996,
       lean = 0.17 + rand() * 0.68
     const u = Math.cos(a),
@@ -591,20 +630,33 @@ function meadow(scene, { starts, height, shade, noise, low }) {
     const w = (low ? 0.077 : 0.059) * (0.7 + rand() * 0.5)
     const x = u * 0.35,
       z = v * 0.35
-    blades.push(
-      x - v * w,
-      0,
-      z + u * w,
-      x + v * w,
-      0,
-      z - u * w,
-      x + u * lean,
-      0.67 + rand() * 0.49,
-      z + v * lean,
-    )
+    const n = [1, 1, 2, 3][level]
+    const h = 0.67 + rand() * 0.49
     const sun = 0.95 + rand() * 0.48
-    colors.push(0.17, 0.21, 0.16, 0.25, 0.27, 0.21, sun, sun * 0.97, sun * 0.81)
+    let prev
+    for (let j = 0; j < n; j++) {
+      const k = j / n,
+        a = w * (1 - k * k)
+      const s = x + u * lean * k * k,
+        t = z + v * lean * k * k
+      const offset = blades.length / 3
+      blades.push(s - v * a, k * h, t + u * a, s + v * a, k * h, t - u * a)
+      colors.push(
+        0.17 + 0.61 * k,
+        0.21 + 0.68 * k,
+        0.16 + 0.53 * k,
+        0.25 + 0.82 * k,
+        0.27 + 0.94 * k,
+        0.21 + 0.61 * k,
+      )
+      if (j) indices.push(prev, prev + 1, offset, offset, prev + 1, offset + 1)
+      prev = offset
+    }
+    indices.push(prev, prev + 1, blades.length / 3)
+    blades.push(x + u * lean, h, z + v * lean)
+    colors.push(sun, sun * 0.97, sun * 0.81)
   }
+  geom.setIndex(indices)
   geom.setAttribute('position', new T.Float32BufferAttribute(blades, 3))
   geom.setAttribute('color', new T.Float32BufferAttribute(colors, 3))
   const mat = new T.MeshBasicMaterial({ vertexColors: true, side: T.DoubleSide })
@@ -629,6 +681,7 @@ function meadow(scene, { starts, height, shade, noise, low }) {
       )
   }
   const mesh = new T.Mesh(geom, mat)
+  mesh.userData.flora = 'meadow'
   mesh.name = 'Landing meadow'
   mesh.visible = mesh.frustumCulled = false
   geom.instanceCount = 0
@@ -700,9 +753,13 @@ function meadow(scene, { starts, height, shade, noise, low }) {
 
 export function addFlora(scene, world) {
   const { cells, collide, getColliders } = forest(world)
-  const draw = treeBatches(scene, world.low, cells)
-  const sway = ledgeGarden(scene, world)
-  const grass = meadow(scene, world)
+  const level = world.quality ?? (world.low ? 0 : 2)
+  const wind = { value: 0 }
+  const draw = treeBatches(scene, level, cells, wind)
+  const groves = addGroves(scene, level, cells, stride, wind)
+  const sway = ledgeGarden(scene, world, level)
+  const grass = meadow(scene, world, level)
+  const scree = addScree(scene, world, level)
   const { x, z } = world.starts[0]
   draw(x, z)
   sway(x, z, 0)
@@ -710,8 +767,11 @@ export function addFlora(scene, world) {
     collide,
     getColliders,
     update(camera, time = 0) {
-      const { x, z } = camera.position
+      const { x, y, z } = camera.position
+      wind.value = time
       draw(x, z)
+      groves(x, y, z)
+      scree(x, y, z)
       sway(x, z, time)
       grass(camera.position, time)
     },

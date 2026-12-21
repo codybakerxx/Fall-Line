@@ -1,4 +1,8 @@
 import './style.css'
+import { Orbit, Pad, chase } from './view.js'
+import { optics } from './finish.js'
+import { dress, skyAndStone } from './surfaces.js'
+import { cascades } from './cascades.js'
 import { createDebris } from './debris.js'
 import { FlightTape } from './replay.js'
 import { playback } from './player.js'
@@ -10,6 +14,7 @@ import { addLandscape } from './landscape.js'
 import { createPilot } from './pilot.js'
 import { addFlora } from './flora.js'
 import { addLandmarks } from './landmarks.js'
+import { MAX_BANK } from './flight.js'
 import { Run } from './run.js'
 import { Sound } from './audio.js'
 
@@ -17,10 +22,49 @@ const $ = (id) => document.getElementById(id)
 const stage = $('stage'),
   canvas = $('view')
 const touch = navigator.maxTouchPoints > 0 || matchMedia('(pointer:coarse)').matches
-const low = touch || (navigator.hardwareConcurrency || 6) < 5
+const look = new Orbit(),
+  padState = new Pad()
+const profiles = [
+  ['Low', 'Compact terrain and lightweight trees'],
+  ['Medium', 'Denser forest and HDR reflections'],
+  ['High', 'Detailed suit, rock scans and soft shadows'],
+  ['Ultra', 'Longer draw distances and finer shadows'],
+]
+const preference = (key, fallback) => {
+  try {
+    return localStorage.getItem('fall-line.' + key) ?? fallback
+  } catch {
+    return fallback
+  }
+}
+const save = (key, value) => {
+  try {
+    localStorage.setItem('fall-line.' + key, String(value))
+  } catch {}
+}
+const presetURL = new URL(location.href)
+const requested = Number(
+  presetURL.searchParams.get('detail') ??
+    preference('tier', touch ? 0 : (navigator.hardwareConcurrency || 6) < 5 ? 1 : 2),
+)
+const tier = Number.isInteger(requested) && profiles[requested] ? requested : 1
+const low = tier < 2
+let lens,
+  shadows,
+  statsVisible = preference('perf', '0') === '1'
+const counter = $('counter')
+counter.hidden = !statsVisible
+function togglePerf() {
+  statsVisible = !statsVisible
+  counter.hidden = !statsVisible
+  save('perf', +statsVisible)
+}
 const sound = new Sound()
 const tape = new FlightTape()
-let replayFrom, shadow, debris
+let replayFrom,
+  shadow,
+  debris,
+  lost = false
 const player = playback(tape, sound, closeReplay)
 const floor = (x, z) => run.floor(x, z)
 const fmt = (n) => Math.round(n).toLocaleString('en-US')
@@ -33,15 +77,14 @@ let impact = null,
 const impactEye = new T.Vector3()
 const startEye = new T.Vector3()
 const mist = new T.Group()
+let stuntTouch = null
 let mode = 'loading',
   elapsed = 0,
   head = false,
   mouse = null,
   stick = null,
   sx = 0,
-  sy = 0,
-  orbit = 0,
-  tilt = 0
+  sy = 0
 let last = 0,
   acc = 0,
   zoom = 0,
@@ -52,7 +95,7 @@ let last = 0,
   fps = 0,
   frames = 0
 let quality = 1,
-  cap = low ? 1.46 : 1.85
+  cap = [1.35, 1.55, 1.85, 2.2][tier]
 const pos = new T.Vector3(),
   target = new T.Vector3(),
   landing = new T.Vector3()
@@ -60,16 +103,24 @@ const setText = (el, text) => {
   if (el.textContent !== text) el.textContent = text
 }
 function resize() {
-  const w = canvas.clientWidth,
-    h = canvas.clientHeight
+  const w = Math.max(1, canvas.clientWidth),
+    h = Math.max(1, canvas.clientHeight)
   camera.aspect = w / h
-  const d = Math.min(cap, devicePixelRatio, Math.sqrt((low ? 1160000 : 2450000) / (w * h)))
+  stage.classList.toggle('compact', w < 530)
+  const d = Math.min(
+    cap,
+    devicePixelRatio,
+    Math.sqrt([920000, 1500000, 2450000, 4640000][tier] / (w * h)),
+  )
   renderer.setPixelRatio(Math.max(0.5, quality * d))
   renderer.setSize(w, h, false)
+  lens?.resize()
   camera.updateProjectionMatrix()
 }
 function clear() {
   keys.clear()
+  stuntTouch = null
+  $('stunt').classList.remove('held')
   sx = sy = 0
   stick = mouse = null
   $('stick').firstElementChild.style.transform = ''
@@ -81,14 +132,16 @@ function screen(name) {
   $('replay').hidden = name !== 'replay'
   $('hud').hidden = name !== 'play' || !!impact
   $('skip').hidden = name !== 'play' || !impact
-  $('overlay').hidden = !['pause', 'select', 'result'].includes(name)
+  $('overlay').hidden = !['pause', 'select', 'result', 'graphics'].includes(name)
   document.querySelector('.tools').hidden = name !== 'home' && name !== 'play'
+  $('settings').hidden = name !== 'home'
   $('menu').hidden = name !== 'play'
   $('cam').hidden = name !== 'play' || !!impact
-  $('loading').hidden = true
+  $('loading').hidden = !lost
   frozen = false
 }
 function place(i = run.index, home = false) {
+  sound.update(0, 0, false, 0)
   tape.reset()
   acc = 0
   impact?.dispose()
@@ -98,7 +151,8 @@ function place(i = run.index, home = false) {
   screen(home ? 'home' : 'play')
   if (!home) sound.start()
   head = false
-  orbit = tilt = zoom = 0
+  look.reset()
+  zoom = 0
   controlTime = elapsed
   $('current').textContent = $('viewpoint').textContent = starts[i].name
   $('elevation').textContent = fmt(starts[i].altitude) + ' m'
@@ -121,6 +175,68 @@ function dialog(name, kicker, title, html, actions) {
     $('buttons').append(b)
   })
   sound.update(0, 0, false, 0)
+}
+function graphics() {
+  overlayOrigin = mode
+  let pending = tier
+  dialog(
+    'graphics',
+    'Settings',
+    'Graphics',
+    profiles
+      .map(
+        ([name, desc], i) =>
+          '<button data-tier="' +
+          i +
+          '"><span>' +
+          name +
+          '<small>' +
+          desc +
+          '</small></span><span class="tick"></span></button>',
+      )
+      .join('') +
+      '<button id="perf">Frame rate <span></span></button><small id="reloadNote"></small>',
+    [
+      [
+        'Done',
+        () => {
+          if (tier === pending) {
+            back()
+            return
+          }
+          save('tier', pending)
+          presetURL.searchParams.set('detail', pending)
+          presetURL.searchParams.set('site', run.index)
+          location.replace(presetURL.href)
+        },
+      ],
+      ['Cancel', back],
+    ],
+  )
+  function refresh() {
+    document.querySelectorAll('[data-tier]').forEach((b, i) => {
+      b.classList.toggle('selected', i === pending)
+      b.setAttribute('aria-pressed', i === pending)
+      b.lastElementChild.textContent = i === pending ? '✓' : ''
+      b.onclick = () => {
+        pending = i
+        refresh()
+      }
+    })
+    $('perf').lastElementChild.textContent = statsVisible ? 'On' : 'Off'
+    $('buttons').firstElementChild.textContent = pending === tier ? 'Done' : 'Apply & reload'
+    $('reloadNote').textContent =
+      pending === tier
+        ? 'Resolution adjusts to maintain frame rate.'
+        : overlayOrigin === 'home'
+          ? 'Loads this mountain with the new settings.'
+          : 'Reloading ends this flight and clears its replay.'
+  }
+  $('perf').onclick = () => {
+    togglePerf()
+    refresh()
+  }
+  refresh()
 }
 function select() {
   overlayOrigin = mode
@@ -190,22 +306,43 @@ function pause() {
     starts[run.index].name,
     'Paused',
     rows(
-      touch
+      padState.connected
         ? [
-            ['Walk or fly', 'Left stick'],
-            ['Look around', 'Drag the view'],
-            ['Dive / pull up', 'Stick up / down'],
-            ['Jump / canopy', 'Orange button'],
+            ['Move / look', 'Left / right stick'],
+            ['Jump / canopy', 'A'],
+            ['View / center', 'Y / R3'],
+            ['Hold bumper + ← →', 'Barrel roll'],
+            ['Bumper + ↓', 'Invert / recover'],
+            ['Bumper + ↑', 'Tornado dive'],
           ]
-        : [
-            ['Move / turn', 'W S / A D'],
-            ['Sprint / look', 'Shift / drag'],
-            ['Dive / pull up', 'W / S'],
-            ['Jump / canopy', 'Space'],
-            ['Camera / restart', 'C / R'],
-          ],
+        : touch
+          ? [
+              ['Walk or fly', 'Left stick'],
+              ['Look around', 'Drag the view'],
+              ['Dive / pull up', 'Stick up / down'],
+              ['Jump / canopy', 'Orange button'],
+              ['Hold Stunt + ← →', 'Barrel roll'],
+              ['Stunt + ↓', 'Invert / recover'],
+              ['Stunt + ↑', 'Tornado dive'],
+            ]
+          : [
+              ['Move / turn', 'W S / A D'],
+              ['Sprint / look', 'Shift / drag'],
+              ['Dive / pull up', 'W / S'],
+              ['Jump / canopy', 'Space'],
+              ['View / center / restart', 'C / F / R'],
+              ['Shift + A or D', 'Barrel roll'],
+              ['Shift + S', 'Invert / recover'],
+              ['Shift + W', 'Tornado dive'],
+            ],
     ),
-    [['Resume', resume], ...replayButton(), ['Restart', () => place()], ['Launch sites', select]],
+    [
+      ['Resume', resume],
+      ...replayButton(),
+      ['Restart', () => place()],
+      ['Launch sites', select],
+      ['Graphics', graphics],
+    ],
   )
 }
 function resume() {
@@ -214,7 +351,7 @@ function resume() {
   last = performance.now()
 }
 function back() {
-  if (mode === 'select') {
+  if (mode === 'select' || mode === 'graphics') {
     if (overlayOrigin === 'pause') {
       screen('play')
       pause()
@@ -248,7 +385,7 @@ function result() {
         tape.reset()
         run.explore()
         currentHelp = ''
-        orbit = tilt = 0
+        look.reset()
         controlTime = elapsed
         resume()
       },
@@ -272,28 +409,68 @@ function action() {
   }
   if (run.action()) {
     controlTime = elapsed
-    // Ignore the walk input that triggered an exit. Keep steering on deployment.
+    // Preserve the held stick and the free-look angles during the leap.
     if (!run.f.opening) {
       tape.reset(elapsed)
       tape.record(run, true)
-      // The takeoff stick re-centres while the thumb is still touching the screen.
-      keys.clear()
-      sx = sy = 0
-      $('stick').firstElementChild.style.transform = ''
     }
-    orbit = tilt = 0
     sound.event(run.f.opening ? 'deploy' : 'jump')
   }
 }
 function switchCam() {
   if (impact) return
   head = !head
-  orbit = tilt = 0
+}
+function pollPad(dt) {
+  let active = null
+  try {
+    active = navigator.getGamepads?.().find((p) => p?.connected && p.axes.length >= 4)
+  } catch {
+    /* A gamepad may be disabled by the embedding page. */
+  }
+  padState.read(active)
+  if (!active) return
+  const p = padState
+  if (mode === 'play' || mode === 'replay') {
+    const dx = 3.65 * dt * p.rx,
+      dy = 3.25 * dt * p.ry
+    if (mode === 'replay') {
+      if (dx || dy) player.rotate(dx, dy)
+      if (p.pressed(0)) player.key('Space')
+      if (p.pressed(3)) player.key('KeyC')
+      if (p.pressed(1) || p.pressed(9)) closeReplay()
+      return
+    }
+    look.drag(dx, dy)
+    if (p.pressed(11)) look.center()
+    if (p.pressed(0)) action()
+    if (p.pressed(9)) pause()
+    if (p.pressed(3)) switchCam()
+  } else {
+    if (!p.down) return
+    const buttons = Array.from(
+      document.querySelectorAll(mode === 'home' ? '#home button,.tools button' : '#overlay button'),
+    ).filter((b) => !b.hidden && b.offsetHeight)
+    if (p.pressed(12) || p.pressed(13) || p.pressed(14) || p.pressed(15)) {
+      const delta = p.pressed(12) || p.pressed(14) ? -1 : 1
+      const i = buttons.indexOf(document.activeElement)
+      buttons[i < 0 ? 0 : (i + delta + buttons.length) % buttons.length]?.focus()
+    }
+    if (p.pressed(1) || p.pressed(9)) back()
+    if (p.pressed(0)) {
+      if (buttons.includes(document.activeElement)) document.activeElement.click()
+      else if (mode === 'pause') resume()
+      else if (mode === 'select' || mode === 'graphics') buttons.find((b) => b.id !== 'back')?.click()
+      else action()
+    }
+  }
 }
 function controls() {
   stage.classList.toggle('touchDevice', touch)
+  stage.classList.toggle('compact', canvas.clientWidth < 530)
   $('enter').onclick = $('skip').onclick = () => place()
   $('choose').onclick = select
+  $('settings').onclick = graphics
   $('back').onclick = back
   $('menu').onclick = pause
   $('cam').onclick = switchCam
@@ -314,6 +491,11 @@ function controls() {
   addEventListener('keydown', (e) => {
     if (e.metaKey || e.ctrlKey || e.altKey || e.repeat) return
     const k = e.code
+    if (k === 'F3') {
+      e.preventDefault()
+      togglePerf()
+      return
+    }
     if (k === 'Tab') return
     if (mode === 'replay') {
       if (k === 'Space' || k.startsWith('Arrow') || k === 'Home' || k === 'End') e.preventDefault()
@@ -335,6 +517,7 @@ function controls() {
       place()
       return
     }
+    if (k === 'KeyF' && mode === 'play') look.center()
     if (k === 'KeyC' && mode === 'play') switchCam()
     if (k === 'Space' || k === 'Enter') {
       action()
@@ -376,21 +559,46 @@ function controls() {
     pad.firstElementChild.style.transform = ''
   }
   $('jump').onclick = action
+  const trick = $('stunt')
+  trick.onpointerdown = (e) => {
+    e.preventDefault()
+    stuntTouch = e.pointerId
+    trick.setPointerCapture(e.pointerId)
+    trick.classList.add('held')
+  }
+  trick.onpointercancel =
+    trick.onlostpointercapture =
+    trick.onpointerup =
+      (e) => {
+        if (e.pointerId !== stuntTouch) return
+        stuntTouch = null
+        trick.classList.remove('held')
+      }
+  let lastTap = 0,
+    tapX,
+    tapY
   canvas.onpointerdown = (e) => {
     if (mode !== 'play' && mode !== 'replay') return
+    if (
+      mode === 'play' &&
+      e.timeStamp - lastTap < 310 &&
+      Math.hypot(e.clientX - tapX, e.clientY - tapY) < 20
+    )
+      look.center()
+    lastTap = e.timeStamp
+    tapX = e.clientX
+    tapY = e.clientY
     mouse = { id: e.pointerId, x: e.clientX, y: e.clientY }
     canvas.setPointerCapture(e.pointerId)
   }
   canvas.onpointermove = (e) => {
     if (mouse?.id !== e.pointerId) return
-    const dx = (e.clientX - mouse.x) * 0.005,
-      dy = (e.clientY - mouse.y) * 0.004
+    if (Math.hypot(e.clientX - tapX, e.clientY - tapY) > 7) lastTap = -Infinity
+    const gain = e.pointerType === 'touch' ? 0.008 : 0.005
+    const dx = (e.clientX - mouse.x) * gain,
+      dy = (e.clientY - mouse.y) * gain
     if (mode === 'replay') player.rotate(dx, dy)
-    else {
-      if (run.mode === 'walk') run.yaw += dx
-      else orbit += dx
-      tilt = clamp(tilt - dy, -0.82, 0.68)
-    }
+    else look.drag(dx, dy)
     mouse.x = e.clientX
     mouse.y = e.clientY
   }
@@ -488,24 +696,43 @@ function tick(dt) {
     return
   }
   const press = (...codes) => (codes.some((k) => keys.has(k)) ? 1 : 0)
-  const turn = clamp(sx + press('KeyD', 'ArrowRight') - press('KeyA', 'ArrowLeft'), -1, 1)
-  const forward = clamp(sy + press('KeyW', 'ArrowUp') - press('KeyS', 'ArrowDown'), -1, 1)
+  const turn = clamp(
+    sx + padState.x + press('KeyD', 'ArrowRight') - press('KeyA', 'ArrowLeft'),
+    -1,
+    1,
+  )
+  const forward = clamp(
+    sy + padState.y + press('KeyW', 'ArrowUp') - press('KeyS', 'ArrowDown'),
+    -1,
+    1,
+  )
+  const modifier = padState.bumper || !!press('ShiftLeft', 'ShiftRight')
   acc += dt
   while (acc >= 1 / 120) {
-    run.step(1 / 120, { turn, forward, run: press('ShiftLeft', 'ShiftRight') })
+    run.step(1 / 120, { turn, forward, run: modifier, stunt: modifier || stuntTouch !== null })
     if (run.f) tape.record(run, run.mode !== 'air')
     acc -= 1 / 120
   }
   if (run.mode === 'crashed' && Impact) {
     // Keep the final animated pose, then let rigid bodies take control.
     pilot.root.position.set(run.x, run.contactY ?? run.y, run.z)
-    pilot.root.rotation.set(run.f.pitch, -run.yaw, -run.f.bank * (1 - 0.76 * run.f.chute), 'YXZ')
+    pilot.root.rotation.set(
+      run.f.pitch,
+      -run.yaw,
+      -run.f.bank * (1 - 0.76 * run.f.chute) - run.f.roll,
+      'YXZ',
+    )
     pilot.update({
       time: elapsed,
+      cycle: run.cycle,
+      walk: run.walk,
+      exitTime: run.f.time,
+      trim: run.f.trim,
       airspeed: run.speed,
       flight: run.f.flight,
       spread: run.f.spread,
-      bank: run.f.bank / 1.1,
+      bank: run.f.bank / MAX_BANK,
+      stuntRate: run.f.stuntRate,
       chute: run.f.chute,
     })
     startEye.subVectors(camera.position, pilot.root.position)
@@ -536,7 +763,11 @@ function hud() {
         ? 'Parachute'
         : f.time < 1
           ? 'Exit'
-          : 'Wingsuit'
+          : f.stunt
+            ? { roll: 'Barrel roll', flip: 'Half roll', tornado: 'Tornado' }[f.stunt]
+            : f.inverted
+              ? 'Inverted'
+              : 'Wingsuit'
       : run.exploring
         ? 'Explore'
         : starts[run.index].name,
@@ -545,7 +776,7 @@ function hud() {
   setText($('alt'), fmt(h))
   setText($('heightUnit'), air ? 'm clearance' : 'm above sea')
   setText($('ratio'), air ? (f.vy < -0.1 ? Math.min(9.9, f.speed / -f.vy).toFixed(1) : '–') : '')
-  document.querySelector('.glide').hidden = !air
+  document.querySelector('.glide').hidden = !air || f.time < 1
   const hint = $('hint')
   const message = !air
     ? run.ready
@@ -565,16 +796,45 @@ function hud() {
       ? touch
         ? 'Tap Deploy to open your parachute'
         : 'Space to open your parachute'
-      : elapsed - controlTime < 4.5
-        ? open
-          ? touch
+      : !open && f.time < 1.3
+        ? ''
+        : elapsed - controlTime < 4.5
+          ? open
+            ? touch
+              ? 'Pull back to flare'
+              : 'Hold S to flare'
+            : touch
+              ? 'Stick up to dive · Down to pull up'
+              : 'Glide with the keys released'
+          : ''
+  const stuntHeld =
+    stuntTouch !== null || padState.bumper || keys.has('ShiftLeft') || keys.has('ShiftRight')
+  const stuntsAvailable = air && !open && f.spread > 0.95
+  hint.classList.toggle('clear', !stuntsAvailable)
+  $('stunt').hidden = !stuntsAvailable
+  const gamepad = padState.connected
+  const controlsHint =
+    stuntsAvailable && stuntHeld && !f.stunt
+      ? '← → Roll · ↓ Flip · ↑ Tornado'
+      : stuntsAvailable && f.inverted
+        ? touch
+          ? 'Inverted · Stunt + ↓ to recover'
+          : 'Controls reversed · ' + (gamepad ? 'Bumper + ↓' : 'Shift + S') + ' to recover'
+        : message
+  const padHint = gamepad
+    ? !air && run.ready
+      ? 'A to jump'
+      : danger
+        ? 'A to open your parachute'
+        : air && elapsed - controlTime < 4.5 && !stuntHeld && !f.inverted
+          ? open
             ? 'Pull back to flare'
-            : 'Hold S to flare'
-          : touch
-            ? 'Stick up to dive · Down to pull up'
-            : 'Glide with the keys released'
-        : ''
-  setText(hint, message)
+            : f.time > 1.3
+              ? 'Center the left stick to glide'
+              : ''
+          : null
+    : null
+  setText(hint, danger ? padHint || message : padHint || controlsHint)
   hint.classList.toggle('urgent', !!danger)
   $('jump').hidden = open || (run.exploring && !run.ready)
   $('jump').classList.toggle('wait', !air && !run.ready)
@@ -585,8 +845,8 @@ function hud() {
       : run.exploring && !run.ready
         ? 'exploring'
         : 'walking'
-  if (currentHelp !== state) {
-    currentHelp = state
+  if (currentHelp !== state + gamepad) {
+    currentHelp = state + gamepad
     const items = air
       ? [
           ['A D', 'Steer'],
@@ -598,8 +858,14 @@ function hud() {
           ['A D', 'Turn'],
           ['Shift', 'Run'],
         ]
+    if (air && !open) items.push(['Shift', 'Stunt'])
     if (state === 'exploring') items.push(['R', 'Return'])
     else if (!open) items.push(['Space', air ? 'Deploy' : 'Jump'])
+    if (gamepad) {
+      items.length = 0
+      items.push(['L', air ? 'Fly' : 'Move'], ['R', 'Look'], ['Y', 'View'])
+      if (!open) items.push(['LB', air ? 'Stunt' : 'Run'], ['A', air ? 'Deploy' : 'Jump'])
+    }
     $('help').innerHTML = items
       .map(
         ([k, t]) =>
@@ -641,7 +907,7 @@ function render(dt) {
     observeImpact(dt)
     return
   }
-  const home = mode === 'home' || (mode === 'select' && overlayOrigin === 'home')
+  const home = mode === 'home' || (['select', 'graphics'].includes(mode) && overlayOrigin === 'home')
   const f = run.f,
     fly = f?.flight || 0,
     chute = f?.chute || 0,
@@ -651,75 +917,88 @@ function render(dt) {
   pos.set(run.x, run.y, run.z)
   pilot.root.visible = !head || home
   pilot.root.position.copy(pos)
-  pilot.root.rotation.set(pitch, -run.yaw, -bank * (1 - 0.76 * chute), 'YXZ')
+  pilot.root.rotation.set(pitch, -run.yaw, -bank * (1 - 0.76 * chute) - (f?.roll || 0), 'YXZ')
   pilot.update({
     time: elapsed,
     dt,
     walk: run.walk,
+    exitTime: f?.time,
+    cycle: run.cycle,
+    trim: f?.trim,
     airspeed: run.speed,
     flight: fly,
     spread: f?.spread || 0,
-    bank: bank / 1.1,
+    stuntRate: f?.stuntRate || 0,
+    bank: bank / MAX_BANK,
     chute,
     crashed: run.mode === 'crashed',
   })
-  if (!mouse && f) {
-    tilt *= Math.exp(-3 * dt)
-    orbit *= Math.exp(-4 * dt)
-  }
+  look.update(dt)
   const introSwing = home ? Math.sin(elapsed * 0.133) * 0.027 : 0
-  const yaw = run.yaw + orbit + introSwing - (home ? 0.18 * narrow : 0)
+  const yaw = run.yaw + look.yaw + introSwing - (home ? 0.18 * narrow : 0)
   const dy = home
     ? -0.378 - 0.078 * narrow + Math.sin(elapsed * 0.17) * 0.012
-    : clamp((head ? -0.16 : -0.39) + pitch * 0.71 - 0.105 * fly + tilt, -1.42, 0.83)
-  zoom = mix(zoom, clamp((run.speed - 15) / 40), 1 - Math.exp(-3.1 * dt))
-  camera.fov = home ? 66 + 9 * narrow : (head ? 79 : 63) + zoom * 12 + 14 * narrow
+    : (head ? -0.16 : -0.39) + pitch * 0.71 - 0.105 * fly + look.pitch
+  zoom = mix(zoom, smooth(14, 77, run.speed), 1 - Math.exp(-3.1 * dt))
+  camera.fov = home ? 66 + 9 * narrow : (head ? 79 : 63) + zoom * 19 + 14 * narrow
   camera.updateProjectionMatrix()
   if (head && !home) {
     camera.position.copy(pos)
     camera.position.y += 0.71 * (1 - fly) + 0.18 * fly
-    camera.rotation.set(dy, -yaw, -bank * 0.65, 'YXZ')
+    camera.rotation.set(dy, -yaw, -bank * 0.65 - (f?.roll || 0), 'YXZ')
   } else {
     const dist = home
       ? 3.72 + 1.05 * narrow
-      : 4.2 - 0.24 * fly + chute * 5.55 + narrow * (0.84 + 1.25 * fly + 2 * chute)
-    const l = dist * Math.cos(dy)
-    camera.position.set(
-      pos.x - Math.sin(yaw) * l,
-      pos.y - dist * Math.sin(dy),
-      pos.z + Math.cos(yaw) * l,
-    )
-    // Avoid putting the chase view inside a cliff on steep exits.
-    for (let k = 1; k <= 6; k++) {
-      const u = k / 6
-      const ground = run.floor(mix(pos.x, camera.position.x, u), mix(pos.z, camera.position.z, u))
-      camera.position.y = Math.max(camera.position.y, pos.y + (ground + 0.3 - pos.y) / u)
+      : 4.2 - 1.08 * fly + chute * 5.55 + narrow * (0.84 + 1.25 * fly + 2 * chute)
+    if (!home) chase(camera, pos, yaw, dy, dist, floor)
+    else {
+      const l = dist * Math.cos(dy)
+      camera.position.set(
+        pos.x - Math.sin(yaw) * l,
+        pos.y - dist * Math.sin(dy),
+        pos.z + Math.cos(yaw) * l,
+      )
+      // Avoid putting the chase view inside a cliff on steep exits.
+      for (let k = 1; k <= 6; k++) {
+        const u = k / 6
+        const ground = run.floor(mix(pos.x, camera.position.x, u), mix(pos.z, camera.position.z, u))
+        camera.position.y = Math.max(camera.position.y, pos.y + (ground + 0.3 - pos.y) / u)
+      }
+      target.copy(pos)
+      if (home) target.x -= dist * 0.225 * camera.aspect * (1 - smooth(0.22, 0.6, narrow))
+      camera.lookAt(target)
     }
-    target.copy(pos)
-    if (home) target.x -= dist * 0.225 * camera.aspect * (1 - smooth(0.22, 0.6, narrow))
-    camera.lookAt(target)
-    camera.rotateX(home ? 0.128 + 0.014 * narrow : 0.126 + 0.1 * chute + 0.062 * fly)
-    camera.rotateZ(-bank * 0.24)
+    camera.rotateX(home ? 0.128 + 0.014 * narrow : 0.126 + 0.1 * chute + 0.024 * fly)
+    camera.rotateZ(-bank * 0.24 - 0.093 * Math.sin(f?.roll || 0))
+  }
+  if (f && !home) {
+    // Small angular buffet, never displace the collision body.
+    const force = zoom * (0.0011 + 0.0024 * zoom + 0.0018 * (1 - smooth(4, 80, run.clearance))) * fly
+    camera.rotateX(force * (Math.sin(elapsed * 32) + 0.57 * Math.sin(elapsed * 65)))
+    camera.rotateY(force * (Math.sin(elapsed * 25) + 0.4 * Math.sin(elapsed * 41)))
   }
   camera.updateMatrixWorld()
   if (mode === 'play') hud()
   drawWorld(pos, elapsed)
 }
-function drawWorld(point, time) {
+function drawWorld(point, time, speed = impact ? 0 : run.speed) {
   landscape(camera, time, point)
   town.update(time, camera)
-  bridge.update(time)
+  bridge.update(time, camera)
   flora.update(camera, time)
   debris(tape, mode === 'replay' ? time - tape.start : tape.duration)
+  pilot.lod(camera.position.distanceTo(pilot.root.position))
   shadow.draw()
-  renderer.render(scene, camera)
+  shadows.draw(point)
+  lens.render(smooth(22, 78, speed))
 }
 function loop(now) {
   requestAnimationFrame(loop)
-  if (document.hidden) return
+  if (document.hidden || lost) return
   const raw = (now - last) * 0.001,
     dt = clamp(raw, 0, 0.15)
   last = now
+  pollPad(dt)
   if (mode === 'replay') {
     const frame = player.update(dt, camera, pilot, floor)
     if (frame) {
@@ -728,7 +1007,7 @@ function loop(now) {
         mist.position.set(tape.splash.x, 0.035, tape.splash.z)
         animateSplash(frame.t - tape.splash.t)
       }
-      drawWorld(pilot.root.position, frame.clock)
+      drawWorld(pilot.root.position, frame.clock, frame.speed)
     }
     return
   }
@@ -742,7 +1021,9 @@ function loop(now) {
       elapsed += dt
       if (mode === 'play') tick(dt)
     }
-    sound.update(impact?.speed ?? run.speed, run.walk, mode === 'play', dt, {
+    sound.update(impact?.speed ?? run.speed, run.f ? 0 : run.walk, mode === 'play', dt, {
+      roll: run.f?.roll || 0,
+      stuntRate: impact ? 0 : run.f?.stuntRate || 0,
       bank: run.f?.bank || 0,
       chute: impact ? 0 : run.f?.chute || 0,
       spread: impact ? 0 : run.f?.spread || 0,
@@ -754,9 +1035,25 @@ function loop(now) {
       frames++
     }
     if (fps > 1.2) {
+      counter.textContent =
+        profiles[tier][0] +
+        '  ·  ' +
+        Math.round(frames / fps) +
+        ' FPS  ·  ' +
+        canvas.width +
+        ' × ' +
+        canvas.height
       const newQ = clamp(
         quality *
-          (frames / fps < 10 ? 0.65 : frames / fps < 32 ? 0.86 : frames / fps > 55 ? 1.06 : 1),
+          (frames / fps < 10
+            ? 0.65
+            : frames / fps < 32
+              ? 0.86
+              : frames / fps < 51
+                ? 0.948
+                : frames / fps > 58
+                  ? 1.032
+                  : 1),
         0.72,
         1,
       )
@@ -773,15 +1070,40 @@ function loop(now) {
 async function start() {
   renderer = new T.WebGLRenderer({
     canvas,
-    antialias: !low,
+    antialias: tier === 1,
     powerPreference: 'high-performance',
     alpha: false,
   })
+  // Context loss can occur when a mobile browser backgrounds the tab or
+  // evicts render targets. Pause flight immediately and rebuild all passes.
+  canvas.addEventListener('webglcontextlost', (e) => {
+    e.preventDefault()
+    lost = true
+    pause()
+    $('loading').hidden = false
+    $('progress').textContent = 'Restoring graphics'
+    $('recover').hidden = false
+  })
+  canvas.addEventListener('webglcontextrestored', () => {
+    lost = false
+    frozen = false
+    quality = 0.72
+    resize()
+    shadows?.invalidate()
+    player.redraw()
+    last = performance.now()
+    $('recover').hidden = true
+    $('loading').hidden = mode !== 'loading'
+  })
   renderer.debug.onShaderError = (gl, program, vs, fs) => {
-    const reason = gl.getShaderInfoLog(vs) + ' ' + gl.getShaderInfoLog(fs)
+    const reason =
+      gl.getShaderInfoLog(vs) + ' ' + gl.getShaderInfoLog(fs) + ' ' + gl.getProgramInfoLog(program)
     console.error(reason)
     throw Error('Shader error ' + reason)
   }
+  renderer.outputColorSpace = T.SRGBColorSpace
+  renderer.toneMapping = T.ACESFilmicToneMapping
+  renderer.toneMappingExposure = 1.04
   scene = new T.Scene()
   scene.background = new T.Color(0xbed4e4)
   scene.fog = new T.FogExp2(0x879fac, 0.000325)
@@ -792,11 +1114,13 @@ async function start() {
     player.redraw()
     frozen = false
   })
-  const sky = new T.HemisphereLight(0xe7f5ff, 0xc8bba6, 2.32)
+  lens = optics(renderer, scene, camera, tier)
+  const lighting = skyAndStone(tier, scene)
+  const sky = new T.HemisphereLight(0xe7f5ff, 0xc8bba6, tier ? 1.91 : 2.29)
   const sun = new T.DirectionalLight(0xffdfae, 3.15)
   sun.position.set(-0.78, 0.49, -0.38)
   scene.add(sky, sun)
-  const loading = createPilot()
+  const loading = createPilot(tier)
   createSplash()
   // Preload physics in parallel so the large WASM module never stalls an exit.
   const ready = import('./impact.js')
@@ -806,29 +1130,47 @@ async function start() {
     })
     .catch((e) => console.warn('Impact effects unavailable', e))
   await next()
-  world = terrain(low)
+  world = terrain(low, tier)
   $('progress').textContent = 'Carving the valley'
   await next()
   pilot = await loading
   debris = createDebris(scene, world)
   shadow = pilotShadow(renderer, pilot, world)
+  const stone = await lighting
+  shadows = cascades(renderer, scene, tier)
+  shadow.glsl = shadows.glsl
+  Object.assign(shadow.uniforms, stone, shadows.uniforms)
   landscape = addLandscape(scene, world, shadow)
   await next()
   $('progress').textContent = 'Preparing the exit'
   town = addLandmarks(scene, world)
   bridge = addBridge(scene, world)
+  await next()
   flora = addFlora(scene, world)
   await ready
+  $('progress').textContent = 'Lighting the ridge'
+  await next()
   scene.add(pilot.root)
+  dress(scene, tier, stone)
+  shadows.bind(pilot)
   run = new Run(
     world,
     (x, y, z) => town.collide(x, y, z) || bridge.collide(x, y, z) || flora.collide(x, y, z),
   )
   controls()
-  place(0, true)
+  place(
+    starts[Number(presetURL.searchParams.get('site'))]
+      ? Number(presetURL.searchParams.get('site'))
+      : 0,
+    true,
+  )
   render(0)
   last = performance.now()
   requestAnimationFrame(loop)
+}
+$('recover').onclick = () => {
+  presetURL.searchParams.set('detail', 0)
+  location.replace(presetURL.href)
 }
 start().catch((err) => {
   console.error(err)
@@ -838,5 +1180,6 @@ start().catch((err) => {
   $('progress').textContent = err.message.includes('WebGL')
     ? 'WebGL 2 is required. Enable hardware acceleration or open in Safari or Chrome.'
     : 'Unable to load the game. ' + err.message
-  $('loading').querySelector('i').remove()
+  $('loading').querySelector('i')?.remove()
+  $('recover').hidden = false
 })

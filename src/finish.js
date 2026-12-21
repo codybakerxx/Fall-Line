@@ -1,0 +1,113 @@
+import * as T from 'three'
+import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js'
+
+// Linear HDR through the atmosphere and all lens effects. The last pass
+// is the only one to apply ACES and the display transfer function.
+export function optics(renderer, scene, camera, tier) {
+  if (tier < 2 || !renderer.extensions.has('EXT_color_buffer_float'))
+    return {
+      resize() {},
+      render() {
+        renderer.render(scene, camera)
+      },
+    }
+  const target = new T.WebGLRenderTarget(1, 1, {
+    type: T.HalfFloatType,
+    depthTexture: new T.DepthTexture(1, 1, T.UnsignedIntType),
+  })
+  const uniforms = {
+    screenColor: { value: target.texture },
+    depthMap: { value: target.depthTexture },
+    pixel: { value: new T.Vector2() },
+    clipPlane: { value: new T.Vector2(camera.near, camera.far) },
+    motion: { value: 0 },
+    focal: { value: 1 },
+  }
+  const pass = new FullScreenQuad(
+    new T.ShaderMaterial({
+      uniforms,
+      defines: { SAMPLES: tier === 3 ? 12 : 8, SHUTTER: tier === 3 ? 8 : 5 },
+      depthTest: false,
+      depthWrite: false,
+      vertexShader: `
+      varying vec2 st;
+      void main(){st=uv;gl_Position=vec4(position.xy,0.,1.);}`,
+      fragmentShader: `
+      varying vec2 st;
+      uniform sampler2D screenColor,depthMap;
+      uniform vec2 clipPlane,pixel;
+      uniform float motion,focal;
+      float distanceAt(vec2 p){
+        float b=texture2D(depthMap,p).r;
+        return clipPlane.x/(1.-b*(1.-clipPlane.x/clipPlane.y));
+      }
+      void main(){
+        vec3 rgb=texture2D(screenColor,st).rgb;
+        float z=distanceAt(st);
+        vec2 axis=st-vec2(.5,.53);
+        float radial=length(axis);
+        // A depth gate holds the suit and rig sharp when the shutter opens.
+        float rush=motion*smoothstep(.09,.54,radial)*smoothstep(4.5,13.,z);
+        vec2 travel=axis*.067*rush;
+        vec3 moving=rgb;
+        if(rush>.02){
+          for(int i=1;i<=SHUTTER;i++){
+             moving+=texture2D(screenColor,st-travel*(float(i)/float(SHUTTER))).rgb;
+          }
+          rgb=mix(rgb,moving/float(SHUTTER+1),.77);
+        }
+        vec3 halo=vec3(0.),soft=vec3(0.);
+        float occ=0.;
+        float radius=clamp(.37*focal/z,2.,16.);
+        float radiusWorld=clamp(18.*z/focal,.27,2.);
+        // Paired depth taps reject a planar gradient. Only a nearby
+        // occluder that breaks the expected slope can shade a pixel.
+        for(int i=0;i<SAMPLES;i++){
+          float f=(float(i)+.5)/float(SAMPLES);
+          float a=2.399963*float(i);
+          vec2 dir=vec2(cos(a),sin(a))*pixel;
+          if(z<140.){
+            vec2 off=dir*radius*sqrt(f);
+            float dz=z-distanceAt(st+off);
+            float opp=z-distanceAt(st-off);
+            float front=max(0.,max(dz,opp));
+            float amount=min(front,max(0.,dz+opp));
+            occ+=smoothstep(.003*z,.003*z+.22*radiusWorld,amount)*(1.-smoothstep(.32*radiusWorld,radiusWorld,front));
+          }
+          vec3 l=texture2D(screenColor,st+dir*(1.5+f*f*17.)).rgb;
+          halo+=l*smoothstep(.73,2.3,dot(l,vec3(.22,.69,.09)));
+          soft+=texture2D(screenColor,st+dir*(.55+1.04*f)).rgb;
+        }
+        float coc=.16*smoothstep(95.,1600.,z)+.27*(1.-smoothstep(.32,1.35,z));
+        rgb=mix(rgb,soft/float(SAMPLES),coc);
+        rgb*=1.-.47*occ/float(SAMPLES);
+        rgb+=.047*halo/float(SAMPLES);
+        // Preserve the cool shadows while warming sunlit highlights.
+        float light=dot(rgb,vec3(.2126,.7152,.0722));
+        rgb=mix(vec3(light),rgb,1.045);
+        rgb*=mix(vec3(.988,1.,1.028),vec3(1.024,1.006,.986),smoothstep(.14,1.,light));
+        gl_FragColor=vec4(max(rgb,vec3(0.)),1.);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+    }),
+  )
+  const dimensions = new T.Vector2()
+  function resize() {
+    renderer.getDrawingBufferSize(dimensions)
+    target.setSize(dimensions.x, dimensions.y)
+    uniforms.pixel.value.set(1 / dimensions.x, 1 / dimensions.y)
+  }
+  resize()
+  return {
+    resize,
+    render(rush) {
+      uniforms.focal.value = dimensions.y * 0.5 * camera.projectionMatrix.elements[5]
+      uniforms.motion.value = rush
+      renderer.setRenderTarget(target)
+      renderer.render(scene, camera)
+      renderer.setRenderTarget(null)
+      pass.render(renderer)
+    },
+  }
+}

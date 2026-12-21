@@ -7,10 +7,9 @@ import { addBridge } from '../src/bridge.js'
 import { addLandmarks } from '../src/landmarks.js'
 import { forest } from '../src/flora.js'
 
-for (const low of [true, false]) {
-  const tag = low ? 'low' : 'high'
+for (const [quality, tag] of ['low', 'medium', 'high', 'ultra'].entries()) {
   const scene = new Scene()
-  const w = terrain(low)
+  const w = terrain(quality < 2, quality)
   const town = addLandmarks(scene, w)
   const bridge = addBridge(scene, w)
   const trees = forest(w)

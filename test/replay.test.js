@@ -127,3 +127,29 @@ test('wing pressure changes the cloth without moving the fixed limb anchors', as
   assert.ok(peak > 0.01 && peak < 0.08)
   assert.ok(glove.distanceTo(pilot.joints.GloveL.getWorldPosition(new Vector3())) < 1e-6)
 })
+
+test('replay interpolates unwrapped stunt attitude, wing load and sound on both sides of inversion', () => {
+  const tape = new FlightTape()
+  const run = new Run(terrain(true))
+  for (let i = 0; i < 360; i++) run.step(1 / 120, { forward: 1 })
+  assert.ok(run.action())
+  tape.record(run, true)
+  for (let i = 0; i < 1500; i++) {
+    run.step(1 / 120, {
+      forward: i >= 800 && i < 1100 ? 1 : i >= 540 && i < 580 ? -1 : 0,
+      turn: i >= 240 && i < 265 ? 1 : 0,
+      stunt: (i >= 240 && i < 265) || (i >= 540 && i < 580) || (i >= 800 && i < 1100),
+    })
+    tape.record(run)
+  }
+  assert.equal(tape.sample(0).walk, run.exitStride)
+  assert.ok(Math.abs(tape.sample(4).roll - Math.PI * 2) < 1e-5)
+  assert.ok(Math.abs(tape.sample(6).roll - Math.PI * 3) < 1e-5)
+  assert.ok(Math.abs(tape.sample(7.8).stuntRate) > 6)
+  let prev = 0
+  for (let t = 0; t < 11; t += 1 / 120) {
+    const x = tape.sample(t)
+    assert.ok(Math.abs(prev - x.roll) < 0.15)
+    prev = x.roll
+  }
+})

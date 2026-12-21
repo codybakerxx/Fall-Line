@@ -1,9 +1,26 @@
 import { Quaternion, Vector3 } from 'three'
+import { MAX_BANK } from './flight.js'
 import { mix, clamp, smooth } from './world.js'
 
 // A run records trajectory samples, then the actual rotations of the 15 bodies.
 // Sampling follows simulation steps so slow devices still capture contact.
-const fields = ['x', 'y', 'z', 'speed', 'yaw', 'pitch', 'bank', 'flight', 'spread', 'chute']
+const fields = [
+  'x',
+  'y',
+  'z',
+  'speed',
+  'yaw',
+  'pitch',
+  'bank',
+  'cycle',
+  'walk',
+  'roll',
+  'stuntRate',
+  'trim',
+  'flight',
+  'spread',
+  'chute',
+]
 const rotation = new Quaternion()
 const before = new Quaternion()
 
@@ -36,6 +53,11 @@ export class FlightTape {
       yaw: f.yaw,
       pitch: f.pitch,
       bank: f.bank,
+      roll: f.roll || 0,
+      stuntRate: f.stuntRate || 0,
+      cycle: run.cycle || 0,
+      walk: run.walk || 0,
+      trim: f.trim || 0,
       flight: f.flight,
       spread: f.spread,
       chute: f.chute,
@@ -106,12 +128,22 @@ export class FlightTape {
     root.visible = true
     root.position.set(sample.x, sample.y, sample.z)
     if (!sample.hit) {
-      root.rotation.set(sample.pitch, -sample.yaw, -sample.bank * (1 - 0.76 * sample.chute), 'YXZ')
+      root.rotation.set(
+        sample.pitch,
+        -sample.yaw,
+        -sample.bank * (1 - 0.76 * sample.chute) - sample.roll,
+        'YXZ',
+      )
       pilot.update({
         time: sample.clock,
+        cycle: sample.cycle,
+        walk: sample.walk,
+        exitTime: sample.t,
+        trim: sample.trim,
         flight: sample.flight,
+        stuntRate: sample.stuntRate,
         spread: sample.spread,
-        bank: sample.bank / 1.1,
+        bank: sample.bank / MAX_BANK,
         chute: sample.chute,
         airspeed: sample.speed,
       })
@@ -132,30 +164,19 @@ export class FlightTape {
   }
 }
 
-const eye = new Vector3(),
-  aim = new Vector3()
+import { chase } from './view.js'
+const aim = new Vector3()
 export const views = ['Chase', 'Side', 'Overhead', 'Front']
 export function frameReplay(camera, sample, view, turn, tilt, floor) {
   const narrow = clamp(1.25 - camera.aspect)
   const canopy = sample.chute
   const yaw = sample.yaw + [0, Math.PI * 0.47, 0, Math.PI][view] + turn
-  const elevation = clamp(
-    [sample.hit ? 0.44 : 0.32 - (sample.pitch || 0) * 0.64, 0.16, 1.44, 0.17][view] + tilt,
-    -0.48,
-    1.53,
-  )
+  const elevation =
+    [sample.hit ? 0.44 : 0.32 - (sample.pitch || 0) * 0.64, 0.16, 1.44, 0.17][view] + tilt
   const range = ([4.1, 4.9, 8.5, 4.8][view] + canopy * 5.6) * (1 + narrow * 0.45)
-  const back = range * Math.cos(elevation)
   aim.set(sample.x, Math.max(0.28, sample.y + 0.13 + canopy * 1.5), sample.z)
-  eye.set(-Math.sin(yaw) * back, range * Math.sin(elevation), Math.cos(yaw) * back).add(aim)
-  for (let i = 1; i <= 12; i++) {
-    const u = i / 12
-    const h = floor(mix(aim.x, eye.x, u), mix(aim.z, eye.z, u))
-    eye.y = Math.max(eye.y, aim.y + (h + 0.19 - aim.y) / u)
-  }
-  camera.position.copy(eye)
+  chase(camera, aim, yaw, -elevation, range, floor)
   camera.fov = 52 + narrow * 13 + canopy * 9
   camera.updateProjectionMatrix()
-  camera.lookAt(aim)
   camera.updateMatrixWorld()
 }

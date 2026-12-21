@@ -136,7 +136,7 @@ export function playback(tape, sound, onClose) {
     },
     rotate(dx, dy) {
       rot += dx
-      elev = clamp(elev + dy, -1.7, 1.7)
+      elev += dy
       dirty = true
     },
   }

@@ -28,6 +28,12 @@
       <symbol id="mountain" viewBox="0 0 24 24">
         <path d="m2 19 9-15 5 8 2-3 5 10zM7 11l4 2 3-3" />
       </symbol>
+      <symbol id="sliders" viewBox="0 0 24 24">
+        <path d="M3 6h10m4 0h4M3 12h4m4 0h10M3 18h10m4 0h4" />
+        <circle cx="15" cy="6" r="2" />
+        <circle cx="9" cy="12" r="2" />
+        <circle cx="15" cy="18" r="2" />
+      </symbol>
       <symbol id="camera" viewBox="0 0 24 24">
         <path d="M3 6h4l1.5-2h7L17 6h4v14H3Z" />
         <circle cx="12" cy="13" r="4" />
@@ -48,6 +54,7 @@
       <div id="loading">
         <svg class="brand"><use href="#wings" /></svg><span id="progress">Loading the fjord</span
         ><i></i>
+        <button class="soft" id="recover" hidden>Reload on Low</button>
       </div>
       <section id="home" hidden>
         <div class="hero">
@@ -68,7 +75,11 @@
           <i></i><span id="viewpoint">Eagle Rock</span><b></b><span id="elevation">1,040 m</span>
         </div>
       </section>
+      <output id="counter" hidden></output>
       <div class="tools" hidden>
+        <button title="Graphics settings" aria-label="Graphics settings" id="settings">
+          <svg><use href="#sliders" /></svg>
+        </button>
         <button title="Full screen" aria-label="Full screen" id="full">
           <svg><use href="#expand" /></svg>
         </button>
@@ -95,6 +106,7 @@
         <div id="course"><i></i><span>Landing field</span></div>
         <div class="touch">
           <div id="stick"><i></i></div>
+          <button id="stunt" hidden class="blur" aria-label="Hold for stunts">Stunt</button>
           <button id="jump" class="hot">
             <svg class="brand"><use href="#wings" /></svg><strong>Jump</strong>
           </button>
