@@ -1,4 +1,4 @@
-import { launch, stepFlight } from './flight.js'
+import { launch, stepFlight, bodyPitch, bodyRoll } from './flight.js'
 import { clamp, starts, smooth } from './world.js'
 
 export class Run {
@@ -22,6 +22,8 @@ export class Run {
       f: null,
       distance: 0,
       max: 0,
+      climb: 0,
+      bestClimb: 0,
       reason: '',
       ready: false,
       exploring: false,
@@ -101,18 +103,21 @@ export class Run {
     } else if (this.mode === 'air') {
       const f = this.f
       const yaw = f.yaw,
-        pitch = f.pitch,
-        roll = f.bank * (1 - 0.76 * f.chute) + f.roll
+        pitch = bodyPitch(f),
+        roll = bodyRoll(f)
       stepFlight(f, dt, { turn, pitch: brake ? 1 : -forward, stunt })
       this.walk = this.exitStride * (1 - smooth(0, 0.44, f.time))
       this.cycle += dt * 10.5 * Math.min(1, this.walk * 1.5)
       this.turnRate = (f.yaw - yaw) / dt
-      this.pitchRate = (f.pitch - pitch) / dt
-      this.rollRate = (f.bank * (1 - 0.76 * f.chute) + f.roll - roll) / dt
+      this.pitchRate = (bodyPitch(f) - pitch) / dt
+      this.rollRate = (bodyRoll(f) - roll) / dt
       this.yaw = f.yaw
       this.x += Math.sin(f.yaw) * f.speed * dt
       this.z -= Math.cos(f.yaw) * f.speed * dt
       this.y += f.vy * dt
+      // Only credit a continuous climb after the initial leap.
+      this.climb = f.time > 1 && f.vy > 0 ? this.climb + f.vy * dt : 0
+      this.bestClimb = Math.max(this.bestClimb, this.climb)
       this.speed = Math.hypot(f.vy, f.speed)
       this.distance += f.speed * dt
       this.max = Math.max(this.max, this.speed * 3.6)
@@ -121,6 +126,8 @@ export class Run {
       const feet = 0.96 - 0.58 * f.flight
       if (this.blocked(this.x, this.y, this.z)) {
         this.finish(false, 'Clipped an obstacle')
+      } else if (f.chute > 0.6 && this.canopyStrike()) {
+        this.finish(false, 'Clipped the canopy')
       } else if (this.y <= surface + feet) {
         this.contactY = this.y
         this.y = surface + feet
@@ -128,7 +135,14 @@ export class Run {
           this.floor(this.x + 0.9, this.z) - h,
           this.floor(this.x, this.z + 0.9) - h,
         )
-        const safe = f.chute > 0.95 && f.vy > -6.8 && f.speed < 15 && h > 0 && slope < 0.86
+        const safe =
+          f.chute > 0.95 &&
+          !f.stunt &&
+          Math.abs(f.bank) < 0.72 &&
+          f.vy > -6.8 &&
+          f.speed < 15 &&
+          h > 0 &&
+          slope < 0.86
         this.finish(
           safe,
           safe
@@ -143,6 +157,30 @@ export class Run {
         )
       }
     }
+  }
+  // Sample the arch in the same YXZ attitude used for the rendered rig.
+  // In a loop the fabric can be below the pilot and hit first.
+  canopyStrike() {
+    const f = this.f
+    const bank = bodyRoll(f),
+      pitch = bodyPitch(f)
+    const ca = Math.cos(bank),
+      sa = Math.sin(bank)
+    const cp = Math.cos(pitch),
+      sp = Math.sin(pitch)
+    const cy = Math.cos(f.yaw),
+      sy = Math.sin(f.yaw)
+    for (let i = -3; i <= 3; i++) {
+      const width = i * 1.15 * f.chute
+      const height = 5.8 - 0.105 * i * i
+      const side = width * ca + height * sa
+      const rise = height * ca - width * sa
+      const x = this.x + side * cy - rise * sp * sy
+      const y = this.y + rise * cp
+      const z = this.z + side * sy + rise * sp * cy
+      if (y < this.floor(x, z) + 0.22 || this.blocked(x, y, z)) return true
+    }
+    return false
   }
   finish(safe, reason) {
     this.mode = safe ? 'landed' : 'crashed'

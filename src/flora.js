@@ -185,20 +185,20 @@ const cellSize = 144
 const hash = (x, z) => x + z * 2048
 const stride = 10 // root, height, linear tint, atlas cell, terrain derivatives
 
-export function forest({ height, shade, noise, starts }) {
+export function forest({ height, shade, noise, starts }, ledges = []) {
   const rnd = seeded(129301)
   const tiles = new Map(),
     collisions = new Map()
-  function plant(x, z, scale, birch, village = false) {
+  function plant(x, z, scale, birch, village = false, shelf) {
     if (Math.abs(x) > 1150 && Math.abs(x) < 1550) {
       const s = starts[x < 0 ? 1 : 2]
       if (Math.hypot(x - s.x, (z - s.lz) * 0.65) < 85) return
     }
     if (!village && Math.abs(x) < 260 && z > -2480 && z < -2100) return
-    const y = height(x, z)
+    const y = shelf?.y ?? height(x, z)
     if (y < 2 || y > 740) return
-    const dx = (height(x + 2, z) - height(x - 2, z)) * 0.25
-    const dz = (height(x, z + 2) - height(x, z - 2)) * 0.25
+    const dx = shelf?.dx ?? (height(x + 2, z) - height(x - 2, z)) * 0.25
+    const dz = shelf?.dz ?? (height(x, z + 2) - height(x, z - 2)) * 0.25
     if (dx * dx + dz * dz > 1.6) return
     const light = shade(x, z)
     const s = scale * (birch ? 0.83 : 1) * (0.6 + 0.4 * clamp((755 - y) / 190))
@@ -265,6 +265,9 @@ export function forest({ height, shade, noise, starts }) {
       }
     }
   }
+  // Only the exposed caps of secondary ridges can carry a small stand.
+  // Plant these last so their random draws leave the valley layout intact.
+  for (const shelf of ledges) plant(shelf.x, shelf.z, 7 + rnd() * 6, rnd() < 0.3, false, shelf)
   const cells = Array.from(tiles.values())
   for (const cell of cells) {
     const rows = cell.rows
@@ -751,8 +754,8 @@ function meadow(scene, { starts, height, shade, noise, low }, level) {
   }
 }
 
-export function addFlora(scene, world) {
-  const { cells, collide, getColliders } = forest(world)
+export function addFlora(scene, world, ledges) {
+  const { cells, collide, getColliders } = forest(world, ledges)
   const level = world.quality ?? (world.low ? 0 : 2)
   const wind = { value: 0 }
   const draw = treeBatches(scene, level, cells, wind)

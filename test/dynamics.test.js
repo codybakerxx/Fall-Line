@@ -22,7 +22,7 @@ test('Full bank builds progressively, steers aggressively and dissipates energy'
   advance(f, 0.25 - dt, { turn: 1 })
   assert.ok(f.bank > Math.PI / 3)
   advance(f, 2.75, { turn: 1 })
-  assert.ok(f.yaw > Math.PI / 3 && airspeed(f) < 40)
+  assert.ok(f.yaw > 0.8 * Math.PI && airspeed(f) < 57)
   const bank = f.bank
   advance(f, dt, { turn: -1 })
   assert.ok(f.bank > bank - 0.03)

@@ -1,5 +1,5 @@
 import { Quaternion, Vector3 } from 'three'
-import { MAX_BANK } from './flight.js'
+import { MAX_BANK, bodyPitch, bodyRoll } from './flight.js'
 import { mix, clamp, smooth } from './world.js'
 
 // A run records trajectory samples, then the actual rotations of the 15 bodies.
@@ -15,6 +15,8 @@ const fields = [
   'cycle',
   'walk',
   'roll',
+  'loop',
+  'tuck',
   'stuntRate',
   'trim',
   'flight',
@@ -54,6 +56,8 @@ export class FlightTape {
       pitch: f.pitch,
       bank: f.bank,
       roll: f.roll || 0,
+      loop: f.loop || 0,
+      tuck: f.tuck || 0,
       stuntRate: f.stuntRate || 0,
       cycle: run.cycle || 0,
       walk: run.walk || 0,
@@ -128,18 +132,15 @@ export class FlightTape {
     root.visible = true
     root.position.set(sample.x, sample.y, sample.z)
     if (!sample.hit) {
-      root.rotation.set(
-        sample.pitch,
-        -sample.yaw,
-        -sample.bank * (1 - 0.76 * sample.chute) - sample.roll,
-        'YXZ',
-      )
+      root.rotation.set(bodyPitch(sample), -sample.yaw, -bodyRoll(sample), 'YXZ')
       pilot.update({
         time: sample.clock,
         cycle: sample.cycle,
         walk: sample.walk,
         exitTime: sample.t,
         trim: sample.trim,
+        tuck: sample.tuck,
+        loop: sample.loop,
         flight: sample.flight,
         stuntRate: sample.stuntRate,
         spread: sample.spread,
@@ -164,18 +165,19 @@ export class FlightTape {
   }
 }
 
-import { chase } from './view.js'
+import { chase, canopyFocus } from './view.js'
 const aim = new Vector3()
 export const views = ['Chase', 'Side', 'Overhead', 'Front']
-export function frameReplay(camera, sample, view, turn, tilt, floor) {
+export function frameReplay(camera, sample, view, turn, tilt, floor, rockContact) {
   const narrow = clamp(1.25 - camera.aspect)
   const canopy = sample.chute
   const yaw = sample.yaw + [0, Math.PI * 0.47, 0, Math.PI][view] + turn
   const elevation =
     [sample.hit ? 0.44 : 0.32 - (sample.pitch || 0) * 0.64, 0.16, 1.44, 0.17][view] + tilt
-  const range = ([4.1, 4.9, 8.5, 4.8][view] + canopy * 5.6) * (1 + narrow * 0.45)
-  aim.set(sample.x, Math.max(0.28, sample.y + 0.13 + canopy * 1.5), sample.z)
-  chase(camera, aim, yaw, -elevation, range, floor)
+  const range = ([4.1, 4.9, 8.5, 4.8][view] + canopy * 6.5) * (1 + narrow * 0.45)
+  aim.set(sample.x, Math.max(0.28, sample.y + 0.13), sample.z)
+  if (canopy) canopyFocus(aim, sample)
+  chase(camera, aim, yaw, -elevation, range, floor, rockContact)
   camera.fov = 52 + narrow * 13 + canopy * 9
   camera.updateProjectionMatrix()
   camera.updateMatrixWorld()

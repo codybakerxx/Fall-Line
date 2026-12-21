@@ -1,4 +1,14 @@
-import { Vector3 } from 'three'
+import { Vector3, Euler } from 'three'
+import { bodyPitch, bodyRoll } from './flight.js'
+
+const attitude = new Euler()
+const hang = new Vector3()
+// Frame the shared centre of pilot and canopy even when upside down.
+// Chase keeps a level horizon while the helmet camera follows the pilot.
+export function canopyFocus(point, f) {
+  attitude.set(bodyPitch(f), -f.yaw, -bodyRoll(f), 'YXZ')
+  return point.add(hang.set(0, 2.35 * f.chute, 0).applyEuler(attitude))
+}
 
 // Accumulate angles instead of reconstructing them from a lookAt vector.
 // This preserves the camera's right vector across zenith and nadir.
@@ -24,19 +34,25 @@ export class Orbit {
   }
 }
 const ray = new Vector3()
-export function chase(camera, pivot, yaw, pitch, range, floor) {
+export function chase(camera, pivot, yaw, pitch, range, floor, rockContact) {
   camera.rotation.set(pitch, -yaw, 0, 'YXZ')
   ray.set(0, 0, 1).applyQuaternion(camera.quaternion)
   // Pull the boom inward on contact, without changing the requested angles.
+  const blocked = (d) => {
+    const x = pivot.x + d * ray.x,
+      y = pivot.y + d * ray.y,
+      z = pivot.z + d * ray.z
+    return y < floor(x, z) + 0.19 || rockContact?.(x, y, z)
+  }
   let r = range
   for (let i = 1; i <= 12; i++) {
     const q = (i / 12) * range
-    if (pivot.y + q * ray.y >= floor(pivot.x + q * ray.x, pivot.z + q * ray.z) + 0.19) continue
+    if (!blocked(q)) continue
     let a = q - range / 12,
       b = q
     for (let j = 0; j < 6; j++) {
       const t = (a + b) / 2
-      if (pivot.y + t * ray.y < floor(pivot.x + t * ray.x, pivot.z + t * ray.z) + 0.19) b = t
+      if (blocked(t)) b = t
       else a = t
     }
     r = Math.max(0.05, a)

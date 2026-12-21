@@ -1,5 +1,5 @@
 import './style.css'
-import { Orbit, Pad, chase } from './view.js'
+import { Orbit, Pad, chase, canopyFocus } from './view.js'
 import { optics } from './finish.js'
 import { dress, skyAndStone } from './surfaces.js'
 import { cascades } from './cascades.js'
@@ -10,11 +10,12 @@ import { pilotShadow } from './shadow.js'
 import { addBridge } from './bridge.js'
 import * as T from 'three'
 import { terrain, starts, clamp, mix, smooth } from './world.js'
+import { addOutcrops } from './outcrops.js'
 import { addLandscape } from './landscape.js'
 import { createPilot } from './pilot.js'
 import { addFlora } from './flora.js'
 import { addLandmarks } from './landmarks.js'
-import { MAX_BANK } from './flight.js'
+import { MAX_BANK, bodyPitch, bodyRoll, stuntReady } from './flight.js'
 import { Run } from './run.js'
 import { Sound } from './audio.js'
 
@@ -67,10 +68,13 @@ let replayFrom,
   lost = false
 const player = playback(tape, sound, closeReplay)
 const floor = (x, z) => run.floor(x, z)
+const rockContact = (x, y, z) => outcrops.collide(x, y, z)
+const aboveLedges = (x, y, z) =>
+  Math.max(0, y - 0.96 - Math.max(floor(x, z), outcrops.floor(x, y, z)))
 const fmt = (n) => Math.round(n).toLocaleString('en-US')
 const next = () => new Promise((done) => requestAnimationFrame(done))
 const keys = new Set()
-let run, renderer, camera, scene, pilot, flora, town, bridge, landscape, world
+let run, renderer, camera, scene, pilot, flora, town, bridge, outcrops, landscape, world
 let impact = null,
   Impact = null,
   thudAt = 0
@@ -301,6 +305,7 @@ function pause() {
     return
   }
   if (mode !== 'play') return
+  const canopy = !!run.f?.opening
   dialog(
     'pause',
     starts[run.index].name,
@@ -312,28 +317,28 @@ function pause() {
             ['Jump / canopy', 'A'],
             ['View / center', 'Y / R3'],
             ['Hold bumper + ← →', 'Barrel roll'],
-            ['Bumper + ↓', 'Invert / recover'],
-            ['Bumper + ↑', 'Tornado dive'],
+            ['Bumper + ↓', canopy ? 'Backflip' : 'Invert / recover'],
+            ['Bumper + ↑', canopy ? 'Front flip' : 'Tornado dive'],
           ]
         : touch
           ? [
               ['Walk or fly', 'Left stick'],
               ['Look around', 'Drag the view'],
-              ['Dive / pull up', 'Stick up / down'],
+              [canopy ? 'Dive / flare' : 'Tuck / pull up', 'Stick up / down'],
               ['Jump / canopy', 'Orange button'],
               ['Hold Stunt + ← →', 'Barrel roll'],
-              ['Stunt + ↓', 'Invert / recover'],
-              ['Stunt + ↑', 'Tornado dive'],
+              ['Stunt + ↓', canopy ? 'Backflip' : 'Invert / recover'],
+              ['Stunt + ↑', canopy ? 'Front flip' : 'Tornado dive'],
             ]
           : [
               ['Move / turn', 'W S / A D'],
               ['Sprint / look', 'Shift / drag'],
-              ['Dive / pull up', 'W / S'],
+              [canopy ? 'Dive / flare' : 'Tuck / pull up', 'W / S'],
               ['Jump / canopy', 'Space'],
               ['View / center / restart', 'C / F / R'],
               ['Shift + A or D', 'Barrel roll'],
-              ['Shift + S', 'Invert / recover'],
-              ['Shift + W', 'Tornado dive'],
+              ['Shift + S', canopy ? 'Backflip' : 'Invert / recover'],
+              ['Shift + W', canopy ? 'Front flip' : 'Tornado dive'],
             ],
     ),
     [
@@ -376,6 +381,7 @@ function result() {
     ['Distance', fmt(run.distance) + ' m'],
     ['Top speed', peak],
   ]
+  if (run.bestClimb >= 1) data.push(['Biggest climb', '+' + fmt(run.bestClimb) + ' m'])
   if (safe) data.push(['Best landed distance', fmt(best) + ' m'])
   const actions = [['Fly again', () => place()], ...replayButton(), ['Launch sites', select]]
   if (safe)
@@ -716,18 +722,15 @@ function tick(dt) {
   if (run.mode === 'crashed' && Impact) {
     // Keep the final animated pose, then let rigid bodies take control.
     pilot.root.position.set(run.x, run.contactY ?? run.y, run.z)
-    pilot.root.rotation.set(
-      run.f.pitch,
-      -run.yaw,
-      -run.f.bank * (1 - 0.76 * run.f.chute) - run.f.roll,
-      'YXZ',
-    )
+    pilot.root.rotation.set(bodyPitch(run.f), -run.yaw, -bodyRoll(run.f), 'YXZ')
     pilot.update({
       time: elapsed,
       cycle: run.cycle,
       walk: run.walk,
       exitTime: run.f.time,
       trim: run.f.trim,
+      tuck: run.f.tuck,
+      loop: run.f.loop,
       airspeed: run.speed,
       flight: run.f.flight,
       spread: run.f.spread,
@@ -741,7 +744,7 @@ function tick(dt) {
     head = false
     thudAt = 0
     bridge.update(elapsed)
-    impact = new Impact(pilot, run, [town, flora, bridge])
+    impact = new Impact(pilot, run, [town, flora, bridge, outcrops])
     tape.capture(impact, true)
     screen('play')
     if (run.reason !== 'Water landing') sound.event('impact', 0.78)
@@ -750,24 +753,33 @@ function tick(dt) {
     result()
   }
 }
-function hud() {
+function hud(clearance) {
   const f = run.f,
     air = !!f,
     open = f?.opening > 0
-  const h = air ? run.clearance : run.y - 0.96
-  const danger = air && !open && h < 146 && f.time > 3.2
+  const h = air ? clearance : run.y - 0.96
+  // A low pass over the sill of an arch is not a landing approach.
+  const danger = air && !open && run.clearance < 146 && f.time > 3.2
   setText(
     $('status'),
     air
       ? open
-        ? 'Parachute'
+        ? f.stunt && f.chute === 1
+          ? { roll: 'Canopy roll', frontflip: 'Front flip', backflip: 'Backflip' }[f.stunt]
+          : f.trim > 0.4
+            ? 'Flare'
+            : 'Parachute'
         : f.time < 1
           ? 'Exit'
           : f.stunt
             ? { roll: 'Barrel roll', flip: 'Half roll', tornado: 'Tornado' }[f.stunt]
             : f.inverted
               ? 'Inverted'
-              : 'Wingsuit'
+              : f.tuck > 0.68
+                ? 'Tucked dive'
+                : f.vy > 1
+                  ? 'Climbing'
+                  : 'Wingsuit'
       : run.exploring
         ? 'Explore'
         : starts[run.index].name,
@@ -775,7 +787,16 @@ function hud() {
   setText($('spd'), fmt(Math.abs(run.speed) * 3.6))
   setText($('alt'), fmt(h))
   setText($('heightUnit'), air ? 'm clearance' : 'm above sea')
-  setText($('ratio'), air ? (f.vy < -0.1 ? Math.min(9.9, f.speed / -f.vy).toFixed(1) : '–') : '')
+  const climbing = air && f.vy > 0.1
+  setText(
+    $('ratio'),
+    climbing
+      ? '+' + f.vy.toFixed(1)
+      : air && f.vy < -0.1
+        ? Math.min(9.9, f.speed / -f.vy).toFixed(1)
+        : '–',
+  )
+  setText($('ratioUnit'), climbing ? 'm/s climb' : 'Glide')
   document.querySelector('.glide').hidden = !air || f.time < 1
   const hint = $('hint')
   const message = !air
@@ -801,21 +822,23 @@ function hud() {
         : elapsed - controlTime < 4.5
           ? open
             ? touch
-              ? 'Pull back to flare'
-              : 'Hold S to flare'
+              ? 'Pull back to flare · Stunt + ↓ to flip'
+              : 'S to flare · Shift + S to flip'
             : touch
               ? 'Stick up to dive · Down to pull up'
-              : 'Glide with the keys released'
+              : 'W to tuck · S to climb'
           : ''
   const stuntHeld =
     stuntTouch !== null || padState.bumper || keys.has('ShiftLeft') || keys.has('ShiftRight')
-  const stuntsAvailable = air && !open && f.spread > 0.95
+  const stuntsAvailable = stuntReady(f)
   hint.classList.toggle('clear', !stuntsAvailable)
   $('stunt').hidden = !stuntsAvailable
   const gamepad = padState.connected
   const controlsHint =
     stuntsAvailable && stuntHeld && !f.stunt
-      ? '← → Roll · ↓ Flip · ↑ Tornado'
+      ? open
+        ? '← → Roll · ↓ Backflip · ↑ Front flip'
+        : '← → Roll · ↓ Invert · ↑ Tornado'
       : stuntsAvailable && f.inverted
         ? touch
           ? 'Inverted · Stunt + ↓ to recover'
@@ -828,13 +851,17 @@ function hud() {
         ? 'A to open your parachute'
         : air && elapsed - controlTime < 4.5 && !stuntHeld && !f.inverted
           ? open
-            ? 'Pull back to flare'
+            ? 'Pull back to flare · Bumper + ↓ to flip'
             : f.time > 1.3
               ? 'Center the left stick to glide'
               : ''
           : null
     : null
-  setText(hint, danger ? padHint || message : padHint || controlsHint)
+  const displayedHint = danger ? padHint || message : padHint || controlsHint
+  setText(
+    hint,
+    open && !stuntsAvailable ? 'Canopy opening' : !danger && f?.stunt ? '' : displayedHint,
+  )
   hint.classList.toggle('urgent', !!danger)
   $('jump').hidden = open || (run.exploring && !run.ready)
   $('jump').classList.toggle('wait', !air && !run.ready)
@@ -845,12 +872,13 @@ function hud() {
       : run.exploring && !run.ready
         ? 'exploring'
         : 'walking'
-  if (currentHelp !== state + gamepad) {
-    currentHelp = state + gamepad
+  const helpKey = state + gamepad + stuntsAvailable
+  if (currentHelp !== helpKey) {
+    currentHelp = helpKey
     const items = air
       ? [
           ['A D', 'Steer'],
-          ['W', open ? 'Speed up' : 'Dive'],
+          ['W', open ? 'Dive' : 'Tuck'],
           ['S', open ? 'Flare' : 'Pull up'],
         ]
       : [
@@ -858,13 +886,14 @@ function hud() {
           ['A D', 'Turn'],
           ['Shift', 'Run'],
         ]
-    if (air && !open) items.push(['Shift', 'Stunt'])
+    if (stuntsAvailable) items.push(['Shift', 'Stunt'])
     if (state === 'exploring') items.push(['R', 'Return'])
     else if (!open) items.push(['Space', air ? 'Deploy' : 'Jump'])
     if (gamepad) {
       items.length = 0
       items.push(['L', air ? 'Fly' : 'Move'], ['R', 'Look'], ['Y', 'View'])
-      if (!open) items.push(['LB', air ? 'Stunt' : 'Run'], ['A', air ? 'Deploy' : 'Jump'])
+      if (!air || stuntsAvailable) items.push(['LB', air ? 'Stunt' : 'Run'])
+      if (!open) items.push(['A', air ? 'Deploy' : 'Jump'])
     }
     $('help').innerHTML = items
       .map(
@@ -902,7 +931,7 @@ function hud() {
     setText(label.lastElementChild, fmt(dist) + ' m')
   }
 }
-function render(dt) {
+function render(dt, clearance = aboveLedges(run.x, run.y, run.z)) {
   if (impact) {
     observeImpact(dt)
     return
@@ -917,7 +946,7 @@ function render(dt) {
   pos.set(run.x, run.y, run.z)
   pilot.root.visible = !head || home
   pilot.root.position.copy(pos)
-  pilot.root.rotation.set(pitch, -run.yaw, -bank * (1 - 0.76 * chute) - (f?.roll || 0), 'YXZ')
+  pilot.root.rotation.set(f ? bodyPitch(f) : 0, -run.yaw, f ? -bodyRoll(f) : 0, 'YXZ')
   pilot.update({
     time: elapsed,
     dt,
@@ -925,6 +954,8 @@ function render(dt) {
     exitTime: f?.time,
     cycle: run.cycle,
     trim: f?.trim,
+    tuck: f?.tuck,
+    loop: f?.loop,
     airspeed: run.speed,
     flight: fly,
     spread: f?.spread || 0,
@@ -938,20 +969,26 @@ function render(dt) {
   const yaw = run.yaw + look.yaw + introSwing - (home ? 0.18 * narrow : 0)
   const dy = home
     ? -0.378 - 0.078 * narrow + Math.sin(elapsed * 0.17) * 0.012
-    : (head ? -0.16 : -0.39) + pitch * 0.71 - 0.105 * fly + look.pitch
-  zoom = mix(zoom, smooth(14, 77, run.speed), 1 - Math.exp(-3.1 * dt))
+    : (head ? -0.16 : -0.39) +
+      pitch * (head ? 0.91 : 0.71 + 0.18 * smooth(0.2, 1.15, -pitch)) -
+      0.105 * fly +
+      look.pitch
+  zoom = mix(zoom, smooth(16, 104, run.speed), 1 - Math.exp(-3.1 * dt))
   camera.fov = home ? 66 + 9 * narrow : (head ? 79 : 63) + zoom * 19 + 14 * narrow
   camera.updateProjectionMatrix()
   if (head && !home) {
     camera.position.copy(pos)
     camera.position.y += 0.71 * (1 - fly) + 0.18 * fly
-    camera.rotation.set(dy, -yaw, -bank * 0.65 - (f?.roll || 0), 'YXZ')
+    camera.rotation.set(dy + (f?.loop || 0), -yaw, -bank * 0.65 - (f?.roll || 0), 'YXZ')
   } else {
     const dist = home
       ? 3.72 + 1.05 * narrow
       : 4.2 - 1.08 * fly + chute * 5.55 + narrow * (0.84 + 1.25 * fly + 2 * chute)
-    if (!home) chase(camera, pos, yaw, dy, dist, floor)
-    else {
+    if (!home) {
+      target.copy(pos)
+      if (chute) canopyFocus(target, f)
+      chase(camera, target, yaw, dy, dist, floor, rockContact)
+    } else {
       const l = dist * Math.cos(dy)
       camera.position.set(
         pos.x - Math.sin(yaw) * l,
@@ -968,29 +1005,30 @@ function render(dt) {
       if (home) target.x -= dist * 0.225 * camera.aspect * (1 - smooth(0.22, 0.6, narrow))
       camera.lookAt(target)
     }
-    camera.rotateX(home ? 0.128 + 0.014 * narrow : 0.126 + 0.1 * chute + 0.024 * fly)
+    camera.rotateX(home ? 0.128 + 0.014 * narrow : 0.126 * (1 - chute) + 0.024 * fly)
     camera.rotateZ(-bank * 0.24 - 0.093 * Math.sin(f?.roll || 0))
   }
   if (f && !home) {
     // Small angular buffet, never displace the collision body.
-    const force = zoom * (0.0011 + 0.0024 * zoom + 0.0018 * (1 - smooth(4, 80, run.clearance))) * fly
+    const force = zoom * (0.0011 + 0.0024 * zoom + 0.0018 * (1 - smooth(4, 80, clearance))) * fly
     camera.rotateX(force * (Math.sin(elapsed * 32) + 0.57 * Math.sin(elapsed * 65)))
     camera.rotateY(force * (Math.sin(elapsed * 25) + 0.4 * Math.sin(elapsed * 41)))
   }
   camera.updateMatrixWorld()
-  if (mode === 'play') hud()
+  if (mode === 'play') hud(clearance)
   drawWorld(pos, elapsed)
 }
 function drawWorld(point, time, speed = impact ? 0 : run.speed) {
   landscape(camera, time, point)
   town.update(time, camera)
   bridge.update(time, camera)
+  outcrops.update(camera)
   flora.update(camera, time)
   debris(tape, mode === 'replay' ? time - tape.start : tape.duration)
   pilot.lod(camera.position.distanceTo(pilot.root.position))
   shadow.draw()
   shadows.draw(point)
-  lens.render(smooth(22, 78, speed))
+  lens.render(smooth(26, 104, speed))
 }
 function loop(now) {
   requestAnimationFrame(loop)
@@ -1000,7 +1038,7 @@ function loop(now) {
   last = now
   pollPad(dt)
   if (mode === 'replay') {
-    const frame = player.update(dt, camera, pilot, floor)
+    const frame = player.update(dt, camera, pilot, floor, rockContact, aboveLedges)
     if (frame) {
       mist.visible = !!tape.splash && frame.t >= tape.splash.t
       if (mist.visible) {
@@ -1011,6 +1049,7 @@ function loop(now) {
     }
     return
   }
+  let clearance
   if (mode === 'play' || mode === 'home') {
     // Keep world motion (especially the train) on the same clock as the pilot.
     if (impact) {
@@ -1021,13 +1060,16 @@ function loop(now) {
       elapsed += dt
       if (mode === 'play') tick(dt)
     }
+    clearance = aboveLedges(run.x, run.y, run.z)
     sound.update(impact?.speed ?? run.speed, run.f ? 0 : run.walk, mode === 'play', dt, {
       roll: run.f?.roll || 0,
+      loop: run.f?.loop || 0,
+      tuck: run.f?.tuck || 0,
       stuntRate: impact ? 0 : run.f?.stuntRate || 0,
       bank: run.f?.bank || 0,
       chute: impact ? 0 : run.f?.chute || 0,
       spread: impact ? 0 : run.f?.spread || 0,
-      near: run.clearance,
+      near: clearance,
       underwater: !!impact && impact.center.y < 0,
     })
     if (raw < 10) {
@@ -1065,7 +1107,7 @@ function loop(now) {
     }
   } else if (frozen) return
   else frozen = true
-  render(dt)
+  render(dt, clearance)
 }
 async function start() {
   renderer = new T.WebGLRenderer({
@@ -1141,12 +1183,13 @@ async function start() {
   shadow.glsl = shadows.glsl
   Object.assign(shadow.uniforms, stone, shadows.uniforms)
   landscape = addLandscape(scene, world, shadow)
+  outcrops = addOutcrops(scene, world)
   await next()
   $('progress').textContent = 'Preparing the exit'
   town = addLandmarks(scene, world)
   bridge = addBridge(scene, world)
   await next()
-  flora = addFlora(scene, world)
+  flora = addFlora(scene, world, outcrops.ledges)
   await ready
   $('progress').textContent = 'Lighting the ridge'
   await next()
@@ -1155,7 +1198,11 @@ async function start() {
   shadows.bind(pilot)
   run = new Run(
     world,
-    (x, y, z) => town.collide(x, y, z) || bridge.collide(x, y, z) || flora.collide(x, y, z),
+    (x, y, z) =>
+      town.collide(x, y, z) ||
+      bridge.collide(x, y, z) ||
+      flora.collide(x, y, z) ||
+      outcrops.collide(x, y, z),
   )
   controls()
   place(

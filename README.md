@@ -6,6 +6,12 @@
 
 Choose **Eagle Rock** and press **Start flight**. Walk forward until the jump prompt appears. The pilot stops at the drop. Jump, then release the movement controls for a neutral glide. Watch the clearance readout and use the parachute prompt. Aim for the rings in the waterfront village. Use the camera button to switch between the chase and first-person views.
 
+## Try a climbing turn
+
+Start at Eagle Rock. After the jump, release forward for about 14 seconds. Once you are over open water, hold forward for three seconds. The pilot draws both hands back and brings the boots together. Pull back and bank at the same time. The display switches from glide ratio to **m/s climb** as the wings open and the pilot climbs. Release the controls to glide. The results show **Biggest climb** for your best continuous pull-up.
+
+Under an open canopy, push forward to dive and pull back to flare. More approach speed buys a bigger climb. For a flip, hold the stunt modifier and push forward or back. A low loop can put the canopy into the ground. Try the [sea stacks and two stone arches](docs/routes.md) for closer passes.
+
 ## Controls
 
 Use a mouse, a standard-layout gamepad or the touch controls. When using a controller, press a button to wake it. If the browser has muted game audio, tap the sound button to unlock it.
@@ -18,18 +24,20 @@ Use a mouse, a standard-layout gamepad or the touch controls. When using a contr
 | Center the view | F or double-click | Press right stick | Double-tap the scene |
 | Jump, then deploy | Space | A | Jump, then Deploy |
 | Bank | A/D | Left stick sideways | Stick sideways |
-| Dive or pull up | W/S | Left stick up/down | Stick up/down |
-| Barrel roll | Shift + A/D | Bumper + left/right | Stunt + left/right |
-| Invert or recover | Shift + S | Bumper + down | Stunt + down |
-| Tornado dive | Hold Shift + W | Hold bumper + up | Hold Stunt + up |
-| Speed up or brake under canopy | W/S | Left stick up/down | Stick up/down |
+| Tuck or pull up | W/S | Left stick up/down | Stick up/down |
+| Roll in suit or canopy | Shift + A/D | Bumper + left/right | Stunt + left/right |
+| Suit invert or recover | Shift + S | Bumper + down | Stunt + down |
+| Suit tornado dive | Hold Shift + W | Hold bumper + up | Hold Stunt + up |
+| Canopy dive or flare | W/S | Left stick up/down | Stick up/down |
+| Canopy front flip | Shift + W | Bumper + up | Stunt + up |
+| Canopy backflip | Shift + S | Bumper + down | Stunt + down |
 | Switch perspective | C | Y | Camera button |
 | Pause | P or Esc | Start | Pause button |
 | Restart | R | Pause, then Restart | Pause, then Restart |
 
 The camera keeps its angle through push-off and deployment. On the ground the camera retracts near solid terrain. Turning the view leaves steering under your control. Use the D-pad, A and B to navigate menus.
 
-Give the wings 1.3 seconds to inflate. Hold the modifier and push one direction. Center the stick or release the modifier before starting another roll. A running exit with forward held goes into a dive. Release and press the modifier again for the tornado. Both steering and pitch reverse in inverted flight. The chase camera keeps the horizon readable while the helmet camera rolls with the pilot.
+Give the wings 1.3 seconds to inflate. Hold the modifier and push one direction. Center the stick or release the modifier before starting another roll. A running exit with forward held goes into a dive. Release and press the modifier again for the tornado. Both steering and pitch reverse in inverted flight. A canopy maneuver needs a fresh input after inflation. The chase camera keeps the horizon readable while the helmet camera rolls with the pilot.
 
 ## Graphics and performance
 
@@ -55,9 +63,9 @@ All three exits share one continuous landscape. The names, elevations, flight mo
 
 | Exit | Elevation in game | Flight line |
 | --- | ---: | --- |
-| Eagle Rock | 1,040 m | Open water, wooded islets and a village by the fjord |
-| Birch Ridge | 925 m | Forested valley and the arch of a railway viaduct |
-| The Needle | 1,285 m | Narrow, curving gully between high rock walls |
+| Eagle Rock | 1,040 m | Split skerry, wooded islets and a village by the fjord |
+| Birch Ridge | 925 m | Forest, the Keyhole and a railway viaduct |
+| The Needle | 1,285 m | Curving narrows, the High portal and a forked spur |
 
 ## Run locally
 
@@ -83,6 +91,8 @@ Serve the contents of `dist/` over HTTP or HTTPS. The production build uses rela
 - [Sound design and measured mix levels](docs/audio.md)
 - [World, assets, controls and verification](docs/development.md)
 - [Flight equations, assumptions and measured trajectories](docs/flight.md)
+- [Motion study of 40 public videos](docs/motion-study.md)
+- [Three steering routes through the crags](docs/routes.md)
 - [Video and photographic references](docs/references.md)
 - [Third-party notices](public/licenses)
 

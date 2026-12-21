@@ -73,3 +73,15 @@ test('holding the right stick can cross either vertical pole and leave the walki
     assert.equal(o.yaw, 0)
   }
 })
+
+test('an overhead slab shortens the chase boom while open air below remains flyable', () => {
+  const c = new PerspectiveCamera()
+  const p = new Vector3(3, 200, 1)
+  const overhang = (x, y, z) => y >= 202 && z > 1
+  const length = chase(c, p, 0, -Math.PI / 4, 8, () => 0, overhang)
+  assert.ok(length > 2.8 && length < 2.84 && c.position.y < 202)
+  assert.equal(
+    chase(c, p, 0, 0, 8, () => 0, overhang),
+    8,
+  )
+})

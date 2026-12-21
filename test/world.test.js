@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { Scene } from 'three'
 import { Run } from '../src/run.js'
 import { terrain, starts } from '../src/world.js'
+import { addOutcrops } from '../src/outcrops.js'
 import { addBridge } from '../src/bridge.js'
 import { addLandmarks } from '../src/landmarks.js'
 import { forest } from '../src/flora.js'
@@ -12,9 +13,13 @@ for (const [quality, tag] of ['low', 'medium', 'high', 'ultra'].entries()) {
   const w = terrain(quality < 2, quality)
   const town = addLandmarks(scene, w)
   const bridge = addBridge(scene, w)
-  const trees = forest(w)
+  const outcrops = addOutcrops(scene, w)
+  const trees = forest(w, outcrops.ledges)
   const obstructed = (x, y, z) =>
-    town.collide(x, y, z) || bridge.collide(x, y, z) || trees.collide(x, y, z)
+    town.collide(x, y, z) ||
+    bridge.collide(x, y, z) ||
+    trees.collide(x, y, z) ||
+    outcrops.collide(x, y, z)
 
   test(tag + ' · viaduct deck is solid and the central span is open', () => {
     assert.ok(bridge.collide(-1350, 415, -1200))

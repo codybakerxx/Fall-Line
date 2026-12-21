@@ -227,6 +227,8 @@ export class Sound {
       underwater = false,
       stuntRate = 0,
       roll = 0,
+      loop = 0,
+      tuck = 0,
     } = {},
   ) {
     const c = this.ctx
@@ -247,8 +249,8 @@ export class Sound {
     const air = unit(Math.abs(speed) / 91) ** 0.78
     const carve = unit(Math.abs(bank))
     const proximity = unit(1 - Math.max(0, near) / 45) * air
-    const spin = unit(Math.abs(stuntRate) / 6.8) * spread
-    const sway = Math.sin(roll)
+    const spin = unit(Math.abs(stuntRate) / 6.8) * (spread + 0.88 * chute)
+    const sway = Math.sin(roll + loop)
     const lean = bank * 0.21 * (1 - 0.65 * spin) + sway * spin * 0.29
     const gust =
       Math.sin(1.47 * t) * 0.064 + Math.sin(2.31 * t + 0.6) * 0.043 + Math.sin(0.43 * t) * 0.096
@@ -279,7 +281,8 @@ export class Sound {
       mod(flap.filter.frequency, 365 + 425 * air + 194 * carve + 105 * eddy)
       mod(
         flap.gain.gain,
-        (spread * air * (0.064 + 0.039 * carve + spin * 0.038) + chute * 0.048) * flutter,
+        (spread * (1 - 0.62 * tuck) * air * (0.064 + 0.039 * carve + spin * 0.038) + chute * 0.048) *
+          flutter,
       )
     }
 

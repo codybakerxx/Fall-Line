@@ -143,3 +143,14 @@ test('Pause and mute stop scheduled sounds, including in mono fallback', () => {
   sound.update(44, 0, true, 1 / 60)
   assert.equal(sound.master.gain.value, 1)
 })
+
+test('airflow quiets the tucked cloth while a canopy flip still sweeps across the listener', () => {
+  const { sound } = record()
+  sound.update(71, 0, true, 1 / 60, { spread: 1 })
+  const inflated = sound.fabric[0].gain.gain.value
+  sound.update(71, 0, true, 1 / 60, { spread: 1, tuck: 1 })
+  assert.ok(sound.fabric[0].gain.gain.value < 0.45 * inflated)
+  sound.update(17, 0, true, 1 / 60, { chute: 1, stuntRate: 4.5, loop: Math.PI / 2 })
+  const [left, right] = sound.spin.map((s) => s.gain.gain.value)
+  assert.ok(right > left && left > 0)
+})

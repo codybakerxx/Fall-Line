@@ -117,7 +117,7 @@ test('wing pressure changes the cloth without moving the fixed limb anchors', as
   const state = { flight: 1, spread: 1, bank: 0.35, time: 15 }
   pilot.update({ ...state, airspeed: 14 })
   const root = pilot.joints.Pelvis
-  const wing = root.children.find((o) => o.geometry?.attributes.uv)
+  const wing = root.children.find((o) => o.name === 'Arm wing')
   const slow = wing.geometry.attributes.position.array.slice()
   const glove = pilot.joints.GloveL.getWorldPosition(new Vector3())
   pilot.update({ ...state, airspeed: 50 })

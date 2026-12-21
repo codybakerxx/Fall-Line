@@ -1,7 +1,9 @@
-"""Build the near-field BASE jumper in Blender 4.3+.
-From the project root run blender -b -t 2 -P tools/pilot-hi.py
-The low rig in pilot.py shares these pivots. Distances use metres, game Y up,
-facing -Z. TEXCOORD_0 is tiled at approximately four repeats per metre.
+"""Blender 4.3+ source pattern for both flight rigs.
+
+Run blender -b -t 2 -P tools/pilot-hi.py for the near model and
+blender -b -t 2 -P tools/pilot.py for mobile and distance. Both use the same
+cut, pivot hierarchy, baked AO and 4x/m UVs. Game space in metres, Y up,
+facing -Z. Optional -- path/to/output.glb overrides the export destination.
 """
 import bpy
 from math import sin, cos, tau, pi, copysign, exp, sqrt
@@ -11,6 +13,7 @@ from mathutils.bvhtree import BVHTree
 from pathlib import Path
 from functools import lru_cache
 
+COMPACT = globals().get("COMPACT", False)
 bpy.ops.wm.read_factory_settings(use_empty=True)
 
 def coords(p):
@@ -31,8 +34,8 @@ cloth = material('Ballistic nylon', .61, .04)
 carbon = material('Shell', .29, .27)
 lens = material('Visor', .13, .52)
 black, graphite, edge, fabric = '0e141d','202935','485461','323e4f'
-blue, marine, azure, ice = '1d72dd','133473','38aafe','dae8ed'
-gold, sole = 'ff6629','12161e'
+blue, marine, azure, ice = '1c6adc','122f65','40a9fb','dae8ed'
+gold, sole = 'ff6c28','0a0f19'
 bright, steel, titanium, binding = '91d6ff','9aa8af','677587','122444'
 
 @lru_cache(None)
@@ -68,6 +71,46 @@ def sections(rings,divisions):
             yield tuple(row)
     yield src[-1]
 
+
+def fit(name,p):
+    """Tailor the cross sections and their hardware together around fixed pivots."""
+    x,y,z=p
+    if name in ('Helmet','Visor'):
+        return x*.886,y*.927,z*.901
+    if name in ('Torso','Container'):
+        v=min(1,max(0,(y-.1)/.29))
+        return x*(.9+.075*v),y,z*(.922+.038*v)
+    if name=='Pelvis':
+        return x*.945,y,z*.947
+    part=name[:-1]
+    side = 1 if name.endswith("R") else -1
+    if part=='Upper':
+        # Round deltoid, slight anterior rotation of the biceps.
+        v=exp(-((y+.13)/.088)**2)
+        cap=exp(-((y-.005)/.063)**2)
+        return x*(.862+.09*cap)-side*.008*cap,y,z*(.845+.12*cap+.043*v)-.005*v
+    if part=='Lower':
+        v=exp(-((y+.082)/.078)**2)
+        return x*(.825+.059*v)+side*.003*v,y,z*(.856+.016*v)-.0035*v
+    if part=='Glove':
+        return .825*x,y*1.048,z*.937
+    if part=='Thigh':
+        # Keep fabric in contact at the crotch. Taper into the knee.
+        v=exp(-((y+.084)/.16)**2)
+        return x*(.872+.093*v)-side*.003*v,y,z*(.883+.073*v)
+    if part=='Shin':
+        v=exp(-((y+.13)/.082)**2)
+        return x*(.845+.063*v)+side*.005*v,y,z*(.867+.045*v)+.009*v
+    if part=='Boot':
+        # A narrow instep, asymmetric toe box, medial arch and rockered sole.
+        toe=max(0,(-z-.126)/.086)
+        heel=max(0,(z-.041)/.045)
+        instep=exp(-((z+.022)/.051)**2)
+        sole=max(0,min(1,-y/.061))
+        return (x*(.912-.146*instep)-side*.008*toe,
+                y+.023*toe**2+.006*heel**2+.008*instep*sole,z*.966)
+    return p
+
 # Each segment, down to the individual laces, is a single glTF primitive.
 class Part:
     def __init__(self, name, origin, parent=None, mat=cloth):
@@ -76,7 +119,7 @@ class Part:
 
     def row(self, pts, color):
         first = len(self.vertices)
-        self.vertices.extend(map(coords, pts))
+        self.vertices.extend(coords(fit(self.name,p)) for p in pts)
         if isinstance(color,str):
             self.colors.extend([linear(color)]*len(pts))
         else:
@@ -114,6 +157,12 @@ class Part:
     def loft(self, rings, color, n=16, k=1, rumple=0, refine=1, panel=None):
         """Horizontal cross sections (y, width radius, depth radius, z, x)."""
         rows=[]
+        if COMPACT:
+            # Re-evaluate the same pattern at its measurement stations only.
+            n = max(6, round(n*.29)*2) if n>=12 else 6
+            refine = 1
+        if not self.faces:
+            self.form=[]
         src=list(sections(rings,refine))
         for j,(y,w,d,z,x) in enumerate(src):
             pts,colors=[],[]
@@ -129,14 +178,57 @@ class Part:
                 pts.append((x+(w*(1+m)+dr)*power(cos(a),k),
                             y+min(w,d)*m*.57+dy, z+(d*(1+m)+dr)*power(sin(a),k)))
                 colors.append(shade(col,1+m*3.7))
+            if not self.faces:
+                self.form.append((y,pts))
             rows.append(self.row(pts,colors))
         self.cap(rows[0])
         self.strip(rows)
         self.cap(rows[-1][::-1])
 
+    def contour(self,side,y,a,offset):
+        """Sample the actual cloth surface, including the gathers and puckers."""
+        a=a if side>0 else pi-a
+        for (base,m),(top,n) in zip(self.form,self.form[1:]):
+            if top>=y:
+                break
+        u=(a%tau)*len(m)/tau
+        i=int(u)%len(m)
+        j=(i+1)%len(m)
+        def sample(r):
+            return Vector(r[i]).lerp(Vector(r[j]),u-int(u))
+        p=sample(m).lerp(sample(n),max(0,min(1,(y-base)/(top-base))))
+        return p+Vector((cos(a),0,sin(a)))*offset
+
+    def insert(self,side,stations,col,offset=.0019):
+        """Wrap a sewn overlay. Stations run down the garment: (y, angle, half-span)."""
+        steps=max(1,round(max(p[2] for p in stations)*(4 if COMPACT else 8)))
+        prev=None
+        for (h,a,r),(k,b,s) in zip(stations,stations[1:]):
+            ys=[h]+[y for y,_ in reversed(self.form) if k<y<h]+[k]
+            for y in (ys if prev is None else ys[1:]):
+                t=(h-y)/(h-k)
+                center=a+t*(b-a)
+                radius=r+t*(s-r)
+                row=self.row([self.contour(side,y,center+radius*(2*i/steps-1),offset)
+                              for i in range(steps+1)],col)
+                if prev is not None:
+                    for i in range(steps):
+                        face=(prev[i],prev[i+1],row[i+1],row[i])
+                        if side<0:
+                            face=face[::-1]
+                        uv=[(i*.018,last_y),((i+1)*.018,last_y),
+                            ((i+1)*.018,y),(i*.018,y)]
+                        self.face(face,uv if side>0 else uv[::-1])
+                prev,last_y=row,y
+
     def pad(self,c,s,col,r=.25,n=8):
         x,y,z=c
         w,h,d=[v*.5 for v in s]
+        if COMPACT:
+            if max(s)<.035 or min(s)<.005:
+                return
+            self.loft([(y-h,w,d,z,x),(y+h,w,d,z,x)],col,8,.38)
+            return
         bevel=min(h,w,d)*r
         self.loft([(y+a,w-b,d-b,z,x) for a,b in
                    [(-h,bevel),(-h+bevel,0),(h-bevel,0),(h,bevel)]],
@@ -145,10 +237,16 @@ class Part:
     def ball(self,c,s,col,n=12):
         x,y,z=c
         w,h,d=s
+        if COMPACT and max(s)<.019:
+            return
         self.loft([(y+h*sin(a),w*cos(a),d*cos(a),z,x)
                    for a in (-1.51,-1.06,-.59,0,.59,1.06,1.51)],col,n)
 
     def pipe(self,pts,r,color,n=6):
+        if COMPACT:
+            if (r if isinstance(r,(float,int)) else max(r))<.0038:
+                return
+            n=max(4,n//2)
         axis = None
         pts = [Vector(p) for p in pts]
         rows=[]
@@ -168,6 +266,8 @@ class Part:
 
     def stitch(self,pts,col,pitch=.009):
         """Individual bar tacks along a short curved seam."""
+        if COMPACT:
+            return
         pts=list(map(Vector,pts))
         for p,q in zip(pts,pts[1:]):
             num=max(1,round((q-p).length/pitch))
@@ -176,6 +276,8 @@ class Part:
 
     def tape(self,pts,width,normal,color,trim=None,thick=.003):
         """Extrude webbing oriented against the specified surface."""
+        if COMPACT and isinstance(width,float) and width<.016:
+            return
         pts=list(map(Vector,pts))
         edges=[[],[]]
         rows=[]
@@ -211,25 +313,43 @@ class Part:
         obj.location = coords(self.origin)
         return obj
 
-# Side inserts follow the outer sleeve and calf. Swept piping follows a seam
-# throughout flexion. Forward and rear insert edges carry different highlights.
-def limb(s,base):
+# Bias-cut ripstop panels. Rounded double folds grow against the elbow,
+# cuff, thigh harness and ankle zip. The crests converge into the seam.
+def limb(s,part):
+    start,end,shift={
+        'shoulder':(-.056,-.263,.05),'sleeve':(-.047,-.203,.23),
+        'seat':(-.147,-.373,-.21),'calf':(-.034,-.28,.06)
+    }[part]
     def wrap(a,y,j):
-        q=cos(a)*s
-        seam=.74+.11*sin(y*17+1)
-        c=base
-        if q>seam: c=marine
-        elif q>seam-.15: c=azure
-        elif q<-.66: c='1656b4'
-        dr=.0016*sin(a*9+2*y)-.0027*exp(-((q-seam)/.095)**2)
-        # Folds gather where the tension in the fabric changes at a joint.
-        wrinkle=exp(-((y+.055)/.036)**2)+exp(-((y+.248)/.053)**2)
-        dr+=.0031*wrinkle*sin(165*y+3*sin(a+.4)+2.7*sin(a*2))
-        return .0028*wrinkle*sin(2*a+16*y),dr,c
+        out=cos(a)*s
+        back=sin(a)
+        t=(y-start)/(end-start)
+        seam=.54+.21*sin(t*3.39+shift)+.17*back
+        c=blue
+        if part=='shoulder':
+            if t<-.09+.18*back: c=marine
+            elif t<.052+.18*back: c=azure
+            elif t<.10+.18*back: c=azure
+            elif t>.87: c='154a99'
+        if part=='sleeve' and t<.22: c='134494'
+        if part=='calf' and t>.69-.27*back: c='124a9b'
+        if out>seam: c=marine
+        elif out>seam-.15: c='368de2'
+        elif out<-.70: c='184ea7'
+        pressure=exp(-((y-start)/.052)**2)+exp(-((y-end)/.058)**2)
+        phase=138*y+1.8*back+1.4*sin(3*a+8*y)+s*.41
+        bias=sin(phase)+.38*cos(phase*2)
+        dr=.0042*pressure*bias+.0012*sin(9*a+7*y)-.0021*exp(-((out-seam)/.115)**2)
+        return .005*pressure*sin(3*a+26*y),dr,c
     return wrap
+
+def belt(a,y,j):
+    # Curve over the seat and let the front rise around the femoral crease.
+    return -.018*sin(a)+.012*(1-abs(cos(a))),.0005*sin(a*5),graphite
+
 hip = Part('Pelvis',(0,0,0))
 hip.loft([(-.111,.124,.082),(-.079,.165,.12,.006),(-.038,.178,.133,.009),
-          (.026,.171,.123,.01),(.09,.159,.106),(.137,.144,.097)],blue,28,.84,.022,4)
+          (.026,.171,.123,.01),(.09,.159,.106),(.137,.144,.097)],blue,28,.92,.028,4)
 hip.loft([(.032,.175,.13,.007),(.047,.177,.132,.007),(.08,.167,.122,.004)],graphite,24,.84)
 hip.pad((0,.053,-.127),(.077,.044,.015),edge)
 hip.pad((0,.053,-.136),(.053,.031,.015),black)
@@ -252,8 +372,8 @@ pelvis=hip.make()
 body=Part('Torso',(0,.081,0),pelvis)
 body.loft([(-.03,.152,.108),(.016,.164,.114),(.06,.159,.111),
            (.12,.157,.114),(.20,.184,.129,-.004),(.264,.197,.133,-.004),
-           (.316,.205,.128,-.002),(.366,.224,.122),(.399,.213,.107),
-           (.432,.132,.092),(.46,.084,.082)],blue,32,.86,.022,4)
+           (.316,.205,.128,-.002),(.366,.222,.119),(.399,.204,.106),
+           (.43,.138,.092),(.46,.082,.082)],blue,32,.934,.024,4)
 # Gusset and high collar
 body.loft([(.420,.108,.106),(.46,.099,.098),(.472,.094,.09),
            (.488,.097,.089),(.511,.083,.079),(.54,.071,.072)],graphite,20,1,.017)
@@ -329,165 +449,171 @@ for s in (-1,1):
                  (s*.16,.353,-.133),(s*.167,.384,-.118)],titanium,.009)
 torso=body.make()
 
-# Contoured BASE container, flaps, stitching, riser covers and center patch
+def shell(rings,k):
+    """Depth of a superellipse. Position seam allowances on the formed shell."""
+    src=list(sections(rings,4))
+    def back(x,y,offset=0):
+        for a,b in zip(src,src[1:]):
+            if b[0]>=y:
+                break
+        t=max(0,min(1,(y-a[0])/(b[0]-a[0])))
+        w,d,z=[(1-t)*p+t*q for p,q in zip(a[1:4],b[1:4])]
+        return (x,y,z+d*max(0,1-abs(x/w)**(2/k))**(k/2)+offset)
+    return back
+
+# A freefall container has a yielding, rounded tail, flat baseboard and
+# a narrowing yoke between the shoulders. Fit the two covers over that form.
 pack=Part('Container',(0,0,0),torso)
-pack.loft([(-.063,.101,.037,.126),(-.042,.149,.069,.137),
-           (.021,.160,.077,.152),(.124,.157,.079,.16),(.248,.157,.079,.154),
-           (.33,.152,.072,.145),(.389,.134,.055,.131),(.417,.097,.038,.109)],black,32,.45,.009,2)
-pack.loft([(-.032,.11,.024,.19),(.012,.146,.027,.201),(.081,.15,.03,.205),
-           (.219,.15,.034,.204),(.298,.149,.029,.194),(.36,.131,.028,.177),
-           (.388,.11,.021,.156)],graphite,32,.43,.012,2)
-# Tensioned side flaps. The inboard edge rolls over a continuous under-flap.
-# Curve the cloth across the container instead of leaving flat armour plates.
+sack=[(-.071,.061,.023,.123),(-.057,.114,.05,.133),
+      (-.023,.148,.071,.142),(.029,.159,.081,.151),(.108,.164,.086,.155),
+      (.164,.158,.085,.154),(.241,.151,.081,.149),(.303,.141,.073,.144),
+      (.359,.119,.056,.135),(.394,.09,.044,.122),(.41,.045,.027,.108)]
+pack.loft(sack,'111927',32,.688,.011,3)
+back=shell(sack,.688)
+# Folded seams follow the cloth, raised clear of the padding. Subdivide
+# diagonal edges so the stitch spacing stays even and the tapes lie flush.
+def hem(coords,s,off):
+    pts=[]
+    for (x,y),(u,v) in zip(coords,coords[1:]):
+        count=max(1,round(sqrt((x-u)**2+(y-v)**2)/.023))
+        for i in range(count):
+            f=i/count
+            pts.append(back(s*(x+f*(u-x)),y+f*(v-y),off))
+    return pts+[back(s*coords[-1][0],coords[-1][1],off)]
+
 for s in (-1,1):
-    outer=[(.11,.384,.178),(.142,.35,.197),(.15,.304,.207),
-           (.156,.264,.215),(.158,.185,.219),(.159,.09,.215),
-           (.153,.025,.209),(.146,-.005,.192),(.128,-.033,.17)]
-    pack.tape([(s*x,y,z) for x,y,z in outer],.024,(0,0,1),black,fabric,.005)
-    pack.pipe([(s*x,y,z+.003) for x,y,z in outer[1:5]],.0037,azure)
-    pack.stitch([(s*(x-.008),y,z+.008) for x,y,z in outer[2:-1]],titanium,.011)
-    inner=[(.129,.337,.212),(.104,.31,.224),(.065,.27,.231),
-           (.031,.218,.241),(.014,.157,.246),(.007,.109,.246),
-           (.034,.082,.244),(.084,.047,.239),(.132,.024,.223)]
+    # Panel description is the two edges of a flap heading down the back.
+    outline=[(.092,.361,.068,.358),(.121,.32,.055,.308),
+             (.132,.275,.042,.273),(.14,.223,.027,.235),
+             (.145,.172,.012,.192),(.15,.117,.004,.154),
+             (.152,.072,.006,.127),(.147,.031,.032,.101),
+             (.134,-.008,.077,.061),(.116,-.031,.127,.016)]
     rows=[]
-    for j,(p,q) in enumerate(zip(outer,inner)):
-        row,colors=[],[]
-        for i in range(8):
-            u=i/7
-            x,y,z=[a*(1-u)+b*u for a,b in zip(p,q)]
-            z+=sin(pi*u)**.5*(.013+.0015*sin(4.3*j+6*u))
-            row.append((x*s,y,z))
-            col=(black if i==7 else ('253140' if i<3 else graphite))
-            colors.append(shade(col,.75+.26*sin(pi*u)))
-        indices=pack.row(row,colors)
+    steps=4 if COMPACT else 10
+    for j,(x,y,u,v) in enumerate(outline):
+        pts,colors=[],[]
+        for i in range(steps+1):
+            f=i/steps
+            bulge=sin(pi*f)*(.009+.003*sin(8*f+2*j))
+            pts.append(back(s*((1-f)*x+f*u),(1-f)*y+f*v,.006+bulge))
+            colors.append(shade('253041',.56+.38*sin(pi*f)+.06*sin(17*f+2*j)))
+        indices=pack.row(pts,colors)
         if j:
-            for i in range(7):
+            for i in range(steps):
                 face=(rows[-1][i],indices[i],indices[i+1],rows[-1][i+1])
                 if s>0: face=face[::-1]
                 pack.face(face,[(pack.vertices[k][0],pack.vertices[k][2]) for k in face])
         rows.append(indices)
-    fold=[(x*s,y,z+.003) for x,y,z in inner]
-    pack.pipe(fold,.0048,black)
-    pack.stitch([(x+s*.006,y,z+.004) for x,y,z in fold],edge)
-    # Folded aperture for the main risers and transverse compression webbing.
+    outer=[(x,y) for x,y,_,_ in outline]
+    inner=[(x,y) for _,_,x,y in outline]
+    pack.pipe(hem(outer,s,.007),.0055,black)
+    pack.pipe(hem(inner,s,.006),.0043,'090e18')
+    pack.stitch(hem([(x+.006,y) for x,y in inner],s,.011),'65758d',.008)
+    pack.stitch(hem([(x-.007,y) for x,y in outer],s,.01),edge,.01)
+    stripe=hem([(.12,.302),(.109,.243),(.081,.204),(.053,.177)],s,.019)
+    pack.pipe(stripe,[.001+.003*sin(pi*i/(len(stripe)-1)) for i in range(len(stripe))],azure)
+    # Padded riser covers turn forward over the shoulder.
     pack.loft([(y,w,d,z,s*x) for x,y,z,w,d in [
-        (.12,.288,.205,.024,.012),(.127,.336,.193,.027,.023),(.137,.384,.152,.029,.036),
-        (.139,.422,.091,.026,.031),(.132,.433,.043,.025,.019)]],black,12,.48)
-    pack.pipe([(s*.123,.321,.213),(s*.133,.365,.204),(s*.136,.393,.176),
-               (s*.142,.414,.131),(s*.144,.431,.079)],.004,edge)
-    pack.tape([(s*.157,.113,.209),(s*.138,.117,.232),(s*.114,.118,.241),
-               (s*.061,.116,.248),(s*.019,.112,.248)],.022,(0,0,1),black,edge,.005)
-    pack.pad((s*.094,.116,.25),(.027,.036,.008),titanium)
-    pack.pad((s*.094,.116,.256),(.016,.024,.006),black)
-    pack.pad((s*.094,.116,.261),(.005,.025,.004),edge)
-    pack.pipe([(s*.104,.294,.228),(s*.092,.274,.235),(s*.074,.24,.242),
-               (s*.064,.217,.246),(s*.05,.177,.25)],.0023,'537990')
-    pack.pipe([(s*.138,.024,.217),(s*.119,.011,.228),(s*.068,-.01,.222),
-               (s*.037,-.019,.213),(0,-.022,.209)],.0035,black)
-    pack.stitch([(s*.13,.025,.225),(s*.102,.013,.234),(s*.041,-.008,.223)],edge,.011)
-    # A quarter turn retaining hook on each side of the container.
-    pack.pad((s*.162,.188,.162),(.012,.059,.047),black)
-    pack.pad((s*.17,.186,.159),(.007,.035,.034),titanium)
-    pack.pad((s*.174,.187,.158),(.005,.025,.018),graphite)
-    pack.pipe([(s*.169,.18,.158),(s*.171,.161,.196),(s*.173,.147,.201)],
-              .004,gold if s==1 else steel)
-pack.loft([(y,w,d,z) for y,w,d,z in [(.118,.016,.008,.246),(.156,.034,.01,.245),
-           (.212,.054,.01,.241),(.298,.062,.015,.221),(.361,.051,.014,.196),
-           (.384,.035,.012,.177)]],'17202c',16,.38)
-for s in (-1,1):
-    pack.pipe([(s*.043,.216,.254),(0,.264,.247)],.0052,ice)
-    pack.pipe([(s*.022,.212,.255),(0,.235,.254)],.0042,azure)
-    pack.seam([(s*.056,.293,.232),(s*.051,.228,.25),(s*.039,.18,.255),
-               (s*.014,.125,.255)],fabric,.002)
-pack.pad((0,.092,.249),(.038,.086,.013),black)
-pack.pad((0,.086,.257),(.019,.028,.008),titanium)
-pack.pad((0,.087,.264),(.01,.019,.006),graphite)
-pack.pad((0,.148,.257),(.026,.011,.006),gold)
-# Pilot chute hackey with an orange pull cord.
-pack.pipe([(-.129,-.019,.192),(-.146,-.034,.216),(-.14,-.053,.214),
-           (-.089,-.053,.213),(-.082,-.042,.208),(-.094,-.018,.19)],.0076,gold,8)
-pack.pad((-.115,-.054,.213),(.046,.023,.022),black)
-pack.pad((-.114,-.054,.227),(.033,.008,.003),gold)
+        (.116,.271,.178,.014,.015),(.117,.304,.181,.027,.029),
+        (.123,.357,.147,.032,.044),(.131,.398,.113,.031,.041),
+        (.142,.421,.088,.029,.039),(.138,.438,.047,.026,.022),
+        (.138,.444,.032,.017,.013)]],graphite,16,.67,.012,2)
+    pack.pipe([(s*x,y,z) for x,y,z in [(.115,.285,.2),(.114,.309,.212),
+        (.118,.351,.194),(.128,.394,.16),(.133,.42,.128),(.138,.439,.076)]],.0037,black)
+    pack.tape(hem([(.146,.03),(.11,.012),(.068,-.001),(0,-.013)],s,.009),
+              .016,(0,0,1),black,edge,.004)
+    pack.tape(hem([(.115,.086),(.102,.104),(.083,.124)],s,.018),
+              .015,(0,0,1),fabric,edge,.003)
+    pack.pipe(hem([(.108,.096),(.103,.093),(.089,.111),(.094,.116),
+                   (.11,.107),(.108,.096)],s,.024),.002,titanium)
+    # Embroidered split wing, visible above the pin flap in chase view.
+    pack.tape([back(s*x,y,.008) for x,y in [(.048,.297),(.029,.284),(.011,.258),(.004,.244)]],
+              [.002,.012,.015,.011],(0,0,1),ice,None,.003)
+    pack.tape([back(s*x,y,.009) for x,y in [(.041,.271),(.025,.256),(.012,.237)]],
+              [.002,.009,.008],(0,0,1),azure,None,.002)
+# Covered closing pins and a woven extraction handle.
+pack.tape(hem([(0,.216),(0,.152),(0,.119),(0,.092)],1,.014),
+          .029,(0,0,1),black,fabric,.006)
+pack.tape(hem([(0,.149),(0,.122)],1,.021),.011,(0,0,1),gold,None,.002)
+pack.pipe([(-.12,-.018,.188),(-.138,-.029,.202),(-.143,-.047,.212),
+           (-.131,-.057,.217),(-.096,-.062,.219),(-.081,-.053,.214),
+           (-.087,-.03,.205),(-.092,-.018,.195)],.0071,gold,8)
+pack.tape([(-.137,-.053,.216),(-.12,-.062,.221),(-.094,-.063,.221)],
+          .019,(0,0,1),black,edge,.005)
 pack.make()
+
 helm=Part('Helmet',(0,.5,-.013),torso,carbon)
-helm.loft([(-.016,.074,.081,-.003),(.008,.110,.121,-.015),(.047,.13,.15,-.022),
-           (.098,.134,.159,-.02),(.166,.137,.158,-.009),(.226,.121,.136,-.005),
-           (.254,.093,.102),(.273,.061,.067),(.281,.022,.022)],'141a22',44,.95,0,4)
-helm.loft([(-.009,.087,.10,-.041),(.009,.109,.145,-.049),
-           (.029,.123,.166,-.046),(.055,.128,.159,-.05),
-           (.069,.129,.149,-.048)],black,28,.8,0,2)
-helm.pad((0,.051,-.208),(.073,.029,.014),fabric)
-helm.pad((0,.052,-.216),(.052,.009,.005),black)
+crown=[(-.015,.075,.094,-.012),(.004,.105,.129,-.016),
+       (.044,.124,.147,-.017),(.093,.133,.158,-.013),(.156,.134,.156,-.007),
+       (.188,.13,.15,-.006),(.228,.111,.131,-.004),(.251,.089,.104),
+       (.268,.055,.062),(.277,.012,.014)]
+helm.loft(crown,'151d28',44,.975,0,4)
+hull=shell(crown,.975)
+# Moulded chin bar, flexible gasket and breathable lining.
+helm.loft([(-.017,.085,.125,-.035),(-.009,.098,.141,-.035),(.002,.107,.144,-.031)],
+          '080d14',24,.9)
+helm.loft([(-.008,.095,.137,-.038),(.011,.116,.158,-.042),
+           (.035,.124,.168,-.048),(.058,.13,.162,-.047),
+           (.076,.131,.149,-.043)],'10151d',32,.81,0,2)
+helm.loft([(.019,.018,.004,-.211),(.025,.033,.006,-.215),(.04,.042,.006,-.215),
+           (.051,.041,.005,-.211),(.059,.026,.004,-.208)],graphite,16,.67)
 for s in (-1,1):
-    helm.ball((s*.13,.126,-.021),(.009,.027,.028),edge)
-    helm.ball((s*.137,.126,-.021),(.005,.016,.016),black,8)
-    helm.pipe([(s*.133,.13,.035),(s*.121,.114,.065),
-               (s*.088,.103,.109),(s*.042,.102,.134),(0,.108,.141)],.006,black)
-    helm.pipe([(s*.132,.104,.024),(s*.114,.083,.071),
-               (s*.080,.071,.106),(s*.039,.067,.131),(0,.072,.138)],.005,ice)
-    helm.pipe([(s*.133,.137,.027),(s*.117,.135,.074),
-               (s*.084,.134,.117),(s*.042,.139,.143),(0,.153,.150)],.004,azure)
-    helm.pipe([(s*.083,.21,-.106),(s*.082,.244,-.054),
-               (s*.072,.265,.001),(s*.06,.255,.077),(s*.041,.223,.127)],.005,black)
-helm.pad((0,.281,.003),(.055,.013,.057),black)
-helm.pad((0,.293,.002),(.025,.023,.024),graphite)
-helm.pad((0,.317,-.012),(.067,.044,.034),black)
-helm.pad((.016,.315,-.032),(.031,.03,.013),graphite)
-helm.ball((.016,.315,-.042),(.01,.01,.007),marine,8)
-# Helmet liner, low-profile visor gasket and camera quick release.
-helm.loft([(-.018,.084,.119,-.035),(-.009,.095,.136,-.034),(.001,.101,.142,-.032)],
-          '070b10',24,.86)
-for s in (-1,1):
-    helm.pipe([(s*.113,.08,-.166),(s*.131,.113,-.129),
-               (s*.134,.158,-.096),(s*.112,.192,-.131),
-               (s*.083,.206,-.14),(0,.211,-.158)],.0065,black)
-    helm.pipe([(0,.061,-.196),(s*.07,.066,-.193),(s*.103,.08,-.177),
-               (s*.126,.098,-.146),(s*.133,.114,-.11)],.0042,graphite)
-    helm.ball((s*.144,.126,-.021),(.0028,.009,.009),steel,10)
-    helm.pad((s*.147,.126,-.021),(.002,.011,.002),black)
-    helm.pipe([(s*.119,.142,.072),(s*.116,.158,.087),(s*.10,.173,.101),
-               (s*.069,.172,.128),(s*.032,.171,.148),(0,.176,.15)],.007,black)
+    # Side hinges with concentric lock and knurled latch.
+    helm.ball((s*.131,.123,-.028),(.012,.028,.031),graphite,16)
+    helm.ball((s*.142,.123,-.028),(.004,.016,.016),black)
+    helm.ball((s*.146,.123,-.028),(.002,.008,.008),titanium,10)
+    helm.pipe([(s*.148,.119,-.032),(s*.148,.127,-.024)],.0016,black)
+    helm.pipe([(s*.139,.117,-.045),(s*.132,.099,-.074),(s*.126,.096,-.114)],
+              [.009,.007,.004],black)
+    if s>0:
+        helm.pad((s*.147,.107,-.033),(.005,.007,.019),gold)
+    helm.pipe([(s*.118,.058,-.149),(s*.103,.038,-.18),
+               (s*.071,.031,-.2),(s*.039,.034,-.214)],.0028,fabric)
     for j in range(3):
-        y=.156+j*.014
-        helm.pipe([(s*.087,y+.012,.115),(s*.067,y,.134),
-                   (s*.029,y-.005,.146)],.0035,graphite)
-    helm.pipe([(s*.038,.253,.089),(s*.025,.239,.111),(0,.225,.13)],
-              .0024,steel)
-    helm.pad((s*.021,.287,.003),(.006,.012,.044),edge)
-    helm.pipe([(s*.018,.289,.018),(s*.017,.299,.012),(s*.018,.313,.001)],.004,black)
-    for j in range(2):
-        helm.pipe([(s*.009,.043+j*.012,-.218),(s*.027,.044+j*.012,-.217)],
-                  .0014,edge)
-helm.pad((0,.316,.006),(.061,.037,.006),edge)
-helm.pad((0,.316,.011),(.053,.03,.005),'0b1119')
-helm.ball((-.021,.325,.014),(.003,.003,.002),'ff3428',8)
-helm.pad((-.016,.317,-.031),(.019,.014,.003),edge)
-helm.ball((.016,.315,-.048),(.006,.006,.002),'236386',8)
-# Neck gasket and integrated visor ventilation.
-helm.loft([(-.017,.087,.129,-.038),(-.011,.096,.14,-.038),(-.004,.104,.147,-.035)],
-          '14171b',32,.8)
-for s in (-1,1):
-    helm.pipe([(s*.08,.217,-.112),(s*.051,.223,-.129),(s*.019,.222,-.143)],
-              .0042,black)
-    helm.pipe([(s*.078,.211,-.118),(s*.049,.215,-.134),(s*.02,.215,-.146)],
-              .002,edge)
-    helm.ball((s*.115,.066,-.136),(.008,.011,.01),edge,10)
-    helm.ball((s*.12,.066,-.14),(.004,.006,.006),black,8)
-    helm.pipe([(s*.093,.044,-.182),(s*.083,.04,-.19),(s*.055,.034,-.206)],
-              .0045,fabric,8)
+        x=s*(.046+.012*j)
+        helm.pipe([(x,.024,-.209+j*.004),(x+s*.009,.044,-.208+j*.004)],
+                  .0026,black)
+    # Narrow rear exhaust slots and two reflective, swept chevrons.
     for j in range(3):
-        dx=s*(.055+j*.009)
-        helm.pipe([(dx,.031,-.208+j*.004),(dx+s*.008,.049,-.203+j*.004)],
-                  .0022,black,6)
-    helm.pipe([(s*.045,.09,.137),(s*.03,.09,.14),(0,.098,.141)],
-              .003,steel)
-    helm.pipe([(s*.061,.257,.061),(s*.042,.266,.05),
-               (s*.037,.271,.033),(s*.025,.278,.02)],.004,graphite)
-    helm.pad((s*.022,.295,.008),(.008,.006,.01),titanium)
+        vents=[hull(s*x,y+.012*j,.003) for x,y in
+               [(.098,.105),(.082,.095),(.062,.089),(.033,.08)]]
+        helm.tape(vents,[.003,.007,.006,.001],(s*.45,0,1),black,None,.002)
+    for y,col,w in [(.156,ice,.011),(.141,azure,.006)]:
+        trace=[hull(s*x,y+dy,.0025) for x,dy in [
+            (.122,.039),(.11,.023),(.086,.004),(.056,-.012),(.015,-.02)]]
+        helm.tape(trace,[.001,w*.6,w,w,w*.18],(s*.33,0,1),col,None,.0014)
+    helm.pipe([hull(s*x,y,.002) for x,y in
+               [(.058,.26),(.06,.254),(.054,.242),(.047,.228),(.036,.215)]],
+              [.001,.0042,.005,.004,.001],black)
+    # Air inlet behind raised rim at the brow.
+    helm.pipe([(s*.117,.17,-.122),(s*.108,.19,-.133),(s*.074,.204,-.148),
+               (s*.032,.211,-.151),(0,.212,-.153)],.0054,black)
+    helm.pipe([(s*.083,.213,-.124),(s*.056,.22,-.134),(s*.019,.219,-.142)],
+              [.002,.005,.004],black)
+    helm.pipe([(0,.062,-.198),(s*.057,.065,-.193),(s*.097,.073,-.177),
+               (s*.124,.093,-.148),(s*.13,.111,-.118)],.0052,graphite)
+for j in range(3):
+    y=.031+j*.008
+    helm.pipe([(-.025,y,-.221),(0,y-.001,-.222),(.025,y,-.221)],.0026,black)
+# Faired, low profile helmet camera.
+helm.loft([(.266,.033,.042,-.014),(.276,.034,.041,-.014),(.283,.031,.031,-.018),
+           (.295,.03,.021,-.025),(.306,.023,.018,-.025)],black,16,.57,0,2)
+helm.ball((.009,.292,-.046),(.011,.011,.007),edge)
+helm.ball((.009,.292,-.05),(.008,.008,.006),'0e294f')
+helm.ball((-.016,.292,-.047),(.002,.002,.002),gold,8)
 helmet=helm.make()
 visor=Part('Visor',(0,0,0),helmet,lens)
-visor.loft([(.058,.087,.029,-.165),(.077,.112,.064,-.132),(.115,.135,.092,-.106),
-            (.16,.132,.091,-.096),(.191,.114,.068,-.106),(.204,.084,.045,-.115)],'305062',40,.73,0,3)
+
+def mirror(a,y,j):
+    # Sweep a cool horizon gradient around the wraparound lens.
+    col=('102438' if y<.084 else '245979' if y<.128 else
+         '387fa0' if y<.152 else '193955' if y<.185 else '101c30')
+    return .011*cos(a)**2*(1 if y<.13 else -.7),0,col
+
+visor.loft([(.064,.088,.036,-.163),(.077,.112,.065,-.137),
+            (.115,.135,.096,-.11),(.154,.134,.095,-.101),
+            (.19,.117,.073,-.105),(.205,.086,.046,-.114)],
+           '254561',40,.768,0,4,mirror)
 visor.make()
 
 for s, suffix in [(-1,'L'),(1,'R')]:
@@ -495,48 +621,43 @@ for s, suffix in [(-1,'L'),(1,'R')]:
     arm.loft([(.071,.022,.032),(.06,.059,.068),(.029,.078,.088),
               (-.01,.085,.092),(-.068,.081,.088),(-.148,.072,.08),
               (-.23,.065,.076),(-.265,.066,.069),(-.305,.061,.066),
-              (-.334,.045,.045),(-.346,.023,.028)],blue,24,1,.031,4,limb(s,blue))
-    arm.loft([(-.057,.09,.098),(-.082,.088,.098)],marine)
-    arm.loft([(-.077,.09,.098),(-.084,.09,.098)],ice)
-    arm.loft([(-.097,.087,.095),(-.111,.086,.095)],azure)
-    arm.pipe([(s*.038,.02,.078),(s*.04,-.088,.075),
-              (s*.025,-.177,.076),(s*.02,-.29,.068)],.004,marine)
-    # Two-piece articulated sleeve and shoulder grip.
-    arm.pipe([(s*.057,.039,.047),(s*.063,-.008,.065),(s*.065,-.068,.062),
-              (s*.059,-.11,.06),(s*.053,-.154,.058),(s*.043,-.216,.056),
-              (s*.04,-.245,.055),(s*.038,-.286,.053)],.0029,bright)
-    arm.stitch([(s*.051,.02,.07),(s*.046,-.059,.075),
-                (s*.041,-.128,.073),(s*.028,-.199,.077)],bright,.012)
-    # Norwegian shoulder patch framed by a folded edge.
-    arm.pad((s*.078,-.157,.002),(.016,.064,.059),binding)
-    arm.pad((s*.087,-.158,.002),(.003,.035,.049),'bb273a')
-    arm.pad((s*.089,-.158,-.006),(.002,.035,.011),ice)
-    arm.pad((s*.089,-.158,.002),(.002,.01,.05),ice)
-    arm.pad((s*.09,-.158,-.006),(.002,.035,.006),marine)
-    arm.pad((s*.09,-.158,.002),(.002,.005,.05),marine)
-    arm.pad((s*.087,-.131,.002),(.004,.003,.032),azure)
+              (-.334,.045,.045),(-.346,.023,.028)],blue,28,1,.024,5,limb(s,'shoulder'))
+    # Two bias-cut reflective flashes wrap over the deltoid, caught under
+    # the lengthwise seam. Follow the actual folds in both LODs.
+    arm.insert(s,[(.021,.63,.024),(-.061,.76,.076),(-.151,.77,.044),
+                  (-.239,.92,.026),(-.265,1.02,.007)],binding)
+    arm.insert(s,[(-.058,.524,.016),(-.08,1.03,.221),(-.091,1.49,.289),
+                  (-.108,1.99,.133),(-.121,2.22,.013)],ice,.005 if COMPACT else .0029)
+    # The Norwegian flag is embroidered flush on the curved sleeve.
+    def badge(y,h,a,r,col,z):
+        arm.insert(s,[(y+h,a,r),(y-h,a,r)],col,z)
+    badge(-.156,.025,0,.382,binding,.002)
+    badge(-.156,.019,0,.332,'ce243c',.0034)
+    badge(-.156,.019,-.095,.068,ice,.0046)
+    badge(-.156,.006,0,.333,ice,.0049)
+    badge(-.156,.019,-.095,.036,marine,.0057)
+    badge(-.156,.003,0,.333,marine,.0061)
+    arm.stitch([arm.contour(s,y,.85,.0027) for y in
+                [.023,-.016,-.052,-.11,-.163,-.189,-.225]],bright,.009)
     arm.loft([(-.292,.066,.071),(-.28,.067,.072),(-.264,.068,.073)],
              '124c9c',22,1,.011)
     upper=arm.make()
     fore=Part('Lower'+suffix,(0,-.302,0),upper)
     fore.loft([(.042,.038,.05),(.006,.062,.067),(-.039,.066,.069),
                (-.072,.065,.066),(-.116,.058,.063),(-.184,.051,.056),
-               (-.226,.046,.049),(-.261,.041,.043)],blue,24,1,.038,4,limb(s,blue))
+               (-.226,.046,.049),(-.261,.041,.043)],blue,24,1,.026,5,limb(s,'sleeve'))
     fore.loft([(-.207,.051,.054),(-.225,.051,.054),(-.265,.043,.047)],marine)
     fore.loft([(-.22,.051,.055),(-.23,.051,.056)],azure)
-    fore.pipe([(s*.026,.006,.067),(s*.035,-.091,.058),(s*.025,-.217,.047)],.003,ice)
-    fore.ball((0,.004,.051),(.049,.063,.024),marine)
+    fore.ball((0,.004,.047),(.046,.059,.026),marine)
+    fore.insert(s,[(.012,.72,.018),(-.031,.73,.082),
+                   (-.116,.87,.114),(-.198,1.14,.034)],azure)
     fore.loft([(-.24,.047,.051),(-.271,.046,.05),(-.277,.04,.046)],graphite)
     fore.pad((s*.042,-.256,-.004),(.017,.029,.052),edge)
     fore.pad((s*.052,-.256,-.004),(.006,.019,.039),black)
-    fore.pipe([(s*.051,.009,.043),(s*.047,-.07,.051),
-               (s*.04,-.126,.052),(s*.034,-.183,.046),(s*.028,-.225,.043)],
-              .003,azure)
-    fore.stitch([(s*.018,-.057,.067),(s*.011,-.153,.062),
-                 (s*.011,-.195,.058)],bright,.012)
-    for j in range(3):
-        y=-.124+j*.022
-        fore.pipe([(-.022,y,.06),(0,y+.003,.068),(.022,y,.06)],.0025,marine)
+    fore.insert(s,[(-.052,1.06,.013),(-.111,1.24,.093),
+                   (-.151,1.36,.056),(-.19,1.46,.009)],ice)
+    fore.stitch([fore.contour(s,y,1.53,.0017) for y in
+                 [-.055,-.081,-.115,-.159,-.193]],bright,.01)
     fore.pad((s*.056,-.257,-.005),(.004,.006,.026),steel)
     if s<0:
         # Wrist mounted digital altimeter.
@@ -561,20 +682,22 @@ for s, suffix in [(-1,'L'),(1,'R')]:
     fore.pad((s*.056,-.256,.019),(.006,.017,.006),gold)
     lower=fore.make()
     hand=Part('Glove'+suffix,(0,-.267,0),lower)
-    hand.loft([(.012,.036,.038),(-.032,.035,.045),(-.073,.032,.048),
-               (-.091,.029,.045),(-.104,.021,.035)],black,16,.65,.012,2)
-    hand.pad((s*.026,-.062,0),(.018,.047,.071),graphite)
-    hand.loft([(-.039,.038,.049),(-.034,.04,.05),(-.021,.041,.05),(-.011,.039,.046)],
-              graphite,16,.72)
-    hand.pad((s*.038,-.028,.001),(.008,.017,.054),black)
-    hand.pad((s*.043,-.028,.004),(.003,.006,.036),steel)
+    # A shaped leather palm and accordion gusset wrap the wrist.
+    hand.loft([(.014,.037,.038),(-.012,.033,.039),(-.036,.034,.046,-.004),
+               (-.06,.032,.05,-.002),(-.084,.029,.046),(-.096,.024,.043),
+               (-.104,.012,.035)],'151e2c',20,.872,.022,3)
+    hand.loft([(-.039,.037,.048),(-.033,.038,.049),
+               (-.02,.04,.047),(-.009,.037,.044)],graphite,16,.78)
+    hand.tape([(s*.032,-.028,-.027),(s*.041,-.029,-.008),
+               (s*.04,-.026,.015),(s*.031,-.022,.037)],
+              .014,(s,0,0),black,edge,.003)
     for i in range(4):
         z=(i-1.5)*.022
-        dy=(.004,0,.009,.018)[i]
-        hand.ball((s*.025,-.084,z),(.011,.016,.011),edge,8)
+        dy=(.004,0,.007,.019)[i]
+        hand.ball((s*.025,-.084,z),(.011,.015,.011),fabric,10)
         hand.pipe([(s*.014,-.084,z),(s*.014,-.1,z),(s*.009,dy-.12,z),
-                   (-s*.001,dy-.132,z),(-s*.012,dy-.144,z),(-s*.024,dy-.145,z),
-                   (-s*.034,dy-.14,z),(-s*.038,dy-.136,z)],
+                   (-s*.004,dy-.14,z),(-s*.015,dy-.15,z),(-s*.03,dy-.153,z),
+                   (-s*.04,dy-.147,z),(-s*.045,dy-.141,z)],
                   [.012,.012,.011,.012,.011,.01,.009,.004],graphite,8)
         hand.pipe([(s*.034,-.05,z),(s*.036,-.067,z),(s*.031,-.077,z)],
                   .0032,fabric,5)
@@ -587,14 +710,14 @@ for s, suffix in [(-1,'L'),(1,'R')]:
     # Fingertip reinforcement and articulated knuckle pads.
     for i in range(4):
         z=(i-1.5)*.022
-        dy=(.004,0,.009,.018)[i]
+        dy=(.004,0,.007,.019)[i]
         hand.ball((s*.019,dy-.114,z),(.004,.009,.008),edge,8)
-        hand.ball((-s*.034,dy-.14,z),(.009,.009,.009),black,8)
+        hand.ball((-s*.044,dy-.142,z),(.009,.009,.009),black,8)
         hand.pipe([(s*.017,-.09,z-.008),(s*.024,-.09,z),
                    (s*.017,-.09,z+.008)],.0014,titanium,4)
-    hand.pad((s*.036,-.044,.005),(.009,.018,.042),fabric)
-    hand.pad((s*.042,-.043,.002),(.004,.01,.031),binding)
-    hand.pad((s*.045,-.044,-.002),(.003,.007,.013),azure)
+    hand.tape([(s*.036,-.04,-.023),(s*.039,-.046,-.006),
+               (s*.038,-.044,.015),(s*.032,-.04,.029)],
+              [.003,.01,.009,.002],(s,0,0),azure,None,.002)
     hand.pipe([(-s*.033,-.038,.023),(-s*.036,-.066,.036),
                (-s*.029,-.09,.032)],.0025,edge)
     hand.ball((-s*.043,-.096,-.017),(.008,.009,.009),graphite,8)
@@ -603,47 +726,49 @@ for s, suffix in [(-1,'L'),(1,'R')]:
     leg.loft([(.083,.048,.061),(.04,.082,.107),(-.009,.097,.125,.008),
               (-.067,.099,.13,.003),(-.11,.101,.119),(-.181,.096,.11),
               (-.247,.088,.098),(-.302,.084,.091),(-.361,.077,.083),(-.411,.077,.079),
-              (-.452,.065,.066),(-.466,.041,.044)],blue,28,.92,.028,4,limb(s,blue))
-    leg.loft([(-.082,.111,.136),(-.094,.112,.136),(-.126,.11,.131)],graphite,18)
-    leg.pad((s*.102,-.105,.006),(.018,.046,.068),edge)
+              (-.452,.065,.066),(-.466,.041,.044)],blue,28,.96,.026,5,limb(s,'seat'))
+    # Tensioned leg loops follow the hip crease. Sparse reflective trim
+    # converges down the hamstring and into the back of the knee.
+    leg.loft([(-.129,.103,.126),(-.124,.108,.13),
+              (-.086,.109,.133),(-.08,.105,.132)],graphite,24,.98,0,2,belt)
+    leg.pad((s*.101,-.105,.006),(.02,.046,.065),edge)
     leg.pad((s*.112,-.105,.006),(.014,.031,.048),black)
-    leg.pipe([(s*.041,-.122,.109),(s*.038,-.219,.099),(s*.022,-.325,.086),
-              (s*.016,-.419,.079)],.006,marine)
-    leg.pipe([(s*.055,-.127,.1),(s*.051,-.219,.092),(s*.036,-.33,.08),
-              (s*.03,-.411,.075)],.004,azure)
-    leg.ball((0,-.394,-.06),(.074,.093,.043),marine)
-    # Thigh harness, stabiliser and knee abrasion patch.
-    leg.loft([(-.133,.11,.131),(-.128,.112,.132),(-.124,.112,.134)],edge,24)
-    leg.loft([(-.09,.113,.138),(-.085,.113,.138),(-.081,.111,.137)],fabric,24)
+    leg.insert(s,[(-.124,.76,.124),(-.17,.81,.122),(-.23,.96,.116),
+                  (-.288,1.08,.098),(-.332,1.255,.061),(-.381,1.47,.018)],marine)
+    leg.insert(s,[(-.128,.925,.01),(-.191,1.044,.036),(-.259,1.189,.029),
+                  (-.298,1.23,.024),(-.341,1.372,.021),(-.389,1.506,.008)],azure)
+    # Layered knee protection follows the patella.
+    leg.insert(s,[(-.28,-1.54,.083),(-.326,-1.58,.719),
+                  (-.378,-1.58,1.02),(-.412,-1.57,.95),
+                  (-.438,-1.57,.754),(-.449,-1.57,.22)],'163971',.0035)
     leg.tape([(s*.107,-.105,.025),(s*.106,-.094,.049),(s*.091,-.071,.091),
               (s*.079,-.036,.108),(s*.064,.001,.12),(s*.057,.018,.113),(s*.052,.036,.084)],.032,(s,.0,1),graphite,edge)
     leg.pad((s*.12,-.106,.007),(.006,.022,.026),titanium)
     leg.pad((s*.124,-.106,.007),(.004,.011,.016),graphite)
-    leg.stitch([(s*.034,-.137,.114),(s*.027,-.194,.107),
-                (s*.016,-.286,.095),(s*.009,-.364,.086)],bright,.011)
-    leg.pipe([(s*.082,-.144,-.071),(s*.068,-.23,-.069),(s*.043,-.307,-.079),
-              (s*.04,-.357,-.089),(s*.027,-.4,-.102)],.004,marine)
+    leg.stitch([leg.contour(s,y,a,.0025) for y,a in [(-.137,1.05),(-.186,1.15),
+                (-.215,1.25),(-.284,1.33),(-.315,1.39)]],bright,.011)
     for j in range(3):
-        y=-.357-j*.024
-        leg.pipe([(-.042,y,-.093),(0,y-.015,-.106),(.042,y,-.093)],.003,'2158ae')
-    leg.loft([(-.264,.091,.1),(-.25,.092,.102),(-.246,.092,.103)],'2165bf',20,1,.011)
+        y=-.351-j*.024
+        leg.insert(s,[(y,-1.57,.51),(y-.004,-1.57,.556),
+                      (y-.007,-1.57,.49)],'215091',.0046)
     thigh=leg.make()
     shin=Part('Shin'+suffix,(0,-.42,0),thigh)
     shin.loft([(.061,.04,.046),(.015,.074,.077),(-.037,.078,.08),
                (-.108,.081,.089,.01),(-.148,.08,.092,.011),(-.22,.071,.082,.011),
-               (-.285,.065,.073,.011),(-.322,.062,.068,.014),(-.363,.059,.064,.008)],blue,28,.91,.025,4,limb(s,blue))
-    shin.pipe([(s*.02,0,.077),(s*.022,-.14,.103),(s*.024,-.214,.089),
-               (s*.027,-.309,.073)],.006,marine)
-    shin.pipe([(s*.033,0,.071),(s*.036,-.14,.098),(s*.038,-.214,.084),
-               (s*.039,-.309,.068)],.003,ice)
+               (-.285,.065,.073,.011),(-.322,.062,.068,.014),(-.363,.059,.064,.008)],blue,28,.977,.023,5,limb(s,'calf'))
+    shin.insert(s,[(.013,1.497,.018),(-.032,1.34,.065),
+                   (-.079,1.17,.123),(-.132,1.019,.151),(-.207,.854,.169),
+                   (-.259,.935,.125),(-.294,1.032,.031)],marine)
+    shin.insert(s,[(-.034,1.451,.014),(-.112,1.294,.043),
+                   (-.145,1.217,.038),(-.198,1.083,.029),(-.26,1.077,.008)],azure)
     shin.loft([(-.287,.071,.082,.01),(-.306,.07,.08,.01),
                (-.357,.069,.078,.008)],marine)
     shin.loft([(-.304,.072,.082,.01),(-.314,.072,.081,.01)],azure)
     shin.loft([(-.354,.063,.069,.004),(-.389,.06,.064),(-.424,.05,.054)],graphite)
-    shin.stitch([(s*.012,-.022,.081),(s*.012,-.119,.104),
-                 (s*.016,-.18,.101),(s*.021,-.279,.085)],bright,.011)
-    shin.pipe([(s*.063,-.035,-.046),(s*.055,-.12,-.064),
-               (s*.036,-.201,-.069),(s*.029,-.304,-.064)],.003,azure)
+    shin.stitch([shin.contour(s,y,a,.0027) for y,a in
+                 [(-.045,1.49),(-.119,1.39),(-.169,1.261),(-.265,1.157)]],bright,.011)
+    shin.insert(s,[(-.039,-.554,.021),(-.133,-.764,.051),
+                   (-.214,-.981,.073),(-.293,-1.06,.017)],azure)
     # Bootie tension zip.
     shin.pipe([(s*.064,-.287,.025),(s*.066,-.316,.017),(s*.066,-.35,.007),
                (s*.06,-.39,.002)],.0045,binding)
@@ -653,66 +778,61 @@ for s, suffix in [(-1,'L'),(1,'R')]:
     shin.pad((s*.076,-.343,.006),(.004,.016,.012),gold)
     calf=shin.make()
     boot=Part('Boot'+suffix,(0,-.406,0),calf)
-    boot.loft([(-.081,.063,.144,-.063),(-.058,.065,.143,-.063),
-               (-.019,.065,.136,-.06),(.007,.061,.099,-.022),
-               (.045,.061,.08,-.006),(.087,.059,.072)],graphite,28,.56,.009,3)
-    boot.loft([(-.086,.067,.146,-.063),(-.072,.067,.147,-.063)],edge,16,.55)
-    boot.loft([(-.094,.063,.142,-.063),(-.087,.067,.147,-.063),
-               (-.08,.068,.148,-.063)],sole,16,.55)
-    boot.loft([(.062,.064,.078),(.09,.063,.074)],black,16,.61)
-    for i in range(6):
-        z=.049-i*.044
-        for side in (1,-1):
-            boot.pad((side*.033,-.10,z),(.041,.015,.028),fabric if i==0 else graphite,n=8)
-    boot.pad((0,-.096,-.041),(.032,.014,.045),gold,n=8)
-    boot.pad((0,.018,.071),(.036,.082,.018),black)
-    boot.pad((0,.023,.082),(.028,.012,.009),ice)
-    # Contrasting midsole and worn, two-density trail outsole.
-    boot.loft([(-.078,.069,.149,-.063),(-.073,.069,.149,-.063),
-               (-.065,.068,.148,-.063)],'cbd5da',24,.55)
-    boot.loft([(-.067,.067,.148,-.064),(-.049,.067,.146,-.064),
-               (-.036,.065,.144,-.064)],black,24,.55)
+    # Gusseted approach shoe, compressed heel, vulcanised toe and a
+    # split-compound tread. The rocker and arch are applied in fit().
+    boot.loft([(-.078,.064,.144,-.064),(-.061,.068,.145,-.065),
+               (-.039,.065,.142,-.064),(-.024,.064,.135,-.059),
+               (-.012,.062,.119,-.046),(.006,.061,.097,-.024),
+               (.027,.06,.083,-.012),(.046,.061,.076,-.005),
+               (.074,.06,.073),(.087,.058,.067)],graphite,28,.742,.018,3)
+    boot.loft([(-.101,.06,.14,-.063),(-.093,.068,.148,-.063),
+               (-.077,.068,.149,-.063),(-.068,.069,.148,-.063)],sole,28,.702)
+    boot.loft([(-.078,.07,.149,-.063),(-.074,.07,.15,-.063),
+               (-.063,.069,.149,-.063)],'acbacb',28,.716)
+    boot.loft([(-.063,.069,.149,-.063),(-.053,.069,.148,-.063),
+               (-.038,.067,.146,-.063),(-.027,.064,.144,-.063)],black,28,.728)
+    boot.loft([(.056,.062,.077),(.073,.066,.077),(.089,.063,.074),
+               (.094,.055,.069)],black,18,.77,.014,2)
     for side in (-1,1):
-        boot.pipe([(side*.032,.064,-.058),(side*.046,.028,-.07),
-                   (side*.059,-.008,-.092),(side*.057,-.037,-.146)],.006,fabric)
-        boot.pipe([(side*.061,.022,-.004),(side*.067,-.011,-.036),
-                   (side*.068,-.029,-.064)],.005,edge)
-        boot.pipe([(side*.042,.062,.051),(side*.059,.013,.03),
-                   (side*.063,-.038,.013)],.008,black)
-        boot.seam([(side*.042,.062,.058),(side*.061,.013,.038),
-                   (side*.068,-.038,.017)],titanium)
-        for i in range(6):
-            z=.049-i*.044
-            boot.pipe([(side*.051,-.106,z+.004),(side*.032,-.108,z),
-                       (side*.018,-.106,z-.007)],.0037,edge if i in (0,5) else fabric,4)
-    boot.pad((0,.022,.084),(.014,.054,.006),black)
-    boot.pad((0,.027,.089),(.021,.009,.005),ice)
-    boot.pipe([(-.014,.042,.078),(-.014,.074,.099),(0,.086,.102),
-               (.014,.074,.099),(.014,.042,.078)],.0045,fabric)
-    for i in range(5):
-        z=-.083-i*.019
-        y=.032-.011*i
-        for side in (-1,1):
-            boot.pipe([(side*.039,y-.01,z),(0,y+.004,z-.008),
-                       (-side*.039,y-.019,z-.016)],.003,edge)
-    # Reinforced toe rand and a heel counter with a ladder of lace hooks.
-    for side in (-1,1):
-        boot.pipe([(side*.012,-.027,-.202),(side*.034,-.027,-.198),
-                   (side*.047,-.028,-.185),(side*.055,-.029,-.16),
-                   (side*.063,-.034,-.122),(side*.067,-.037,-.084)],.0051,black)
-        boot.seam([(side*.012,-.021,-.2),(side*.034,-.021,-.195),
-                   (side*.047,-.023,-.184),(side*.055,-.025,-.16)],edge,.0015)
-        boot.pipe([(side*.059,.044,.041),(side*.052,.034,.054),
-                   (side*.034,.027,.071),(side*.007,.023,.079)],.0037,fabric)
-        for j in range(4):
-            y=.028-j*.011
-            z=-.078-j*.02
-            boot.ball((side*.039,y,z),(.007,.007,.007),titanium,8)
-            boot.pipe([(side*.039,y+.004,z),(side*.041,y,z-.006),
-                       (side*.047,y-.006,z-.012)],.003,black)
-    for j in range(3):
-        z=-.032-j*.044
-        boot.pad((0,-.098,z),(.018,.014,.012),graphite)
+        for i in range(8):
+            z=.048-i*.033
+            x=.026 if i in (0,7) else .037
+            boot.tape([(side*(x+.014),-.098,z-.004),
+                       (side*(x-.005),-.102,z+.004),(side*(x-.02),-.102,z-.004)],
+                      [.015,.019,.014],(0,-1,0),fabric if i in (0,7) else graphite,None,.008)
+        boot.tape([(side*.036,.064,-.062),(side*.055,.016,-.06),
+                   (side*.061,-.007,-.087),(side*.058,-.034,-.139)],
+                  [.023,.019,.017,.007],(side,.2,.1),fabric,edge,.003)
+        boot.tape([(side*.031,.061,.062),(side*.054,.019,.049),
+                   (side*.062,-.008,.029),(side*.063,-.036,.001)],
+                  [.009,.022,.028,.035],(side,0,.4),black,fabric,.003)
+        boot.tape([(side*.063,.022,.003),(side*.064,.002,-.02),
+                   (side*.064,-.017,-.032),(side*.066,-.039,-.057)],
+                  [.002,.009,.009,.002],(side,0,0),azure,None,.002)
+        boot.pipe([(side*.036,.061,.055),(side*.059,.013,.038),
+                   (side*.067,-.038,.011)],.0024,edge)
+        boot.pipe([(side*.007,-.026,-.207),(side*.023,-.026,-.195),
+                   (side*.039,-.028,-.18),(side*.055,-.029,-.153),
+                   (side*.063,-.034,-.122),(side*.067,-.037,-.084)],.004,black)
+        boot.seam([(side*.006,-.022,-.199),(side*.02,-.02,-.194),
+                   (side*.037,-.02,-.179),(side*.055,-.025,-.153)],edge,.0017)
+        for j in range(5):
+            y=.037-j*.013
+            z=-.076-j*.019
+            x=side*(.034+.001*j)
+            boot.ball((x,y-.006,z),(.006,.006,.007),titanium,8)
+            boot.pipe([(x,y-.006,z),(x*.56,y+.004,z-.003),
+                       (0,y+.005,z-.008),(-x*.56,y-.004,z-.014),
+                       (-x,y-.019,z-.019)],.0026,'8b99aa',6)
+    boot.tape([(0,.054,.078),(0,.076,.092),(0,.085,.084),(0,.077,.071)],
+              .024,(0,0,1),fabric,edge,.004)
+    boot.tape([(0,-.039,.084),(0,.007,.079),(0,.054,.078)],
+              .026,(0,0,1),black,fabric,.004)
+    boot.pad((0,.02,.084),(.024,.009,.005),ice)
+    boot.pad((0,-.101,-.038),(.02,.009,.027),gold)
+    for j in range(4):
+        z=-.073-j*.031
+        boot.pad((0,-.102,z),(.013,.014,.016),graphite)
     boot.make()
 
 # Local contact shadows are baked on individual joint meshes only. Bent arms
@@ -742,7 +862,7 @@ def occlude(mesh):
 for mesh in bpy.data.meshes:
     occlude(mesh)
 
-dest = Path(__file__).resolve().parents[1]/'public'/'pilot-hi.glb'
+dest = Path(__file__).resolve().parents[1]/'public'/('pilot.glb' if COMPACT else 'pilot-hi.glb')
 if '--' in sys.argv:
     dest=Path(sys.argv[-1]).resolve()
 dest.parent.mkdir(exist_ok=True)

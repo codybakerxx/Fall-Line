@@ -10,53 +10,71 @@ Call `launch(speed)` with horizontal takeoff speed in metres per second. The jum
 | --- | --- |
 | `turn` | −1 left to +1 right |
 | `pitch` input | −1 dive to +1 pull up or brake |
-| `stunt` input | Hold with a direction once the wings inflate |
+| `stunt` input | Hold with a direction once either wing has inflated |
 | `deploy` | A single true step latches canopy deployment |
 | `speed`, `vy` | Horizontal speed and vertical velocity in m/s, up positive |
 | `yaw`, `bank`, `pitch` | Radians, positive right turn, right wing down and nose up respectively |
-| `roll`, `stuntRate` | Unwrapped stunt angle and angular velocity in radians and radians per second |
+| `roll`, `loop`, `stuntRate` | Unwrapped roll and somersault angles and active angular velocity in radians and radians per second |
 | `stunt`, `inverted` | Active maneuver name and persistent back-flight state |
-| `flight`, `spread`, `chute` | Prone pose, wing extension and canopy inflation, each from 0 to 1 |
+| `flight`, `spread`, `chute` | Prone pose, initial wing inflation and canopy inflation, each from 0 to 1 |
+| `tuck` | Smoothed closure of the limbs and wing panels during a dive, 0 to 1 |
 
 ## Tuning
 
-The neutral design point is 44 m/s total speed and a glide ratio of 2.65. Lift and drag scale with airspeed squared. Their coefficients balance the components of gravity perpendicular and parallel to that reference descent. Lift acts perpendicular to the velocity, drag opposes it, and bank rotates the lift vector, spending some vertical support to turn. Pulling up increases both lift and drag, so an early or sustained pull sacrifices speed. After a dive, the same input can briefly convert speed into altitude.
+Neutral trim is 60 m/s with a glide ratio of 2.65. A critically damped bank response keeps angular velocity through a reversal. Full wingsuit deflection commands a 70.5° bank. Banking steepens the glide and costs speed. Pulling back partly offsets the sink during a turn. The last stride fades over 0.44 s and initial inflation finishes 1.3 s after push-off. Pulling the arms and legs in reduces the base drag term by up to 59% and available lift by up to 82%. The renderer, flight solver and replay share the same tuck.
 
-The last stride fades over 0.44 seconds while the pilot pitches forward. Steering starts with a small lean and gains authority as the fabric inflates. Wing area reaches full extension at 1.3 seconds. A critically damped bank controller preserves angular velocity through reversals. Full deflection commands a 70.5° bank. The visual pitch tracks the velocity angle plus body incidence. Under canopy, a separate damped model targets 10 m/s horizontal and 4 m/s down. Flare effectiveness depends on remaining excess forward speed. The canopy blends in over 1.8 seconds, with deceleration limited during inflation.
+Pitch commands a flight path angle. The normal acceleration needed to approach that angle is bounded by speed, wing area, bank, roll and input. A diminishing airspeed reserve changes a climb into a descent if back is held. Heading changes rotate the horizontal velocity. Drag is dissipative throughout. After choosing the next angle, the solver computes the airspeed that balances gravity with the vertical displacement of this step.
 
-### Maneuvers
+```text
+a = gravity × dt × sin(next path angle)
+v = max(0, old airspeed − drag acceleration × dt)
+new airspeed = sqrt(v² + a²) − a
+```
 
-Use Shift, a gamepad bumper or the on-screen stunt button as the modifier. Push one direction while holding it. Center the stick or release the modifier to arm the next trick. Holding sprint and forward through launch continues into a normal dive. This avoids rolling unintentionally on a running exit.
+Consequently the squared speed divided by two plus gravitational potential per kilogram changes only by the drag loss. The solver cannot pump extra energy into the flight by cycling the brakes or alternating banks. Controller gains and forces are deliberately exaggerated for fast direction changes in a game.
 
-| Direction | Behavior |
+## Canopy
+
+Deployment latches on the first request. Inflation blends over 1.8 s and opening drag sheds excess airspeed. With hands up the canopy settles at 14 m/s forward and 5.6 m/s down. A dive pitches it into a steeper, faster trim. A flare converts the remaining approach speed to lift and then slows the pilot. Braking indefinitely ends in descent.
+
+Use Shift, either bumper or **Stunt** with a direction. Center the stick or release the modifier to rearm. Holding a sprint through launch still means dive. Holding the tornado input through deployment cannot trigger a second trick.
+
+| Direction | Wingsuit | Open canopy |
+| --- | --- | --- |
+| Left or right | Barrel roll in the chosen direction | Full canopy roll |
+| Back | Half roll, inverting both flight axes until repeated | Backflip |
+| Forward | Sustained spiral dive, winding down to the original side | Front flip |
+
+Stunt rotation uses unwrapped angles. Cubic Hermite curves retain the incoming angular velocity and finish at rest. A continuous spiral accelerates with speed. A canopy roll or flip takes 1.5–2.15 s, sinks more while inverted and adds drag. These canopy acrobatics are fictional. The [motion study](motion-study.md) explains the visual references. The canopy and pilot share an attitude and the wing deforms with inputs. There is no line-tension, collapse or entanglement simulation.
+
+## Measurements
+
+These are repeatable game traces at 120 Hz. Each comparison starts after 60 s of open-air glide. Gain is measured from the low point of the pull-up, so it excludes the height lost during the dive and the bottom of the recovery arc.
+
+| Input | Observed result |
 | --- | --- |
-| Left or right | A full roll in the chosen direction. The wings lose some vertical support and generate a small lateral arc as they turn edge-on. |
-| Back | A half roll onto the pilot's back. Both steering and pitch reverse. Use the same combination to return upright. |
-| Forward | A continuous tornado dive. A bank can set the spin direction. The turn bends the flight path, body rotation accelerates with speed and releasing winds down to the original side. |
-
-The same lift, drag and gravity integrator runs throughout every maneuver. The game approximates an inverted pilot by shifting lift across the suit and restoring it as the pilot settles on their back. The tornado uses reduced projected area and asymmetric loading. Roll timing uses an airspeed-dependent curve. Recovery uses cubic Hermite interpolation to match the incoming angular velocity and finish at rest. Opening the canopy blends the pilot upright from any angle. The impact solver inherits the angular velocity of the combined bank and roll.
-
-These are measured gameplay traces with a 120 Hz physics step, starting after 60 seconds of unsteered glide in open air. The supplied recording informed the visual bank timing and change of pace. It lacks the telemetry to infer real aerodynamic coefficients.
-
-| Input | Elapsed | Result |
-| --- | ---: | --- |
-| Full right | 3 s | Heading changes 64.8° compared with 42.9° in the previous flight model. Airspeed drops from 44.0 to 38.7 m/s. |
-| Dive | 4 s | Airspeed reaches 57.8 m/s and the body pitches about 51° down. |
-| Tornado | 4 s | Airspeed reaches 58.9 m/s and heading changes about 105°. |
+| Neutral | 216 km/h, previously 158 km/h |
+| Turn for 3 s | 151.8° heading change, previously 64.8°. Airspeed falls to 55.9 m/s. |
+| Dive for 4 s | 83.6 m/s (301 km/h), previously 57.8 m/s (208 km/h) |
+| Pull back after that dive | 92.7 m regained at the peak after first descending another 69.1 m. Holding the input eventually settles at 8.2 m/s down. |
+| Pull back and bank fully for 4 s after that dive | 50.5 m regained, 190.8° of turn and still climbing at 12.6 m/s |
+| Tornado for 4 s | 82.6 m/s, 203.3° of heading change |
+| Deploy and settle for 6 s, then flare | 4.5 m regained |
+| Deploy and settle for 6 s, dive for 5 s and flare | 27.8 m regained after first descending another 8.3 m |
 
 ## Reference trace
 
-Measured from `launch(8)` with zero input, no collisions and 60 Hz integration. Distance and height are relative to the takeoff point. This synthetic trace helps check that the playable map clears its launch walls.
+From `launch(8)`, no controls or collisions, at 120 Hz. Distances and heights are relative to push-off.
 
 | Time (s) | Distance (m) | Height (m) | Horizontal (m/s) | Vertical (m/s) |
 | ---: | ---: | ---: | ---: | ---: |
-| 1 | 8.0 | −1.5 | 7.96 | −6.22 |
-| 2 | 16.1 | −12.3 | 8.48 | −15.25 |
-| 4 | 36.9 | −58.8 | 13.24 | −30.17 |
-| 7 | 100.0 | −167.1 | 30.02 | −38.66 |
-| 10 | 215.6 | −272.4 | 45.31 | −29.52 |
-| 15 | 455.2 | −366.5 | 46.54 | −10.94 |
-| 30 | 1066.6 | −572.0 | 41.25 | −17.03 |
-| 60 | 2304.9 | −1038.9 | 41.18 | −15.49 |
+| 1 | 8.0 | −1.4 | 8.0 | −6.2 |
+| 4 | 38.5 | −59.3 | 14.7 | −30.7 |
+| 7 | 113.1 | −168.2 | 36.8 | −37.6 |
+| 10 | 255.5 | −258.8 | 54.5 | −21.7 |
+| 14 | 475.9 | −342.5 | 55.4 | −20.9 |
+| 20 | 809.5 | −468.4 | 55.8 | −21.0 |
+| 30 | 1368.7 | −679.4 | 56.0 | −21.1 |
+| 60 | 3051.9 | −1314.6 | 56.1 | −21.2 |
 
-Run `node --test test/flight.test.js test/dynamics.test.js` to check launch, trim, dives, banking, canopy controls, energy loss, 60/120 Hz convergence and stunt transitions. The deployment sweep covers 747 activation timings. The full `npm test` suite also checks the launch sites and flight paths against live scenery.
+Run `node --test test/flight.test.js test/dynamics.test.js test/swoop.test.js` to check stability, energy, stunt timing, rearming, climbing turns and replay. The full `npm test` suite adds 12 neutral landings across all presets, three steered passes through the openings and the impact tests.

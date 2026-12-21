@@ -2,9 +2,13 @@
 // A positive turn banks to the pilot's right. A positive pitch input flares.
 const G = 9.81
 const GLIDE = 2.65
-const TRIM_SPEED = 44
-const LIFT = G / Math.hypot(1, 1 / GLIDE) / TRIM_SPEED ** 2
-const DRAG = LIFT / GLIDE
+const TRIM_SPEED = 60
+const GLIDE_ANGLE = Math.atan(1 / GLIDE)
+const DRAG = (G * Math.sin(GLIDE_ANGLE)) / TRIM_SPEED ** 2
+const CANOPY_SPEED = 14
+const SINK = 5.6
+const CANOPY_TRIM = Math.hypot(CANOPY_SPEED, SINK)
+const CANOPY_DRAG = (G * SINK) / CANOPY_TRIM ** 3
 export const MAX_BANK = 1.23
 const REV = Math.PI * 2
 const limit = (x, min, max) => Math.max(min, Math.min(max, x))
@@ -27,26 +31,31 @@ function bankToward(f, target, dt) {
   f.bankRate = (f.bankRate - omega * v * dt) * decay
 }
 
-// Plan only the roll attitude. The normal flight integrator always owns
+// Plan the roll or somersault attitude. The normal flight integrator always owns
 // position, heading and speed, including at the start and end of a stunt.
-function settle(f, target, duration) {
-  f.motion = { start: f.roll, rate: f.stuntRate, target, duration, age: 0 }
+function settle(f, target, duration, axis = 'roll') {
+  f.motion = { axis, start: f[axis], rate: f.stuntRate, target, duration, age: 0 }
 }
 
-function advanceRoll(f, dt) {
+function advanceOrientation(f, dt) {
   const m = f.motion
   const u = Math.min(1, (m.age += dt) / m.duration)
   // Cubic Hermite with the incoming angular velocity and a zero exit rate.
   // Keeping an unwrapped angle also lets replays sample through full turns.
   const angle = m.target - m.start
-  f.roll = m.start + angle * smooth(u) + m.rate * m.duration * u * (1 - u) ** 2
+  f[m.axis] = m.start + angle * smooth(u) + m.rate * m.duration * u * (1 - u) ** 2
   f.stuntRate = ((6 * angle * u) / m.duration + m.rate * (1 - 3 * u)) * (1 - u)
   if (f.stunt === 'flip') f.inverted = Math.cos(f.roll) < 0
   if (u >= 1) {
-    f.roll = m.target
+    f[m.axis] = m.target
     f.motion = null
     f.stunt = ''
   }
+}
+
+// The HUD and both control schemes share the same inflation gate.
+export function stuntReady(f) {
+  return !!f && (f.opening ? f.chute === 1 : f.spread > 0.95)
 }
 
 function maneuver(f, dt, stunt, turn, pitch, speed) {
@@ -55,20 +64,26 @@ function maneuver(f, dt, stunt, turn, pitch, speed) {
   // Hysteresis prevents a vibrating thumb stick from triggering repeated
   // half-turns. Release the chord or cross centre before the next trick.
   const threshold = f.command ? 0.32 : 0.55
+  const open = f.chute === 1
   const chord =
-    !stunt || f.opening || Math.max(x, y) < threshold
+    !stunt || Math.max(x, y) < threshold
       ? ''
       : x >= y
         ? 'roll'
-        : pitch > 0
-          ? 'flip'
-          : 'tornado'
+        : open
+          ? pitch > 0
+            ? 'backflip'
+            : 'frontflip'
+          : pitch > 0
+            ? 'flip'
+            : 'tornado'
   // A sprint held through launch still means dive. Start tricks only on a
   // fresh chord with inflated wings. Deployment has priority at all times.
-  const fresh = chord && !f.command && !f.stunt && f.spread > 0.95
-  if (!chord || fresh) f.command = chord
+  const fresh = chord && !f.command && !f.stunt && stuntReady(f)
+  if (f.opening && !open && chord) f.command = 'unarmed'
+  else if (!chord || fresh) f.command = chord
   else if (chord !== f.command) f.command = 'unarmed'
-  const pressure = smooth((speed - 15) / 60)
+  const pressure = smooth((speed - 20) / 70)
   if (f.opening && !f.recovering) {
     f.recovering = true
     if (f.stunt || f.inverted) {
@@ -81,7 +96,12 @@ function maneuver(f, dt, stunt, turn, pitch, speed) {
   } else if (fresh) {
     f.stunt = chord
     const dir = f.inverted ? -1 : 1
-    if (chord === 'roll') {
+    if (open) {
+      const sideways = chord === 'roll'
+      const axis = sideways ? 'roll' : 'loop'
+      const sign = Math.sign(sideways ? turn : pitch)
+      settle(f, f[axis] + sign * REV, 2.15 - 0.65 * smooth((speed - 9) / 24), axis)
+    } else if (chord === 'roll') {
       settle(f, f.roll + dir * Math.sign(turn) * REV, 1.28 - 0.38 * pressure)
     } else if (chord === 'flip') {
       settle(f, f.roll + dir * Math.PI, 0.88 - 0.25 * pressure)
@@ -108,7 +128,7 @@ function maneuver(f, dt, stunt, turn, pitch, speed) {
       settle(f, f.spinStart + dir * turns * REV, duration)
     }
   }
-  if (f.motion) advanceRoll(f, dt)
+  if (f.motion) advanceOrientation(f, dt)
   const spin = f.stunt === 'tornado' ? f.stuntRate / 13 : 0
   f.spiral = lag(f.spiral, spin, 8, dt)
 }
@@ -122,6 +142,8 @@ export function launch(speed = 8) {
     bank: 0,
     bankRate: 0,
     roll: 0,
+    loop: 0,
+    tuck: 0,
     inverted: false,
     stunt: '',
     stuntRate: 0,
@@ -155,58 +177,104 @@ export function stepFlight(f, dt, { turn = 0, pitch = 0, deploy = false, stunt =
   const s = Math.max(0.01, Math.hypot(h, v))
   maneuver(f, dt, stunt, turn, pitch, s)
   const side = f.inverted && !f.opening ? -1 : 1
-  const tuck = Math.min(1, Math.abs(f.spiral))
-  const pitchCommand = f.command === 'flip' ? 0 : f.command === 'tornado' ? -1 : pitch * side
-  const incidence = Math.min(limit(pitchCommand, -1, 1), 1 - 2 * tuck)
-  const p = (f.trim = lag(f.trim, incidence, 8 - 2.5 * canopy, dt))
+
+  const spin = Math.min(1, Math.abs(f.spiral))
+  const pitchCommand =
+    f.command && f.command !== 'unarmed' ? (f.command === 'tornado' ? -1 : 0) : pitch * side
+  const incidence = Math.min(limit(pitchCommand, -1, 1), 1 - 2 * spin)
+  const p = (f.trim = lag(f.trim, incidence, 9 - 2 * canopy, dt))
   const steer = !f.command || f.command === 'unarmed' ? side * limit(turn, -1, 1) : 0
-  // The pilot can lean during push-off. Only a little lateral force is
-  // available from the forearms before the fabric is under pressure.
-  const bankLimit = MAX_BANK * f.spread + 0.48 * canopy + 0.19 * (1 - wings)
+  const bankLimit = MAX_BANK * f.spread + 0.96 * canopy + 0.19 * (1 - wings)
   bankToward(f, steer * bankLimit, dt)
 
-  const sin = v / s,
-    cos = h / s
-  const roll = Math.cos(f.bank)
-  // During a roll the pressure shifts across the wings. Support falls as
-  // the wings go edge-on, then recovers as the pilot trims onto their back.
-  const edge = f.stunt ? Math.sin(f.roll) : 0
-  const lateral = 0.86 * edge
-  const support = Math.sqrt(1 - lateral * lateral)
-  const bankSin = Math.sin(f.bank)
-  const vertical = roll * support - bankSin * lateral
-  const horizontal = bankSin * support + roll * lateral
-
-  // More load in a bank buys turning force at the cost of induced drag.
-  // A tucked dive reduces both the projected area and the angle of attack.
+  // Fabric inflation and the pilot pulling the limbs in are separate motions.
+  // Use this same closure for silhouette, pressure and the drag polar.
   const up = Math.max(0, p)
   const dive = Math.max(0, -p)
-  const cl = wings * (1 + 0.95 * up - 0.9 * dive + 1.4 * (1 - roll)) * (1 - 0.45 * tuck)
-  const cd = 0.57 - 0.055 * dive + 0.43 * cl * cl + 0.52 * up * up + 0.17 * edge * edge - 0.13 * tuck
-  const lift = LIFT * s * s * cl
-  const drag = DRAG * s * s * cd
-  const ax = -lift * vertical * sin - drag * cos
-  const ay = lift * vertical * cos - drag * sin - G
-  const sideLift = lift + 0.1 * (1 - wings) * LIFT * s * s
-  // Unequal arm-wing tension curves the actual flight path in a spiral.
-  const spiralForce = 1.65 * LIFT * s * s * f.spiral
-  const turnRate = (sideLift * horizontal + spiralForce) / Math.max(6, h)
+  f.tuck = lag(f.tuck, dive * f.spread, dive > f.tuck ? 8 : 14, dt)
+  const gamma = Math.atan2(v, h)
+  const edge = f.stunt ? Math.sin(f.roll) : 0
+  const bank = Math.sin(f.bank)
+  const load = bank * bank
+  const speedReserve = smooth((s - 26) / 32)
+  // A target flight path requests normal acceleration, never a velocity.
+  // Below flying speed the available lift falls off quadratically and the
+  // nose drops even if the pilot keeps pulling back.
+  const cruise = -GLIDE_ANGLE - 0.15 * load * (1 - 0.75 * up)
+  const target =
+    cruise -
+    (1.25 + cruise) * f.tuck +
+    up * (0.99 * speedReserve - 0.13 * (1 - speedReserve)) -
+    0.18 * edge * edge
+  const authority = wings * smooth((s - 6) / 25)
+  const normal = limit(
+    (G * h) / s + (target - gamma) * s * (2.1 + up),
+    -24 * authority * f.tuck,
+    wings *
+      Math.min(0.00524 * s * s * (1 + 2.95 * up), 42 + 44 * up) *
+      (1 - 0.82 * f.tuck) *
+      (1 - 0.17 * load) *
+      (1 - 0.44 * edge * edge),
+  )
+  const drag =
+    DRAG * s * s * (1 - 0.59 * f.tuck + 0.95 * load + 0.75 * up * up + 0.18 * edge * edge) +
+    0.025 * Math.max(0, normal - 10)
+  const yawRate =
+    (0.035 + 0.965 * authority) *
+    ((bank * (0.93 - 0.16 * f.tuck) + 0.43 * edge) * Math.min(1.2, 60 / s) + 0.98 * f.spiral)
 
-  // A suspended canopy has a separate slow trim. Braking trades excess
-  // forward speed for a brief reduction in descent, then the flare runs out.
-  const forward = 10 - 4 * up - 6 * Math.min(p, 0)
-  const flare = up * limit((h - forward) * 0.95, 0, 4.6)
-  const sink = 4 - 0.7 * up - 3.5 * Math.min(p, 0) + 10 * (1 - roll) - flare
-  const brakeX = (forward - h) * 1.45,
-    brakeY = (-sink - v) * 2.1
-  const openingLoad = Math.min(1, 38 / Math.max(1, Math.hypot(brakeX, brakeY)))
-  const canopyRate = (G * Math.tan(f.bank)) / Math.max(8, h)
+  // Short lines, fast trim and a diving turn. A flare converts the approach
+  // speed into a swoop. Overspeed drag on opening fades as the wing slows.
+  const acro = (1 - Math.cos(f.loop) * Math.cos(f.roll)) * canopy * 0.5
+  const surplus = smooth((s - 7) / 8)
+  const canopyTarget =
+    -Math.atan(SINK / CANOPY_SPEED) -
+    0.49 * dive -
+    0.18 * load +
+    up * (1.28 * surplus - 0.06) -
+    0.56 * acro
+  const canopyNormal = limit(
+    (G * h) / s + (canopyTarget - gamma) * s * 3.8,
+    -19,
+    Math.min(55, 0.38 * s * s * (1 + up)),
+  )
+  const reef =
+    (1 - smooth((f.opening - 2.4) / 1.4)) * Math.max(0, s - CANOPY_TRIM) * 2.5 * (1 - up) * (1 - dive)
+  const canopyDrag = Math.min(
+    52,
+    reef +
+      CANOPY_DRAG *
+        s *
+        s *
+        (1 - 0.66 * dive + up * (1.9 - 2.58 * surplus) + 0.47 * load + 0.42 * acro),
+  )
+  const canopyYaw = (1.48 * bank + 0.66 * edge) * smooth((s - 3) / 9)
+
+  // Resolve the force perpendicular to the air velocity, then solve the
+  // work balance for the next step's vertical displacement. Gravity is the
+  // only source of speed. Neither banking nor cycling the brakes adds energy.
   const blend = smooth(canopy)
-  f.speed = Math.max(0, h + ((1 - blend) * ax + blend * brakeX * openingLoad) * dt)
-  f.vy = v + ((1 - blend) * ay + blend * brakeY * openingLoad) * dt
-  f.yaw += limit((1 - blend) * turnRate + blend * canopyRate, -0.8, 0.8) * dt
-  // Body incidence differs from the flight path, particularly in a flare.
-  const path = Math.atan2(f.vy, f.speed)
-  f.pitch = lag(f.pitch, f.flight * limit(path + 0.17 + p * 0.2, -1.41, 0.55), 8.5, dt)
+  const lift = normal + (canopyNormal - normal) * blend
+  const path = limit(gamma + ((lift - (G * h) / s) * dt) / s, -1.54, 1.32)
+  const loss = (drag + (canopyDrag - drag) * blend) * dt
+  const a = G * Math.sin(path) * dt
+  const next = Math.hypot(Math.max(0, s - loss), a) - a
+  f.speed = next * Math.cos(path)
+  f.vy = next * Math.sin(path)
+  f.yaw += (yawRate + (canopyYaw - yawRate) * blend) * dt
+  f.pitch = lag(
+    f.pitch,
+    f.flight * limit(path + 0.15 + p * 0.18, -1.41, 0.9) + canopy * (0.21 * p - 0.08 * load),
+    8.5,
+    dt,
+  )
   return f
+}
+
+// Both the live rig and its recording use unwrapped stunt angles.
+export function bodyPitch(f) {
+  return f.pitch + f.loop
+}
+export function bodyRoll(f) {
+  return f.bank * (1 - 0.32 * f.chute) + f.roll
 }

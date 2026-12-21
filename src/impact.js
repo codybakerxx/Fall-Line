@@ -198,6 +198,17 @@ export class Impact {
     const ground = groundMesh(w, run.world, origin)
     for (const source of scenery) {
       for (const proxy of source.getColliders(origin.x, origin.y, origin.z, 33)) {
+        if (proxy.shape === 'trimesh') {
+          // Outcrops have holes, overhangs and ledges. The local patch uses
+          // the same triangles and impact-relative coordinates as groundMesh.
+          const patch = R.ColliderDesc.trimesh(
+            proxy.vertices,
+            proxy.indices,
+            R.TriMeshFlags.FIX_INTERNAL_EDGES,
+          )
+          w.createCollider(patch.setFriction(0.75).setRestitution(0.08))
+          continue
+        }
         const { shape, x, y, z, hx, hy, hz, yaw = 0, roll = 0, r, vx = 0 } = proxy
         const cd =
           shape === 'cylinder' ? R.ColliderDesc.cylinder(hy, r) : R.ColliderDesc.cuboid(hx, hy, hz)
