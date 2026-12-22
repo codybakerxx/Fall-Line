@@ -2,6 +2,8 @@
 
 **A single-player, open-world wingsuit game for the web.** Walk out to a cliff in a fictional Norwegian fjord, jump, bank through the terrain and land under canopy. Fly any heading or use the orange diamond to find a marked landing field. A safe landing unlocks **Explore on foot**.
 
+[Set up Cloudflare hosting](docs/cloudflare.md) · [Collaborate on the game](AGENTS.md)
+
 ## First flight
 
 Choose **Eagle Rock** and press **Start flight**. Walk forward until the jump prompt appears. The pilot stops at the drop. Jump, then release the movement controls for a neutral glide. Watch the clearance readout and use the parachute prompt. Aim for the rings in the waterfront village. Use the camera button to switch between the chase and first-person views.
@@ -69,7 +71,7 @@ All three exits share one continuous landscape. The names, elevations, flight mo
 
 ## Run locally
 
-Use Node.js 22.12+ or 24, npm and a WebGL 2 browser. All runtime assets are included. Blender is only needed to regenerate the pilot meshes and granite tile.
+Use Node.js 24 (see `.node-version`), npm and a WebGL 2 browser. All runtime assets are included. Blender is only needed to regenerate the pilot meshes and granite tile.
 
 ```sh
 npm ci

@@ -4,3 +4,8 @@ dist/
 *.blend1
 *.log
 .vite/
+.wrangler/
+.dev.vars
+.dev.vars.*
+.env
+.env.*
