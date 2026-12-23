@@ -41,6 +41,12 @@ for (const ext of ['.js', '.css']) {
   )
 }
 for (const name of linked) assert.ok(files.has(name), 'Broken asset link: ' + name)
+// The test controls belong to `vite build --mode harness` only.
+for (const name of files) {
+  if (!name.endsWith('.js')) continue
+  const code = await readFile(join(root, name), 'utf8')
+  assert.ok(!code.includes('fallLineTest'), 'Test controls in the public build: ' + name)
+}
 console.log(
   'Cloudflare build verified. %d files, %s MiB including response rules.',
   files.size,

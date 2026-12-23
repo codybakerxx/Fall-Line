@@ -1,5 +1,43 @@
 # Fall Line flight checks
 
+## Play it automatically
+
+`npm run play` builds a private copy of the game with test controls, plays it in a headless browser and saves pictures to `shots/`. Open `shots/sheet.png` for all of them on one page and `shots/shots.json` for the speed, height and flight state behind each picture. It needs no graphics card. Flights are simulated without drawing, so all eight scenes take about a minute on two CPU cores. The command fails if the page logs an error or a scene does not end as expected.
+
+```sh
+npm run play
+npm run play -- glide crash
+npm run play -- landing --size phone --detail high --site 1
+npm run play -- --help
+```
+
+| Scene | What it plays |
+| --- | --- |
+| `menus` | Title, launch sites and graphics settings |
+| `walk` | Start, the jump prompt at the edge and the pause menu |
+| `glide` | The leap, a settled glide and the helmet view |
+| `stunts` | Tucked dive, climb and barrel roll |
+| `landing` | Open canopy, touchdown and results |
+| `crash` | Hard landing with the canopy packed, tumble, results and replay |
+| `dive` | A full dive into the ground or fjord |
+| `live` | A few seconds of the normal game loop, without pictures |
+
+If no browser is found, run `npx playwright-core install chromium` once. To reach a moment that no scene covers, write a short file and pass it with `--script`. The helpers are listed in the `player` function in `tools/play.mjs`.
+
+```js
+export default async (g) => {
+  await g.takeoff()
+  await g.run(14)
+  await g.hold('ShiftLeft', 'KeyS')
+  await g.run(1)
+  await g.shot('inverted')
+}
+```
+
+The same scene gives the same flight every time, so pictures from before and after a change can be compared. Keep both sets by giving each its own `--out` folder. The tool cannot judge how the controls feel, how it sounds or the real frame rate. Those still need a person and the checks below.
+
+The test controls live in `testControls` in `src/main.js` and exist only in builds made with `--mode harness`. `npm run check:cloudflare` fails if they reach the public build.
+
 ## Play a test run
 
 1. Start at Eagle Rock. Drag horizontally, then vertically through a pole. The pilot keeps facing the cliff. The view holds after release. Double-tap the scene, press F or click the right stick to return behind the pilot. Repeat in helmet view and in the air.
