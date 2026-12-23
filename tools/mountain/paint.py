@@ -22,15 +22,14 @@ def offset(lines):
     from scipy.spatial import cKDTree
     P = np.vstack([curve([(x, z, 0) for x, z in t], 1.0)[:, :2] for t in lines]); q = np.stack([gx.ravel(), gz.ravel()], 1); d, k = cKDTree(P).query(q, distance_upper_bound=26, workers=2)
     out = np.full((q.shape[0], 2), 24.); ok = np.isfinite(d); out[ok] = (P[k[ok]] - q[ok]); return out.reshape(n, n, 2), np.where(ok, d, 99.).reshape(n, n)
-ROAD = [(-900, -4800), (-600, -4790), (-300, -4745), (-60, -4690), (150, -4735), (330, -4730), (470, -4600), (520, -4560)]
-vt, dt = offset(trails); vr, drd = offset([ROAD]); which = drd - 1.2 < dt; way = np.where(which[..., None], vr, vt); np.savez('/tmp/mt/ways.npz', way=way.astype(np.float32), road=which & (drd < 40)); del vt, vr, dt, drd, which, way
+vt, dt = offset(trails); vr, drd = offset(ROADS); which = drd - 1.2 < dt; way = np.where(which[..., None], vr, vt); np.savez('/tmp/mt/ways.npz', way=way.astype(np.float32), road=which & (drd < 40)); del vt, vr, dt, drd, which, way
 lift = [pads['top'][:2], pads['mid'][:2], pads['valley'][:2]]
 def seg(a, b):
     ax, az = a; bx, bz = b; L = np.hypot(bx - ax, bz - az); t = np.clip(((gx - ax) * (bx - ax) + (gz - az) * (bz - az)) / L**2, 0, 1)
     return np.hypot(gx - ax - (bx - ax) * t, gz - az - (bz - az) * t)
 lane = np.minimum(seg(lift[0], lift[1]), seg(lift[1], lift[2]))
 pad = np.min([np.hypot(gx - x, gz - z) - r for x, z, r, _ in pads.values()], 0)
-road = close(curve([(x, z, 0) for x, z in [(-900, -4800), (-600, -4790), (-300, -4745), (-60, -4690), (150, -4735), (330, -4730), (470, -4600), (520, -4560)]], 1.0), 60)[0]
+road = np.min([close(curve([(x, z, 0) for x, z in t], 1.0), 60)[0] for t in ROADS], 0)
 north = gyb / np.maximum(slopeb, .05)                                   # faces away from the sun side
 
 # Cover, from strongest claim to weakest.

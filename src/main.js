@@ -1276,6 +1276,7 @@ function testControls() {
       const at = target.set(...eye).addScaledVector(camera.getWorldDirection(new T.Vector3()), 40)
       drawWorld(at.clone(), time, 0)
     },
+    scene,
     height: (x, z) => world.height(x, z),
     // What one frame costs: draw calls and triangles over every pass.
     cost() {

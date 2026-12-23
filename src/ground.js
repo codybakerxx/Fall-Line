@@ -98,6 +98,9 @@ vec3 stone(vec3 p,inout vec3 n,float dist,out float cavity){
   // Joints and beds at three scales: a wall, a ledge, a hand.
   vec3 c=wrapStone(1.,p/47.+.37,w,m,.9,a);
   c*=mix(vec3(1.),wrapStone(0.,p/17.+.11,w,m,.85,b),.62);cavity=a*.45+b*.55;
+  float g=smoothstep(110.,480.,dist);
+  if(g>0.){vec3 k=m;float q;vec3 e=wrapStone(1.,p.yzx/163.+.21,w.yzx,k,1.05,q);
+    c*=mix(vec3(1.),clamp(1.+1.35*(e-1.),vec3(.36),vec3(1.7)),g*.8);m=normalize(mix(m,k,g*.7));cavity=mix(cavity,q,g*.45);}
   if(dist<420.){float f=1.-smoothstep(180.,420.,dist);vec3 k=m;float q;
     vec3 e=wrapStone(1.,p/5.1,w,k,.95,q);
     c*=mix(vec3(1.),e,f*.85);m=normalize(mix(m,k,f));cavity=mix(cavity,q,f*.5);}
@@ -264,7 +267,10 @@ export function addGround(scene, renderer, world, maps, shadows) {
           g*=mix(1.,clamp(1.+1.5*(k-1.),.4,1.6),t)*mix(1.,clamp(1.+1.1*(dot(g,vec3(.33))-1.),.45,1.6),t);u+=bump(4.,q/27.)*1.2*t;
           #endif
           c+=scree*g*mix(vec3(1.),tone(4.,P.zx/2.7),z);b+=scree*(u+z*bump(4.,P.zx/2.7));}
-        if(snow>.01){c+=snow*mix(vec3(1.),tone(7.,P.xz/9.),.6);b+=snow*(bump(7.,P.xz/9.)*.6+bump(7.,P.xz/41.)*.7);}
+        if(snow>.01){vec2 q=mat2(.61,.79,-.79,.61)*P.xz;float cup=texture2D(drift,q/11.).a-.5,ridge=texture2D(drift,q*vec2(1.,.28)/19.).b-.5,dust=texture2D(drift,P.xz/83.).r-.5;
+          vec3 g=mix(vec3(1.),tone(7.,P.xz/9.),.8)*(1.+.30*cup+.24*ridge);
+          g*=mix(vec3(1.),vec3(.76,.70,.62),smoothstep(-.05,.35,dust+cup*.5)*.7);
+          c+=snow*g;b+=snow*(bump(7.,P.xz/9.)*.8+bump(7.,q/31.)*1.1);}
         float w=(1.-rock)*f;
         tint=mix(tint,c/max(turf+wood+scree+snow,.01),w);
         n=normalize(n+vec3(b.x,0.,b.y)*w*.9);
@@ -275,6 +281,7 @@ export function addGround(scene, renderer, world, maps, shadows) {
         vec3 dry=vec3(1.20,1.02,.80),lush=vec3(.78,.94,.78);
         base*=mix(vec3(1.),mix(lush,dry,smoothstep(-.25,.25,a+h*.8+b*.4))*(1.+.42*b+.26*a),open*.85);
         base=mix(base,vec3(dot(base,vec3(.3,.59,.11))),turf*.14);
+        base=mix(base,min(base,vec3(.60,.63,.68)),snow);
         float hang=smoothstep(.34,.52,length(s))*(1.-smoothstep(.80,1.0,length(s)));
         float path=abs(fract(P.y/2.1+4.2*(texture2D(drift,P.xz/113.).r-.5)+.9*b)-.5)*2.;
         float tread=(1.-smoothstep(.10,.38,path))*hang*turf*(1.-smoothstep(120.,420.,dist))*smoothstep(.46,.64,texture2D(drift,P.xz/150.).a)*smoothstep(-.22,.12,texture2D(drift,P.xz/17.).g-.5);
