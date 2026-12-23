@@ -54,11 +54,14 @@ The test controls live in `testControls` in `src/main.js` and exist only in buil
 
 ## Work per frame
 
-Measured with `cost()` in the test build at seven places from the cliff to the village, all passes included. It describes the load. It does not predict a frame rate.
+Measured with `cost()` in the test build at five places from the cliff to the village, all passes included. It describes the load. It does not predict a frame rate.
 
 | Preset | Triangles, millions | Draw calls |
 | --- | ---: | ---: |
-@@COST@@
+| Low | 0.4 to 1.7 | 99 to 153 |
+| Medium | 0.9 to 3.5 | 156 to 258 |
+| High | 2.2 to 4.8 | 159 to 279 |
+| Ultra | 4.3 to 6.3 | 159 to 283 |
 
 ## Evidence and remaining checks
 
