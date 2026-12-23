@@ -6,3 +6,13 @@ This is the Three.js wingsuit game. Start with [README.md](README.md) and [the a
 - Keep generated pilot models and their Blender scripts together. Check animation, collision and replay whenever flight state changes. Use [docs/playtest.md](docs/playtest.md) for device checks.
 - Run `npm ci` in a fresh checkout, then `npm run check:cloudflare`. Report the checks run, any remaining limitations and the preview link if one is available.
 - Once Workers Builds is connected, pushes to `main` publish the game. Use previews for review. Keep API tokens out of the repository, browser assets and pull request discussions.
+
+## Handing work between Codex and Claude
+
+Cody switches between the two assistants depending on available credits. Either one may work on any part of the game, so there are no fixed areas.
+
+- Before starting, fetch current `main` and check open pull requests for unfinished work. Finish and merge one change before starting the next, unless Cody asks otherwise.
+- Push to your branch often and open the pull request early, so a session that ends partway leaves nothing behind.
+- Keep a note in the pull request description with three parts: what is done, what is left, and what to test. Update it with each push.
+- When Cody says to continue where the other left off, read that note and carry on from the same branch, whatever its prefix. Pull first, add commits on top and never force-push over the other assistant's work.
+- Cody does not write code. Explain changes and test steps in plain language, and leave merging to him unless he asks for it.
