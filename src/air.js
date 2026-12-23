@@ -1,0 +1,107 @@
+import * as T from 'three'
+import { SPAN, X0, Z0, SUN, rng } from './world.js'
+
+// One sun, one sky and one haze for everything in the scene. Distant ridges
+// fade to the colour of the photographed horizon behind them.
+export const sun = new T.Vector3(...SUN).normalize()
+export const uniforms = {
+  sunDir: { value: sun },
+  sunColor: { value: new T.Color(3.15, 2.86, 2.42) },
+  skyColor: { value: new T.Color(0.43, 0.59, 0.9) },
+  bounce: { value: new T.Color(0.2, 0.185, 0.14) },
+  lightMap: { value: null },
+  farLight: { value: null },
+  drift: { value: null },
+  horizon: { value: null },
+  airTime: { value: 0 },
+}
+export const glsl = /* glsl */ `
+uniform vec3 sunDir,sunColor,skyColor,bounce;
+uniform sampler2D lightMap,farLight,drift,horizon;
+uniform float airTime;
+const vec2 NEAR0=vec2(${X0}.,${Z0}.); const float SPAN=${SPAN}.;
+bool isNear(vec2 p){vec2 q=(p-NEAR0)/SPAN;return min(q.x,q.y)>0.&&max(q.x,q.y)<1.;}
+// x direct sun past the ridges and the canopy, y open sky, z woodland
+vec3 siteLight(vec2 p){
+  if(isNear(p))return texture2D(lightMap,(p-NEAR0)/SPAN).xyz;
+  return texture2D(farLight,(p-NEAR0)/(5.*SPAN)+.4).xyz;
+}
+float cloudShade(vec3 p){
+  vec2 q=p.xz+sunDir.xz/sunDir.y*(3400.-p.y);
+  float n=texture2D(drift,q/7600.+airTime*vec2(.00062,.00021)).r*.68+texture2D(drift,q/2300.-airTime*vec2(.0004,-.0009)).g*.32;
+  return 1.-.62*smoothstep(.55,.68,n);
+}
+vec3 horizonColor(vec3 d){
+  vec3 h=texture2D(horizon,vec2(atan(d.z,d.x)/6.2831853+.5,.5)).rgb;
+  float s=max(dot(d,sunDir),0.);
+  return h*vec3(.86,.98,1.12)+vec3(.30,.24,.16)*pow(s,6.);
+}
+vec3 haze(vec3 c,vec3 p,vec3 eye){
+  vec3 d=p-eye;float L=length(d);d/=max(L,.001);
+  // Mean density of a layer that thins with altitude.
+  float a=exp(-max(eye.y,0.)/1500.),b=exp(-max(p.y,0.)/1500.);
+  float dust=(abs(p.y-eye.y)<1.)?a:(a-b)/((p.y-eye.y)/1500.);
+  vec3 depth=L*(vec3(7.5e-6,15.5e-6,33.e-6)*1.15+vec3(3.4e-5,3.5e-5,3.6e-5)*dust);
+  vec3 keep=exp(-depth);
+  return c*keep+horizonColor(d)*(1.-keep);
+}
+`
+export function driftMap(size = 256) {
+  const random = rng(90210),
+    data = new Uint8Array(size * size * 4)
+  const layer = (cells) => {
+    const g = Float32Array.from({ length: cells * cells }, random)
+    return (x, y) => {
+      x = (x / size) * cells
+      y = (y / size) * cells
+      const i = Math.floor(x),
+        j = Math.floor(y)
+      let u = x - i,
+        v = y - j
+      u *= u * (3 - 2 * u)
+      v *= v * (3 - 2 * v)
+      const at = (a, b) => g[(a % cells) + (b % cells) * cells]
+      return (
+        (at(i, j) * (1 - u) + at(i + 1, j) * u) * (1 - v) +
+        (at(i, j + 1) * (1 - u) + at(i + 1, j + 1) * u) * v
+      )
+    }
+  }
+  const sets = [0, 1, 2, 3].map(() => [4, 8, 16, 32, 64, 128].map(layer))
+  for (let y = 0, k = 0; y < size; y++)
+    for (let x = 0; x < size; x++)
+      for (const fs of sets) {
+        let s = 0,
+          a = 0.5
+        for (const f of fs) {
+          s += f(x, y) * a
+          a *= 0.52
+        }
+        data[k++] = Math.min(255, s * 262)
+      }
+  const t = new T.DataTexture(data, size, size)
+  t.wrapS = t.wrapT = T.RepeatWrapping
+  t.magFilter = T.LinearFilter
+  t.minFilter = T.LinearMipmapLinearFilter
+  t.generateMipmaps = t.needsUpdate = true
+  return t
+}
+// Built-in materials (pilot, huts, cabins) breathe the same air.
+export function airOnMaterials() {
+  const lib = T.ShaderLib
+  for (const k of ['standard', 'physical', 'lambert', 'basic', 'phong', 'points'])
+    Object.assign(lib[k].uniforms, { sunDir: uniforms.sunDir, horizon: uniforms.horizon })
+  T.ShaderChunk.fog_pars_vertex = '#ifdef USE_FOG\n varying vec3 airPoint;\n#endif'
+  T.ShaderChunk.fog_vertex = `#ifdef USE_FOG
+  {vec4 q=vec4(transformed,1.);
+  #ifdef USE_INSTANCING
+  q=instanceMatrix*q;
+  #endif
+  airPoint=(modelMatrix*q).xyz;}
+  #endif`
+  const body = glsl.slice(glsl.indexOf('vec3 horizonColor'))
+  T.ShaderChunk.fog_pars_fragment =
+    '#ifdef USE_FOG\n varying vec3 airPoint; uniform vec3 sunDir; uniform sampler2D horizon;\n' + body + '\n#endif'
+  T.ShaderChunk.fog_fragment =
+    '#ifdef USE_FOG\n gl_FragColor.rgb=haze(gl_FragColor.rgb,airPoint,cameraPosition);\n#endif'
+}

@@ -1,0 +1,402 @@
+import * as T from 'three'
+import kinds from './trees.json' with { type: 'json' }
+import { SPAN, X0, Z0, gunzip, clamp } from './world.js'
+import { uniforms as air, glsl as airGLSL } from './air.js'
+import { surfaceGLSL } from './ground.js'
+
+// 310,000 planted trees. Far ones are photographs taken from 64 directions
+// and blended by view angle; near ones are cards laid along every bough.
+const STRIDE = 8
+const BLOCK = 640
+const NEAR_CELL = 40
+// Planted species to grown variants.
+const variants = [[0, 1, 1, 2], [3, 4, 3, 1], [5, 6], [8, 9], [10], [7]]
+const hash = (n) => {
+  n = Math.imul(n ^ (n >>> 15), 0x2c1b3c6d)
+  n = Math.imul(n ^ (n >>> 12), 0x297a2d39)
+  return ((n ^ (n >>> 15)) >>> 0) / 4294967296
+}
+export function readPlants(bytes) {
+  const n = bytes.length / 8,
+    u16 = (at) => {
+      const out = new Uint16Array(n)
+      for (let i = 0; i < n; i++) out[i] = bytes[at + i] | (bytes[at + n + i] << 8)
+      return out
+    }
+  const x = u16(0),
+    z = u16(2 * n),
+    s = u16(4 * n)
+  for (let i = 1; i < n; i++) {
+    x[i] += x[i - 1]
+    z[i] += z[i - 1]
+  }
+  return { n, x, z, s, kind: bytes.subarray(6 * n, 7 * n), light: bytes.subarray(7 * n, 8 * n) }
+}
+
+// Shared by the flight probe and by physics. A tree is a trunk and a cone.
+export function plantForest(world, bytes, quality) {
+  const p = readPlants(bytes),
+    keep = [0.34, 0.62, 0.92, 1][quality]
+  const blocks = SPAN / BLOCK,
+    lists = Array.from({ length: blocks * blocks }, () => [])
+  for (let i = 0; i < p.n; i++) {
+    if (hash(i * 7 + 3) > keep) continue
+    lists[Math.floor(p.z[i] / 6 / BLOCK) * blocks + Math.floor(p.x[i] / 6 / BLOCK)].push(i)
+  }
+  const count = lists.reduce((a, l) => a + l.length, 0),
+    data = new Float32Array(count * STRIDE),
+    ranges = []
+  let k = 0
+  for (let b = 0; b < lists.length; b++) {
+    const list = lists[b]
+    if (!list.length) continue
+    list.sort((a, c) => hash(a) - hash(c))
+    const start = k,
+      box = new T.Box3()
+    for (let q = 0; q < list.length; q++, k++) {
+      const i = list[q],
+        x = X0 + p.x[i] / 6,
+        z = Z0 + p.z[i] / 6,
+        size = p.s[i] / 256,
+        o = k * STRIDE
+      const v = variants[p.kind[i]]
+      const y = world.height(x, z) - 0.012 * size - 0.1
+      data[o] = x
+      data[o + 1] = y
+      data[o + 2] = z
+      data[o + 3] = size
+      data[o + 4] = hash(i * 3 + 1) * 6.2831853
+      data[o + 5] = v[Math.floor(hash(i * 5 + 2) * v.length)]
+      data[o + 6] = p.light[i] / 255
+      data[o + 7] = hash(i * 11 + 5) + q / list.length > 0 ? Math.floor(hash(i * 11 + 5) * 255) + (q / list.length) * 0.999 : 0
+      box.expandByPoint(new T.Vector3(x - 4, y, z - 4))
+      box.expandByPoint(new T.Vector3(x + 4, y + size, z + 4))
+    }
+    ranges.push({ start, count: list.length, box })
+  }
+  // Compact lists of who stands in each 40 m square.
+  const w = SPAN / NEAR_CELL,
+    first = new Uint32Array(w * w + 1),
+    who = new Uint32Array(count)
+  const cell = (o) =>
+    Math.floor((data[o + 2] - Z0) / NEAR_CELL) * w + Math.floor((data[o] - X0) / NEAR_CELL)
+  for (let i = 0; i < count; i++) first[cell(i * STRIDE) + 1]++
+  for (let i = 0; i < w * w; i++) first[i + 1] += first[i]
+  const at = first.slice()
+  for (let i = 0; i < count; i++) who[at[cell(i * STRIDE)]++] = i
+  function around(x, z, radius, visit) {
+    const a = clamp(Math.floor((x - radius - X0) / NEAR_CELL), 0, w - 1),
+      b = clamp(Math.floor((x + radius - X0) / NEAR_CELL), 0, w - 1),
+      c = clamp(Math.floor((z - radius - Z0) / NEAR_CELL), 0, w - 1),
+      d = clamp(Math.floor((z + radius - Z0) / NEAR_CELL), 0, w - 1)
+    for (let j = c; j <= d; j++)
+      for (let i = a; i <= b; i++)
+        for (let q = first[j * w + i]; q < first[j * w + i + 1]; q++) if (visit(who[q] * STRIDE) === true) return true
+    return false
+  }
+  function collide(x, y, z) {
+    return around(x, z, 7, (o) => {
+      const s = data[o + 3],
+        t = (y - data[o + 1]) / s
+      if (t < -0.02 || t > 0.97) return false
+      const k = kinds[data[o + 5]],
+        d2 = (x - data[o]) ** 2 + (z - data[o + 2]) ** 2
+      // The outer third of a bough bends out of the way.
+      const crown = t > k.base ? k.r * s * 0.6 * Math.pow(1 - t, 0.8) : 0
+      const r = Math.max(0.42, crown)
+      return d2 < r * r
+    })
+  }
+  function getColliders(x, y, z, radius = 20) {
+    const out = []
+    around(x, z, radius + 5, (o) => {
+      const s = data[o + 3],
+        k = kinds[data[o + 5]]
+      if (y < data[o + 1] - 60 || y > data[o + 1] + s + 60) return
+      const crown = k.r * s * 0.42
+      out.push({ x: data[o], y: data[o + 1] + s * 0.25, z: data[o + 2], r: Math.max(0.16, k.trunk * s), hy: s * 0.25, shape: 'cylinder' })
+      out.push({ x: data[o], y: data[o + 1] + s * 0.62, z: data[o + 2], r: crown * 0.5, hy: s * 0.32, shape: 'cylinder' })
+    })
+    return out
+  }
+  return { data, count, ranges, around, collide, getColliders }
+}
+
+const look = /* glsl */ `
+vec3 foliage(vec3 albedo,vec3 n,vec3 p,float open,float occlusion,float shadow,float tint,float thin){
+  // Every tree is a slightly different green.
+  float a=fract(tint*7.31),b=fract(tint*3.17);
+  albedo*=mix(vec3(.80,.97,1.04),vec3(1.16,1.05,.80),a*a)*(.74+.46*b);
+  float s=open*shadow*cloudShade(p);
+  vec3 v=normalize(cameraPosition-p);
+  float l=dot(n,sunDir),front=max(l*.72+.28,0.);front*=front*1.1;
+  // Needles glow when the sun is behind them.
+  float back=pow(max(dot(-v,sunDir),0.),4.)*.85+max(-l,0.)*.18;
+  // Light scatters inside a crown, so its shaded side is never black.
+  vec3 c=albedo*sunColor*s*(front*(.42+.58*occlusion)+back*thin*vec3(1.15,1.2,.55)*occlusion+.13*(.4+.6*occlusion));
+  c+=albedo*mix(bounce*1.5,skyColor*1.25,.5+.5*n.y)*(.25+.75*occlusion)*1.5;
+  c+=vec3(.045,.05,.052)*s*pow(max(dot(n,normalize(v+sunDir)),0.),14.)*occlusion;
+  return haze(c,p,cameraPosition);
+}
+float dither(vec2 q){return fract(52.9829189*fract(dot(q,vec2(.06711056,.00583715))));}
+`
+
+export async function addForest(scene, world, maps, shadows, read) {
+  const quality = world.quality
+  const [plants, cards] = await Promise.all([
+    read('trees.bin').then(gunzip),
+    read('boughs.bin').then(gunzip),
+  ])
+  const forest = plantForest(world, plants, quality)
+  const [near, detail] = [
+    [62, 0],
+    [95, 26],
+    [150, 52],
+    [210, 80],
+  ][quality]
+  const uniforms = {
+    ...air,
+    ...shadows.uniforms,
+    treeColor: { value: maps.trees },
+    treeAlpha: { value: maps.treesAlpha },
+    treeNormal: { value: maps.treesNormal },
+    boughColor: { value: maps.boughs },
+    boughAlpha: { value: maps.boughsAlpha },
+    nearLimit: { value: near },
+    share: { value: 1 },
+  }
+  // --- photographs -------------------------------------------------------
+  const buffer = new T.InstancedInterleavedBuffer(forest.data, STRIDE)
+  const quad = new T.PlaneGeometry(2, 2)
+  const spin = `vec3 turn(vec3 v,float a){float c=cos(a),s=sin(a);return vec3(c*v.x+s*v.z,v.y,-s*v.x+c*v.z);}`
+  const photo = new T.ShaderMaterial({
+    uniforms,
+    side: T.DoubleSide,
+    alphaToCoverage: quality > 1,
+    defines: { BLEND: quality > 0 ? 1 : 0 },
+    vertexShader: `
+    attribute vec4 root,trait;uniform float nearLimit,share;
+    varying vec3 P;varying vec3 weight;varying vec2 a,b,c;varying vec4 info;flat varying vec2 slot,ga,gb,gc;varying float fade;
+    ${spin}
+    // Undo the camera's position on the view hemisphere.
+    vec3 aim(vec2 g){vec2 e=g/7.*2.-1.;vec3 d=vec3((e.x+e.y)*.5,0.,(e.x-e.y)*.5);d.y=1.-abs(d.x)-abs(d.z);return normalize(d);}
+    vec2 onto(vec3 d,vec3 cam,vec3 v){
+      vec3 r=d.y>.999?vec3(1.,0.,0.):normalize(vec3(d.z,0.,-d.x)),u=cross(d,r),w=v-cam;
+      vec3 h=cam-w*dot(cam,d)/dot(w,d);
+      return vec2(dot(h,r)/.60,dot(h,u)/1.12)+.5;
+    }
+    void main(){
+      float size=root.w,rank=fract(trait.w);
+      vec3 center=root.xyz+vec3(0.,size*.5,0.),view=cameraPosition-center;float L=length(view);
+      float grow=1.-smoothstep(share-.08,share,rank);
+      fade=smoothstep(nearLimit*.78,nearLimit*.90,distance(cameraPosition,root.xyz));
+      if(fade<=0.||grow<=0.){gl_Position=vec4(2.,2.,2.,1.);return;}
+      vec3 z=view/L,x=normalize(vec3(z.z,0.,-z.x)+vec3(1e-5,0.,0.)),y=cross(z,x);
+      vec3 q=(x*position.x*.30+y*position.y*.56);
+      P=center+q*size*grow;
+      vec3 cam=turn(view,-trait.x)/size,v=turn(q,-trait.x);
+      vec3 d=normalize(cam);d.y=max(d.y,.015);d/=abs(d.x)+abs(d.y)+abs(d.z);
+      vec2 g=clamp((vec2(d.x+d.z,d.x-d.z)*.5+.5)*7.,0.,6.9999),f=fract(g),i=floor(g);
+      vec2 g0,g1,g2;
+      if(f.x+f.y<1.){g0=i;g1=i+vec2(1.,0.);g2=i+vec2(0.,1.);weight=vec3(1.-f.x-f.y,f.x,f.y);}
+      else{g0=i+1.;g1=i+vec2(0.,1.);g2=i+vec2(1.,0.);weight=vec3(f.x+f.y-1.,1.-f.x,1.-f.y);}
+      vec2 k=vec2(mod(trait.y,4.),floor(trait.y*.25));
+      slot=k;
+      a=onto(aim(g0),cam,v);b=onto(aim(g1),cam,v);c=onto(aim(g2),cam,v);
+      info=vec4(trait.z,trait.w,trait.x,.5+position.y*.56);
+      ga=g0;gb=g1;gc=g2;
+      gl_Position=projectionMatrix*viewMatrix*vec4(P,1.);
+    }`,
+    fragmentShader: `
+    varying vec3 P;varying vec3 weight;varying vec2 a,b,c;varying vec4 info;flat varying vec2 slot,ga,gb,gc;varying float fade;
+    uniform sampler2D treeColor,treeAlpha,treeNormal;
+    ${airGLSL}${look}${spin}
+    // Cells are packed eight across, first row on top. Gradients come from
+    // the smooth position inside a cell, so its border never smears.
+    const vec2 SHEET=vec2(4096.,6144.);
+    vec2 st(vec2 q,vec2 g){q=clamp(q,.006,.994);return (slot+(g+vec2(q.x,1.-q.y))/8.)/vec2(4.,3.);}
+    void main(){
+      vec2 dx=dFdx(a)*vec2(1.,-1.)/vec2(32.,24.),dy=dFdy(a)*vec2(1.,-1.)/vec2(32.,24.);
+      float wide=max(length(dx*SHEET),length(dy*SHEET)),keep=min(.62,20./max(wide,1.));dx*=keep;dy*=keep;wide*=.62;
+      vec2 A=st(a,ga),B=st(b,gb),C=st(c,gc);
+      vec3 w=weight;
+      #if BLEND
+        w=w*w;w=w*w*w;w/=w.x+w.y+w.z;
+        #define SEE(m,q) textureGrad(m,q,dx,dy)
+        vec4 q0=SEE(treeAlpha,A),q1=SEE(treeAlpha,B),q2=SEE(treeAlpha,C);
+        float al=q0.r*w.x+q1.r*w.y+q2.r*w.z,ao=(q0.g*w.x*q0.r+q1.g*w.y*q1.r+q2.g*w.z*q2.r)/max(al,.01);
+      #else
+        vec2 M=w.x>w.y?(w.x>w.z?A:C):(w.y>w.z?B:C);
+        
+        #define SEE(m,q) textureGrad(m,q,dx,dy)
+        vec4 q0=SEE(treeAlpha,M);float al=q0.r,ao=q0.g;
+      #endif
+      // Mipmaps thin out needles; widen them again as they shrink.
+      float mip=max(0.,log2(wide));
+      al*=1.+.28*min(mip,6.);
+      #ifdef ALPHA_TO_COVERAGE
+        float edge=max(fwidth(al),.06);al=clamp((al-.40)/edge+.5,0.,1.);if(al<=.02)discard;
+      #else
+        if(al<.42)discard;al=1.;
+      #endif
+      #ifdef ALPHA_TO_COVERAGE
+        al*=clamp(fade*1.25+(dither(gl_FragCoord.xy)-.5)*.25-.125,0.,1.);if(al<=.02)discard;
+      #else
+        if(fade<1.&&dither(gl_FragCoord.xy)>fade)discard;
+      #endif
+      #if BLEND
+        float s0=q0.r*w.x,s1=q1.r*w.y,s2=q2.r*w.z,t=max(s0+s1+s2,.001);
+        vec3 col=(SEE(treeColor,A).rgb*s0+SEE(treeColor,B).rgb*s1+SEE(treeColor,C).rgb*s2)/t;
+        vec3 n=(SEE(treeNormal,A).rgb*s0+SEE(treeNormal,B).rgb*s1+SEE(treeNormal,C).rgb*s2)/t*2.-1.;
+      #else
+        vec3 col=SEE(treeColor,M).rgb,n=SEE(treeNormal,M).rgb*2.-1.;
+      #endif
+      n=normalize(turn(n,info.z));
+      vec3 site=siteLight(P.xz);
+      float deep=mix(1.,smoothstep(-.35,.75,info.w),site.z*.8);
+      gl_FragColor=vec4(foliage(col,n,P,info.x,ao*deep,1.,fract(floor(info.y)/255.),.8),al);
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
+    }`,
+  })
+  const blocks = forest.ranges.map(({ start, count, box }) => {
+    const g = new T.InstancedBufferGeometry()
+    g.index = quad.index
+    g.setAttribute('position', quad.attributes.position)
+    g.setAttribute('root', new T.InterleavedBufferAttribute(buffer, 4, start * STRIDE))
+    g.setAttribute('trait', new T.InterleavedBufferAttribute(buffer, 4, start * STRIDE + 4))
+    g.instanceCount = count
+    g.boundingBox = box
+    g.boundingSphere = box.getBoundingSphere(new T.Sphere())
+    const mesh = new T.Mesh(g, photo)
+    mesh.renderOrder = 3
+    mesh.matrixAutoUpdate = false
+    mesh.onBeforeRender = () => {}
+    scene.add(mesh)
+    return { mesh, g, box, count }
+  })
+  // --- boughs ------------------------------------------------------------
+  const boughVertex = `
+    attribute vec4 root,trait;attribute vec4 shape;attribute vec2 leaf;attribute vec4 facing;
+    varying vec3 P,N;varying vec2 st;varying vec4 info;uniform float airTime,nearLimit;
+    ${spin}
+    void main(){
+      float size=root.w;vec3 v=shape.xyz*1.2;
+      vec3 w=turn(v*size,trait.x);
+      float gust=sin(airTime*1.3+root.x*.05+root.z*.07)*.6+sin(airTime*2.9+root.x*.31)*.4;
+      float flex=shape.w;
+      w.xz+=vec2(.8,.6)*(gust*.012*size*v.y*v.y+flex*size*.10*sin(airTime*2.3+trait.x*9.+v.y*31.+v.x*40.)*.16);
+      w.y+=flex*size*.018*sin(airTime*1.9+trait.x*5.+v.x*50.+v.z*47.);
+      P=root.xyz+w;N=turn(facing.xyz,trait.x);st=leaf;info=vec4(trait.z,trait.w,v.y,flex);
+      gl_Position=projectionMatrix*viewMatrix*vec4(P,1.);
+    }`
+  const boughFragment = (depth) => `
+    varying vec3 P,N;varying vec2 st;varying vec4 info;uniform sampler2D boughColor,boughAlpha;uniform float nearLimit;
+    ${depth ? '' : airGLSL + shadows.glsl + look}
+    void main(){
+      vec4 q=texture2D(boughAlpha,st);float al=q.r;
+      ${
+        depth
+          ? 'if(al<.35)discard;gl_FragColor=vec4(1.);'
+          : `
+      float d=distance(cameraPosition,P),fade=1.-smoothstep(nearLimit*.88,nearLimit,d);
+      vec2 e=fwidth(st)*vec2(4096.,2816.);float mip=max(0.,log2(max(e.x,e.y)));al*=1.+.22*min(mip,5.);
+      #ifdef ALPHA_TO_COVERAGE
+        float edge=max(fwidth(al),.05);al=clamp((al-.40)/edge+.5,0.,1.);if(al<=.02)discard;
+      #else
+        if(al<.42)discard;al=1.;
+      #endif
+      #ifdef ALPHA_TO_COVERAGE
+        al*=clamp(fade*1.25+(dither(gl_FragCoord.xy)-.5)*.25-.125,0.,1.);if(al<=.02)discard;
+      #else
+        if(fade<1.&&dither(gl_FragCoord.xy)>fade)discard;
+      #endif
+      vec3 n=normalize(N);
+      // Light the side of the card that faces us, keep the crown rounded.
+      vec3 face=normalize(cross(dFdx(P),dFdy(P)));if(dot(face,cameraPosition-P)<0.)face=-face;
+      n=normalize(n+face*.35);
+      vec3 col=texture2D(boughColor,st).rgb;
+      vec3 site=siteLight(P.xz);
+      float deep=mix(1.,smoothstep(-.35,.75,info.z),site.z*.8);
+      float inner=info.w>0.?smoothstep(.0,.35,info.w)*.62+.38:.55;
+      float shadow=ridgeShade(P,n,d);
+      gl_FragColor=vec4(foliage(col,n,P,info.x,q.g*inner*deep,shadow,fract(floor(info.y)/255.),1.),al);
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>`
+      }
+    }`
+  const card = new T.ShaderMaterial({ uniforms, side: T.DoubleSide, alphaToCoverage: quality > 1, vertexShader: boughVertex, fragmentShader: boughFragment(false) })
+  const cardDepth = new T.ShaderMaterial({ uniforms, side: T.DoubleSide, vertexShader: boughVertex, fragmentShader: boughFragment(true) })
+  const limits = [
+    [0, 700],
+    [60, 700],
+    [190, 1100],
+    [420, 1700],
+  ][quality]
+  const batches = kinds.map((k) =>
+    k.lods.map((l, level) => {
+      if (!limits[level]) return null
+      const g = new T.InstancedBufferGeometry(),
+        raw = cards.buffer.slice(cards.byteOffset + l.v, cards.byteOffset + l.v + l.nv * 16)
+      const i16 = new T.InterleavedBuffer(new Int16Array(raw), 8),
+        u16 = new T.InterleavedBuffer(new Uint16Array(raw), 8),
+        i8 = new T.InterleavedBuffer(new Int8Array(raw), 16)
+      g.setAttribute('shape', new T.InterleavedBufferAttribute(i16, 4, 0, true))
+      g.setAttribute('leaf', new T.InterleavedBufferAttribute(u16, 2, 4, true))
+      g.setAttribute('facing', new T.InterleavedBufferAttribute(i8, 4, 12, true))
+      g.setIndex(new T.BufferAttribute(new Uint16Array(cards.buffer.slice(cards.byteOffset + l.i, cards.byteOffset + l.i + l.ni * 2)), 1))
+      const cap = Math.ceil(limits[level] * (level ? 0.6 : 0.5)),
+        list = new T.InstancedInterleavedBuffer(new Float32Array(cap * STRIDE), STRIDE)
+      list.setUsage(T.DynamicDrawUsage)
+      g.setAttribute('root', new T.InterleavedBufferAttribute(list, 4, 0))
+      g.setAttribute('trait', new T.InterleavedBufferAttribute(list, 4, 4))
+      const mesh = new T.Mesh(g, card)
+      mesh.frustumCulled = false
+      mesh.renderOrder = 0
+      scene.add(mesh)
+      shadows.add(mesh, cardDepth, level ? 2 : 2)
+      return { mesh, g, list, cap, n: 0 }
+    }),
+  )
+  const frustum = new T.Frustum(),
+    m = new T.Matrix4(),
+    sphere = new T.Sphere()
+  const reach = [3800, 6500, 12000, 14000][quality]
+  return {
+    ...forest,
+    update(camera) {
+      const eye = camera.position
+      m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
+      frustum.setFromProjectionMatrix(m)
+      for (const row of batches) for (const b of row) if (b) b.n = 0
+      forest.around(eye.x, eye.z, near, (o) => {
+        const d = forest.data,
+          size = d[o + 3]
+        const dist = Math.hypot(d[o] - eye.x, d[o + 1] - eye.y, d[o + 2] - eye.z)
+        if (dist > near) return
+        sphere.center.set(d[o], d[o + 1] + size * 0.5, d[o + 2])
+        sphere.radius = size * 0.6
+        // Trees just out of frame can still throw a shadow into it.
+        if (dist > 70 && !frustum.intersectsSphere(sphere)) return
+        const row = batches[d[o + 5]]
+        let b = row[0] && dist < detail * (0.6 + size * 0.02) ? row[0] : row[1]
+        if (b.n >= b.cap) b = row[1]
+        if (b.n >= b.cap) return
+        b.list.array.set(d.subarray(o, o + STRIDE), b.n++ * STRIDE)
+      })
+      for (const row of batches)
+        for (const b of row) {
+          if (!b) continue
+          b.g.instanceCount = b.n
+          b.mesh.visible = b.n > 0
+          b.list.clearUpdateRanges()
+          b.list.addUpdateRange(0, b.n * STRIDE)
+          b.list.needsUpdate = true
+        }
+      for (const b of blocks) {
+        const d = b.box.distanceToPoint(eye)
+        b.mesh.visible = d < reach
+      }
+    },
+  }
+}

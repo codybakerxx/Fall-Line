@@ -11,31 +11,28 @@ export async function preparePhysics() {
   await R.init()
 }
 
-// Cut a local patch from the existing non-uniform terrain, including the exact
-// mesh diagonals. Working near the origin keeps centimetre-scale joints precise.
+// Sample a local patch of the same ground the boots and the eye use. Working
+// near the origin keeps centimetre-scale joints precise.
 function groundMesh(w, land, o) {
-  const { xs, zs, h, nx } = land
-  const subset = (coords, x) => {
-    const a = coords.findIndex((v) => v > x - 128),
-      b = coords.findIndex((v) => v > x + 128)
-    return [Math.max(0, a - 1), b < 0 ? coords.length - 1 : b]
-  }
-  const [l, r] = subset(xs, o.x),
-    [a, b] = subset(zs, o.z)
-  const width = r - l + 1,
-    points = [],
-    indices = []
-  for (let j = a; j <= b; j++)
-    for (let i = l; i <= r; i++) {
-      const k = points.length / 3
-      points.push(xs[i] - o.x, h[j * nx + i] - o.y, zs[j] - o.z)
-      if (i < r && j < b) indices.push(k, k + width, k + 1, k + 1, k + width, k + width + 1)
+  const cell = 1.6,
+    n = 140,
+    points = new Float32Array((n + 1) ** 2 * 3),
+    indices = new Uint32Array(n * n * 6)
+  for (let j = 0, k = 0; j <= n; j++)
+    for (let i = 0; i <= n; i++) {
+      const x = (i - n / 2) * cell,
+        z = (j - n / 2) * cell
+      points[k++] = x
+      points[k++] = land.height(o.x + x, o.z + z) - o.y
+      points[k++] = z
     }
-  const shape = R.ColliderDesc.trimesh(
-    new Float32Array(points),
-    new Uint32Array(indices),
-    R.TriMeshFlags.FIX_INTERNAL_EDGES,
-  )
+  for (let j = 0, k = 0; j < n; j++)
+    for (let i = 0; i < n; i++) {
+      const a = j * (n + 1) + i,
+        b = a + n + 1
+      for (const v of [a, b, a + 1, a + 1, b, b + 1]) indices[k++] = v
+    }
+  const shape = R.ColliderDesc.trimesh(points, indices, R.TriMeshFlags.FIX_INTERNAL_EDGES)
   return w.createCollider(shape.setFriction(0.8).setRestitution(0.045))
 }
 

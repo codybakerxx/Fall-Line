@@ -14,7 +14,7 @@ const sizes = {
   phone: { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true },
   landscape: { viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true },
 }
-const sites = ['Eagle Rock', 'Birch Ridge', 'The Needle']
+const sites = ['Storegg', 'Ridge hut', 'Lift station', 'Fjord village']
 const tiers = ['low', 'medium', 'high', 'ultra']
 
 async function crashed(g) {
@@ -218,6 +218,18 @@ function player(page, scene, shots) {
   const touch = !!sizes[opt.size].hasTouch
   const call = (name, ...args) =>
     page.evaluate(([name, args]) => window.fallLineTest[name](...args), [name, args])
+  async function save(label, state) {
+    const file =
+      String(shots.length + 1).padStart(2, '0') +
+      '-' +
+      (scene + ' ' + label).toLowerCase().replace(/[^a-z0-9]+/g, '-') +
+      '.png'
+    // Button transitions run on the real clock. Skip to their end state.
+    await page.screenshot({ path: resolve(out, file), animations: 'disabled', timeout: 240000 })
+    shots.push({ file, scene, label, state })
+    console.log('  ' + file)
+    return state
+  }
   const g = {
     page,
     state: () => call('state'),
@@ -242,6 +254,12 @@ function player(page, scene, shots) {
       if (!touch) return g.press('Space')
       await call('draw')
       await page.tap('#jump')
+    },
+    // Look from anywhere: [x, y, z], [x, y, z], field of view.
+    view: (...args) => call('view', ...args),
+    async still(label) {
+      await page.evaluate(() => new Promise(requestAnimationFrame))
+      return save(label, await g.state())
     },
     pause: () => g.click('#menu'),
     async launchpad() {
@@ -273,17 +291,7 @@ function player(page, scene, shots) {
       await call('draw')
       await page.evaluate(() => new Promise(requestAnimationFrame))
       await call('draw')
-      const s = await g.state()
-      const file =
-        String(shots.length + 1).padStart(2, '0') +
-        '-' +
-        (scene + ' ' + label).toLowerCase().replace(/[^a-z0-9]+/g, '-') +
-        '.png'
-      // Button transitions run on the real clock. Skip to their end state.
-      await page.screenshot({ path: resolve(out, file), animations: 'disabled', timeout: 120000 })
-      shots.push({ file, scene, label, state: s })
-      console.log('  ' + file)
-      return s
+      return save(label, await g.state())
     },
   }
   return g

@@ -14,6 +14,8 @@ export function optics(renderer, scene, camera, tier) {
   const target = new T.WebGLRenderTarget(1, 1, {
     type: T.HalfFloatType,
     depthTexture: new T.DepthTexture(1, 1, T.UnsignedIntType),
+    // Needles and ropes are finer than a pixel. Coverage keeps them calm.
+    samples: 4,
   })
   const uniforms = {
     screenColor: { value: target.texture },
@@ -48,13 +50,13 @@ export function optics(renderer, scene, camera, tier) {
         float radial=length(axis);
         // A depth gate holds the suit and rig sharp when the shutter opens.
         float rush=motion*smoothstep(.09,.54,radial)*smoothstep(4.5,13.,z);
-        vec2 travel=axis*.067*rush;
+        vec2 travel=axis*.034*rush;
         vec3 moving=rgb;
         if(rush>.02){
           for(int i=1;i<=SHUTTER;i++){
              moving+=texture2D(screenColor,st-travel*(float(i)/float(SHUTTER))).rgb;
           }
-          rgb=mix(rgb,moving/float(SHUTTER+1),.77);
+          rgb=mix(rgb,moving/float(SHUTTER+1),.7);
         }
         vec3 halo=vec3(0.),soft=vec3(0.);
         float occ=0.;
@@ -104,6 +106,7 @@ export function optics(renderer, scene, camera, tier) {
     render(rush) {
       uniforms.focal.value = dimensions.y * 0.5 * camera.projectionMatrix.elements[5]
       uniforms.motion.value = rush
+      uniforms.clipPlane.value.set(camera.near, camera.far)
       renderer.setRenderTarget(target)
       renderer.render(scene, camera)
       renderer.setRenderTarget(null)

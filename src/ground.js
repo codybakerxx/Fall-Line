@@ -1,0 +1,359 @@
+import * as T from 'three'
+import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js'
+import { SPAN, X0, Z0, CELLS, FAR_CELLS, MICRO, MICRO_CELL, micro, field } from './world.js'
+import { uniforms as air, glsl as airGLSL } from './air.js'
+
+// Continuous level of detail. A quadtree of one shared grid is drawn in a
+// single instanced call; vertices slide onto the coarser grid before a node
+// changes level, so there are no cracks and nothing pops.
+const num = (x) => (Number.isInteger(x) ? x + '.' : String(x))
+const near2 = `vec2(${X0}.,${Z0}.)`
+export const surveyGLSL = /* glsl */ `
+uniform highp sampler2D survey,ranges,hummocks;
+vec4 cr(float t){return vec4(t*(-.5+t*(1.-.5*t)),1.+t*t*(1.5*t-2.5),t*(.5+t*(2.-1.5*t)),t*t*(.5*t-.5));}
+float curveAt(highp sampler2D m,vec2 p,float n){
+  p=clamp(p,vec2(1.),vec2(n-2.001));ivec2 i=ivec2(p);vec2 f=p-vec2(i);
+  vec4 a=cr(f.x),b=cr(f.y);float s=0.;
+  for(int j=0;j<4;j++){int y=i.y+j-1;
+    s+=b[j]*dot(a,vec4(texelFetch(m,ivec2(i.x-1,y),0).r,texelFetch(m,ivec2(i.x,y),0).r,texelFetch(m,ivec2(i.x+1,y),0).r,texelFetch(m,ivec2(i.x+2,y),0).r));}
+  return s;
+}
+float lineAt(highp sampler2D m,vec2 p,float n){
+  p=clamp(p,vec2(0.),vec2(n-1.001));ivec2 i=ivec2(p);vec2 f=p-vec2(i);
+  return mix(mix(texelFetch(m,i,0).r,texelFetch(m,i+ivec2(1,0),0).r,f.x),mix(texelFetch(m,i+ivec2(0,1),0).r,texelFetch(m,i+ivec2(1,1),0).r,f.x),f.y);
+}
+float hummock(vec2 p){
+  p/=${MICRO_CELL};ivec2 i=ivec2(floor(p));vec2 f=p-vec2(i);const int m=${MICRO - 1};
+  return mix(mix(texelFetch(hummocks,i&m,0).r,texelFetch(hummocks,(i+ivec2(1,0))&m,0).r,f.x),mix(texelFetch(hummocks,(i+ivec2(0,1))&m,0).r,texelFetch(hummocks,(i+ivec2(1,1))&m,0).r,f.x),f.y);
+}
+bool surveyed(vec2 p){vec2 q=(p-${near2})/${SPAN}.;return min(q.x,q.y)>0.&&max(q.x,q.y)<1.;}
+float groundAt(vec2 p,bool fine){
+  if(surveyed(p)){vec2 q=(p-${near2})/${num(SPAN / CELLS)}-.5;return (fine?curveAt(survey,q,${CELLS}.):lineAt(survey,q,${CELLS}.))+(fine?hummock(p):0.);}
+  return curveAt(ranges,(p-${near2}+${2 * SPAN}.)/${num((5 * SPAN) / FAR_CELLS)}-.5,${FAR_CELLS}.);
+}
+`
+export function floatMap(data, n) {
+  const t = new T.DataTexture(data, n, n, T.RedFormat, T.FloatType)
+  t.magFilter = t.minFilter = T.NearestFilter
+  t.needsUpdate = true
+  return t
+}
+export function surveyMaps(world) {
+  return {
+    survey: { value: floatMap(world.near, CELLS) },
+    ranges: { value: floatMap(world.far, FAR_CELLS) },
+    hummocks: { value: floatMap(micro, MICRO) },
+  }
+}
+// Slopes, filtered and mipmapped, so relief survives far past the mesh.
+function slopeMap(renderer, source, n, cell) {
+  const target = new T.WebGLRenderTarget(n, n, {
+    type: T.HalfFloatType,
+    format: T.RGFormat,
+    depthBuffer: false,
+    generateMipmaps: true,
+    minFilter: T.LinearMipmapLinearFilter,
+    magFilter: T.LinearFilter,
+  })
+  const pass = new FullScreenQuad(
+    new T.ShaderMaterial({
+      uniforms: { h: { value: source } },
+      vertexShader: 'void main(){gl_Position=vec4(position.xy,0.,1.);}',
+      fragmentShader: `uniform highp sampler2D h;void main(){ivec2 p=ivec2(gl_FragCoord.xy),a=max(p-1,0),b=min(p+1,ivec2(${n - 1}));
+        gl_FragColor=vec4(texelFetch(h,ivec2(b.x,p.y),0).r-texelFetch(h,ivec2(a.x,p.y),0).r,texelFetch(h,ivec2(p.x,b.y),0).r-texelFetch(h,ivec2(p.x,a.y),0).r,0.,1.)/vec4(vec2(${(2 * cell).toFixed(4)}),1.,1.);}`,
+      depthTest: false,
+    }),
+  )
+  renderer.setRenderTarget(target)
+  pass.render(renderer)
+  renderer.setRenderTarget(null)
+  pass.dispose()
+  return target.texture
+}
+
+// The layers of detail.webp and relief.webp.
+export const surfaceGLSL = /* glsl */ `
+uniform highp sampler2DArray detail,relief;
+uniform sampler2D slopes,farSlopes;
+vec3 tone(float layer,vec2 p){vec3 c=texture(detail,vec3(p,layer)).rgb;return c*c*4.;}
+vec3 bump(float layer,vec2 p){vec3 c=texture(relief,vec3(p,layer)).rgb;return vec3(c.xy*2.-1.,c.z);}
+// Two turned copies, swapped by a slow noise, so no tile can be counted.
+vec3 looseTone(float l,vec2 p,float k){vec3 a=tone(l,p),b=tone(l,mat2(.78,.63,-.63,.78)*p*.83+.37);return mix(a,b,k);}
+vec3 looseBump(float l,vec2 p,float k){return mix(bump(l,p),bump(l,p.yx*.83+.37),k);}
+vec2 slopeAt(vec2 p){return isNear(p)?texture2D(slopes,(p-NEAR0)/SPAN).xy:texture2D(farSlopes,(p-NEAR0)/(5.*SPAN)+.4).xy;}
+// Project one layer from three sides. n is nudged, the colour ratio returned.
+vec3 wrapStone(float layer,vec3 p,vec3 w,inout vec3 n,float strength,inout float cavity){
+  vec3 c=vec3(0.),d=vec3(0.);float h=0.;vec3 b;
+  if(w.x>.02){c+=w.x*tone(layer,p.zy);b=bump(layer,p.zy);d+=w.x*vec3(0.,b.y,b.x);h+=w.x*b.z;}
+  if(w.y>.02){c+=w.y*tone(layer,p.xz);b=bump(layer,p.xz);d+=w.y*vec3(b.x,0.,b.y);h+=w.y*b.z;}
+  if(w.z>.02){c+=w.z*tone(layer,p.xy);b=bump(layer,p.xy);d+=w.z*vec3(b.x,b.y,0.);h+=w.z*b.z;}
+  n=normalize(n+d*strength);cavity=h;return c;
+}
+vec3 stone(vec3 p,inout vec3 n,float dist,out float cavity){
+  vec3 w=pow(abs(n),vec3(5.));w/=w.x+w.y+w.z;
+  float a,b;vec3 m=n;
+  // Joints and beds at three scales: a wall, a ledge, a hand.
+  vec3 c=wrapStone(1.,p/47.+.37,w,m,.9,a);
+  c*=mix(vec3(1.),wrapStone(0.,p/17.+.11,w,m,.85,b),.62);cavity=a*.45+b*.55;
+  if(dist<420.){float f=1.-smoothstep(180.,420.,dist);vec3 k=m;float q;
+    vec3 e=wrapStone(1.,p/5.1,w,k,.95,q);
+    c*=mix(vec3(1.),e,f*.85);m=normalize(mix(m,k,f));cavity=mix(cavity,q,f*.5);}
+  n=m;return c;
+}
+// Tilted beds of pale and dark limestone, iron stains and seepage. Ground and
+// free-standing rock read the same field, so they are one mountain.
+vec3 strata(vec3 p,vec3 n){
+  float bed=p.y+.34*p.x+.15*p.z+26.*(texture2D(drift,p.xz/610.).r-.5);
+  float band=sin(bed/13.5+4.*(texture2D(drift,p.xz/90.).g-.5))*.5+sin(bed/5.1)*.3;
+  vec3 c=vec3(.205,.198,.186)*(1.+.24*band);
+  c=mix(c,vec3(.262,.212,.146),.5*smoothstep(.5,.72,texture2D(drift,(p.xz+p.y*.4)/140.).b));
+  return mix(c,vec3(.092,.091,.088),.55*smoothstep(.52,.70,texture2D(drift,vec2((p.x+p.z)/23.,p.y/170.)).a)*(1.-smoothstep(.2,.6,n.y)));
+}
+vec3 lit(vec3 albedo,vec3 n,vec3 p,vec3 site,float shadow,float occlusion,vec3 eye,float rough){
+  float s=site.x*shadow*cloudShade(p);
+  float l=max(dot(n,sunDir),0.);
+  vec3 sky=mix(bounce*(.5+.9*site.x),skyColor*1.12,.5+.5*n.y)*mix(site.y,1.,.32)*occlusion;
+  vec3 c=albedo*(sunColor*l*s+sky);
+  vec3 v=normalize(eye-p),h=normalize(v+sunDir);
+  float g=mix(180.,9.,rough);
+  c+=sunColor*s*l*pow(max(dot(n,h),0.),g)*(g+8.)*.0009*(1.-rough*.75);
+  return c;
+}
+`
+
+export function addGround(scene, renderer, world, maps, shadows) {
+  const quality = world.quality
+  const [leaf, grid, reach] = [
+    [80, 24, 112],
+    [40, 24, 78],
+    [40, 32, 104],
+    [40, 64, 124],
+  ][quality]
+  const uniforms = {
+    ...air,
+    ...maps.survey,
+    ...shadows.uniforms,
+    slopes: { value: slopeMap(renderer, maps.survey.survey.value, CELLS, SPAN / CELLS) },
+    farSlopes: { value: slopeMap(renderer, maps.survey.ranges.value, FAR_CELLS, (5 * SPAN) / FAR_CELLS) },
+    ground: { value: maps.ground },
+    farGround: { value: maps.farGround },
+    cover: { value: maps.cover },
+    ways: { value: maps.ways },
+    detail: { value: maps.detail },
+    relief: { value: maps.relief },
+  }
+  for (const k of ['slopes', 'farSlopes']) uniforms[k].value.anisotropy = 4
+  const geo = new T.InstancedBufferGeometry()
+  const points = [],
+    index = []
+  for (let j = 0; j <= grid; j++) for (let i = 0; i <= grid; i++) points.push(i, j, 0)
+  for (let j = 0; j < grid; j++)
+    for (let i = 0; i < grid; i++) {
+      const a = j * (grid + 1) + i,
+        c = a + grid + 1
+      // Alternate the diagonal so ridges do not saw in one direction.
+      if ((i + j) & 1) index.push(a, c, a + 1, a + 1, c, c + 1)
+      else index.push(a, c, c + 1, a, c + 1, a + 1)
+    }
+  geo.setAttribute('position', new T.Float32BufferAttribute(points, 3))
+  geo.setIndex(index)
+  const capacity = 1400,
+    nodes = new T.InstancedBufferAttribute(new Float32Array(capacity * 4), 4)
+  nodes.setUsage(T.DynamicDrawUsage)
+  geo.setAttribute('node', nodes)
+  const material = new T.ShaderMaterial({
+    uniforms,
+    defines: { GRID: grid, LEVEL: quality },
+    vertexShader:
+      `attribute vec4 node;varying vec3 P;${surveyGLSL}
+    void main(){
+      vec2 g=position.xy;float step=node.z/float(GRID);
+      vec2 q=node.xy+g*step;
+      float d=distance(cameraPosition,vec3(q.x,groundAt(q,false),q.y));
+      float k=clamp((d/(${reach}.*exp2(node.w))-.60)/.34,0.,1.);
+      g-=mod(g,2.)*k;q=node.xy+g*step;
+      float y=groundAt(q,node.w<1.5);
+      if(y<-1.)y-=30.;
+      P=vec3(q.x,y,q.y);
+      gl_Position=projectionMatrix*viewMatrix*vec4(P,1.);
+    }`,
+    fragmentShader:
+      'varying vec3 P;uniform sampler2D ground,farGround,cover,ways;' +
+      airGLSL +
+      surfaceGLSL +
+      shadows.glsl +
+      `
+    void main(){
+      if(P.y<-4.)discard;
+      vec2 st=(P.xz-NEAR0)/SPAN;bool here=isNear(P.xz);
+      float dist=distance(P,cameraPosition);
+      vec2 s=slopeAt(P.xz);
+      if(!here){
+        // The outer map is coarse. Borrow gullies from the finer survey.
+        vec2 q=abs(fract(P.xz/11200.+.13)*2.-1.)*.62+.30;
+        vec2 e=texture2D(slopes,q).xy-textureLod(slopes,q,6.).xy;
+        s+=e*(.12+.30*smoothstep(.15,.7,length(s)))*smoothstep(4.,90.,P.y);
+      }
+      vec3 n=normalize(vec3(-s.x,1.,-s.y)),flatN=n;
+      vec3 base=here?texture2D(ground,st).rgb:texture2D(farGround,st/5.+.4).rgb;
+      vec3 site=siteLight(P.xz);
+      vec4 mask=here?texture2D(cover,st):vec4(smoothstep(.62,1.05,length(s)),0.,0.,0.);
+      if(!here){
+        float crag=smoothstep(.72,1.02,length(s)),up=P.y+500.*(texture2D(drift,P.xz/5200.).g-.5);
+        base=mix(base,vec3(.115,.112,.108)*(1.+.8*(texture2D(drift,P.xz/390.).a-.5)),crag*.85);
+        base=mix(base,vec3(.74,.79,.87),smoothstep(1330.,1720.,up)*(1.-smoothstep(.66,.92,length(s))));
+      }
+      float fine=1.-smoothstep(260.,900.,dist);
+      float cavity=.5,rough=1.,ao=1.;
+      vec3 tint=vec3(1.);
+      // Up close each cover breaks along the grain of the photographed ground.
+      float grain=texture2D(drift,P.xz/23.).b-.5+(texture2D(drift,P.xz/5.1).a-.5)*.7;
+      float knit=dist<240.?(tone(4.,P.xz/8.5).g-1.)*.30*(1.-smoothstep(90.,240.,dist)):0.;
+      float hard=mix(.14,.05,fine);
+      float rock=smoothstep(.5-hard,.5+hard,mask.r+grain*.55*fine+knit);
+      float scree=smoothstep(.5-hard,.5+hard,mask.g+grain*.5*fine+knit)*(1.-rock);
+      float snow=smoothstep(.5-hard,.5+hard,mask.b+grain*.35*fine-knit*.6);
+      float wood=smoothstep(.2,.7,site.z)*(1.-rock);
+      float turf=1.-max(max(rock,scree),max(snow,wood));
+      if(rock>.01){
+        vec3 m=n;vec3 c=stone(P,m,dist,cavity);
+        // Seen from above, a photograph smears down a wall. Read the beds there.
+        base=mix(base,mix(textureLod(ground,st,3.).rgb*.35+strata(P,flatN)*.65,strata(P,flatN),smoothstep(.75,.5,flatN.y)),rock*smoothstep(.93,.78,flatN.y)*(here?1.:0.));
+        tint=mix(tint,c,rock);n=normalize(mix(n,m,rock));ao=mix(ao,.52+.85*cavity,rock);rough=mix(rough,.72,rock);
+      }
+      if(rock<.99&&dist<1500.){
+        float f=1.-smoothstep(700.,1500.,dist),z=1.-smoothstep(30.,140.,dist);
+        vec3 c=vec3(0.),b=vec3(0.);
+        float swap=smoothstep(.40,.60,texture2D(drift,P.xz/61.).r);
+        if(turf>.01){vec3 u=looseBump(3.,P.xz/23.,swap);vec3 g=looseTone(3.,P.xz/23.,swap);g=mix(vec3(1.),vec3(dot(g,vec3(.3,.6,.1)))*mix(vec3(1.),g/max(dot(g,vec3(.33)),.05),.25),.62);c+=turf*g*mix(vec3(1.),tone(2.,P.xz/3.1),z);b+=turf*(u*.7+z*bump(2.,P.xz/3.1)*.8);}
+        if(wood>.01){c+=wood*tone(5.,P.xz/3.7)*tone(4.,P.xz/29.);b+=wood*bump(5.,P.xz/3.7);}
+        if(scree>.01){c+=scree*tone(4.,P.xz/8.5)*mix(vec3(1.),tone(4.,P.zx/2.7),z);b+=scree*(bump(4.,P.xz/8.5)*1.3+z*bump(4.,P.zx/2.7));}
+        if(snow>.01){c+=snow*mix(vec3(1.),tone(7.,P.xz/9.),.6);b+=snow*(bump(7.,P.xz/9.)*.6+bump(7.,P.xz/41.)*.7);}
+        float w=(1.-rock)*f;
+        tint=mix(tint,c/max(turf+wood+scree+snow,.01),w);
+        n=normalize(n+vec3(b.x,0.,b.y)*w*.9);
+        ao=mix(ao,.62+.70*b.z/max(turf+wood+scree+snow,.01),w*.8);
+      }
+      if(here&&dist<900.){
+        // Trails and the farm road keep a hard edge at any distance.
+        vec3 way=texture2D(ways,st).rgb;float d=length(way.rg*24.-12.05),e=.10+fwidth(d);
+        float r=d+grain*.5;d+=grain*1.1;float v=step(.5,way.b),t=(1.-smoothstep(1.45-e,1.75+e,d))*(1.-v);v*=1.-smoothstep(2.3-e,2.6+e,r);
+        float m=max(t,v),f=(1.-smoothstep(500.,900.,dist))*m;
+        vec3 c=mix(vec3(.172,.122,.078),vec3(.205,.194,.172),v)*(.78+.35*smoothstep(.3,1.2,abs(d)))*tone(6.,P.xz/2.6);
+        base=mix(base,c,f);tint=mix(tint,vec3(1.),f);snow*=1.-f;turf*=1.-f;
+        vec3 b=bump(6.,P.xz/2.6);n=normalize(mix(n,normalize(flatN+vec3(b.x,0.,b.y)*.8),f));
+      }
+      // The landing target is chalked onto the grass.
+      if(here&&dist<2600.){vec2 q=P.xz-vec2(${field.x}.,${field.z}.);float r=length(q),e=max(fwidth(r),.05)+.12*abs(grain);
+        float ring=(1.-smoothstep(12.5-e,12.5+e,r))*smoothstep(8.6-e,8.6+e,r),spot=(1.-smoothstep(4.4-e,4.4+e,r))*smoothstep(2.9-e,2.9+e,r);
+        float far=(1.-smoothstep(24.2-e,24.2+e,r))*smoothstep(23.-e,23.+e,r)*step(.5,fract(atan(q.y,q.x)*2.5464791));
+        float wear=.72+.28*smoothstep(-.2,.2,grain);
+        base=mix(base,vec3(.72,.12,.025),ring*wear);base=mix(base,vec3(.74,.73,.69),max(spot,far)*wear);}
+      vec3 albedo=base*tint;
+      // Wet gravel where the ground meets the water.
+      float wet=1.-smoothstep(.1,1.3,P.y);albedo*=1.-.45*wet;rough=mix(rough,.25,wet);
+      vec3 v=normalize(cameraPosition-P);
+      float shadow=ridgeShade(P,flatN,dist);
+      vec3 c=lit(albedo,n,P,site,shadow,clamp(ao,.35,1.15),cameraPosition,mix(rough,.35,snow));
+      // Blades catch light from behind and from the side; snow glows blue.
+      float lift=pow(1.-max(dot(flatN,v),0.),3.);
+      c+=albedo*sunColor*site.x*shadow*cloudShade(P)*turf*(.10+.55*pow(max(dot(-v,sunDir),0.),3.))*lift*vec3(1.1,1.15,.6);
+      c+=snow*vec3(.02,.05,.09)*site.y;
+      c=haze(c,P,cameraPosition);
+      gl_FragColor=vec4(c,1.);
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
+    }`,
+  })
+  const mesh = new T.Mesh(geo, material)
+  mesh.frustumCulled = false
+  mesh.renderOrder = 1
+  mesh.name = 'Mountain'
+  scene.add(mesh)
+
+  // Height bounds per 80 m block, then per parent.
+  const bounds = [makeBounds(world.near, CELLS, 16), makeBounds(world.far, FAR_CELLS, 8)]
+  const frustum = new T.Frustum(),
+    m = new T.Matrix4(),
+    box = new T.Box3()
+  const top = Math.log2(SPAN / leaf)
+  let count = 0
+  function visit(x, z, size, level, far, eye) {
+    const b = bounds[far ? 1 : 0],
+      ox = far ? X0 - 2 * SPAN : X0,
+      oz = far ? Z0 - 2 * SPAN : Z0
+    const [lo, hi] = b.range((x - ox) / b.block, (z - oz) / b.block, size / b.block)
+    if (hi < -2) return
+    box.min.set(x, lo - 6, z)
+    box.max.set(x + size, hi + 6, z + size)
+    if (!frustum.intersectsBox(box)) return
+    const d = box.distanceToPoint(eye)
+    if (level > (far ? Math.max(0, top - 4) : 0) && d < reach * 2 ** (level - 1)) {
+      const h = size / 2
+      visit(x, z, h, level - 1, far, eye)
+      visit(x + h, z, h, level - 1, far, eye)
+      visit(x, z + h, h, level - 1, far, eye)
+      visit(x + h, z + h, h, level - 1, far, eye)
+      return
+    }
+    if (count < capacity) nodes.setXYZW(count++, x, z, size, level)
+  }
+  return {
+    uniforms,
+    update(camera) {
+      m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
+      frustum.setFromProjectionMatrix(m)
+      count = 0
+      for (let j = -2; j <= 2; j++)
+        for (let i = -2; i <= 2; i++)
+          visit(X0 + i * SPAN, Z0 + j * SPAN, SPAN, top, !!(i || j), camera.position)
+      geo.instanceCount = count
+      nodes.clearUpdateRanges()
+      nodes.addUpdateRange(0, count * 4)
+      nodes.needsUpdate = true
+      return count
+    },
+  }
+}
+function makeBounds(h, n, step) {
+  const w = n / step,
+    levels = []
+  let lo = new Float32Array(w * w).fill(1e9),
+    hi = new Float32Array(w * w).fill(-1e9)
+  for (let j = 0; j < n; j++)
+    for (let i = 0; i < n; i++) {
+      const v = h[j * n + i]
+      // Neighbouring blocks share the samples a curve can reach.
+      for (const a of [i, i + 2, i - 2])
+        for (const b of [j, j + 2, j - 2]) {
+          if (a < 0 || b < 0 || a >= n || b >= n) continue
+          const k = Math.floor(b / step) * w + Math.floor(a / step)
+          if (v < lo[k]) lo[k] = v
+          if (v > hi[k]) hi[k] = v
+        }
+    }
+  levels.push([lo, hi, w])
+  while (levels.at(-1)[2] > 1) {
+    const [a, b, s] = levels.at(-1),
+      t = s >> 1,
+      c = new Float32Array(t * t),
+      d = new Float32Array(t * t)
+    for (let j = 0; j < t; j++)
+      for (let i = 0; i < t; i++) {
+        const k = 2 * j * s + 2 * i
+        c[j * t + i] = Math.min(a[k], a[k + 1], a[k + s], a[k + s + 1])
+        d[j * t + i] = Math.max(b[k], b[k + 1], b[k + s], b[k + s + 1])
+      }
+    levels.push([c, d, t])
+  }
+  const cell = (n === CELLS ? SPAN / CELLS : (5 * SPAN) / FAR_CELLS) * step
+  return {
+    block: cell,
+    range(x, z, size) {
+      const l = Math.max(0, Math.min(levels.length - 1, Math.round(Math.log2(Math.max(1, size)))))
+      const [a, b, w] = levels[l],
+        k = Math.min(w - 1, Math.floor(z / 2 ** l + 1e-6)) * w + Math.min(w - 1, Math.floor(x / 2 ** l + 1e-6))
+      return [a[k], b[k]]
+    },
+  }
+}

@@ -1,0 +1,214 @@
+"""Sculpt the formations as signed distance fields and thin the scanned rocks.
+python3 tools/mountain/stone.py -- sculpt | pack"""
+import sys, os, json, gzip, glob, numpy as np, numba as nb
+sys.path.insert(0, 'tools/mountain')
+from layout import *
+
+@nb.njit(cache=True)
+def h3(i, j, k, s):
+    n = (i * 374761393 + j * 668265263 + k * 2147483647 + s * 1274126177) & 0xffffffff
+    n = ((n ^ (n >> 13)) * 1274126177) & 0xffffffff; return ((n ^ (n >> 16)) & 0xffffff) / 16777216.
+@nb.njit(parallel=True, fastmath=True, cache=True)
+def value3(P, wave, seed, octaves):
+    out = np.zeros(P.shape[0], np.float32)
+    for q in nb.prange(P.shape[0]):
+        a = 1.; t = 0.; s = 0.; x, y, z = P[q, 0] / wave, P[q, 1] / wave, P[q, 2] / wave
+        for o in range(octaves):
+            i, j, k = int(np.floor(x)), int(np.floor(y)), int(np.floor(z)); u, v, w = x - i, y - j, z - k
+            u = u * u * (3 - 2 * u); v = v * v * (3 - 2 * v); w = w * w * (3 - 2 * w); c = 0.
+            for d in range(8):
+                e, f, g = d & 1, (d >> 1) & 1, d >> 2
+                c += h3(i + e, j + f, k + g, seed + o) * (u if e else 1 - u) * (v if f else 1 - v) * (w if g else 1 - w)
+            s += (c - .5) * a; t += a; a *= .5; x = x * 2.03 + 3.1; y = y * 2.03 + 1.7; z = z * 2.03 + 5.3
+        out[q] = s / t * 2
+    return out
+@nb.njit(parallel=True, fastmath=True, cache=True)
+def joints(P, wide, thick, seed):
+    """Rock broken along upright joints and beds. Every block has flat faces:
+    returns the distance to the nearest crack and the block's own set-back."""
+    n = P.shape[0]; a = np.empty(n, np.float32); b = np.empty(n, np.float32)
+    for q in nb.prange(n):
+        x, y, z = P[q, 0] / wide, P[q, 1] / thick, P[q, 2] / wide; i, k = int(np.floor(x)), int(np.floor(z)); m1 = 99.; ci = ck = 0; cx = cz = 0.
+        for di in range(-1, 2):
+            for dk in range(-1, 2):
+                u, w = i + di, k + dk; dx, dz = u + .08 + .84 * h3(u, 0, w, seed) - x, w + .08 + .84 * h3(u, 1, w, seed) - z; d = dx * dx + dz * dz
+                if d < m1: m1 = d; ci, ck, cx, cz = u, w, dx, dz
+        gap = 9.                                         # distance to the bisecting plane of each neighbour
+        for di in range(-2, 3):
+            for dk in range(-2, 3):
+                u, w = ci + di, ck + dk
+                if di == 0 and dk == 0: continue
+                dx, dz = u + .08 + .84 * h3(u, 0, w, seed) - x, w + .08 + .84 * h3(u, 1, w, seed) - z
+                ex, ez = dx - cx, dz - cz; L = (ex * ex + ez * ez) ** .5
+                if L > 1e-4: gap = min(gap, (.5 * (dx + cx) * ex + .5 * (dz + cz) * ez) / L)
+        # Beds run on between columns, slightly offset and of uneven thickness.
+        y += .22 * h3(ci, 5, ck, seed); j = int(np.floor(y)); f = y - j; lo = .30 * h3(0, j, 3, seed); hi = 1 + .30 * h3(0, j + 1, 3, seed)
+        if f < lo: j -= 1; f += 1; hi = 1 + lo; lo = .30 * h3(0, j, 3, seed)
+        bed = min(f - lo, hi - f) * thick / wide
+        r = h3(ci, j, ck, seed + 11); tilt = (h3(ci, j, ck, seed + 12) - .5) * -cx + (h3(ci, j, ck, seed + 13) - .5) * -cz + (h3(ci, j, ck, seed + 14) - .5) * (f - .5)
+        gone = 1.1 * max(0., (h3(ci, j, ck, seed + 15) - .86) / .14)    # some blocks have fallen out
+        a[q] = min(gap, bed) * wide; b[q] = (r - .5) + .75 * tilt + gone
+    return a, b
+ss = lambda a, b, v: (lambda t: t * t * (3 - 2 * t))(np.clip((v - a) / (b - a), 0, 1))
+smin = lambda a, b, k: np.minimum(a, b) - np.maximum(k - np.abs(a - b), 0) ** 2 / (4 * k)
+smax = lambda a, b, k: -smin(-a, -b, k)
+def weather(d, P, seed, rough=1.0):
+    """Joints and tilted beds with the same 17 degree dip as the mountain, then frost."""
+    t = np.array([[1, 0, 0], [.30, 1, .14], [0, 0, 1]], np.float32); t /= np.linalg.norm(t, axis=1, keepdims=True); Q = P @ t.T
+    Q = Q + np.stack([value3(P, 15, seed + 40 + i, 2) for i in range(3)], 1) * np.array([1.0, .8, 1.0], np.float32)
+    d = d + rough * 2.2 * value3(P, 27, seed + 60, 2)
+    for wide, thick, deep, groove in ((8.5, 6.4, 3.3, .6), (3.1, 1.9, 1.05, .28), (1.25, .8, .24, .10)):
+        crack, step = joints(Q + wide * 1.7, wide, thick, seed + int(wide * 10)); d = d + rough * (deep * step + groove * (1 - ss(0, .10 * wide ** .5, crack)))
+    return d + rough * .16 * value3(P, 1.9, seed + 61, 2)
+def slab(P, w, h, t0, t1, lean=0., teeth=0., seed=1):
+    """A standing fin: w wide, h tall, t0 thick at the foot and t1 at the top."""
+    x, y, z = P.T; top = h * (1 - .30 * (np.abs(x) / w * 2) ** 2.4) + teeth * 2.4 * value3(np.stack([x, x * 0, z * .3], 1), 23, seed + 2, 4) + 5 * value3(np.stack([x, x * 0, x * 0], 1), 11, seed, 3) + .22 * x * (1 if seed % 2 else -1)
+    k = np.clip(y / h, 0, 1); th = (t0 + (t1 - t0) * k ** .8) / 2; side = np.abs(x) - (w / 2) * (1 - .16 * k)
+    return smax(smax(np.abs(z - lean * y) - th, y - top, 3), side, 5)
+def hole(P, cx, cy, rx, ry, flare=.10):
+    x, y, z = P.T; g = 1 + flare * np.abs(z) / 6; a = np.where(y < cy, .55, 1.)      # wide at the foot, arched above
+    return (np.sqrt(((x - cx) / (rx * g)) ** 2 + ((y - cy) / (ry * g) * a) ** 2) - 1) * min(rx, ry) * .9
+def lintel(P, cx, cy, rx, ry, r):
+    """A guaranteed band of sound rock around an opening, so frost cannot cut the arch."""
+    x, y, z = P.T; a = np.arctan2(np.maximum(y - cy, -ry * .8) / ry, (x - cx) / rx); e = np.sqrt(((x - cx) - rx * np.cos(a)) ** 2 + ((y - cy) - ry * np.sin(a)) ** 2 + (z * .8) ** 2); return (e - r * (1 + .30 * value3(P, 9, 77, 2))) * .8
+CORE = dict(grand=(1, 14, 18.6, 23.4, 3.6), mid=(2.5, 9, 11.6, 14.6, 2.7), eye=(-2, 8.4, 7.9, 9.3, 2.2), gate=(0, 12, 15.4, 19.6, 3.4))
+def buttress(P, x0, r, h, z0=0):
+    x, y, z = P.T; return (np.sqrt((x - x0) ** 2 + (z - z0) ** 2) - r * np.clip(1.15 - y / h, .05, 1.8)) * .85
+SHAPES = dict(
+    grand=((-46, 46), (-14, 52), (-17, 17), .42, lambda P: smax(smin(smin(slab(P, 74, 44, 15, 6, .03, 5, 1), buttress(P, -30, 11, 26, 3), 5), buttress(P, 31, 10, 22, -3), 5), -hole(P, 1, 14, 14.5, 18), 3)),
+    mid=((-32, 32), (-12, 36), (-14, 14), .34, lambda P: smax(smin(slab(P, 48, 29, 12, 5, -.05, 4, 2), buttress(P, -20, 8, 17, 2), 4), -hole(P, 2.5, 9, 8.6, 11), 2.2)),
+    eye=((-24, 24), (-10, 27), (-12, 12), .28, lambda P: smax(smin(slab(P, 34, 21, 10.5, 5, .06, 3, 3), buttress(P, 13, 7, 14, 2), 4), -hole(P, -2, 8.4, 5.4, 6.2, .14), 1.6)),
+    gate=((-42, 42), (-16, 44), (-16, 16), .40, lambda P: smax(smin(smin(slab(P, 62, 37, 14, 7, 0, 6, 4), buttress(P, -24, 10, 24, 2), 5), buttress(P, 25, 11, 27, -2), 5), -hole(P, 0, 12, 11.5, 15), 3)),
+    bridge=((-52, 52), (-44, 14), (-17, 17), .42, lambda P: (lambda x, y, z: smax(smax(np.abs(z + 2 * np.sin(x / 19)) - (8.5 + 3.5 * (np.abs(x) / 46) ** 2), y - (3.5 + 2.5 * value3(P, 17, 5, 2)), 3), -(np.sqrt((x / 31) ** 2 + (np.minimum(y + 44, 60) / 37.5) ** 2) - 1) * 26, 4))(*P.T)),
+    spire=((-15, 15), (-12, 48), (-15, 15), .32, lambda P: smin(smin(buttress(P - np.array([.0, 0, 0], np.float32), 0, 8.6, 47), buttress(P, 5.5, 5.6, 30, 3.5), 2.5), buttress(P, -5, 5.2, 22, -3.5), 2.5)),
+    # Bluffs that break through steep slopes.
+    crag=((-15, 15), (-7, 16), (-10, 10), .26, lambda P: smin(slab(P, 19, 10.5, 11, 6, .10, 3, 7), buttress(P, -4, 5.4, 12.5, 1.5), 3)),
+    ledge=((-20, 20), (-6, 11), (-10, 10), .28, lambda P: smin(slab(P, 30, 6.2, 12, 7.5, .20, 2, 8), buttress(P, 7, 4.8, 8.5, 1), 3)),
+    face=((-14, 14), (-8, 25), (-10, 10), .28, lambda P: smin(slab(P, 17, 18.5, 11, 6.5, .06, 4, 9), buttress(P, 3.5, 5.4, 21.5, -1), 3)),
+    fin=((-26, 26), (-12, 30), (-11, 11), .32, lambda P: smin(slab(P, 40, 22, 9, 2.4, .16, 6, 6), buttress(P, -11, 6, 15, 1), 4)),
+)
+def sculpt(name):
+    from skimage.measure import marching_cubes; from scipy.ndimage import gaussian_filter
+    bx, by, bz, v, fn = SHAPES[name]; ax = [np.arange(a, b + v, v, dtype=np.float32) for a, b in (bx, by, bz)]; sh = tuple(len(a) for a in ax)
+    P = np.stack(np.meshgrid(*ax, indexing='ij'), -1).reshape(-1, 3); seed = 11 + list(SHAPES).index(name) * 17
+    d = np.concatenate([weather(fn(p).astype(np.float32), p, seed, .8 if name == 'eye' else 1.0) for p in np.array_split(P, max(1, len(P) // 700000))]).reshape(sh)
+    if name in CORE:
+        x0, y0, rx, ry, r = CORE[name]; c = np.concatenate([lintel(p, *CORE[name]) for p in np.array_split(P, max(1, len(P) // 700000))]).reshape(sh); Y = P[:, 1].reshape(sh)
+        c = np.where(Y > y0 - 1, c + .9 * (d - gaussian_filter(d, 1.6 / v)), 9.); d = np.minimum(d, c)
+    # Frost takes thin chimneys. Keep only the piece that stands on the ground.
+    from scipy.ndimage import label
+    thin = gaussian_filter(np.clip(d, -2, 2), 1.5 / v); d = np.where(thin > .35, np.maximum(d, thin * .6), d)
+    lab, m = label(d < 0); 
+    if m > 1: big = np.bincount(lab.ravel())[1:].argmax() + 1; d = np.where((d < 0) & (lab != big), .3, d)
+    d[:, 0] = np.maximum(d[:, 0], .2); d[0] = d[-1] = .5; d[:, -1] = .5; d[:, :, 0] = d[:, :, -1] = .5
+    V, F, _, _ = marching_cubes(d, 0); G = [gaussian_filter(g, .7) for g in np.gradient(gaussian_filter(d, .6))]
+    from scipy.ndimage import map_coordinates as mc
+    np.savez_compressed('/tmp/fr/stone_%s.npz' % name, V=V * v + [a[0] for a in ax], F=F[:, ::-1], d=d.astype(np.float16), o=[a[0] for a in ax], v=v); print(name, sh, len(F), flush=True)
+def decimate(V, F, target):
+    import bpy
+    bpy.ops.wm.read_factory_settings(use_empty=True); m = bpy.data.meshes.new('m'); m.from_pydata(V.tolist(), [], F.tolist()); o = bpy.data.objects.new('o', m); bpy.context.scene.collection.objects.link(o); bpy.context.view_layer.objects.active = o
+    k = o.modifiers.new('d', 'DECIMATE'); k.ratio = min(1, target / len(F)); k.use_collapse_triangulate = True
+    e = o.evaluated_get(bpy.context.evaluated_depsgraph_get()).to_mesh(); e.calc_loop_triangles()
+    a = np.empty(len(e.vertices) * 3, np.float32); e.vertices.foreach_get('co', a); t = np.empty(len(e.loop_triangles) * 3, np.int32); e.loop_triangles.foreach_get('vertices', t); return a.reshape(-1, 3), t.reshape(-1, 3)
+def vertex_normals(V, F):
+    n = np.zeros_like(V); f = np.cross(V[F[:, 1]] - V[F[:, 0]], V[F[:, 2]] - V[F[:, 0]])
+    for i in range(3): np.add.at(n, F[:, i], f)
+    return n / np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-9)
+SCANS = [  # name, file, part, front faces +Z, triangles per level
+    ('b0', 'rock_moss_set_01', 'rock01', 0, (1500, 320, 80)), ('b1', 'rock_moss_set_01', 'rock02', 0, (1500, 320, 80)), ('b2', 'rock_moss_set_01', 'rock04', 0, (1500, 320, 80)), ('b3', 'rock_moss_set_01', 'rock06', 0, (1500, 320, 80)),
+    ('b4', 'boulder_01', '', 0, (2200, 420, 90)), ('b5', 'namaqualand_boulder_04', '', 0, (2200, 420, 90)),
+]
+def scan(file, part):
+    import bpy
+    bpy.ops.wm.read_factory_settings(use_empty=True); bpy.ops.import_scene.gltf(filepath=glob.glob('/tmp/as/a/%s/1k/*.gltf' % file)[0])
+    o = [o for o in bpy.context.scene.objects if o.type == 'MESH' and part in o.name][0]; m = o.data; m.calc_loop_triangles()
+    a = np.empty(len(m.vertices) * 3, np.float32); m.vertices.foreach_get('co', a); a = a.reshape(-1, 3); t = np.empty(len(m.loop_triangles) * 3, np.int32); m.loop_triangles.foreach_get('vertices', t); t = t.reshape(-1, 3)
+    _, w, i = np.unique(np.round(a * 1e4).astype(np.int64), axis=0, return_index=True, return_inverse=True); V, F = a[w], i.reshape(-1)[t]; F = F[(F[:, 0] != F[:, 1]) & (F[:, 1] != F[:, 2]) & (F[:, 0] != F[:, 2])]
+    # Trim the ragged rim of open scans, where photogrammetry smears.
+    for _ in range(9 if part == '' and file != 'boulder_01' and 'boulder' not in file else 0):
+        e = np.sort(np.vstack([F[:, [0, 1]], F[:, [1, 2]], F[:, [2, 0]]]), 1); u, c = np.unique(e, axis=0, return_counts=True); rim = np.zeros(len(V), bool); rim[u[c == 1].ravel()] = True; F = F[~rim[F].any(1)]
+    L = np.linalg.norm(V[F[:, 0]] - V[F[:, 1]], axis=1) + np.linalg.norm(V[F[:, 1]] - V[F[:, 2]], axis=1); F = F[L < np.median(L) * 9]
+    keep = np.unique(F); m2 = np.full(len(V), -1); m2[keep] = np.arange(len(keep)); V, F = V[keep], m2[F]
+    from scipy.sparse import coo_matrix; from scipy.sparse.csgraph import connected_components
+    _, lab = connected_components(coo_matrix((np.ones(len(F) * 2), (np.r_[F[:, 0], F[:, 1]], np.r_[F[:, 1], F[:, 2]])), shape=(len(V),) * 2), directed=False); big = np.bincount(lab).argmax(); F = F[lab[F[:, 0]] == big]; keep = np.unique(F); m2 = np.full(len(V), -1); m2[keep] = np.arange(len(keep)); V, F = V[keep], m2[F]
+    return np.stack([V[:, 0], V[:, 2], -V[:, 1]], 1), F
+def pack():
+    from scipy.spatial import cKDTree; from scipy.ndimage import map_coordinates as mc
+    H = np.load('/tmp/mt/stage2.npz')['h']; cell = SPAN / N
+    def ground(x, z):
+        u, v = (x - X0) / cell - .5, (z - Z0) / cell - .5; i, j = int(u), int(v); u -= i; v -= j; return float((H[j, i] * (1 - u) + H[j, i + 1] * u) * (1 - v) + (H[j + 1, i] * (1 - u) + H[j + 1, i + 1] * u) * v)
+    blob, meta, at = [], [], 0
+    def add(name, V, F, nor, ao, levels, volume=None, front=0):
+        nonlocal at
+        half = np.abs(V).max(0) * 1.001; lods = []; tree = cKDTree(V)
+        for t in levels:
+            v, f = decimate(V, F, t); _, k = tree.query(v); n, a = nor[k], ao[k]; q = np.zeros(len(v), dtype=[('p', '<i2', 4), ('n', 'i1', 4)]); q['p'][:, :3] = np.round(v / half * 32767); q['n'][:, :3] = np.round(n * 127); q['n'][:, 3] = np.round(np.clip(a, 0, 1) * 127)
+            ib = f.astype('<u2').tobytes(); ib += b'\0' * (-len(ib) % 4); vb = q.tobytes(); lods.append(dict(v=at, nv=len(v), i=at + len(vb), ni=len(f) * 3)); blob.extend([vb, ib]); at += len(vb) + len(ib)
+        e = dict(name=name, half=[round(float(x), 4) for x in half], lods=lods)
+        if volume is not None: d, o, s = volume; b = d.astype(np.int8).tobytes(); b += b'\0' * (-len(b) % 4); e['volume'] = dict(at=at, size=list(d.shape), origin=[float(x) for x in o], step=float(s)); blob.append(b); at += len(b)
+        meta.append(e); print(name, [(l['nv'], l['ni'] // 3) for l in lods], flush=True)
+    for name in SHAPES:
+        q = np.load('/tmp/fr/stone_%s.npz' % name); V, F, d, o, s = q['V'].astype(np.float32), q['F'], q['d'].astype(np.float32), q['o'], float(q['v']); nor = vertex_normals(V, F)
+        side = lambda k: mc(d, ((V + nor * k - o) / s).T, order=1, mode='nearest').mean()
+        if side(.6) < side(-.6): F = F[:, ::-1].copy(); nor = -nor
+        ao = np.zeros(len(V))
+        for t in (.6, 1.4, 3.2, 6.5): p = ((V + nor * t) - o) / s; ao += np.clip(mc(d, p.T, order=1, mode='nearest') / t + .12, 0, 1)
+        k = max(1, int(round(.95 / s))); lo = d[::k, ::k, ::k]; vol = np.clip(np.round(lo * 40), -127, 127)
+        tris = dict(grand=30000, mid=19000, eye=14000, gate=25000, bridge=24000, spire=13000, fin=13000, crag=9000, ledge=9000, face=10000)[name]; add(name, V, F, nor, .30 + .70 * ao / 4, (tris, tris // 5, tris // 26), (vol, o, s * k))
+    for name, file, part, front, lv in SCANS:
+        V, F = scan(file, part); c = np.array([(V[:, 0].min() + V[:, 0].max()) / 2, V[:, 1].min(), V[:, 2].min() if front else (V[:, 2].min() + V[:, 2].max()) / 2]); V = V - c; nor = vertex_normals(V, F)
+        # A height field from the front, or from above, is enough to touch.
+        g = 28; ax = (0, 1, 2) if front else (0, 2, 1); hi, lo = np.full((g, g), -9.), np.full((g, g), 9.); a0, a1 = V[:, ax[0]], V[:, ax[1]]; i = np.clip(((a0 - a0.min()) / np.ptp(a0) * g).astype(int), 0, g - 1); j = np.clip(((a1 - a1.min()) / np.ptp(a1) * g).astype(int), 0, g - 1); np.maximum.at(hi, (j, i), V[:, ax[2]])
+        big = np.abs(V[:, ax[2]]).max(); add(name, V, F, nor, np.ones(len(V)), lv); meta[-1].update(front=front, relief=[int(x) for x in np.clip(np.round(hi.ravel() / big * 100), -99, 100)], low=[float(a0.min()), float(a1.min())], span=[float(np.ptp(a0)), float(np.ptp(a1))], deep=float(big))
+    # --- where everything stands ---
+    from shape import curve
+    L, G, R = curve(curves['line']), curve(curves['gully']), curve(curves['ridge']); out = []
+    def along(c, t, side): i = int(np.clip(t, 0, .999) * (len(c) - 1)); d = c[min(i + 6, len(c) - 1), :2] - c[max(i - 6, 0), :2]; d /= np.linalg.norm(d); return c[i, 0] - d[1] * side, c[i, 1] + d[0] * side, np.arctan2(d[0], d[1])
+    def stand(name, x, z, yaw, sc, sink, level=None):
+        half = next(m for m in meta if m['name'] == name)['half']; c, s = np.cos(yaw), np.sin(yaw); w = half[0] * sc * .55; hs = [ground(x + c * w * k, z - s * w * k) for k in (-1, 0, 1)]
+        y = (min(hs) * .5 + hs[1] * .5) - sink * sc if level is None else level; out.append([name, round(x, 2), round(y, 2), round(z, 2), round(float(yaw), 4), sc])
+    def fly(n, x, z, a, sc, turns=(0, .5, 1)):
+        """Move an arch a little so a pilot can dive in from above and pull out below."""
+        x0, y0, rx, ry, _ = CORE[n]; best = (-1e9,); G2 = cv2.GaussianBlur(H.astype(np.float32), (0, 0), 6); gz2, gx2 = np.gradient(G2, cell)
+        for ox in range(-48, 49, 8):
+            for oz in range(-48, 49, 8):
+                X, Z = x + ox, z + oz; i, j = int((X - X0) / cell), int((Z - Z0) / cell); down = np.arctan2(-gx2[j, i], -gz2[j, i])
+                if any((X - q[1]) ** 2 + (Z - q[3]) ** 2 < 75 ** 2 for q in out): continue
+                for mix_ in turns:
+                    yaw = a + mix_ * np.arctan2(np.sin(down - a), np.cos(down - a)); c, s = np.cos(yaw), np.sin(yaw); hx, hz = X + c * x0 * sc, Z - s * x0 * sc; g0 = ground(hx, hz)
+                    w = half_w[n] * sc * .55; base = min(ground(X + c * w * k, Z - s * w * k) for k in (-1, 0, 1)) * .5 + ground(X, Z) * .5 - 3 * sc; eye = max(base + y0 * sc, g0 + 6); top = base + (y0 + ry * .8) * sc
+                    room = top - max(g0, base + (y0 - ry) * sc)                               # opening left above the turf
+                    exit_ = min(eye - d / 3.0 - ground(hx + s * d, hz + c * d) for d in (12, 24, 36, 50, 70)); entry = min(eye + d / 1.7 - ground(hx - s * d, hz - c * d) for d in (12, 24, 40, 60, 85))
+                    v = min(exit_, 14) + min(entry, 14) + 1.2 * min(room, 2 * ry * sc * .8) - .05 * np.hypot(ox, oz)
+                    if v > best[0]: best = (v, X, Z, yaw, exit_, entry, room)
+        print('  %-6s moved %3.0f m  exit %4.1f entry %4.1f opening %4.1f' % (n, np.hypot(best[1] - x, best[2] - z), *best[4:])); return best[1:4]
+    import cv2; half_w = {m['name']: m['half'][0] for m in meta}
+    for n, t, side, turn, sc, sink in formations:
+        x, z, a = along(L, t, side)
+        if n in CORE: x, z, a = fly(n, x, z, a, sc); stand(n, x, z, a, sc, 3)
+        else: stand(n, x, z, a + turn, sc, sink)
+    for t, turn, sc in bridges:
+        x, z, a = along(G, t, 0); c, s = np.cos(a), np.sin(a); rim = np.mean([sorted(ground(x + c * w * k, z - s * w * k) for w in (44, 54, 64, 74))[1] for k in (-1, 1)]); stand('bridge', x, z, a + turn, sc, 0, rim - 3)
+    x, z, a = along(L, gate[0], 0); best = max(np.arange(-120, 120, 4), key=lambda d: ground(x, z - d + 14) - ground(x, z - d - 22)); x, z, a = fly('gate', x, z - best + 13, 0, gate[2]); stand('gate', x, z, a, gate[2], 3)
+    for t, n, turn, sc in comb:
+        x, z, a = along(R, t, 0)
+        # Windows in the crest face the launch, so a brave line leads through them into the next valley.
+        if n in CORE: x, z, a = fly(n, x, z, np.arctan2(x, z), sc, (0,)); stand(n, x, z, a, sc, 3)
+        else: stand(n, x, z, a + turn - 1.5708, sc, 9)
+    # Scanned crags dress the steep ground close to the route.
+    rng = np.random.default_rng(3); gy, gx = np.gradient(H, cell); sl = np.hypot(gx, gy); D = np.load('/tmp/mt/maps.npz'); dp, dg = D['dp'], D['dg']; trail = D['trail']
+    X, Z = np.meshgrid(X0 + (np.arange(N) + .5) * cell, Z0 + (np.arange(N) + .5) * cell); clad = []
+    want = np.clip((sl - 1.05) / .6, 0, 1) * (((dp < 430) | (dg < 90)) & (trail > 14) & (H > 60)) * (np.hypot(X, Z - 10) > 26); j, i = np.where(rng.random(want.shape) < want * .16)
+    for a, b in zip(j, i):
+        x, z = X[a, b], Z[a, b]
+        if any((x - q[1]) ** 2 + (z - q[3]) ** 2 < (7 + 3.2 * q[5]) ** 2 for q in clad[-900:]): continue
+        yaw = np.arctan2(-gx[a, b], -gy[a, b]) + rng.normal(0, .22); n = ('crag', 'ledge', 'face')[rng.choice(3, p=[.45, .38, .17])]; sc = float(np.exp(rng.normal(0, .35)) * dict(crag=.80, ledge=.72, face=.80)[n] * np.clip(sl[a, b] / 1.5, .7, 1.6))
+        lean = -float(np.clip(1.57 - np.arctan(sl[a, b]), 0, .75)) * .8; m = next(q for q in meta if q['name'] == n); hgt = m['half'][1] * sc; back = m['half'][2] * sc * .34; x, z = x - np.sin(yaw) * back, z - np.cos(yaw) * back
+        clad.append([n, round(float(x), 2), round(ground(x, z) - hgt * .42, 2), round(float(z), 2), round(float(yaw), 3), round(sc, 3), round(lean, 3)])
+    print('formations', len(out), 'crags', len(clad))
+    open('public/world/stone.bin', 'wb').write(gzip.compress(b''.join(blob), 9, mtime=0)); json.dump(dict(shapes=meta, formations=out, crags=clad), open('public/world/stone.json', 'w'), separators=(',', ':')); print(os.path.getsize('public/world/stone.bin') // 1024, 'KB', os.path.getsize('public/world/stone.json') // 1024, 'KB')
+if __name__ == '__main__':
+    a = sys.argv[sys.argv.index('--') + 1:]
+    if a[0] == 'sculpt':
+        for n in a[1:] or SHAPES: sculpt(n)
+    if a[0] == 'pack': pack()

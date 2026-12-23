@@ -1,0 +1,138 @@
+import * as T from 'three'
+import { SPAN, X0, Z0 } from './world.js'
+import { uniforms as air, glsl as airGLSL } from './air.js'
+import { surveyGLSL } from './ground.js'
+
+// The fjord. Ripples are summed as slopes; whatever a pixel cannot resolve
+// becomes roughness, so distant water shimmers softly instead of sparkling.
+export function addWater(scene, world, maps, sky) {
+  const geo = new T.CircleGeometry(1, 96)
+  geo.rotateX(-Math.PI / 2)
+  const low = world.quality < 1
+  const material = new T.ShaderMaterial({
+    uniforms: {
+      ...air,
+      ...maps.survey,
+      ground: { value: maps.ground },
+      farGround: { value: maps.farGround },
+      sky: { value: sky },
+      waves: { value: waveMap() },
+    },
+    defines: { STEPS: [14, 22, 34, 46][world.quality] },
+    vertexShader:
+      'varying vec3 P;uniform float extent;void main(){P=vec3(cameraPosition.x,0.,cameraPosition.z)+position*34000.;gl_Position=projectionMatrix*viewMatrix*vec4(P,1.);}',
+    fragmentShader:
+      'varying vec3 P;uniform sampler2D ground,farGround,sky,waves;' +
+      airGLSL +
+      surveyGLSL +
+      `
+    vec3 skyAt(vec3 r){
+      float e=degrees(asin(clamp(r.y,-1.,1.)));
+      vec3 c=textureLod(sky,vec2(atan(r.z,r.x)/6.2831853+.5,pow(clamp((e+3.)/93.,0.,1.),.625)),2.5).rgb;
+      return mix(horizonColor(r),c*c*4.,smoothstep(-.6,7.5,e));
+    }
+    vec3 landColor(vec3 q){
+      vec2 st=(q.xz-NEAR0)/SPAN;vec3 g=isNear(q.xz)?textureLod(ground,st,2.).rgb:textureLod(farGround,st/5.+.4,1.).rgb;
+      vec3 l=siteLight(q.xz);
+      vec2 e=vec2(14.,0.);
+      vec3 n=normalize(vec3(groundAt(q.xz-e.xy,false)-groundAt(q.xz+e.xy,false),28.,groundAt(q.xz-e.yx,false)-groundAt(q.xz+e.yx,false)));
+      g=mix(g,vec3(.020,.032,.014),smoothstep(.3,.8,l.z));
+      return g*(sunColor*max(dot(n,sunDir),0.)*l.x*cloudShade(q)+skyColor*l.y*(.5+.5*n.y));
+    }
+    void main(){
+      float bed=groundAt(P.xz,false);
+      if(bed>.35)discard;
+      vec3 v=P-cameraPosition;float L=length(v);v/=L;
+      // Three moving octaves of measured slopes. The blue channel holds the
+      // squared slope, which gives the lost detail its variance.
+      float t=airTime;vec2 p=P.xz;
+      vec3 a=texture2D(waves,p/61.+t*vec2(.011,.017)).rgb,b=texture2D(waves,p.yx/19.+t*vec2(-.031,.024)).rgb,c=texture2D(waves,p/5.7+t*vec2(.07,-.055)).rgb,g=texture2D(waves,p/530.+t*vec2(.0014,.002)).rgb;
+      float gust=.35+1.1*smoothstep(.35,.72,texture2D(drift,p/1700.+t*.0011).r);
+      vec2 s=((a.xy*2.-1.)*.085+(b.xy*2.-1.)*.075+(c.xy*2.-1.)*.055+(g.xy*2.-1.)*.03)*gust;
+      float lost=(max(a.z-dot(a.xy*2.-1.,a.xy*2.-1.)*.5,0.)*.0072+max(b.z-dot(b.xy*2.-1.,b.xy*2.-1.)*.5,0.)*.0056+max(c.z-dot(c.xy*2.-1.,c.xy*2.-1.)*.5,0.)*.0030)*gust*gust;
+      float shore=smoothstep(0.,-3.,bed);s*=.35+.65*shore;
+      vec3 n=normalize(vec3(-s.x,1.,-s.y));
+      float nv=max(dot(n,-v),.02);
+      float F=.02+.98*pow(1.-nv,5.);F=mix(F,F*.62+.02,clamp(lost*60.,0.,1.));
+      vec3 r=reflect(v,n);r.y=abs(r.y)+.004;r=normalize(r);
+      vec3 up=skyAt(normalize(r+vec3(0.,.05+lost*3.,0.)));
+      // March the reflected ray over the survey to mirror the real skyline.
+      float d=18.,far=0.;
+      bool hit=false;vec3 q=P;float last=0.;
+      for(int i=0;i<STEPS;i++){
+        q=P+r*d;
+        if(q.y>2700.)break;
+        if(groundAt(q.xz,false)>q.y){hit=true;break;}
+        last=d;d*=${low ? '1.5' : '1.24'};d+=14.;
+        if(d>16000.)break;
+      }
+      if(hit){for(int i=0;i<5;i++){float m=(last+d)*.5;q=P+r*m;if(groundAt(q.xz,false)>q.y)d=m;else last=m;}
+        q=P+r*d;vec3 m=haze(landColor(q),q,P);up=mix(m,up,clamp(lost*9.,0.,.35));}
+      // Green glacial water over a pale shelf.
+      vec3 site=siteLight(P.xz);float depth=max(-bed,0.);
+      float day=site.x*cloudShade(P);
+      vec3 body=vec3(.010,.052,.062)*(.35+1.15*day);
+      vec3 floorC=vec3(.21,.23,.17)*(sunColor*.55*day+skyColor*.5);
+      vec3 through=exp(-depth*(1.+.6/nv)*vec3(.42,.16,.15));
+      vec3 deep=mix(body,floorC,through);
+      vec3 col=mix(deep,up,F);
+      // Sun glitter from the same slope variance (Cook-Torrance, Beckmann).
+      vec3 h=normalize(sunDir-v);float ch=max(dot(h,vec3(0.,1.,0.)),.01);vec2 hs=h.xz/ch+s;
+      float m2=max(.0012+lost*2.2,.0009);
+      float D=exp(-dot(hs,hs)/m2)/(3.1416*m2*pow(ch,4.));
+      col+=sunColor*day*min(D*.02/(4.*max(nv,.12)),26.)*(.25+F);
+      // A thin moving line where ripples reach the stones.
+      float wash=smoothstep(-.75,-.05,bed+.22*sin(t*.8+a.x*9.+p.x*.05));
+      col=mix(col,vec3(.62,.66,.66)*(sunColor*.3*day+skyColor*.6),wash*.34*smoothstep(.35,.7,b.z+c.z*.6)*(1.-smoothstep(300.,1600.,L)));
+      col=haze(col,P,cameraPosition);
+      gl_FragColor=vec4(col,1.);
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
+    }`,
+  })
+  const mesh = new T.Mesh(geo, material)
+  mesh.frustumCulled = false
+  mesh.renderOrder = 2
+  scene.add(mesh)
+}
+function waveMap(n = 256) {
+  // A tiling sea from random gravity waves: slopes, and slope squared.
+  const sx = new Float32Array(n * n),
+    sz = new Float32Array(n * n)
+  let seed = 7
+  const random = () => ((seed = (seed * 16807) % 2147483647) & 0xffff) / 65536
+  for (let k = 0; k < 46; k++) {
+    const angle = (random() - 0.5) * 2.5,
+      f = 2 + Math.floor(random() * random() * 26)
+    const kx = Math.round(Math.cos(angle) * f),
+      kz = Math.round(Math.sin(angle) * f),
+      len = Math.hypot(kx, kz) || 1
+    const amp = 1 / Math.pow(len, 0.62),
+      phase = random() * 6.283
+    for (let j = 0; j < n; j++)
+      for (let i = 0; i < n; i++) {
+        const q = ((kx * i + kz * j) / n) * 6.28318 + phase
+        const c = Math.cos(q) * amp * (1 + 0.5 * Math.sin(q))
+        sx[j * n + i] += (c * kx) / len
+        sz[j * n + i] += (c * kz) / len
+      }
+  }
+  let top = 0
+  for (let i = 0; i < sx.length; i++) top = Math.max(top, Math.abs(sx[i]), Math.abs(sz[i]))
+  const px = new Uint8Array(n * n * 4)
+  for (let i = 0; i < sx.length; i++) {
+    const a = sx[i] / top,
+      b = sz[i] / top
+    px[4 * i] = 127.5 + 127.5 * a
+    px[4 * i + 1] = 127.5 + 127.5 * b
+    px[4 * i + 2] = 255 * Math.min(1, (a * a + b * b) * 0.5)
+    px[4 * i + 3] = 255
+  }
+  const t = new T.DataTexture(px, n, n)
+  t.wrapS = t.wrapT = T.RepeatWrapping
+  t.magFilter = T.LinearFilter
+  t.minFilter = T.LinearMipmapLinearFilter
+  t.anisotropy = 8
+  t.generateMipmaps = t.needsUpdate = true
+  return t
+}

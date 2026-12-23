@@ -1056,3 +1056,77 @@ button:focus-visible {
     bottom: calc(var(--bottom) + 136px);
   }
 }
+
+/* Sections of the mountain that are planned but not built. */
+.soon {
+  margin: 22px 0 2px;
+  font-size: 0.85rem;
+  color: #c6d2db;
+}
+#details button.locked {
+  opacity: 0.55;
+  cursor: default;
+}
+#details button.locked:hover {
+  color: inherit;
+}
+#details button.locked svg {
+  width: 20px;
+  height: 20px;
+  flex: none;
+}
+
+/* A hole in the rock, flown through. */
+#thread {
+  position: absolute;
+  left: 50%;
+  top: 21%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 12px;
+  align-items: baseline;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+}
+#thread strong {
+  font: 700 clamp(1.7rem, 3.4vw, 2.5rem) / 1 'Barlow Condensed';
+}
+#thread small {
+  font-size: 0.95rem;
+  font-weight: 700;
+}
+#thread.show {
+  animation: thread 2.4s ease-out both;
+}
+@keyframes thread {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, 8px);
+  }
+  9%,
+  70% {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+  100% {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #thread.show {
+    animation-timing-function: steps(1, end);
+  }
+}
+
+#veil {
+  position: absolute;
+  inset: 0;
+  background: #0d1a24;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.4s;
+}
+#veil.drawn {
+  opacity: 1;
+}

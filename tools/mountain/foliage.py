@@ -1,0 +1,195 @@
+"""Photograph the boughs and the grown trees, and build the near meshes.
+python3 tools/mountain/foliage.py -- boughs | trees [names] | pack"""
+import sys, os, numpy as np, cv2
+sys.path.insert(0, 'tools/mountain')
+from trees import *
+CW, CH, GRID = .60, 1.12, 8              # one view covers .60 x 1.12 tree heights
+CELL = (128, 256)
+FLIP = np.array([[1, 0, 0], [0, 0, 1], [0, -1, 0]], np.float32)      # Blender Z up to game Y up
+def rx(a): c, s = np.cos(a), np.sin(a); return np.array([[1, 0, 0], [0, c, -s], [0, s, c]], np.float32)
+def ry(a): c, s = np.cos(a), np.sin(a); return np.array([[c, 0, s], [0, 1, 0], [-s, 0, c]], np.float32)
+def rz(a): c, s = np.cos(a), np.sin(a); return np.array([[c, -s, 0], [s, c, 0], [0, 0, 1]], np.float32)
+def bough(name, bare=False):
+    """Triangles of a composite bough, base at the origin, one unit long on +X, game axes."""
+    P, U, L = [], [], []
+    spine = None
+    for part, yaw, sc, roll, drop, *at in BOUGHS[name]:
+        q = np.load('/tmp/fr/%s.npz' % part); p = (q['p'] / float(q['reach'])).reshape(-1, 3) @ FLIP.T
+        p = p @ (ry(np.radians(yaw)) @ rx(roll)).T * sc; p[:, 1] += drop * p[:, 0]
+        if at:                                                  # twigs sit on a drooping spine
+            p[:, 0] += at[0]; p[:, 1] += -.10 * at[0] ** 2 + drop; spine = True
+        k = np.ones(len(q['leaf']), bool)
+        if bare: k = ~q['leaf']
+        P.append(p.reshape(-1, 3, 3)[k]); U.append(q['uv'][k]); L.append(q['leaf'][k])
+        if bare:
+            for j in range(7):
+                x = .25 + .1 * j; s = .42 * (1 - x * .6); b = p.reshape(-1, 3, 3)[k] @ ry((-1) ** j * (.7 + .1 * j)).T * s; b[..., 0] += x * sc; P.append(b); U.append(q['uv'][k]); L.append(q['leaf'][k])
+    if spine:
+        n, m = 9, 5; t = np.linspace(0, .86, n + 1); ring = [(np.cos(a), np.sin(a)) for a in np.linspace(0, 2 * np.pi, m + 1)]; r = .011 * (1.05 - t)
+        q = lambda i, j: (t[i], -.10 * t[i] ** 2 + ring[j][0] * r[i], ring[j][1] * r[i]); tri = [[q(i, j), q(i + 1, j), q(i, j + 1)] for i in range(n) for j in range(m)] + [[q(i, j + 1), q(i + 1, j), q(i + 1, j + 1)] for i in range(n) for j in range(m)]
+        P.append(np.array(tri, np.float32)); U.append(np.full((len(tri), 3, 2), .06, np.float32)); L.append(np.zeros(len(tri), bool))
+    return np.vstack(P), np.vstack(U), np.concatenate(L)
+def blend_mesh(bpy, name, P, U, L, mats):
+    n = len(P); m = bpy.data.meshes.new(name); m.vertices.add(n * 3); m.vertices.foreach_set('co', P.ravel()); m.loops.add(n * 3); m.loops.foreach_set('vertex_index', np.arange(n * 3, dtype=np.int32))
+    m.polygons.add(n); m.polygons.foreach_set('loop_start', np.arange(0, n * 3, 3, dtype=np.int32)); m.uv_layers.new(); m.uv_layers[0].data.foreach_set('uv', U.reshape(-1, 2).ravel())
+    for x in mats: m.materials.append(x)
+    m.polygons.foreach_set('material_index', np.asarray(L).astype(np.int32)); m.update(); m.validate(); return m
+def mats_for(name, look=None):
+    from cards import material, SRC
+    t = lambda a, f: SRC % (a, f); lk = look or {}
+    if name[0] == 'p': return [material('pb', t('pine_sapling_medium', 'pine_sapling_medium_bark_diff_1k.jpg')), material('pt', t('pine_sapling_medium', 'pine_sapling_medium_twig_diff_1k.jpg'), val=1.5, sat=1.1)]
+    if name[0] == 'l': return [material('lb', t('tree_small_02', 'tree_small_02_branch_diff_1k.jpg')), material('lt', t('tree_small_02', 'tree_small_02_leaves_diff_1k.jpg'), sat=.95, val=1.1)]
+    return [material('fb', t('fir_sapling_medium', 'fir_sapling_medium_branches_diff_1k.jpg')), material('ft', t('fir_sapling_medium', 'fir_sapling_medium_twigs_diff_1k.jpg'))]
+def trunk(k, lean, sides=12, rings=14):
+    r0 = k['trunk']; v = []; uv = []
+    for j in range(rings + 1):
+        t = j / rings; y = t * .99 - .012; r = r0 * ((1 - t) ** .9 * .96 + .05) * (1 + .7 * np.exp(-max(y, 0) * 60)); off = lean * t * t * 1.0 + .0012 * np.array([np.sin(9 * t + k['seed']), np.cos(7 * t)])
+        for i in range(sides + 1):
+            a = i / sides * 2 * np.pi; v.append((np.cos(a) * r + off[0], y, np.sin(a) * r + off[1])); uv.append((i / sides * 1.0, t * 9))
+    v, uv = np.array(v, np.float32), np.array(uv, np.float32); T = []
+    for j in range(rings):
+        for i in range(sides):
+            a = j * (sides + 1) + i; b = a + sides + 1; T += [(a, b, a + 1), (a + 1, b, b + 1)]
+    return v, uv, np.array(T)
+def place(k, b, lean):
+    """World matrix columns and origin of one bough."""
+    z, az, L, pitch, roll, i = b; R = ry(-az) @ rz(pitch) @ rx(roll); t = z
+    return R * L, np.array([lean[0] * t * t, z, lean[1] * t * t], np.float32)
+def frames():
+    out = []
+    for j in range(GRID):
+        for i in range(GRID):
+            e = np.array([i, j]) / (GRID - 1) * 2 - 1; d = np.array([(e[0] + e[1]) * .5, 0, (e[0] - e[1]) * .5]); d[1] = 1 - abs(d[0]) - abs(d[2]); d /= np.linalg.norm(d)
+            r = np.cross([0, 1, 0], d) if d[1] < .999 else np.array([1., 0, 0]); r /= np.linalg.norm(r); u = np.cross(d, r); out.append(np.stack([r, u, d]))
+    return out
+def dilate(rgb, a, keep=.35):
+    from scipy.ndimage import distance_transform_edt
+    ok = a > keep; idx = distance_transform_edt(~ok, return_distances=False, return_indices=True); return rgb[idx[0], idx[1]]
+def render_boughs(only=None):
+    import bpy; from cards import reset, camera, read
+    S = 1024, 512
+    for nm in only or BOUGHS:
+        for bare in ((False, True) if nm == 's0' else (False,)):
+            s = reset(); s.cycles.samples = 64; s.world.light_settings.distance = .12
+            P, U, L = bough(nm, bare); o = bpy.data.objects.new(nm, blend_mesh(bpy, nm, P, U, L, mats_for(nm))); s.collection.objects.link(o)
+            for view, eye, up in (('top', (.5, 9, 0), (0, 0, -1)), ('side', (.5, 0, 9), (0, 1, 0))):
+                camera(s, eye, (.5, 0, 0), up, 1.04, *S); s.render.filepath = '/tmp/fr/b_%s%s_%s.exr' % (nm, '-bare' if bare else '', view); bpy.ops.render.render(write_still=True)
+def render_tree(k):
+    import bpy; from cards import reset, camera, read, material, SRC
+    s = reset(); s.cycles.samples = 14; s.world.light_settings.distance = .06; s.render.use_persistent_data = True
+    boughs, lean = grow(k); col = bpy.data.collections.new('tree'); ms = []
+    for nm in k['b']:
+        P, U, L = bough(nm, bool(k.get('bare')))
+        ms.append(blend_mesh(bpy, nm, P, U, L, mats_for(nm)))
+    from mathutils import Matrix
+    M = lambda R, t: Matrix([[*map(float, R[i]), float(t[i])] for i in range(3)] + [[0, 0, 0, 1]])
+    for b in boughs:
+        o = bpy.data.objects.new('b', ms[b[5]]); o.matrix_world = M(*place(k, b, lean)); col.objects.link(o)
+    v, uv, T = trunk(k, lean); bark = material('bark', SRC % (('tree_small_02', 'tree_small_02_diff_1k.jpg') if 'birch' in k['name'] else ('pine_sapling_medium', 'pine_sapling_medium_bark_diff_1k.jpg') if 'pine' in k['name'] else ('fir_tree_01', 'fir_tree_01_bark_diff_1k.jpg')), sat=.25 if 'birch' in k['name'] or 'snag' in k['name'] else .9, val=2.3 if 'birch' in k['name'] else 1.5 if 'snag' in k['name'] else 1)
+    col.objects.link(bpy.data.objects.new('t', blend_mesh(bpy, 't', v[T], uv[T], np.zeros(len(T)), [bark])))
+    F = frames()
+    for q, R in enumerate(F):
+        i, j = q % GRID, q // GRID; e = bpy.data.objects.new('i', None); e.instance_type = 'COLLECTION'; e.instance_collection = col
+        c = np.array([(i + .5) * CW, (j + .5) * CH, 0]); e.matrix_world = M(R, c - R @ np.array([0, .5, 0])); s.collection.objects.link(e)
+    W, H = GRID * CELL[0] * 2, GRID * CELL[1] * 2
+    camera(s, (GRID * CW / 2, GRID * CH / 2, 20), (GRID * CW / 2, GRID * CH / 2, 0), (0, 1, 0), GRID * CH, W, H)
+    s.render.filepath = '/tmp/fr/t_%s.exr' % k['name']; bpy.ops.render.render(write_still=True)
+    d = read(s.render.filepath); a = d['a']; rgb, n, ao, pos = d['rgb'], d['n'], d['ao'], d['pos']; N = np.zeros_like(n); A2 = ao.copy()
+    rad = max(.05, k['r'])
+    for q, R in enumerate(F):
+        i, j = q % GRID, q // GRID; sl = np.s_[H - (j + 1) * CELL[1] * 2:H - j * CELL[1] * 2, i * CELL[0] * 2:(i + 1) * CELL[0] * 2]
+        c = np.array([(i + .5) * CW, (j + .5) * CH, 0]); p = (pos[sl] - c) @ R + np.array([0, .5, 0]); m = n[sl] @ R
+        rr = np.hypot(p[..., 0], p[..., 2]); a[sl] = a[sl] * ((rr < .30) & (p[..., 1] > -.05) & (p[..., 1] < 1.06))      # drop neighbours that lean in
+        dome = np.stack([p[..., 0] / (rr + .01), np.full_like(rr, .42) + .6 * np.clip(p[..., 1] - .8, 0, 1), p[..., 2] / (rr + .01)], -1)
+        w = np.clip(rr / .03, 0, 1)[..., None]; m = m * .45 + dome * .65 * w; N[sl] = m / np.maximum(np.linalg.norm(m, axis=-1, keepdims=True), 1e-4)
+        env = rad * np.clip(1 - p[..., 1], .03, 1) ** k['pw'] if not k.get('round') else rad * .85
+        inner = np.clip(rr / np.maximum(env, .015), 0, 1); A2[sl] = ao[sl] * (.30 + .70 * inner ** 1.1)
+    sm = lambda x: cv2.resize(x * (a[..., None] if x.ndim == 3 else a), (W // 2, H // 2), interpolation=cv2.INTER_AREA)
+    al = cv2.resize(a, (W // 2, H // 2), interpolation=cv2.INTER_AREA); div = np.maximum(al, 1e-3)
+    c = dilate(sm(rgb) / div[..., None], al); m = dilate(sm(N) / div[..., None], al); o = dilate(sm(A2) / div, al)
+    np.savez_compressed('/tmp/fr/t_%s.npz' % k['name'], c=c.astype(np.float16), n=m.astype(np.float16), o=o.astype(np.float16), a=al.astype(np.float16)); os.remove(s.render.filepath); print(k['name'], 'done', float(al.mean()), flush=True)
+def polyline(nm, view, segs):
+    """Where the bough really hangs, so the card can follow it."""
+    P, _, L = bough(nm, False); c = P[L].mean(1) if L.any() else P.mean(1); k = 2 if view == 'side' else 1; x = np.linspace(0, 1, segs + 1); y = [0]
+    for t in x[1:]:
+        w = np.abs(c[:, 0] - t) < .16; y.append(float(np.median(c[w, 1])) if w.any() else y[-1])
+    return x, np.array(y)
+def near_mesh(k, level, cells):
+    """Folded cards that follow every bough, plus the trunk. Returns packed vertices and indices."""
+    boughs, lean = grow(k); V, N, U, F, I = [], [], [], [], []
+    keep = 1 if level == 0 else 3; segs = 3 if level == 0 else 1; wide = 1 if level == 0 else 1.62
+    lines = {nm: polyline(nm, 'side', segs) for nm in set(k['b'])}
+    def quad(rows, uvs, flex, nn):
+        b = sum(len(v) for v in V); m = len(rows[0]); V.append(np.concatenate(rows)); U.append(np.concatenate(uvs)); F.append(np.repeat(flex, m)); N.append(np.tile(nn, (len(rows) * m, 1)))
+        for r in range(len(rows) - 1):
+            for q in range(m - 1): a = b + r * m + q; c = a + m; I.extend([a, c, a + 1, a + 1, c, c + 1])
+    for i, bg in enumerate(boughs):
+        if i % keep and bg[0] < .93: continue
+        nm = k['b'][bg[5]]; R, o = place(k, bg, lean); s = wide if bg[0] < .93 else 1; x, y = lines[nm]; key = nm + ('-bare' if k.get('bare') else '')
+        T0, S0 = cells[(key if key in cells else nm, 'top')], cells[(key if key in cells else nm, 'side')] if (key if key in cells else nm, 'side') in cells else None
+        half = .26; rows, uvs, fl = [], [], []
+        for a, b in zip(x, y):
+            fold = .10 * a * (1 - .4 * a)
+            p = np.array([[a, b - fold, -half * s], [a, b + .02, 0], [a, b - fold, half * s]]) * [min(s, 1.18), 1, 1]
+            rows.append(p @ R.T + o); u, v, w, h = T0; e = (a * 1.0 + .02) / 1.04; uvs.append(np.array([[u + e * w, v + h * (.5 - half / .52)], [u + e * w, v + h * .5], [u + e * w, v + h * (.5 + half / .52)]])); fl.append(a * bg[2] * 2.2)
+        out = R @ np.array([1., 0, 0]); out = out / np.linalg.norm(out); nn = out * [1, 0, 1] * .8 + [0, .55 + .5 * bg[0], 0]; nn = nn / np.linalg.norm(nn); quad(rows, uvs, np.array(fl), nn)
+        rows, uvs, fl = [], [], []; u, v, w, h = S0; H = .24
+        for a, b in zip(x, y):
+            p = np.array([[a, b + H, 0], [a, b - H, 0]]) * [min(s, 1.18), 1, 1]; rows.append(p @ R.T + o); e = (a + .02) / 1.04; uvs.append(np.array([[u + e * w, v + h * (.5 - (b + H) / .52)], [u + e * w, v + h * (.5 - (b - H) / .52)]])); fl.append(a * bg[2] * 2.2)
+        quad(rows, uvs, np.array(fl), nn)
+    v, uv, T = trunk(k, lean, 8 if level == 0 else 4, 8 if level == 0 else 3); b = sum(len(q) for q in V); u0, v0, w0, h0 = cells['bark-birch' if 'birch' in k['name'] else 'bark']
+    V.append(v); nn = np.stack([v[:, 0], np.zeros(len(v)), v[:, 2]], 1); N.append(nn / np.maximum(np.linalg.norm(nn, axis=1, keepdims=True), 1e-6)); F.append(np.zeros(len(v))); U.append(np.stack([u0 + (uv[:, 1] / 9) * w0, v0 + (.08 + .84 * np.abs(uv[:, 0] * 2 - 1)) * h0], 1)); I.extend((T + b).ravel())
+    V, N, U, F = np.concatenate(V), np.concatenate(N), np.concatenate(U), np.concatenate(F)
+    q = np.zeros(len(V), dtype=[('p', '<i2', 4), ('t', '<u2', 2), ('n', 'i1', 4)]); q['p'][:, :3] = np.round(np.clip(V, -1.2, 1.2) / 1.2 * 32767); q['p'][:, 3] = np.round(np.clip(F, 0, 1) * 32767); q['t'] = np.round(np.clip(U, 0, 1) * 65535); q['n'][:, :3] = np.round(N * 127)
+    return q.tobytes(), np.array(I, '<u2').tobytes(), len(V), len(I)
+GRADE = dict(birch=(1.24, 1.03, .56), l=(1.24, 1.03, .56), pine=(.80, 1.16, .92), p=(.80, 1.16, .92))      # summer colour, the scans were cut in dull light
+def grade(name, c): return c * np.array(next((v for k, v in GRADE.items() if name.startswith(k)), (1, 1, 1)), np.float32)
+def airy(a, seed):
+    """Open a leafy bough: narrow at the foot, ragged at the rim, with gaps for the sky."""
+    h, w = a.shape; g = np.random.default_rng(seed); n = sum(cv2.resize(g.normal(size=(h // s, w // s)).astype(np.float32), (w, h), interpolation=cv2.INTER_CUBIC) * k for s, k in ((64, .55), (28, .55), (12, .35)))
+    x, y = np.meshgrid(np.linspace(0, 1, w), np.linspace(-1, 1, h)); env = np.clip(np.minimum(.16 + 2.0 * x, 1.75 * (1.03 - x) ** .7), 0, .94)
+    return a * np.clip((env - np.abs(y) + .16 * n) / .05, 0, 1) * np.clip((n + .62) / .10, 0, 1)
+def pack():
+    import json, gzip; from cards import read
+    out = 'public/world/'; q = lambda x: np.clip(x * 255 + .5, 0, 255).astype(np.uint8); srgb = lambda c: np.clip(c, 0, 1) ** (1 / 2.2)
+    # Trees: 4 columns, 3 rows; each tree 8 x 8 views.
+    col = np.zeros((6144, 4096, 4), np.uint8); nor = np.zeros((6144, 4096, 4), np.uint8); nor[..., :3] = 128
+    for i, k in enumerate(KINDS):
+        f = '/tmp/fr/t_%s.npz' % k['name']
+        if not os.path.exists(f): print('missing', k['name']); continue
+        d = {a: b.astype(np.float32) for a, b in np.load(f).items()}; y, x = i // 4 * 2048, i % 4 * 1024
+        col[y:y + 2048, x:x + 1024] = np.dstack([q(srgb(grade(k['name'], d['c']))), q(d['a'])]); nor[y:y + 2048, x:x + 1024] = np.dstack([q(d['n'] * .5 + .5), q(d['o'])])
+    half = lambda im: cv2.resize(im, None, fx=.5, fy=.5, interpolation=cv2.INTER_AREA)
+    # Alpha travels in its own picture: browsers premultiply, which would stain the edges.
+    cv2.imwrite(out + 'trees.webp', col[..., 2::-1], [cv2.IMWRITE_WEBP_QUALITY, 82]); cv2.imwrite(out + 'trees-n.webp', half(nor[..., :3])[..., ::-1], [cv2.IMWRITE_WEBP_QUALITY, 80])
+    cv2.imwrite(out + 'trees-a.webp', np.dstack([np.zeros_like(col[..., 3]), nor[..., 3], col[..., 3]]), [cv2.IMWRITE_WEBP_QUALITY, 86])
+    cv2.imwrite(out + 'trees-low.webp', half(col[..., :3])[..., ::-1], [cv2.IMWRITE_WEBP_QUALITY, 80]); cv2.imwrite(out + 'trees-a-low.webp', half(np.dstack([np.zeros_like(col[..., 3]), nor[..., 3], col[..., 3]])), [cv2.IMWRITE_WEBP_QUALITY, 84])
+    # Boughs: 4 x 5 cells and two bark strips.
+    W, H, A = 1024, 512, (4096, 2816); bc = np.zeros((A[1], A[0], 3), np.uint8); ba = np.zeros((A[1], A[0], 3), np.uint8); cells = {}
+    names = [(n, v) for n in list(BOUGHS) + ['s0-bare'] for v in ('top', 'side')]
+    for i, (n, v) in enumerate(names):
+        d = read('/tmp/fr/b_%s_%s.exr' % (n, v)); x, y = i % 4 * W, i // 4 * H; a = d['a']; c = grade(n, dilate(d['rgb'], a, .5)); a = airy(a, i) if n[0] == 'l' else a; bc[y:y + H, x:x + W] = q(srgb(c)); ba[y:y + H, x:x + W] = np.dstack([np.zeros((H, W), np.uint8), q(.35 + .65 * dilate(d['ao'][..., None], a, .5)[..., 0]), q(a)])
+        cells[(n, v)] = (x / A[0], y / A[1], W / A[0], H / A[1])
+    for n in ('s0-bare',): cells[('s1-bare', 'top')] = cells[(n, 'top')]; cells[('s1-bare', 'side')] = cells[(n, 'side')]
+    from cards import SRC
+    for j, (n, f, gain, sat) in enumerate((('bark', ('fir_tree_01', 'fir_tree_01_bark_diff_1k.jpg'), 1.0, .9), ('bark-birch', ('tree_small_02', 'tree_small_02_diff_1k.jpg'), 1.9, .25))):
+        im = cv2.imread(SRC % f)[..., ::-1].astype(np.float32) / 255; g = im.mean(-1, keepdims=True); im = np.clip((g + (im - g) * sat) * gain ** .45, 0, 1); im = cv2.resize(np.rot90(im)[:512], (1024, 128), interpolation=cv2.INTER_AREA); y = 2560 + j * 128
+        bc[y:y + 128] = q(np.hstack([im] * 4)); ba[y:y + 128] = (0, 255, 255); cells[n] = (0, y / A[1], 1, 128 / A[1])
+    for n, z in (('', 82), ('-low', 80)):
+        f = half if n else (lambda t: t)
+        cv2.imwrite(out + 'boughs%s.webp' % n, f(bc)[..., ::-1], [cv2.IMWRITE_WEBP_QUALITY, z]); cv2.imwrite(out + 'boughs-a%s.webp' % n, f(ba), [cv2.IMWRITE_WEBP_QUALITY, 86])
+    blob, meta, at = [], [], 0
+    for k in KINDS:
+        m = []
+        for level in (0, 1):
+            v, i, nv, ni = near_mesh(k, level, cells); v += b''; i += b'\0' * (-len(i) % 4); m.append(dict(v=at, nv=nv, i=at + len(v), ni=ni)); blob += [v, i]; at += len(v) + len(i)
+        meta.append(dict(name=k['name'], lods=m, r=k['r'], trunk=k['trunk'], base=k['base']))
+    open(out + 'boughs.bin', 'wb').write(gzip.compress(b''.join(blob), 9, mtime=0)); json.dump(meta, open('src/trees.json', 'w'), indent=1)
+    print([(m['name'], [(l['nv'], l['ni'] // 3) for l in m['lods']]) for m in meta]); print({f: os.path.getsize(out + f) // 1024 for f in sorted(os.listdir(out)) if f.startswith(('trees', 'boughs'))})
+if __name__ == '__main__':
+    a = sys.argv[sys.argv.index('--') + 1:]
+    if a[0] == 'boughs': render_boughs(a[1:])
+    if a[0] == 'pack': pack()
+    if a[0] == 'trees':
+        for k in KINDS:
+            if len(a) == 1 or k['name'] in a[1:]: render_tree(k)

@@ -1,38 +1,5 @@
 import * as T from 'three'
-import { HDRLoader } from 'three/addons/loaders/HDRLoader.js'
 import { rng } from './world.js'
-
-export async function skyAndStone(tier, scene) {
-  const load = new T.TextureLoader()
-  const [hdr, rockDiffuse, rockNormal, rockARM, wall, relief, weather] = await Promise.all([
-    tier > 0 ? new HDRLoader().loadAsync('./kloppenheim.hdr') : null,
-    ...['rock', 'wall'].flatMap((name) =>
-      ['diff', 'nor_gl', 'arm'].map((m) =>
-        tier > 1 ? load.loadAsync('./' + name + '-' + m + '.webp') : null,
-      ),
-    ),
-  ])
-  if (hdr) {
-    hdr.mapping = T.EquirectangularReflectionMapping
-    scene.environment = hdr
-    scene.environmentRotation.y = 2.68
-    scene.environmentIntensity = 0.75
-  }
-  for (const tex of [rockDiffuse, rockNormal, rockARM, wall, relief, weather]) {
-    if (!tex) continue
-    tex.wrapS = tex.wrapT = T.RepeatWrapping
-    tex.anisotropy = tier === 3 ? 8 : 4
-  }
-  return {
-    cliffColor: { value: wall },
-    cliffNormal: { value: relief },
-    cliffArm: { value: weather },
-    rockDiffuse: { value: rockDiffuse },
-    rockNormal: { value: rockNormal },
-    rockARM: { value: rockARM },
-    scanWeight: { value: rockDiffuse ? 1 : 0 },
-  }
-}
 
 // Generate seamless microstructure in UV space. AO, perceptual roughness and
 // metal response share one packed texture and one set of mipmaps.
@@ -110,24 +77,21 @@ export function uvFor(g, freq) {
   }
   g.setAttribute('uv', new T.BufferAttribute(uv, 2))
 }
-export function dress(scene, tier, stone) {
+export function dress(scene, tier) {
   if (tier < 2) return
   const cache = new Map(),
     samples = new Map()
   function coat(m, mesh) {
     if (!m.isMeshStandardMaterial && !m.isMeshLambertMaterial) return m
     const name = m.name + ' ' + mesh.name
-    const type =
-      mesh.userData.flora === 'granite'
-        ? 'granite'
-        : /Visor|Shell/.test(name)
-          ? 'shell'
-          : /nylon|ripstop|cloth|sleeve/i.test(name)
-            ? 'textile'
-            : /train|fjord local|rail|steel|boat/i.test(name)
-              ? 'enamel'
-              : 'weathered'
-    uvFor(mesh.geometry, type === 'textile' ? 4 : type === 'granite' ? 1 / 3 : 0.6)
+    const type = /Visor|Shell/.test(name)
+      ? 'shell'
+      : /nylon|ripstop|cloth|sleeve/i.test(name)
+        ? 'textile'
+        : /cabin|lift|rail|steel|boat/i.test(name)
+          ? 'enamel'
+          : 'weathered'
+    uvFor(mesh.geometry, type === 'textile' ? 4 : 0.6)
     const key = m.uuid + type
     if (cache.has(key)) return cache.get(key)
     const mat = new T.MeshPhysicalMaterial()
@@ -153,11 +117,7 @@ export function dress(scene, tier, stone) {
     mat.onBeforeCompile = m.onBeforeCompile
     mat.customProgramCacheKey = m.customProgramCacheKey
     if (!samples.has(type)) {
-      if (type === 'granite' && stone.rockDiffuse.value) {
-        const map = stone.rockDiffuse.value.clone()
-        map.colorSpace = T.SRGBColorSpace
-        samples.set(type, { map, normalMap: stone.rockNormal.value, arm: stone.rockARM.value })
-      } else samples.set(type, swatch(type, type === 'textile' ? 512 : 256))
+      samples.set(type, swatch(type, type === 'textile' ? 512 : 256))
     }
     const { map, normalMap, arm } = samples.get(type)
     mat.map = mat.map || map
@@ -170,8 +130,6 @@ export function dress(scene, tier, stone) {
     } else if (type === 'enamel') {
       mat.metalness = 0.54
       mat.roughness = 0.58
-    } else if (type === 'granite') {
-      mat.color.multiplyScalar(3.5)
     } else if (type === 'textile') {
       mat.sheen = 0.18
       mat.sheenRoughness = 0.73
@@ -181,7 +139,7 @@ export function dress(scene, tier, stone) {
         mat.color.setRGB(0.75, 0.76, 0.92)
       }
     }
-    mat.normalScale.setScalar(type === 'granite' ? 0.72 : type === 'shell' ? 0.12 : 0.43)
+    mat.normalScale.setScalar(type === 'shell' ? 0.12 : 0.43)
     cache.set(key, mat)
     return mat
   }
