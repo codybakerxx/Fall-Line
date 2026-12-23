@@ -224,6 +224,15 @@ export function addGround(scene, renderer, world, maps, shadows) {
       float scree=smoothstep(.5-hard,.5+hard,mask.g+grain*.5*fine+knit)*(1.-rock);
       float snow=smoothstep(.5-hard,.5+hard,mask.b+grain*.35*fine-knit*.6);
       float wood=smoothstep(.2,.7,site.z)*(1.-rock);
+      if(here&&LEVEL>0){
+        // Where stones thin out, turf comes back in islands with a clear rim.
+        float rim=4.*mask.g*(1.-mask.g);
+        float isle=mask.g+(texture2D(drift,P.xz/67.).g-.5)*1.5*rim+(texture2D(drift,P.xz/14.).r-.5)*1.1*rim+grain*.4*fine+knit;
+        float width=clamp(fwidth(isle),.03,.2);
+        scree=mix(scree,smoothstep(.5-width,.5+width,isle)*(1.-rock),smoothstep(0.,.3,rim));
+        float bright=clamp(dot(base,vec3(.3,.59,.11))/.13,.6,1.5);
+        base=mix(base,mix(vec3(.112,.118,.046),vec3(.172,.163,.148),scree)*mix(1.,bright,.35),smoothstep(.1,.5,rim)*.85*(1.-rock)*(1.-snow)*(1.-wood));
+      }
       float turf=1.-max(max(rock,scree),max(snow,wood));
       if(rock>.01){
         vec3 m=n;vec3 c=stone(P,m,dist,cavity);
@@ -238,9 +247,23 @@ export function addGround(scene, renderer, world, maps, shadows) {
         float f=1.-smoothstep(700.,1500.,dist),z=1.-smoothstep(30.,140.,dist);
         vec3 c=vec3(0.),b=vec3(0.);
         float swap=smoothstep(.40,.60,texture2D(drift,P.xz/61.).r);
-        if(turf>.01){vec3 u=looseBump(3.,P.xz/23.,swap);vec3 g=looseTone(3.,P.xz/23.,swap);g=mix(vec3(1.),vec3(dot(g,vec3(.3,.6,.1)))*mix(vec3(1.),g/max(dot(g,vec3(.33)),.05),.25),.62);c+=turf*g*mix(vec3(1.),tone(2.,P.xz/3.1),z);b+=turf*(u*.7+z*bump(2.,P.xz/3.1)*.8);}
+        if(turf>.01){vec3 u=looseBump(3.,P.xz/23.,swap);vec3 g=looseTone(3.,P.xz/23.,swap);g=mix(vec3(1.),vec3(dot(g,vec3(.3,.6,.1)))*mix(vec3(1.),g/max(dot(g,vec3(.33)),.05),.25),.62);
+          #if LEVEL>0
+          // Tussocks: the shade between them is what the eye reads as grass from the air.
+          float t=1.-smoothstep(260.,900.,dist),far=1.-smoothstep(90.,300.,dist);
+          vec2 q=mat2(.61,.79,-.79,.61)*P.xz;
+          float k=dot(tone(2.,q/11.3),vec3(.3,.6,.1)),j=dot(tone(3.,q/7.1),vec3(.3,.6,.1));
+          g*=mix(1.,clamp(1.+1.35*(k-1.),.42,1.7),t*.85)*mix(1.,clamp(1.+1.2*(j-1.),.45,1.6),far*.7);
+          b+=turf*(t*bump(2.,q/11.3)*.75+far*bump(3.,q/7.1)*.6);
+          #endif
+          c+=turf*g*mix(vec3(1.),tone(2.,P.xz/3.1),z);b+=turf*(u*.7+z*bump(2.,P.xz/3.1)*.8);}
         if(wood>.01){c+=wood*tone(5.,P.xz/3.7)*tone(4.,P.xz/29.);b+=wood*bump(5.,P.xz/3.7);}
-        if(scree>.01){c+=scree*tone(4.,P.xz/8.5)*mix(vec3(1.),tone(4.,P.zx/2.7),z);b+=scree*(bump(4.,P.xz/8.5)*1.3+z*bump(4.,P.zx/2.7));}
+        if(scree>.01){vec3 g=tone(4.,P.xz/8.5),u=bump(4.,P.xz/8.5)*1.3;
+          #if LEVEL>0
+          vec2 q=mat2(.61,.79,-.79,.61)*P.xz;float t=1.-smoothstep(300.,1000.,dist),k=dot(tone(4.,q/27.),vec3(.33));
+          g*=mix(1.,clamp(1.+1.5*(k-1.),.4,1.6),t)*mix(1.,clamp(1.+1.1*(dot(g,vec3(.33))-1.),.45,1.6),t);u+=bump(4.,q/27.)*1.2*t;
+          #endif
+          c+=scree*g*mix(vec3(1.),tone(4.,P.zx/2.7),z);b+=scree*(u+z*bump(4.,P.zx/2.7));}
         if(snow>.01){c+=snow*mix(vec3(1.),tone(7.,P.xz/9.),.6);b+=snow*(bump(7.,P.xz/9.)*.6+bump(7.,P.xz/41.)*.7);}
         float w=(1.-rock)*f;
         tint=mix(tint,c/max(turf+wood+scree+snow,.01),w);
