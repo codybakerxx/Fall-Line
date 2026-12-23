@@ -10,7 +10,7 @@ Fall Line is a browser game. Cloudflare Workers can serve the complete static bu
 2. When installing the Cloudflare GitHub app, select **Only select repositories** and grant access to **codybakerxx/Fall-Line**. If the app is already installed for other projects, keep those permissions and add Fall-Line under [GitHub app settings](https://github.com/settings/installations).
 3. Choose the existing repository. Use the settings below and leave build variables empty. If Cloudflare asks for the account's first `workers.dev` subdomain, choose the account label you want to share publicly.
 4. Select **Save and Deploy**. The first build installs dependencies, runs the game tests, builds the site and checks the output. The resulting production URL appears in Cloudflare. Open that URL in a private browser window to confirm players can reach **Start flight**.
-5. In the Worker settings, open **Builds → Previews Base** and turn on **Builds for Preview branches**. If you see a warning about disabled URLs, select **Enable Preview URLs** and enable the `workers.dev` host. Preview links are public by default. Some dashboard versions list the build toggle under **Build → Branch control**.
+5. In the Worker settings, open **Builds → Previews Base** and turn on **Builds for Preview branches**. Some dashboard versions list the build toggle under **Build → Branch control**. Under **Domains → Worker URL**, enable **Production** for the public game and **Preview** for test links. The switches are independent. Preview links are public by default.
 6. Open a pull request from a development branch. When the build succeeds, look in the Worker's **Previews** section or the Cloudflare comment on GitHub for the playable link. The empty `previews` block in `wrangler.jsonc` tells Wrangler to use the branch's static assets without extra bindings.
 
 | Setting | Value |
@@ -32,6 +32,10 @@ If a Worker named `fall-line` already exists, check what it serves before connec
 If Cloudflare reports that the project is disconnected from Git, check **Cloudflare Workers & Pages → Configure → Repository access** in [GitHub app settings](https://github.com/settings/installations). Add Fall-Line if missing, preserve other projects, save, and refresh Cloudflare. If prompted, authorize the GitHub app. A build token cannot restore GitHub repository access. Check **Deployments → View build history** for the result and retry a failed build after restoring access.
 
 The game needs no API keys. Leave GitHub Actions secrets empty for this deployment. Keep Cloudflare tokens, account keys and personal credentials out of commits, chat and `VITE_*` variables. Every file in `public/` ships to the browser. The GitHub repository is public, and a preview link can be public too. Give each coding assistant access to this repository through its own GitHub connection. Only trusted contributors should be able to push branches that run in Cloudflare Builds.
+
+## Verify the Git connection
+
+After restoring repository access, push a change to a development branch with an open pull request. In **Deployments → View build history**, look for that branch and its latest commit. An older manual deployment does not confirm that Cloudflare received the new push. If the preview succeeds without a link, check **Domains → Worker URL → Preview** and retry the branch build.
 
 ## Review and release
 
