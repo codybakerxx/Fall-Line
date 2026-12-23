@@ -24,11 +24,14 @@ export function addSky(scene, map) {
       vec2 st=vec2(a,v);
       vec3 c=textureGrad(sky,st,vec2(length(gx)/w,abs(dFdx(v))),vec2(length(gy)/w,abs(dFdy(v)))).rgb;
       c=c*c*4.;
-      c*=mix(vec3(.92,1.02,1.16),vec3(1.),smoothstep(.35,1.1,dot(c,vec3(.33))));
+      // The photograph was polarised. Bring the blue back to a summer sky.
+      float lum=dot(c,vec3(.25,.65,.10));c=mix(vec3(lum),c,mix(.80,1.,smoothstep(.35,1.1,lum)))*mix(1.42,1.,smoothstep(.12,.9,lum));
+      c*=mix(vec3(1.),vec3(.74,1.10,1.20),smoothstep(1.12,1.7,c.b/max(c.r,.01)));
       c=mix(horizonColor(r),c,smoothstep(-.6,7.5,e));
       float m=dot(r,sunDir);
       c+=vec3(1.,.93,.82)*(smoothstep(.99994,.99998,m)*60.+pow(max(m,0.),900.)*2.2+pow(max(m,0.),60.)*.22);
-      gl_FragColor=vec4(c,1.);
+      c+=(fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))-.5)*.006*(.2+lum);
+      gl_FragColor=vec4(max(c,0.),1.);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
     }`,

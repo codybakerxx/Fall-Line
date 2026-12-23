@@ -108,14 +108,17 @@ vec3 stone(vec3 p,inout vec3 n,float dist,out float cavity){
 vec3 strata(vec3 p,vec3 n){
   float bed=p.y+.34*p.x+.15*p.z+26.*(texture2D(drift,p.xz/610.).r-.5);
   float band=sin(bed/13.5+4.*(texture2D(drift,p.xz/90.).g-.5))*.5+sin(bed/5.1)*.3;
-  vec3 c=vec3(.205,.198,.186)*(1.+.24*band);
+  vec3 c=vec3(.205,.198,.186)*(1.+.40*band);
   c=mix(c,vec3(.262,.212,.146),.5*smoothstep(.5,.72,texture2D(drift,(p.xz+p.y*.4)/140.).b));
-  return mix(c,vec3(.092,.091,.088),.55*smoothstep(.52,.70,texture2D(drift,vec2((p.x+p.z)/23.,p.y/170.)).a)*(1.-smoothstep(.2,.6,n.y)));
+  float wall=1.-smoothstep(.25,.72,n.y);
+  // Water draws long dark and pale streaks down a wall.
+  c=mix(c,vec3(.078,.077,.075),.72*smoothstep(.50,.68,texture2D(drift,vec2((p.x-p.z)/37.,p.y/290.)).a)*wall);
+  return mix(c,vec3(.31,.29,.255),.45*smoothstep(.56,.72,texture2D(drift,vec2((p.x+p.z)/61.,p.y/340.+.3)).b)*wall);
 }
 vec3 lit(vec3 albedo,vec3 n,vec3 p,vec3 site,float shadow,float occlusion,vec3 eye,float rough){
   float s=site.x*shadow*cloudShade(p);
   float l=max(dot(n,sunDir),0.);
-  vec3 sky=mix(bounce*(.5+.9*site.x),skyColor*1.12,.5+.5*n.y)*mix(site.y,1.,.32)*occlusion;
+  vec3 sky=mix(bounce*(.5+.9*site.x),skyColor*1.12,.5+.5*n.y)*mix(site.y,1.,.38)*mix(occlusion,1.,.2);
   vec3 c=albedo*(sunColor*l*s+sky);
   vec3 v=normalize(eye-p),h=normalize(v+sunDir);
   float g=mix(180.,9.,rough);
@@ -202,15 +205,19 @@ export function addGround(scene, renderer, world, maps, shadows) {
       vec3 site=siteLight(P.xz);
       vec4 mask=here?texture2D(cover,st):vec4(smoothstep(.62,1.05,length(s)),0.,0.,0.);
       if(!here){
-        float crag=smoothstep(.72,1.02,length(s)),up=P.y+500.*(texture2D(drift,P.xz/5200.).g-.5);
-        base=mix(base,vec3(.115,.112,.108)*(1.+.8*(texture2D(drift,P.xz/390.).a-.5)),crag*.85);
-        base=mix(base,vec3(.74,.79,.87),smoothstep(1330.,1720.,up)*(1.-smoothstep(.66,.92,length(s))));
+        float crown=texture2D(drift,P.xz/173.).a-.5,tip=texture2D(drift,P.xz/61.).b-.5,woods=smoothstep(.40,.60,site.z+(texture2D(drift,P.xz/710.).a-.5)*.7+crown*.5+tip*.35);
+        base=mix(base,vec3(.030,.043,.021)*(1.+1.5*crown+1.3*tip),woods);
+        n=normalize(n+vec3(texture2D(drift,P.xz/97.).a-.5,0.,texture2D(drift,P.zx/97.).b-.5)*1.5*woods);
+        float crag=smoothstep(.80,1.08,length(s)),up=P.y+500.*(texture2D(drift,P.xz/5200.).g-.5);
+        base=mix(base,vec3(.115,.112,.108)*(1.+.8*(texture2D(drift,P.xz/390.).a-.5)),crag*.85*(1.-woods));
+        float cold=dot(normalize(vec3(s.x,0.,s.y)+1e-4),normalize(vec3(sunDir.x,0.,sunDir.z)))*90.;
+        base=mix(base,vec3(.74,.79,.87),smoothstep(1420.,1960.,up+cold)*(1.-smoothstep(.72,1.02,length(s)+.35*(texture2D(drift,P.xz/470.).a-.5))));
       }
-      float fine=1.-smoothstep(260.,900.,dist);
+      float fine=1.-smoothstep(500.,1900.,dist);
       float cavity=.5,rough=1.,ao=1.;
       vec3 tint=vec3(1.);
       // Up close each cover breaks along the grain of the photographed ground.
-      float grain=texture2D(drift,P.xz/23.).b-.5+(texture2D(drift,P.xz/5.1).a-.5)*.7;
+      float grain=(texture2D(drift,P.xz/23.).b-.5)*1.25+(texture2D(drift,P.xz/5.1).a-.5)*.9;
       float knit=dist<240.?(tone(4.,P.xz/8.5).g-1.)*.30*(1.-smoothstep(90.,240.,dist)):0.;
       float hard=mix(.14,.05,fine);
       float rock=smoothstep(.5-hard,.5+hard,mask.r+grain*.55*fine+knit);
@@ -222,7 +229,10 @@ export function addGround(scene, renderer, world, maps, shadows) {
         vec3 m=n;vec3 c=stone(P,m,dist,cavity);
         // Seen from above, a photograph smears down a wall. Read the beds there.
         base=mix(base,mix(textureLod(ground,st,3.).rgb*.35+strata(P,flatN)*.65,strata(P,flatN),smoothstep(.75,.5,flatN.y)),rock*smoothstep(.93,.78,flatN.y)*(here?1.:0.));
-        tint=mix(tint,c,rock);n=normalize(mix(n,m,rock));ao=mix(ao,.52+.85*cavity,rock);rough=mix(rough,.72,rock);
+        tint=mix(tint,c,rock);n=normalize(mix(n,m,rock));
+        // Grass holds on where a bed leaves a ledge, below the bare summits.
+        float bed=P.y+.34*P.x+.15*P.z+26.*(texture2D(drift,P.xz/610.).r-.5),shelf=smoothstep(.62,.95,sin(bed/6.7)*.5+.5+grain*.55)*smoothstep(.30,.55,flatN.y)*(1.-smoothstep(1650.,2100.,P.y))*smoothstep(.40,.62,texture2D(drift,P.xz/137.).b);
+        base=mix(base,vec3(.074,.092,.034)*(1.+grain),shelf*rock*.85);n=normalize(mix(n,vec3(0.,1.,0.),shelf*rock*.35));ao=mix(ao,.52+.85*cavity,rock);rough=mix(rough,.72,rock);
       }
       if(rock<.99&&dist<1500.){
         float f=1.-smoothstep(700.,1500.,dist),z=1.-smoothstep(30.,140.,dist);
@@ -236,6 +246,18 @@ export function addGround(scene, renderer, world, maps, shadows) {
         tint=mix(tint,c/max(turf+wood+scree+snow,.01),w);
         n=normalize(n+vec3(b.x,0.,b.y)*w*.9);
         ao=mix(ao,.62+.70*b.z/max(turf+wood+scree+snow,.01),w*.8);
+      }
+      if(here){
+        float a=texture2D(drift,P.xz/47.).a-.5,b=texture2D(drift,P.xz/13.).b-.5,h=texture2D(drift,P.xz/260.).g-.5,open=max(turf,scree);
+        vec3 dry=vec3(1.20,1.02,.80),lush=vec3(.78,.94,.78);
+        base*=mix(vec3(1.),mix(lush,dry,smoothstep(-.25,.25,a+h*.8+b*.4))*(1.+.42*b+.26*a),open*.85);
+        base=mix(base,vec3(dot(base,vec3(.3,.59,.11))),turf*.14);
+        float hang=smoothstep(.34,.52,length(s))*(1.-smoothstep(.80,1.0,length(s)));
+        float path=abs(fract(P.y/2.1+4.2*(texture2D(drift,P.xz/113.).r-.5)+.9*b)-.5)*2.;
+        float tread=(1.-smoothstep(.10,.38,path))*hang*turf*(1.-smoothstep(120.,420.,dist))*smoothstep(.46,.64,texture2D(drift,P.xz/150.).a)*smoothstep(-.22,.12,texture2D(drift,P.xz/17.).g-.5);
+        base=mix(base,base*vec3(1.12,.92,.74)*.74,tread*.42);n=normalize(n+vec3(s.x,0.,s.y)*tread*.3);
+        float edge=texture2D(cover,st+sunDir.xz*.0009).b-mask.b,back=texture2D(cover,st-sunDir.xz*.0009).b-mask.b;
+        float lip=snow*(1.-smoothstep(700.,2000.,dist));base*=1.-.34*lip*smoothstep(.04,.30,-back)-.22*(1.-snow)*smoothstep(.10,.4,edge)*(1.-smoothstep(700.,2000.,dist));
       }
       if(here&&dist<900.){
         // Trails and the farm road keep a hard edge at any distance.
@@ -277,7 +299,7 @@ export function addGround(scene, renderer, world, maps, shadows) {
   scene.add(mesh)
 
   // Height bounds per 80 m block, then per parent.
-  const bounds = [makeBounds(world.near, CELLS, 16), makeBounds(world.far, FAR_CELLS, 8)]
+  const bounds = [makeBounds(world.near, CELLS, 16), makeBounds(world.far, FAR_CELLS, 16)]
   const frustum = new T.Frustum(),
     m = new T.Matrix4(),
     box = new T.Box3()

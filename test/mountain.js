@@ -12,8 +12,10 @@ export async function read(name) {
 const text = async (name) => JSON.parse(new TextDecoder().decode(await read(name)))
 export const world = await openWorld(read)
 export const places = await text('places.json')
+const stoneTable = await text('stone.json')
+export const formations = stoneTable.formations
 export async function scenery(quality = 2) {
-  const stone = readStone(await gunzip(await read('stone.bin')), await text('stone.json'))
+  const stone = readStone(await gunzip(await read('stone.bin')), stoneTable)
   const boulders = addBoulders(stone, await gunzip(await read('rocks.bin')), world)
   const forest = plantForest(world, await gunzip(await read('trees.bin')), quality)
   const plan = planResort(places, world)

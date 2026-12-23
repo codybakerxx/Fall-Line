@@ -71,17 +71,20 @@ export function addStream(scene, world, points) {
       void main(){
         float t=S.y-airTime,u=S.x*S.w;
         float a=texture2D(drift,vec2(u/5.,t*.11)).a,b=texture2D(drift,vec2(u/2.1+.3,t*.19)).b,c=texture2D(drift,vec2(u/11.,t*.05)).g;
-        float steep=S.z,foam=smoothstep(.62-.42*steep,.80-.32*steep,a*.5+b*.35+c*.25);
-        float edge=1.-smoothstep(.62,.96,abs(S.x)+(b-.5)*.35);
+        // Falling water separates into threads that drift apart and rejoin.
+        float thread=texture2D(drift,vec2(u*1.9+.17,t*.055)).a*.55+texture2D(drift,vec2(u*.83,t*.034+.4)).b*.6;
+        float steep=S.z,foam=smoothstep(.80-.52*steep,.98-.32*steep,a*.5+b*.35+c*.25)*smoothstep(.10,.42,steep+(c-.5)*.5);
+        foam=mix(foam,smoothstep(.40,.74,thread),smoothstep(.55,.95,steep));
+        float edge=1.-smoothstep(.50,.98,abs(S.x)+(b-.5)*.45+(thread-.55)*.5*steep);
         vec3 v=normalize(cameraPosition-P);vec3 n=normalize(cross(dFdx(P),dFdy(P)));if(n.y<0.)n=-n;
         n=normalize(n+vec3(a-.5,0.,b-.5)*.8);
         vec3 site=siteLight(P.xz);float sunny=site.x*cloudShade(P);
-        vec3 body=vec3(.035,.085,.080),white=vec3(.74,.79,.80);
+        vec3 body=vec3(.030,.055,.048),white=vec3(.74,.79,.80);
         float F=.03+.97*pow(1.-max(dot(n,v),0.),5.);
         vec3 light=sunColor*sunny*(.35+.5*max(dot(n,sunDir),0.))+skyColor*(.45+.55*site.y);
-        vec3 col=mix(body*light+horizonColor(reflect(-v,n))*F*.7,white*light*.62,foam);
+        vec3 col=mix(body*light+horizonColor(reflect(-v,n))*F*.7,white*light*(.40+.22*a),foam);
         col+=sunColor*sunny*pow(max(dot(n,normalize(v+sunDir)),0.),90.)*1.4*(1.-foam);
-        float al=edge*mix(.78,.95,foam)*mix(1.,.55+.45*foam,steep);
+        float al=edge*mix(.72,.95,foam)*mix(1.,.10+.86*foam,smoothstep(.5,.95,steep));
         gl_FragColor=vec4(haze(col,P,cameraPosition),al);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>

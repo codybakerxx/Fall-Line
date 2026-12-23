@@ -50,7 +50,7 @@ export function optics(renderer, scene, camera, tier) {
         float radial=length(axis);
         // A depth gate holds the suit and rig sharp when the shutter opens.
         float rush=motion*smoothstep(.09,.54,radial)*smoothstep(4.5,13.,z);
-        vec2 travel=axis*.017*rush;
+        vec2 travel=axis*.008*rush;
         vec3 moving=rgb;
         if(rush>.02){
           for(int i=1;i<=SHUTTER;i++){

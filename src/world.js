@@ -14,7 +14,7 @@ export const SPAN = 10240
 export const X0 = -5120
 export const Z0 = -6900
 export const CELLS = 2048
-export const FAR_CELLS = 1024
+export const FAR_CELLS = 2048
 export const SUN = [0.6545, 0.6595, -0.3697]
 
 // Places to start from. The first is the exit; the others begin on foot.
@@ -113,7 +113,7 @@ export async function openWorld(read, quality = 2) {
   const [near, far] = await Promise.all(
     [
       ['near.bin', CELLS, 0.08],
-      ['far.bin', FAR_CELLS, 0.25],
+      ['far.bin', FAR_CELLS, 0.4],
     ].map(async ([name, n, step]) => decodeHeights(await gunzip(await read(name)), n, step)),
   )
   const cell = SPAN / CELLS,

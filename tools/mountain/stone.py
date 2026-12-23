@@ -71,20 +71,27 @@ def hole(P, cx, cy, rx, ry, flare=.10):
 def lintel(P, cx, cy, rx, ry, r):
     """A guaranteed band of sound rock around an opening, so frost cannot cut the arch."""
     x, y, z = P.T; a = np.arctan2(np.maximum(y - cy, -ry * .8) / ry, (x - cx) / rx); e = np.sqrt(((x - cx) - rx * np.cos(a)) ** 2 + ((y - cy) - ry * np.sin(a)) ** 2 + (z * .8) ** 2); return (e - r * (1 + .30 * value3(P, 9, 77, 2))) * .8
-CORE = dict(grand=(1, 14, 18.6, 23.4, 3.6), mid=(2.5, 9, 11.6, 14.6, 2.7), eye=(-2, 8.4, 7.9, 9.3, 2.2), gate=(0, 12, 15.4, 19.6, 3.4))
+CORE = dict(grand=(1, 14, 18.6, 23.4, 3.6), mid=(2.5, 9, 11.6, 14.6, 2.7), eye=(-2, 8.4, 7.9, 9.3, 2.2), gate=(0, 12, 15.4, 19.6, 3.4), twin=(-17.5, 11.5, 14.4, 18.4, 3.2))
+CORE2 = dict(twin=(17, 8.6, 9.6, 12.6, 2.6))
 def buttress(P, x0, r, h, z0=0):
     x, y, z = P.T; return (np.sqrt((x - x0) ** 2 + (z - z0) ** 2) - r * np.clip(1.15 - y / h, .05, 1.8)) * .85
+def keel(P, d, w, deep):
+    """Round off everything below the ground line, so a bluff on a wall has no flat sole."""
+    x, y, z = P.T; e = (np.sqrt((x / w) ** 2 + (np.minimum(y - 1, 0) / deep) ** 2 + (z / 7.0) ** 2) - 1) * min(w, deep, 7) * .8
+    return np.where(y < 1, smax(d, e, 2.5), d)
 SHAPES = dict(
     grand=((-46, 46), (-14, 52), (-17, 17), .42, lambda P: smax(smin(smin(slab(P, 74, 44, 15, 6, .03, 5, 1), buttress(P, -30, 11, 26, 3), 5), buttress(P, 31, 10, 22, -3), 5), -hole(P, 1, 14, 14.5, 18), 3)),
+    # Two windows side by side: a wide one and a dare.
+    twin=((-52, 52), (-14, 46), (-16, 16), .43, lambda P: smax(smax(smin(smin(smin(slab(P, 86, 36, 13, 6, -.04, 6, 10), buttress(P, -36, 10, 25, 2), 5), buttress(P, 1.5, 9, 30, -1.5), 5), buttress(P, 34, 11, 34, 3), 5), -hole(P, -17.5, 11.5, 10.6, 14), 3), -hole(P, 17, 8.6, 6.6, 9.4), 2.4)),
     mid=((-32, 32), (-12, 36), (-14, 14), .34, lambda P: smax(smin(slab(P, 48, 29, 12, 5, -.05, 4, 2), buttress(P, -20, 8, 17, 2), 4), -hole(P, 2.5, 9, 8.6, 11), 2.2)),
     eye=((-24, 24), (-10, 27), (-12, 12), .28, lambda P: smax(smin(slab(P, 34, 21, 10.5, 5, .06, 3, 3), buttress(P, 13, 7, 14, 2), 4), -hole(P, -2, 8.4, 5.4, 6.2, .14), 1.6)),
     gate=((-42, 42), (-16, 44), (-16, 16), .40, lambda P: smax(smin(smin(slab(P, 62, 37, 14, 7, 0, 6, 4), buttress(P, -24, 10, 24, 2), 5), buttress(P, 25, 11, 27, -2), 5), -hole(P, 0, 12, 11.5, 15), 3)),
     bridge=((-52, 52), (-44, 14), (-17, 17), .42, lambda P: (lambda x, y, z: smax(smax(np.abs(z + 2 * np.sin(x / 19)) - (8.5 + 3.5 * (np.abs(x) / 46) ** 2), y - (3.5 + 2.5 * value3(P, 17, 5, 2)), 3), -(np.sqrt((x / 31) ** 2 + (np.minimum(y + 44, 60) / 37.5) ** 2) - 1) * 26, 4))(*P.T)),
     spire=((-15, 15), (-12, 48), (-15, 15), .32, lambda P: smin(smin(buttress(P - np.array([.0, 0, 0], np.float32), 0, 8.6, 47), buttress(P, 5.5, 5.6, 30, 3.5), 2.5), buttress(P, -5, 5.2, 22, -3.5), 2.5)),
     # Bluffs that break through steep slopes.
-    crag=((-15, 15), (-7, 16), (-10, 10), .26, lambda P: smin(slab(P, 19, 10.5, 11, 6, .10, 3, 7), buttress(P, -4, 5.4, 12.5, 1.5), 3)),
-    ledge=((-20, 20), (-6, 11), (-10, 10), .28, lambda P: smin(slab(P, 30, 6.2, 12, 7.5, .20, 2, 8), buttress(P, 7, 4.8, 8.5, 1), 3)),
-    face=((-14, 14), (-8, 25), (-10, 10), .28, lambda P: smin(slab(P, 17, 18.5, 11, 6.5, .06, 4, 9), buttress(P, 3.5, 5.4, 21.5, -1), 3)),
+    crag=((-15, 15), (-11, 16), (-10, 10), .27, lambda P: keel(P, smin(slab(P, 19, 10.5, 11, 6, .10, 3, 7), buttress(P, -4, 5.4, 12.5, 1.5), 3), 11.5, 8)),
+    ledge=((-20, 20), (-9, 11), (-10, 10), .29, lambda P: keel(P, smin(slab(P, 30, 6.2, 12, 7.5, .20, 2, 8), buttress(P, 7, 4.8, 8.5, 1), 3), 17, 6.5)),
+    face=((-14, 14), (-13, 25), (-10, 10), .30, lambda P: keel(P, smin(slab(P, 17, 18.5, 11, 6.5, .06, 4, 9), buttress(P, 3.5, 5.4, 21.5, -1), 3), 10.5, 10)),
     fin=((-26, 26), (-12, 30), (-11, 11), .32, lambda P: smin(slab(P, 40, 22, 9, 2.4, .16, 6, 6), buttress(P, -11, 6, 15, 1), 4)),
 )
 def sculpt(name):
@@ -92,12 +99,15 @@ def sculpt(name):
     bx, by, bz, v, fn = SHAPES[name]; ax = [np.arange(a, b + v, v, dtype=np.float32) for a, b in (bx, by, bz)]; sh = tuple(len(a) for a in ax)
     P = np.stack(np.meshgrid(*ax, indexing='ij'), -1).reshape(-1, 3); seed = 11 + list(SHAPES).index(name) * 17
     d = np.concatenate([weather(fn(p).astype(np.float32), p, seed, .8 if name == 'eye' else 1.0) for p in np.array_split(P, max(1, len(P) // 700000))]).reshape(sh)
+    if name in ('crag', 'ledge', 'face'): d[:, :2] = np.maximum(d[:, :2], .3)
     if name in CORE:
         x0, y0, rx, ry, r = CORE[name]; c = np.concatenate([lintel(p, *CORE[name]) for p in np.array_split(P, max(1, len(P) // 700000))]).reshape(sh); Y = P[:, 1].reshape(sh)
+        c = np.minimum(c, np.concatenate([lintel(p, *CORE2[name]) for p in np.array_split(P, max(1, len(P) // 700000))]).reshape(sh)) if name in CORE2 else c
         c = np.where(Y > y0 - 1, c + .9 * (d - gaussian_filter(d, 1.6 / v)), 9.); d = np.minimum(d, c)
     # Frost takes thin chimneys. Keep only the piece that stands on the ground.
     from scipy.ndimage import label
     thin = gaussian_filter(np.clip(d, -2, 2), 1.5 / v); d = np.where(thin > .35, np.maximum(d, thin * .6), d)
+    d = np.maximum(d, gaussian_filter(np.clip(d, -1.2, 1.2), 1.1 * .42 / v * 1.0) - .16)
     lab, m = label(d < 0); 
     if m > 1: big = np.bincount(lab.ravel())[1:].argmax() + 1; d = np.where((d < 0) & (lab != big), .3, d)
     d[:, 0] = np.maximum(d[:, 0], .2); d[0] = d[-1] = .5; d[:, -1] = .5; d[:, :, 0] = d[:, :, -1] = .5
@@ -154,7 +164,7 @@ def pack():
         ao = np.zeros(len(V))
         for t in (.6, 1.4, 3.2, 6.5): p = ((V + nor * t) - o) / s; ao += np.clip(mc(d, p.T, order=1, mode='nearest') / t + .12, 0, 1)
         k = max(1, int(round(.95 / s))); lo = d[::k, ::k, ::k]; vol = np.clip(np.round(lo * 40), -127, 127)
-        tris = dict(grand=54000, mid=38000, eye=30000, gate=46000, bridge=40000, spire=13000, fin=13000, crag=9000, ledge=9000, face=10000)[name]; add(name, V, F, nor, .30 + .70 * ao / 4, (tris, tris // 7, tris // 40), (vol, o, s * k))
+        tris = dict(grand=54000, twin=54000, mid=38000, eye=30000, gate=46000, bridge=40000, spire=13000, fin=13000, crag=9000, ledge=9000, face=10000)[name]; add(name, V, F, nor, .30 + .70 * ao / 4, (tris, tris // 7, tris // 40), (vol, o, s * k))
     for name, file, part, front, lv in SCANS:
         V, F = scan(file, part); c = np.array([(V[:, 0].min() + V[:, 0].max()) / 2, V[:, 1].min(), V[:, 2].min() if front else (V[:, 2].min() + V[:, 2].max()) / 2]); V = V - c; nor = vertex_normals(V, F)
         # A height field from the front, or from above, is enough to touch.
@@ -166,20 +176,27 @@ def pack():
     def along(c, t, side): i = int(np.clip(t, 0, .999) * (len(c) - 1)); d = c[min(i + 6, len(c) - 1), :2] - c[max(i - 6, 0), :2]; d /= np.linalg.norm(d); return c[i, 0] - d[1] * side, c[i, 1] + d[0] * side, np.arctan2(d[0], d[1])
     def stand(name, x, z, yaw, sc, sink, level=None):
         half = next(m for m in meta if m['name'] == name)['half']; c, s = np.cos(yaw), np.sin(yaw); w = half[0] * sc * .55; hs = [ground(x + c * w * k, z - s * w * k) for k in (-1, 0, 1)]
-        y = (min(hs) * .5 + hs[1] * .5) - sink * sc if level is None else level; out.append([name, round(x, 2), round(y, 2), round(z, 2), round(float(yaw), 4), sc])
+        y = (min(hs) * .5 + hs[1] * .5) - sink * sc if level is None else level; out.append([name, round(x, 2), round(y, 2), round(z, 2), round(float(yaw), 4), sc, 0, 1 - 2 * (sum(q[0] == name for q in out) % 2)])      # every other one is mirrored
+    def taken(x, z):
+        """Leave air around the hut, the stations and the ropes of the lift."""
+        if any(np.hypot(x - pads[k][0], z - pads[k][1]) < 105 for k in ('top', 'mid', 'hut')): return True
+        for a, b in (('top', 'mid'), ('mid', 'valley')):
+            ax, az, bx, bz = *pads[a][:2], *pads[b][:2]; t = np.clip(((x - ax) * (bx - ax) + (z - az) * (bz - az)) / ((bx - ax) ** 2 + (bz - az) ** 2), 0, 1)
+            if np.hypot(x - ax - (bx - ax) * t, z - az - (bz - az) * t) < 62: return True
+        return False
     def fly(n, x, z, a, sc, turns=(0, .5, 1)):
         """Move an arch a little so a pilot can dive in from above and pull out below."""
-        x0, y0, rx, ry, _ = CORE[n]; best = (-1e9,); G2 = cv2.GaussianBlur(H.astype(np.float32), (0, 0), 6); gz2, gx2 = np.gradient(G2, cell)
-        for ox in range(-48, 49, 8):
-            for oz in range(-48, 49, 8):
+        x0, y0, rx, ry, _ = CORE[n]; x0 *= 1 - 2 * (sum(q[0] == n for q in out) % 2); best = (-1e9,); G2 = cv2.GaussianBlur(H.astype(np.float32), (0, 0), 6); gz2, gx2 = np.gradient(G2, cell)
+        for ox in range(-120, 121, 8):
+            for oz in range(-120, 121, 8):
                 X, Z = x + ox, z + oz; i, j = int((X - X0) / cell), int((Z - Z0) / cell); down = np.arctan2(-gx2[j, i], -gz2[j, i])
-                if any((X - q[1]) ** 2 + (Z - q[3]) ** 2 < 75 ** 2 for q in out): continue
+                if any((X - q[1]) ** 2 + (Z - q[3]) ** 2 < 75 ** 2 for q in out) or taken(X, Z): continue
                 for mix_ in turns:
                     yaw = a + mix_ * np.arctan2(np.sin(down - a), np.cos(down - a)); c, s = np.cos(yaw), np.sin(yaw); hx, hz = X + c * x0 * sc, Z - s * x0 * sc; g0 = ground(hx, hz)
                     w = half_w[n] * sc * .55; base = min(ground(X + c * w * k, Z - s * w * k) for k in (-1, 0, 1)) * .5 + ground(X, Z) * .5 - 3 * sc; eye = max(base + y0 * sc, g0 + 6); top = base + (y0 + ry * .8) * sc
                     room = top - max(g0, base + (y0 - ry) * sc)                               # opening left above the turf
                     exit_ = min(eye - d / 3.0 - ground(hx + s * d, hz + c * d) for d in (12, 24, 36, 50, 70)); entry = min(eye + d / 1.7 - ground(hx - s * d, hz - c * d) for d in (12, 24, 40, 60, 85))
-                    v = min(exit_, 14) + min(entry, 14) + 1.2 * min(room, 2 * ry * sc * .8) - .05 * np.hypot(ox, oz)
+                    v = min(exit_, 14) + min(entry, 14) + 1.2 * min(room, 2 * ry * sc * .8) - .05 * np.hypot(ox, oz) - .10 * max(0, np.hypot(ox, oz) - 60)
                     if v > best[0]: best = (v, X, Z, yaw, exit_, entry, room)
         print('  %-6s moved %3.0f m  exit %4.1f entry %4.1f opening %4.1f' % (n, np.hypot(best[1] - x, best[2] - z), *best[4:])); return best[1:4]
     import cv2; half_w = {m['name']: m['half'][0] for m in meta}
@@ -198,10 +215,15 @@ def pack():
     # Scanned crags dress the steep ground close to the route.
     rng = np.random.default_rng(3); gy, gx = np.gradient(H, cell); sl = np.hypot(gx, gy); D = np.load('/tmp/mt/maps.npz'); dp, dg = D['dp'], D['dg']; trail = D['trail']
     X, Z = np.meshgrid(X0 + (np.arange(N) + .5) * cell, Z0 + (np.arange(N) + .5) * cell); clad = []
-    want = np.clip((sl - 1.05) / .6, 0, 1) * (((dp < 430) | (dg < 90)) & (trail > 14) & (H > 60)) * (np.hypot(X, Z - 10) > 26); j, i = np.where(rng.random(want.shape) < want * .16)
+    from scipy.spatial import cKDTree as KD; WET = KD(np.load('/tmp/mt/stream.npz')['s']).query(np.stack([X.ravel(), Z.ravel()], 1), workers=2)[0].reshape(X.shape)
+    want = np.clip((sl - 1.05) / .6, 0, 1) * (((dp < 430) | (dg < 90)) & (trail > 14) & (H > 60)) * (np.hypot(X, Z - 10) > 26) * (WET > 15); j, i = np.where(rng.random(want.shape) < want * .16)
     for a, b in zip(j, i):
         x, z = X[a, b], Z[a, b]
         if any((x - q[1]) ** 2 + (z - q[3]) ** 2 < (7 + 3.2 * q[5]) ** 2 for q in clad[-900:]): continue
+        def shuts(q):                                         # would it stand in the air a pilot needs?
+            if q[0] not in CORE and q[0] != 'bridge': return False
+            dx, dz = x - q[1], z - q[3]; u, v = dx * np.cos(q[4]) - dz * np.sin(q[4]), dx * np.sin(q[4]) + dz * np.cos(q[4]); return abs(u) < 26 * q[5] and -95 < v < 62
+        if any(shuts(q) for q in out): continue
         yaw = np.arctan2(-gx[a, b], -gy[a, b]) + rng.normal(0, .22); n = ('crag', 'ledge', 'face')[rng.choice(3, p=[.45, .38, .17])]; sc = float(np.exp(rng.normal(0, .35)) * dict(crag=.80, ledge=.72, face=.80)[n] * np.clip(sl[a, b] / 1.5, .7, 1.6))
         lean = -float(np.clip(1.57 - np.arctan(sl[a, b]), 0, .75)) * .8; m = next(q for q in meta if q['name'] == n); hgt = m['half'][1] * sc; back = m['half'][2] * sc * .34; x, z = x - np.sin(yaw) * back, z - np.cos(yaw) * back
         clad.append([n, round(float(x), 2), round(ground(x, z) - hgt * .42, 2), round(float(z), 2), round(float(yaw), 3), round(sc, 3), round(lean, 3)])

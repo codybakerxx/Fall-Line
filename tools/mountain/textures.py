@@ -13,6 +13,7 @@ lin = lambda s: np.where(s < .04045, s / 12.92, ((s + .055) / 1.055) ** 2.4)
 cs, ns = [], []
 for n, res, k, r in LAYERS:
     g = lambda m: cv2.resize(cv2.imread(A + '%s/%s/%s_%s_%s.jpg' % (n, res, n, m, res)), (S, S), interpolation=cv2.INTER_AREA).astype(np.float32) / 255
+    if n == 'roof_slates_03': whole = g; g = lambda m: cv2.resize(whole(m)[70:], (S, S), interpolation=cv2.INTER_AREA)      # leave the ridge capping out of the tile
     c = lin(g('diff')); pad = cv2.copyMakeBorder(c, 512, 512, 512, 512, cv2.BORDER_WRAP); low = cv2.resize(cv2.GaussianBlur(cv2.resize(pad, (256, 256), interpolation=cv2.INTER_AREA), (0, 0), r / 8), pad.shape[:2])[512:-512, 512:-512]
     ratio = c / np.maximum(low, .004); lum = ratio @ np.array([.07, .72, .21], np.float32); ratio = lum[..., None] + (ratio - lum[..., None]) * (.30 if 'cliff' in n or 'face' in n else .75)   # the ground photo owns the hue
     ratio = 1 + (ratio - 1) * k; cs.append(np.clip(np.sqrt(np.clip(ratio, 0, 4) / 4), 0, 1))
@@ -48,4 +49,4 @@ k = np.clip((6 - ang) / 5, 0, 1)[..., None]; cap = glow * 1.7 * (1 + 1.4 * k ** 
 soft = cv2.blur(cv2.copyMakeBorder(sky.astype(np.float32), 0, 0, 500, 500, cv2.BORDER_WRAP), (701, 9))[:, 500:-500]; q = np.clip((6.5 - EE) / 4, 0, 1)[..., None]; sky = sky + (soft - sky) * q
 print('zenith', sky[5].mean(0), 'horizon', sky[int(H * .93)].mean(0), 'cloud p99', np.percentile(sky, 99.5))
 enc = np.sqrt(np.clip(sky, 0, 4) / 4)
-cv2.imwrite(out + 'sky.webp', (enc[..., ::-1] * 255 + .5).astype(np.uint8), [cv2.IMWRITE_WEBP_QUALITY, 90]); cv2.imwrite(out + 'sky-low.webp', (cv2.resize(enc, (2048, 512), interpolation=cv2.INTER_AREA)[..., ::-1] * 255 + .5).astype(np.uint8), [cv2.IMWRITE_WEBP_QUALITY, 88])
+cv2.imwrite(out + 'sky.webp', (enc[..., ::-1] * 255 + .5).astype(np.uint8), [cv2.IMWRITE_WEBP_QUALITY, 97]); cv2.imwrite(out + 'sky-low.webp', (cv2.resize(enc, (2048, 512), interpolation=cv2.INTER_AREA)[..., ::-1] * 255 + .5).astype(np.uint8), [cv2.IMWRITE_WEBP_QUALITY, 88])

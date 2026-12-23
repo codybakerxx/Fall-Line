@@ -20,7 +20,8 @@ for step, box in ((6.4, (-1500, 1500, -4900, -900)), (10.5, (-5000, 5000, -6800,
     w = at(m['wood'], x, z); y = at(h, x, z); t = at(m['trail'], x, z)
     lone = (1 - ss(1180, 1560, y)) * ss(40, 120, y) * .035 * (1 - ss(.7, 1.0, at(m['slope'], x, z)))
     farm = at(m['farm'], x, z); lone = np.maximum(lone, farm * .035) * ss(6, 12, t) * ss(8, 16, at(m['lane'], x, z)) * ss(4, 12, at(m['pad'], x, z)) * ss(6, 10, at(m['road'], x, z))
-    p = np.maximum(ss(.12, .75, w) * .93, lone)
+    bare = ss(.45, .8, at(m['rock'], x, z)) * ss(.75, 1.05, at(m['slope'], x, z)); scrub = ss(1180, 1420, y) * (1 - ss(1850, 2080, y)) * ss(.10, .42, grove(x, z, 95, 96) + .35 * grove(x, z, 28, 97)) * (1 - ss(.9, 1.15, at(m['slope'], x, z))) * ss(4, 8, t) * ss(4, 12, at(m['pad'], x, z)) * (1 - ss(.4, .7, at(m['snow'], x, z))) * (step < 8)
+    p = np.maximum(np.maximum(ss(.12, .75, w) * .93, lone) * (1 - bare), .55 * scrub)
     ok = (rng.random(x.size) < p) & (y > 3); x, z, y, w = x[ok], z[ok], y[ok], w[ok]
     top = ss(620, 1420, y); k = grove(x, z, 300, 91); q = rng.random(x.size); edge = 1 - ss(.35, .8, w)
     # 0 spruce, 1 fir, 2 pine, 3 birch, 4 dead snag, 5 larch
@@ -33,12 +34,13 @@ for step, box in ((6.4, (-1500, 1500, -4900, -900)), (10.5, (-5000, 5000, -6800,
     size = (23 - 12.5 * top) * np.exp(rng.normal(0, .24, x.size)) * (1 + .22 * grove(x, z, 130, 95)) * (1 - .22 * edge)
     young = rng.random(x.size) < .16 + .22 * edge; size = np.where(young, size * rng.uniform(.18, .55, x.size), size)
     size = np.where(kind == 3, size * .66, size); size = np.where(kind == 5, size * .92, size); size = np.where(kind == 4, size * .7, size)
-    sets.append(np.stack([x, z, np.clip(size, 1.6, 38), kind, at(m['open_sun'], x, z)], 1))
+    low = scrub[ok] * .55 > np.maximum(ss(.12, .75, w) * .93, lone[ok]); size = np.where(low, rng.uniform(.8, 2.3, x.size) * (1 - .3 * top), size); kind = np.where(low, np.where(rng.random(x.size) < .7, 2, 0), kind)
+    sets.append(np.stack([x, z, np.clip(size, .8, 38), kind, at(m['open_sun'], x, z)], 1))
 trees = np.vstack(sets)
 # Keep the holes in the rock open, front and back, and the houses clear.
-for name, X, Y, Z, yaw, sc in json.load(open('public/world/stone.json'))['formations']:
-    wide, long = dict(grand=(24, 62), mid=(17, 48), eye=(15, 44), gate=(26, 80), bridge=(30, 60), spire=(9, 12), fin=(13, 13))[name]; dx, dz = trees[:, 0] - X, trees[:, 1] - Z
-    a, b = dx * np.cos(yaw) - dz * np.sin(yaw), dx * np.sin(yaw) + dz * np.cos(yaw); trees = trees[~((np.abs(a) < wide * sc + .14 * np.abs(b)) & (np.abs(b) < long * sc))]
+for name, X, Y, Z, yaw, sc, _, flip in json.load(open('public/world/stone.json'))['formations']:
+    wide, long = dict(grand=(24, 62), twin=(36, 62), mid=(17, 48), eye=(15, 44), gate=(26, 80), bridge=(30, 60), spire=(9, 12), fin=(13, 13))[name]; dx, dz = trees[:, 0] - X, trees[:, 1] - Z
+    a, b = dx * np.cos(yaw) - dz * np.sin(yaw), dx * np.sin(yaw) + dz * np.cos(yaw); trees = trees[~((np.abs(a) < wide * sc + .14 * np.abs(b)) & (b > -2.6 * long * sc) & (b < long * sc))]
 from scipy.spatial import cKDTree
 B = json.load(open('public/world/places.json'))['buildings']; d, _ = cKDTree([[b[1], b[2]] for b in B]).query(trees[:, :2]); trees = trees[d > 11]
 # Never plant in the launch window or on top of the landing field.
@@ -68,7 +70,8 @@ def shade(T, cell, sx, sz, tan):
 S = np.array(SUN) / np.linalg.norm(SUN); flat = np.hypot(S[0], S[2]); np.save('/tmp/mt/treeshade.npy', np.exp(-1.5 * shade(trees[:, :4].astype(np.float64), cell, S[0] / flat, S[2] / flat, S[1] / flat)) * .85 + .15)
 x, z = scatter(6.5, -1700, 1700, -4900, 500)
 sl = at(m['slope'], x, z); y = at(h, x, z)
-p = .16 * at(m['scree'], x, z) + .05 * at(m['rock'], x, z) * (sl < 1.0) + .012 * ss(1000, 1500, y) + .004 + .10 * np.exp(-at(m['dg'], x, z) / 14)
+from scipy.spatial import cKDTree as KD; GX, GZ = np.meshgrid(X0 + (np.arange(N) + .5) * cell, Z0 + (np.arange(N) + .5) * cell); DW = KD(np.load('/tmp/mt/stream.npz')['s']).query(np.stack([GX.ravel(), GZ.ravel()], 1), workers=2, distance_upper_bound=60)[0].reshape(N, N); DW = np.minimum(DW, 60)
+p = .16 * at(m['scree'], x, z) + .05 * at(m['rock'], x, z) * (sl < 1.0) + .012 * ss(1000, 1500, y) + .004 + .34 * np.exp(-(np.maximum(at(DW, x, z) - 2, 0) / 5) ** 2) * (at(DW, x, z) > 1.6)
 p *= ss(3, 7, at(m['trail'], x, z)) * ss(3, 10, at(m['pad'], x, z)) * (sl < 1.15) * (y > 4) * (1 - at(m['farm'], x, z)) * ss(4, 8, at(m['road'], x, z)) * ss(20, 34, np.hypot(x, z))
 ok = rng.random(x.size) < p; x, z = x[ok], z[ok]
 size = np.clip(np.exp(rng.normal(-.15, .80, x.size)), .30, 9)

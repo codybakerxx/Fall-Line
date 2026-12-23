@@ -196,6 +196,26 @@ function chalet(b, x, y, z, yaw, seed, land, solids) {
     }
     if (h > 3.6) windowAt(b, 0, base + 3.0, f * hd, 0.95, 1.0, f)
   }
+  // Along the eaves: windows upstairs, and a door with its step below.
+  for (const f of [-1, 1]) {
+    const turn = (q) => q.map(([u, v, d]) => [f * (hw + d), v, -f * u])
+    const pane = (u, v, ww, hh, wall) => {
+      const o = wall ? 0 : -0.15
+      b.face(turn([[u - ww / 2, v, o + 0.02], [u + ww / 2, v, o + 0.02], [u + ww / 2, v + hh, o + 0.02], [u - ww / 2, v + hh, o + 0.02]]), dark, GLASS)
+      for (const [x0, y0, w0, h0] of [[u - ww / 2 - 0.05, v - 0.05, 0.1, hh + 0.1], [u + ww / 2 - 0.05, v - 0.05, 0.1, hh + 0.1], [u - ww / 2 - 0.1, v - 0.1, ww + 0.2, 0.1], [u - ww / 2 - 0.05, v + hh, ww + 0.1, 0.09], [u - 0.025, v, 0.05, hh]])
+        b.box(f * (hw + o + 0.05), y0, -f * (x0 + w0 / 2), 0.1, h0, w0, white, PLAIN, 1)
+    }
+    const rooms = d > 11 ? 3 : 2
+    for (let i = 0; i < rooms; i++) pane((i - (rooms - 1) / 2) * (d / rooms), base + 0.85, 1.05, 1.15, true)
+    if (f > 0) {
+      const u = -d * 0.2
+      b.box(hw - 0.12, 0, -u, 0.12, 2.1, 1.05, tone, BOARDS, 1.1)
+      b.box(hw + 0.45, -0.4, -u, 1.1, 0.42, 1.7, stoneTone, RUBBLE, 1.4)
+      pane(d * 0.22, 0.9, 1.0, 1.0, false)
+      // Firewood under the eave.
+      if (r() < 0.6) for (let q = 0; q < 5; q++) for (let j = 0; j < 9; j++) b.tube([hw - 0.12, 0.13 + q * 0.21, -d * 0.02 - j * 0.23 + 1], [hw + 0.42, 0.13 + q * 0.21, -d * 0.02 - j * 0.23 + 1], 0.105, 0.105, wood[(q * 3 + j) % 5], BOARDS, 6)
+    } else pane(0, 0.9, 1.0, 1.0, false)
+  }
   const bz = hd + 0.62
   b.box(0, base - 0.12, bz, w + 0.3, 0.14, 1.25, wood[2], BOARDS, 1.6)
   b.box(0, base + 0.95, bz + 0.58, w + 0.3, 0.1, 0.1, wood[1], BOARDS, 1.6)
@@ -373,7 +393,8 @@ export function planResort(places, world) {
       solids.push({ x: t.x, z: t.z, y: t.ground - 5, top: t.ground + 1.2, w: W / 2, d: L / 2, cos: Math.cos(yaw), sin: Math.sin(yaw) })
       solids.push({ x: t.x, z: t.z, y: t.ground + 7.3, top: t.ground + 9.6, w: W / 2, d: L / 2, cos: Math.cos(yaw), sin: Math.sin(yaw) })
     } else {
-      k.tube([0, -3, 0], [0, 0.7, 0], 1.25, 1.15, hex(0x8f8d88), PLAIN, 14, 2)
+      k.tube([0, -9, 0], [0, 0.7, 0], 1.35, 1.15, hex(0x8f8d88), PLAIN, 14, 2)
+      k.tube([0, 0.7, 0], [0, 0.71, 0], 1.15, 0.05, hex(0x8f8d88), PLAIN, 14, 2)
       k.tube([0, 0.7, 0], [0, h * 0.5, 0], 0.62, 0.52, steel, STEEL, 14)
       k.tube([0, h * 0.5, 0], [0, h + 0.9, 0], 0.52, 0.4, steel, STEEL, 14)
       k.box(0, h + 0.45, 0, GAUGE * 2 + 1.1, 0.42, 0.42, steel, STEEL, 2)
@@ -410,7 +431,7 @@ export function planResort(places, world) {
           const w = -5.5 + (t / 16) * 15,
             rise = w < 0 ? H * Math.pow(Math.max(0, 1 + w / 5.5), 1.8) : w < 4.2 ? H * (1 - w * 0.03) : H * 0.87 * Math.max(0, 1 - (w - 4.2) / 5.3)
           const half = 1.35 + rise * 0.1
-          rows.push([w, h(0, w) + rise, h(-2.4, w) - 0.4, h(2.4, w) - 0.4, half])
+          rows.push([w, h(0, w) + rise - (t === 0 || t === 16 ? 0.25 : 0), h(-2.4, w) - 0.9, h(2.4, w) - 0.9, half])
         }
         for (let t = 0; t < 16; t++) {
           const [w0, y0, l0, r0, e0] = rows[t],
@@ -436,12 +457,14 @@ export function planResort(places, world) {
             e = 1 - Math.pow(Math.abs(t) / 6.2, 2)
           const pt = (o) => [p[j][0] + nx * o, p[j][1] + nz * o]
           const [a0, a1, a2] = [pt(0.5), pt(2.0), pt(3.6)]
-          rows.push([[a0[0], land(...a0) + 0.04, a0[1]], [a1[0], land(...a1) + 0.05 + 1.25 * e, a1[1]], [a2[0], land(...a2) - 0.3, a2[1]]])
+          rows.push([[a0[0], land(...a0) - 0.1, a0[1]], [a1[0], land(...a1) - 0.1 + 1.25 * e, a1[1]], [a2[0], land(...a2) - 0.6, a2[1]]])
         }
         for (let t = 0; t < rows.length - 1; t++)
           for (let m = 0; m < 2; m++) {
             const f = [rows[t][m], rows[t][m + 1], rows[t + 1][m + 1], rows[t + 1][m]]
-            k.face(v > 0 ? f.reverse() : f, m ? hex(0x5b5632) : dirt, DIRT, 2.2)
+            const [p0, p1, p2] = f,
+              up = (p1[2] - p0[2]) * (p2[0] - p0[0]) - (p1[0] - p0[0]) * (p2[2] - p0[2])
+            k.face(up < 0 ? f.reverse() : f, m ? hex(0x5b5632) : dirt, DIRT, 2.2)
           }
       }
     }
@@ -660,7 +683,8 @@ export async function addResort(scene, world, maps, shadows, read) {
   const b = new Builder(),
     red = hex(0xb02a22)
   b.box(0, -3.55, 0, 1.95, 0.55, 2.25, red, STEEL, 2)
-  b.box(0, -1.32, 0, 1.95, 0.2, 2.25, dark, STEEL, 2)
+  b.box(0, -1.32, 0, 1.95, 0.2, 2.25, white, STEEL, 2)
+  b.box(0, -3.02, 0, 1.99, 0.09, 2.29, white, STEEL, 2)
   for (const x of [-0.93, 0.93]) for (const z of [-1.08, 1.08]) b.box(x, -3.0, z, 0.09, 1.7, 0.09, dark, STEEL, 1)
   for (const s of [-1, 1]) {
     b.face([[-0.9 * s, -3.0, 1.1 * s], [0.9 * s, -3.0, 1.1 * s], [0.9 * s, -1.32, 1.1 * s], [-0.9 * s, -1.32, 1.1 * s]], dark, GLASS)

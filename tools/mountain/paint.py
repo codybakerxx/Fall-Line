@@ -42,7 +42,7 @@ fan = gaussian_filter(np.maximum(sed, 0), 2)
 scree = ss(.6, 1.9, fan + .8 * f3 + .5 * f4) * ss(.52, .66, slope) * (1 - ss(.92, 1.08, slope)) * ss(1100, 1700, h + 260 * f2)
 near_wall = gaussian_filter(rock * ss(1.35, 1.8, slope), 7)
 scree = np.maximum(scree, ss(.10, .28, near_wall + .10 * f3) * (1 - ss(.80, .96, slope)) * ss(.34, .5, slope) * ss(350, 800, h))
-stream = ss(2.2e5, 1.6e6, A * cell / cell) * (dg < 60) ; bed = np.exp(-(np.maximum(dg - 3 - 5 * tg, 0) / 4) ** 2) * ss(.02, .1, tg)
+stream = ss(2.2e5, 1.6e6, A * cell / cell) * (dg < 60) ; SW = np.load('/tmp/mt/stream.npz'); from scipy.spatial import cKDTree; dw = cKDTree(SW['s']).query(np.stack([gx.ravel(), gz.ravel()], 1), workers=2)[0].reshape(n, n); bed = np.exp(-(np.maximum(dw - 2.5 - 2.5 * f3, 0) / 3.2) ** 2)
 snow = ss(2060, 2330, h + 260 * f2 + 130 * f3 - 420 * ss(.55, 1.0, slope) - 9 * np.clip(curv, -12, 16) + 90 * north)
 snow = np.maximum(snow, ss(.62, .74, .42 + .42 * f2 + .30 * f3 - .07 * curv + .12 * north) * ss(1780, 2060, h) * (1 - ss(.55, .8, slope)) * .96)
 snow *= ss(12, 40, peak + 14 * f4) * .999
@@ -77,7 +77,7 @@ def sunlight(h, top, cell, s, far, fc, off):
             y = max(h[j, i], 0.) + 1.2; vis = 1.; d = 7.
             while d < 9000:
                 x, z = i + ux * d / cell, j + uz * d / cell
-                g = smp(top, x, z, W) if (0 <= x < W - 1 and 0 <= z < H - 1) else smp(far, (x * cell + off) / fc, (z * cell + off) / fc, far.shape[0])
+                g = smp(top, x, z, W) if (0 <= x < W - 1 and 0 <= z < H - 1) else smp(far, ((x + .5) * cell + off) / fc - .5, ((z + .5) * cell + off) / fc - .5, far.shape[0])
                 vis = min(vis, .5 + (y + tan * d - g) / (d * .026 + 1.5))
                 if vis <= 0: vis = 0.; break
                 d = d * 1.055 + 2.5
@@ -98,7 +98,7 @@ def skylight(h, cell, dirs=16):
                 tot += 1 - m / (1 + m * m) ** .5
             out[j, i] = tot / dirs
     return out
-fc = SPAN * 5 / 1024
+fc = SPAN * 5 / far.shape[0]
 sun = sunlight(h, h + canopy, cell, S, far, fc, 2 * SPAN); open_sun = sunlight(h + 6, h, cell, S, far, fc, 2 * SPAN); sky = skylight(np.maximum(h, 0), cell)
 sky = gaussian_filter(sky, .7) * (1 - .30 * gaussian_filter(wood, 1))
 far_sun = sunlight(far, far, fc, S, far, fc, 0.); far_sky = skylight(np.maximum(far, 0), fc)
@@ -145,7 +145,7 @@ for top in range(0, M, strip):
     lay(stone, col(.150, .160, .085), .45 * ss(.1, .5, e3 + e1 * .5) * ss(1900, 1200, U['h']) * ss(1.6, 1.0, U['sl']))                  # lichen, moss
     lay(img, stone, ss(.40, .56, U['rock'] + .34 * e2 + .30 * e4 + .12 * e1))
     lay(img, col(.196, .186, .170) * (1 + .34 * e2 + .20 * e1)[..., None], ss(.42, .58, U['scree'] + .30 * e2 + .42 * e4 + .14 * e1))
-    lay(img, col(.200, .192, .180) * (1 + .3 * e2)[..., None], .9 * U['bed'])                                  # stream gravel
+    lay(img, col(.120, .114, .104) * (1 + .5 * e2)[..., None], .8 * U['bed'])                                  # stream gravel
     lay(img, col(.176, .128, .084) * (1 + .22 * e2)[..., None], 1 - ss(1.9, 3.3, U['trail'] + .8 * e2))       # bike trails
     lay(img, col(.150, .135, .065), .5 * (1 - ss(2.5, 6, U['trail'] + 2 * e1)))
     lay(img, col(.215, .205, .186) * (1 + .1 * e2)[..., None], 1 - ss(2.0, 3.2, U['road'] + .3 * e2))
@@ -158,16 +158,18 @@ for top in range(0, M, strip):
 np.save('/tmp/mt/ground.npy', ground); log('ground'); del ground, src, U, img; gc.collect()
 
 # --- far country at 25 m -------------------------------------------------
-m = 2048; F = SPAN * 5; fx0, fz0 = X0 - 2 * SPAN, Z0 - 2 * SPAN
-x, z = np.meshgrid(fx0 + (np.arange(m) + .5) * F / m, fz0 + (np.arange(m) + .5) * F / m)
-hf = cv2.resize(far, (m, m), interpolation=cv2.INTER_CUBIC); q = F / m
-b1, b2 = fbm(x, z, 1500, 5, .55, 301), fbm(x, z, 190, 5, .6, 302)
-ya, xa = np.gradient(cv2.GaussianBlur(hf, (0, 0), 1.2) + 26 * b2, q); sf = np.hypot(xa, ya); nf = ya / np.maximum(sf, .05)
-o = np.empty((m, m, 3), np.float32); o[:] = col(.098, .112, .040)
-lay(o, col(.18, .155, .075), .7 * ss(0, .5, b2 + .4 * b1))
-lay(o, col(.026, .038, .018), .95 * ss(1080, 760, hf + 260 * b1 + 170 * b2) * ss(-.55, -.1, b1 + b2 * .8 + .1) * ss(14, 60, hf))
-lay(o, col(.225, .220, .212) * (1 + .35 * b2)[..., None], ss(.56, .86, sf + .25 * b2)); lay(o, col(.225, .22, .21), ss(1300, 1700, hf + 200 * b2) * .85)
-lay(o, col(.78, .82, .88), ss(1480, 1820, hf + 330 * b1 + 210 * b2 + 230 * nf - 330 * ss(.7, 1.2, sf)))
-lay(o, col(.035, .075, .070), 1 - ss(-20, 0, hf))
-o = np.clip(o, .004, .95); np.save('/tmp/mt/fargound.npy', ((np.where(o < .0031308, o * 12.92, 1.055 * o ** (1 / 2.4) - .055)) * 255 + .5).astype(np.uint8))
+m = 2048; F = SPAN * 5; fx0, fz0 = X0 - 2 * SPAN, Z0 - 2 * SPAN; q = F / m
+x, z = np.meshgrid(fx0 + (np.arange(m) + .5) * q, fz0 + (np.arange(m) + .5) * q); hf = far
+b1, b2, b3 = fbm(x, z, 1500, 5, .55, 301), fbm(x, z, 260, 5, .6, 302), fbm(x, z, 640, 4, .55, 303)
+ya, xa = np.gradient(gaussian_filter(hf, 1.6), q); sf = np.hypot(xa, ya); dip = gaussian_filter(hf, 1) - gaussian_filter(hf, 5); warm = (-xa * SUN[0] - ya * SUN[2]) / np.maximum(sf, .05)
+woods = (1 - ss(820, 1080, hf + 230 * b1 + 170 * b2 - 60 * warm)) * ss(10, 40, hf) * (1 - ss(.80, .98, sf + .12 * b2)) * ss(-.52, -.22, b3 + .4 * b2 + .5 * ss(.12, .4, sf))
+o = np.empty((m, m, 3), np.float32); o[:] = col(.082, .102, .036)
+lay(o, col(.152, .134, .066), .8 * ss(900, 1500, hf + 300 * b2 + 90 * warm))                          # alpine turf, browner with height
+lay(o, col(.130, .135, .055), .6 * ss(.1, .4, b2) * ss(500, 200, hf))                                 # hay on the valley floors
+lay(o, col(.036, .048, .022), .95 * woods)
+lay(o, col(.165, .160, .152) * (1 + .28 * b2)[..., None], ss(.70, .92, sf + .12 * b2 + .006 * np.clip(dip, -10, 14)))
+lay(o, col(.170, .163, .152), .8 * ss(1500, 1950, hf + 260 * b2))
+lay(o, col(.76, .80, .87), ss(1650, 2150, hf + 260 * b1 + 190 * b2 - 210 * warm - 9 * np.clip(dip, -26, 26) - 420 * ss(.75, 1.15, sf)))
+lay(o, col(.030, .060, .055), 1 - ss(-20, 0, hf))
+o = np.clip(o, .004, .95); np.save('/tmp/mt/fargound.npy', ((np.where(o < .0031308, o * 12.92, 1.055 * o ** (1 / 2.4) - .055)) * 255 + .5).astype(np.uint8)); np.save('/tmp/mt/farwoods.npy', woods.astype(np.float32))
 log('maps')

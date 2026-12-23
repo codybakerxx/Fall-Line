@@ -36,13 +36,14 @@ export function addWater(scene, world, maps, sky) {
       vec3 l=siteLight(q.xz);
       vec2 e=vec2(14.,0.);
       vec3 n=normalize(vec3(groundAt(q.xz-e.xy,false)-groundAt(q.xz+e.xy,false),28.,groundAt(q.xz-e.yx,false)-groundAt(q.xz+e.yx,false)));
-      g=mix(g,vec3(.020,.032,.014),smoothstep(.3,.8,l.z));
+      g=mix(g,vec3(.040,.054,.026),smoothstep(.3,.8,l.z));
       return g*(sunColor*max(dot(n,sunDir),0.)*l.x*cloudShade(q)+skyColor*l.y*(.5+.5*n.y));
     }
     void main(){
       float bed=groundAt(P.xz,false);
-      if(bed>.35)discard;
       vec3 v=P-cameraPosition;float L=length(v);v/=L;
+      // Far off the drawn land is coarser than the survey. Let depth decide.
+      if(bed>.35+L*.004)discard;
       // Three moving octaves of measured slopes. The blue channel holds the
       // squared slope, which gives the lost detail its variance.
       float t=airTime;vec2 p=P.xz;
@@ -50,7 +51,7 @@ export function addWater(scene, world, maps, sky) {
       float gust=.35+1.1*smoothstep(.35,.72,texture2D(drift,p/1700.+t*.0011).r);
       vec2 s=((a.xy*2.-1.)*.085+(b.xy*2.-1.)*.075+(c.xy*2.-1.)*.055+(g.xy*2.-1.)*.03)*gust;
       float lost=(max(a.z-dot(a.xy*2.-1.,a.xy*2.-1.)*.5,0.)*.0072+max(b.z-dot(b.xy*2.-1.,b.xy*2.-1.)*.5,0.)*.0056+max(c.z-dot(c.xy*2.-1.,c.xy*2.-1.)*.5,0.)*.0030)*gust*gust;
-      float shore=smoothstep(0.,-3.,bed);s*=.35+.65*shore;
+      float shore=smoothstep(0.,-3.,bed);s*=.35+.65*shore;s*=mix(1.,.45,smoothstep(150.,2500.,L));
       vec3 n=normalize(vec3(-s.x,1.,-s.y));
       float nv=max(dot(n,-v),.02);
       float F=.02+.98*pow(1.-nv,5.);F=mix(F,F*.62+.02,clamp(lost*60.,0.,1.));
@@ -58,22 +59,24 @@ export function addWater(scene, world, maps, sky) {
       vec3 up=skyAt(normalize(r+vec3(0.,.05+lost*3.,0.)));
       // March the reflected ray over the survey to mirror the real skyline.
       float d=18.,far=0.;
-      bool hit=false;vec3 q=P;float last=0.;
+      bool hit=false;vec3 q=P,near=P;float last=0.,gap=1e3;
       for(int i=0;i<STEPS;i++){
         q=P+r*d;
         if(q.y>2700.)break;
-        if(groundAt(q.xz,false)>q.y){hit=true;break;}
+        float over=(q.y-groundAt(q.xz,false))/d;if(over<0.){hit=true;break;}if(over<gap){gap=over;near=q;}
         last=d;d*=${low ? '1.5' : '1.24'};d+=14.;
         if(d>16000.)break;
       }
       if(hit){for(int i=0;i<5;i++){float m=(last+d)*.5;q=P+r*m;if(groundAt(q.xz,false)>q.y)d=m;else last=m;}
-        q=P+r*d;vec3 m=haze(landColor(q),q,P);up=mix(m,up,clamp(lost*9.,0.,.35));}
+        q=P+r*d;vec3 m=haze(landColor(q),q,P);up=mix(m,up,clamp(.22+lost*9.,0.,.5));}
+      // Ripples smear a shoreline or ridge: rays that just miss still carry some of it.
+      else{float w=1.-smoothstep(0.,.045+lost*4.,gap);if(w>0.)up=mix(up,haze(landColor(near),near,P),w*.8);}
       // Green glacial water over a pale shelf.
       vec3 site=siteLight(P.xz);float depth=max(-bed,0.);
       float day=site.x*cloudShade(P);
       vec3 body=vec3(.010,.052,.062)*(.35+1.15*day);
-      vec3 floorC=vec3(.21,.23,.17)*(sunColor*.55*day+skyColor*.5);
-      vec3 through=exp(-depth*(1.+.6/nv)*vec3(.42,.16,.15));
+      vec3 floorC=vec3(.17,.175,.125)*(sunColor*.55*day+skyColor*.5);
+      vec3 through=exp(-depth*(1.+.6/nv)*vec3(.62,.34,.36));
       vec3 deep=mix(body,floorC,through);
       vec3 col=mix(deep,up,F);
       // Sun glitter from the same slope variance (Cook-Torrance, Beckmann).

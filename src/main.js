@@ -1120,6 +1120,8 @@ function render(dt, clearance = aboveLedges(run.x, run.y, run.z)) {
   if (mode === 'play') hud(clearance)
   drawWorld(pos, elapsed)
 }
+let adapted = 0,
+  adaptedAt = -9
 function drawWorld(point, time, speed = impact ? 0 : run.speed) {
   air.airTime.value = time
   // Kilometres of haze and a glove in front of the lens share one depth
@@ -1133,6 +1135,11 @@ function drawWorld(point, time, speed = impact ? 0 : run.speed) {
   const light = probe((point.x - X0) / SPAN, (point.z - Z0) / SPAN)
   const lift = smooth(40, 400, point.y - floor(point.x, point.z))
   sunlight.intensity = 3.3 * mix(light, 1, lift)
+  // Eyes open up under the trees and in the gorge, and close again slowly.
+  const want = 0.66 * mix(2.05, 1, Math.max(light, smooth(18, 90, point.y - floor(point.x, point.z))))
+  adapted = Math.abs(time - adaptedAt) > 0.5 || !adapted ? want : mix(adapted, want, 1 - Math.exp(-Math.abs(time - adaptedAt) * 1.8))
+  adaptedAt = time
+  renderer.toneMappingExposure = adapted
   ground.update(camera)
   dome(camera)
   for (const s of sights) s.update?.(camera, time, point)

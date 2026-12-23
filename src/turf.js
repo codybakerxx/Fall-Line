@@ -95,10 +95,10 @@ export function addTurf(scene, world, maps, shadows) {
             vec3 to=normalize(cameraPosition-vec3(at.x,y+len,at.y)),face=normalize(to+vec3(0.,.9,0.)),u=normalize(cross(vec3(0.,1.,0.),to)),w2=cross(face,u);
             float turn=h>.9?1.571:h>.4?(position.x>0.?.314:2.827):(position.x>0.?-.942:-2.199);
             v=vec3(d.x,0.,d.y)*len*lean+vec3(0.,len,0.)+(u*cos(turn)+w2*sin(turn))*big;
-            float k=fract(texture2D(drift,at/61.).a*3.+e.x*.35);hue=k<.42?vec3(.82,.80,.74):k<.74?vec3(.80,.52,.03):k<.9?vec3(.30,.12,.52):vec3(.66,.16,.34);
+            float k=fract(texture2D(drift,at/61.).a*3.+e.x*.35);hue=k<.42?vec3(.56,.55,.50):k<.74?vec3(.55,.36,.02):k<.9?vec3(.20,.09,.36):vec3(.45,.12,.24);
           }
           P=vec3(at.x,y-.02,at.y)+v*show;tip=h;sun=light.r;site=light.gb;
-          C=hue.x+hue.y>0.?hue:soil*mix(vec3(.80),vec3(1.34,1.30,1.05),h)*mix(vec3(.82,.98,.9),vec3(1.25,1.1,.85),e.x*e.x);
+          C=hue.x+hue.y>0.?hue:soil*mix(vec3(.80),vec3(1.34,1.30,1.05),h)*mix(vec3(.90,1.,.94),vec3(1.12,1.05,.90),e.x*e.x);
           float f=1.5;N=normalize(vec3(groundAt(at-vec2(f,0.),false)-groundAt(at+vec2(f,0.),false),2.*f,groundAt(at-vec2(0.,f),false)-groundAt(at+vec2(0.,f),false))+vec3(d.x,0.,d.y)*.35);
           gl_Position=projectionMatrix*viewMatrix*vec4(P,1.);
         }`,

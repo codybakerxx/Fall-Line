@@ -175,9 +175,16 @@ def near_mesh(k, level, cells):
         b = sum(len(v) for v in V); m = len(rows[0]); V.append(np.concatenate(rows)); U.append(np.concatenate(uvs)); F.append(np.repeat(flex, m)); N.append(np.tile(nn, (len(rows) * m, 1)))
         for r in range(len(rows) - 1):
             for q in range(m - 1): a = b + r * m + q; c = a + m; I.extend([a, c, a + 1, a + 1, c, c + 1])
+    leafy = k['name'].startswith('birch') and level == 0; rk = np.random.default_rng(k['seed'] + 50); todo = []
     for i, bg in enumerate(boughs):
         if i % keep and bg[0] < .93: continue
-        nm = k['b'][bg[5]]; R, o = place(k, bg, lean); s = wide if bg[0] < .93 else 1; x, y = lines[nm]; key = nm + ('-bare' if k.get('bare') else '')
+        R, o = place(k, bg, lean)
+        if not leafy: todo.append((bg, R, o)); continue
+        # Leaves are small. Up close a leafy bough is a spray of short twigs, not one broad card.
+        for t, yaw, sc in ((.22, .8, .46), (.38, -.75, .50), (.52, .5, .50), (.66, -.45, .48), (.80, .3, .42), (.90, -.1, .34)):
+            todo.append((bg, R @ ry(yaw + rk.normal(0, .15)) @ rz(rk.normal(.12, .22)) @ rx(rk.uniform(-.9, .9)) * sc, o + R @ np.array([t, -.10 * t * t, 0], np.float32)))
+    for bg, R, o in todo:
+        nm = k['b'][bg[5]]; s = wide if bg[0] < .93 else 1; x, y = lines[nm]; key = nm + ('-bare' if k.get('bare') else '')
         T0, S0 = cells[(key if key in cells else nm, 'top')], cells[(key if key in cells else nm, 'side')] if (key if key in cells else nm, 'side') in cells else None
         half = .26; rows, uvs, fl = [], [], []
         for a, b in zip(x, y):

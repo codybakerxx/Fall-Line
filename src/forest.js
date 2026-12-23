@@ -235,6 +235,8 @@ export async function addForest(scene, world, maps, shadows, read) {
       // Mipmaps thin out needles; widen them again as they shrink.
       float mip=max(0.,log2(wide));
       al*=1.+.28*min(mip,6.);
+      // Coarse mipmaps blend neighbouring cells, so fade out before the border.
+      vec2 rim=min(a,1.-a)*vec2(128.,256.)/exp2(max(0.,log2(max(wide,1.))));al*=smoothstep(.15,1.1,min(rim.x,rim.y));
       #ifdef ALPHA_TO_COVERAGE
         float edge=max(fwidth(al),.06);al=clamp((al-.40)/edge+.5,0.,1.);if(al<=.02)discard;
       #else

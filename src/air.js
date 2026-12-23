@@ -6,9 +6,9 @@ import { SPAN, X0, Z0, SUN, rng } from './world.js'
 export const sun = new T.Vector3(...SUN).normalize()
 export const uniforms = {
   sunDir: { value: sun },
-  sunColor: { value: new T.Color(3.15, 2.86, 2.42) },
-  skyColor: { value: new T.Color(0.43, 0.59, 0.9) },
-  bounce: { value: new T.Color(0.2, 0.185, 0.14) },
+  sunColor: { value: new T.Color(3.05, 2.8, 2.42) },
+  skyColor: { value: new T.Color(0.62, 0.79, 1.08) },
+  bounce: { value: new T.Color(0.33, 0.31, 0.24) },
   lightMap: { value: null },
   farLight: { value: null },
   drift: { value: null },
@@ -29,19 +29,19 @@ vec3 siteLight(vec2 p){
 float cloudShade(vec3 p){
   vec2 q=p.xz+sunDir.xz/sunDir.y*(3400.-p.y);
   float n=texture2D(drift,q/7600.+airTime*vec2(.00062,.00021)).r*.68+texture2D(drift,q/2300.-airTime*vec2(.0004,-.0009)).g*.32;
-  return 1.-.62*smoothstep(.55,.68,n);
+  return 1.-.60*smoothstep(.505,.60,n);
 }
 vec3 horizonColor(vec3 d){
   vec3 h=texture2D(horizon,vec2(atan(d.z,d.x)/6.2831853+.5,.5)).rgb;
   float s=max(dot(d,sunDir),0.);
-  return h*vec3(.86,.98,1.12)+vec3(.30,.24,.16)*pow(s,6.);
+  return mix(vec3(dot(h,vec3(.33))),h,.8)*vec3(1.02,1.08,1.16)+vec3(.42,.33,.21)*pow(s,5.);
 }
 vec3 haze(vec3 c,vec3 p,vec3 eye){
   vec3 d=p-eye;float L=length(d);d/=max(L,.001);
   // Mean density of a layer that thins with altitude.
-  float a=exp(-max(eye.y,0.)/1500.),b=exp(-max(p.y,0.)/1500.);
-  float dust=(abs(p.y-eye.y)<1.)?a:(a-b)/((p.y-eye.y)/1500.);
-  vec3 depth=L*(vec3(7.5e-6,15.5e-6,33.e-6)*1.15+vec3(3.4e-5,3.5e-5,3.6e-5)*dust);
+  float a=exp(-max(eye.y,0.)/1050.),b=exp(-max(p.y,0.)/1050.);
+  float dust=(abs(p.y-eye.y)<1.)?a:(a-b)/((p.y-eye.y)/1050.);
+  vec3 depth=L*(vec3(7.5e-6,14.e-6,26.e-6)+vec3(4.8e-5,4.8e-5,4.9e-5)*dust);
   vec3 keep=exp(-depth);
   return c*keep+horizonColor(d)*(1.-keep);
 }

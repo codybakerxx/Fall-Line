@@ -69,7 +69,7 @@ export async function loadMaps(quality) {
     picture('far-ground.webp', { color: true, anisotropy: a }),
     channels('cover.webp', a),
     channels('light.webp', a),
-    picture('far-light.webp'),
+    channels('far-light.webp', a),
     picture('ways.webp'),
     picture(fine ? 'sky.webp' : 'sky-low.webp'),
     stack(quality ? 'detail.webp' : 'detail-low.webp', a),

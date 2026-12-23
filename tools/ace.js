@@ -1,6 +1,6 @@
 // An automatic pilot for tests and pictures. It follows a list of waypoints,
 // keeps a cushion over the ground and lines up with holes in the rock.
-export const CENTRES = { grand: [1, 14], mid: [2.5, 9], eye: [-2, 8.4], gate: [0, 12], bridge: [0, -14] }
+export const CENTRES = { twin: [-17.5, 11.5], grand: [1, 14], mid: [2.5, 9], eye: [-2, 8.4], gate: [0, 12], bridge: [0, -14] }
 
 // formations: the table in stone.json. picks: arch numbers, or [x, z, height
 // above ground] for a free waypoint.
@@ -8,8 +8,9 @@ export function route(formations, picks) {
   const arches = formations.filter((f) => CENTRES[f[0]])
   return picks.flatMap((q) => {
     if (Array.isArray(q)) return [{ at: [q[0], q[1]], low: q[2] ?? 34 }]
-    const [name, x, y, z, yaw, k] = arches[q],
-      [cx, cy] = CENTRES[name],
+    const [name, x, y, z, yaw, k, , flip = 1] = arches[q],
+      cx = CENTRES[name][0] * flip,
+      cy = CENTRES[name][1],
       dx = Math.sin(yaw),
       dz = Math.cos(yaw)
     const c = [x + Math.cos(yaw) * cx * k, y + cy * k, z - Math.sin(yaw) * cx * k]

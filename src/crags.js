@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { SPAN, X0, Z0, gunzip, rng } from './world.js'
 import { uniforms as air, glsl as airGLSL } from './air.js'
-import { surfaceGLSL } from './ground.js'
+import { surfaceGLSL, surveyGLSL } from './ground.js'
 import { readPlants } from './forest.js'
 
 // Arches, spires, scanned cliff pieces and boulders. Each stands as an
@@ -23,14 +23,14 @@ function toLocal(o, x, y, z, out = bounce) {
     w = -s * v + c * w
     v = a
   }
-  return out.set(u, v, w)
+  return out.set(u * (o.flip ?? 1), v, w)
 }
 export function readStone(bytes, table) {
   const shapes = new Map(table.shapes.map((s) => [s.name, s]))
-  const make = ([name, x, y, z, yaw, scale, lean = 0]) => {
+  const make = ([name, x, y, z, yaw, scale, lean = 0, flip = 1]) => {
     const shape = shapes.get(name),
       r = Math.hypot(...shape.half) * scale
-    return { shape, x, y, z, yaw, scale, lean, cos: Math.cos(yaw), sin: Math.sin(yaw), r }
+    return { shape, x, y, z, yaw, scale, lean, flip, cos: Math.cos(yaw), sin: Math.sin(yaw), r }
   }
   const all = [...table.formations, ...table.crags].map(make)
   // Hash by 64 m so a probe meets only what is beside it.
@@ -76,7 +76,7 @@ export function readStone(bytes, table) {
   }
   // Formations with a way through. A pilot threads one by crossing its
   // middle plane with rock overhead and rock on both sides.
-  const holes = { grand: 'Great arch', mid: 'Arch', eye: 'Needle\u2019s eye', gate: 'The Gate', bridge: 'Rock bridge' }
+  const holes = { grand: 'Great arch', twin: 'Twin arch', mid: 'Arch', eye: 'Needle\u2019s eye', gate: 'The Gate', bridge: 'Rock bridge' }
   const arches = all.filter((o) => holes[o.shape.name]).map((o) => ((o.label = holes[o.shape.name]), o))
   const a = new T.Vector3(),
     b = new T.Vector3()
@@ -119,7 +119,7 @@ export function readStone(bytes, table) {
             const cl = Math.cos(o.lean),
               sl = Math.sin(o.lean)
             for (let k = 0; k < l.nv; k++) {
-              let a = (v[k * 6] / 32767) * o.shape.half[0],
+              let a = (v[k * 6] / 32767) * o.shape.half[0] * o.flip,
                 b = (v[k * 6 + 1] / 32767) * o.shape.half[1],
                 c = (v[k * 6 + 2] / 32767) * o.shape.half[2]
               const t = cl * b - sl * c
@@ -151,7 +151,7 @@ export function addBoulders(stone, plants, world) {
     const scale = p.s[i] / 256 / (2 * shape.half[0]),
       yaw = random() * 6.283
     const h = shape.half[1] * scale
-    const o = { shape, x, z, y: world.height(x, z) - h * (0.18 + 0.25 * random()), yaw, scale: scale * 1.3, lean: 0, cos: Math.cos(yaw), sin: Math.sin(yaw) }
+    const o = { shape, x, z, y: world.height(x, z) - h * (0.18 + 0.25 * random()), yaw, scale: scale * 1.3, lean: 0, flip: 1, cos: Math.cos(yaw), sin: Math.sin(yaw) }
     o.r = Math.hypot(...shape.half) * o.scale
     out.push(o)
     if (o.r > 0.9) stone.put(o)
@@ -172,6 +172,7 @@ export async function addCrags(scene, world, maps, shadows, read) {
   const uniforms = {
     ...air,
     ...shadows.uniforms,
+    ...maps.survey,
     detail: { value: maps.detail },
     relief: { value: maps.relief },
     ground: { value: maps.ground },
@@ -180,15 +181,16 @@ export async function addCrags(scene, world, maps, shadows, read) {
   }
   const vertex = `
     attribute vec4 place,pose;attribute vec3 facing;attribute float cavityAt;
-    varying vec3 P,N;varying float cave,foot;
+    varying vec3 P,N;varying float cave,foot,rise;
+    ${surveyGLSL}
     vec3 swing(vec3 v){float c=cos(pose.y),s=sin(pose.y);v=vec3(v.x,c*v.y-s*v.z,s*v.y+c*v.z);c=cos(pose.x);s=sin(pose.x);return vec3(c*v.x+s*v.z,v.y,-s*v.x+c*v.z);}
     uniform vec3 halfSize;
     void main(){
-      vec3 v=position*halfSize;P=place.xyz+swing(v)*place.w;N=swing(facing);cave=cavityAt;foot=v.y*place.w;
+      vec3 side=vec3(pose.z,1.,1.),v=position*halfSize*side;P=place.xyz+swing(v)*place.w;N=swing(facing*side);rise=P.y-groundAt(P.xz,false);cave=cavityAt;foot=v.y*place.w;
       gl_Position=projectionMatrix*viewMatrix*vec4(P,1.);
     }`
   const fragment = `
-    varying vec3 P,N;varying float cave,foot;uniform sampler2D ground;
+    varying vec3 P,N;varying float cave,foot,rise;uniform sampler2D ground;
     ${airGLSL}${surfaceGLSL}${shadows.glsl}
     void main(){
       vec3 n=normalize(N),flatN=n;float dist=distance(P,cameraPosition),cavity=.5;
@@ -197,9 +199,12 @@ export async function addCrags(scene, world, maps, shadows, read) {
       vec3 albedo=base*grain;
       // Turf and moss settle where soil can lie.
       vec2 st=(P.xz-NEAR0)/SPAN;vec3 soil=textureLod(ground,st,2.5).rgb;
-      float k=smoothstep(.62,.88,flatN.y+(cavity-.5)*.35+(texture2D(drift,P.xz/7.).g-.5)*.5);
+      float speck=texture2D(drift,P.xz/7.).g-.5+(texture2D(drift,P.xz/1.7).a-.5)*.7;
+      float k=smoothstep(.55,.95,mix(flatN.y,n.y,.6)+(cavity-.5)*.45+speck*.65);
       float green=step(soil.r,soil.g)*k*(1.-smoothstep(1700.,2100.,P.y));
-      albedo=mix(albedo,mix(soil,vec3(.095,.115,.036),.4)*tone(2.,P.xz/3.1),green*.92);
+      albedo=mix(albedo,mix(soil,vec3(.085,.098,.040),.5)*tone(2.,P.xz/3.1),green*.8);
+      // Soil, turf and rubble bank up against the foot of the rock.
+      float bank=1.-smoothstep(.2,2.6,rise+speck*2.6);albedo=mix(albedo,soil*mix(vec3(1.),tone(4.,P.xz/6.),.6),bank*.85);n=normalize(mix(n,normalize(n+vec3(0.,.8,0.)),bank*.6));
       albedo=mix(albedo,vec3(.8,.83,.88),k*smoothstep(2080.,2260.,P.y+90.*(texture2D(drift,P.xz/70.).r-.5)));
       vec3 site=siteLight(P.xz);
       // Tall stone stands clear of the canopy that shades the survey.
@@ -216,7 +221,7 @@ export async function addCrags(scene, world, maps, shadows, read) {
   for (const shape of stone.shapes.values()) {
     const items = stone.all.filter((o) => o.shape === shape)
     const own = { ...uniforms, halfSize: { value: new T.Vector3(...shape.half) } }
-    const material = new T.ShaderMaterial({ uniforms: own, vertexShader: vertex, fragmentShader: fragment })
+    const material = new T.ShaderMaterial({ uniforms: own, vertexShader: vertex, fragmentShader: fragment, side: T.DoubleSide })
     const shadowMaterial = new T.ShaderMaterial({ uniforms: own, vertexShader: vertex, fragmentShader: depth, side: T.DoubleSide })
     const levels = shape.lods.map((l) => {
       const g = new T.InstancedBufferGeometry(),
@@ -264,7 +269,7 @@ export async function addCrags(scene, world, maps, shadows, read) {
           const level = q < sharp / 12 ? 0 : q < sharp / 2.4 ? 1 : 2
           const l = levels[Math.min(levels.length - 1, level)]
           if (l.n >= l.cap) continue
-          l.list.array.set([o.x, o.y, o.z, o.scale, o.yaw, o.lean, 0, 0], l.n++ * 8)
+          l.list.array.set([o.x, o.y, o.z, o.scale, o.yaw, o.lean, o.flip, 0], l.n++ * 8)
         }
         for (const l of levels) {
           l.g.instanceCount = l.n
