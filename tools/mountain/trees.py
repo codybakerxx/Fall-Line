@@ -22,8 +22,20 @@ def spray(parts, seed, n, near, far, spread, first):
     return out
 BOUGHS['p0'] = spray(['pine1', 'pine4', 'pine2', 'pine5'], 1, 13, .16, .78, .40, [('pine1', 0, .44, 0, 0, .58)])
 BOUGHS['p1'] = spray(['pine5', 'pine2', 'pine1', 'pine4'], 2, 12, .20, .78, .42, [('pine4', 0, .44, 0, 0, .58)])
-BOUGHS['l0'] = spray(['leaf%d' % i for i in range(8)], 3, 58, .12, .90, .19, [('leaf1', 0, .18, 0, 0, .82)])
-BOUGHS['l1'] = spray(['leaf%d' % i for i in range(8)], 4, 64, .10, .90, .18, [('leaf2', 0, .18, 0, 0, .82)])
+TWIGS = {}
+def leafy(name, seed, n):
+    """A leafy spray: uneven side twigs with small bunches of leaves and air between them."""
+    g = np.random.default_rng(seed); parts = ['leaf%d' % i for i in range(8)]; out, tw = [], [(0, 0, .93)]
+    for i in range(n):
+        t = .08 + .76 * ((i + g.uniform(.1, .9)) / n) ** .9; yaw = g.uniform(.45, 1.1); tw.append((t, (-1) ** i * yaw, min(g.uniform(.12, .30) * (1.12 - .72 * t), g.uniform(.11, .17) / np.sin(yaw))))
+    for t, yaw, L in tw:
+        m = 5 if t == 0 else max(2, int(round(L / .062)))
+        for j in range(m):
+            u = (j + 1) / m if t else .5 + .43 * (j + 1) / m; c, s = np.cos(yaw), np.sin(yaw); x, z = t + L * u * c, -L * u * s; tip = j == m - 1
+            out.append((parts[int(g.integers(8))], np.degrees(yaw) + (g.normal(0, 14) if tip else (-1) ** j * g.uniform(25, 70)), g.uniform(.070, .115), g.uniform(-3, 3), g.normal(0, .04), x - .03 * c, z + .03 * s))
+    TWIGS[name] = tw; return out
+BOUGHS['l0'] = leafy('l0', 3, 13)
+BOUGHS['l1'] = leafy('l1', 4, 15)
 #        boughs        crown  radius shape droop   per m, tint
 KINDS = [
     dict(name='spruce-spire', b=['s0', 's1', 's2'], base=.05, r=.118, pw=.70, lift=(-.42, .55), n=250, seed=1, trunk=.0115),
@@ -34,12 +46,39 @@ KINDS = [
     dict(name='pine', b=['p0', 'p1'], base=.42, r=.21, pw=.38, lift=(-.12, .75), n=74, seed=6, trunk=.0135, patchy=.7, round=1),
     dict(name='pine-broad', b=['p1', 'p0'], base=.26, r=.26, pw=.45, lift=(-.05, .8), n=88, seed=7, trunk=.016, patchy=.6, round=1),
     dict(name='larch', b=['f0', 's2'], base=.14, r=.185, pw=.85, lift=(-.22, .35), n=130, seed=8, trunk=.0125, patchy=.25),
-    dict(name='birch', b=['l0', 'l1'], base=.22, r=.22, pw=.45, lift=(.25, 1.0), n=120, seed=9, trunk=.0105, patchy=.3, round=1),
-    dict(name='birch-broad', b=['l1', 'l0'], base=.14, r=.30, pw=.42, lift=(.15, 1.0), n=150, seed=10, trunk=.013, patchy=.25, round=1),
+    dict(name='birch', b=['l0', 'l1'], base=.17, r=.20, pw=.45, seed=9, trunk=.0088, round=1, limbs=30, rise=(.92, .60), droop=.62, bend=.014, crown=.93),
+    dict(name='birch-broad', b=['l1', 'l0'], base=.12, r=.25, pw=.42, seed=12, trunk=.0112, round=1, limbs=27, rise=(.80, .62), droop=.20, bend=.018, crown=.84),
     dict(name='snag', b=['s0', 's1'], base=.16, r=.085, pw=.55, lift=(-.45, .2), n=60, seed=11, trunk=.0125, patchy=.6, bare=1),
 ]
+def stem(k, t):
+    """Where the trunk stands at height t: broadleaved trees never grow quite straight."""
+    b, s = k.get('bend', 0), k['seed']; return np.array([b * np.sin(5.1 * t + s) - b * np.sin(s), b * np.sin(4.3 * t + 2.1 * s) - b * np.sin(2.1 * s)])
+def limbs(k):
+    """Main limbs of a broadleaved tree: rising, arching out, uneven. Points and radii."""
+    g = np.random.default_rng(k['seed']); out = []; n = k['limbs']; az = g.uniform(0, 6.28); side = g.uniform(0, 6.28)
+    for i in range(n):
+        t = (i + .5) / n; z = k['base'] + (k['crown'] - k['base']) * t ** .92 + g.normal(0, .008); az += 2.399963 + g.normal(0, .42)
+        L = k['r'] * (1.42 * (1 - t) ** .66 * (.66 + .34 * min(1, t / .3)) + .10) * g.uniform(.66, 1.16) * (1 + .18 * np.cos(az - side))
+        if g.random() < .16: L *= g.uniform(.35, .6)
+        up = k['rise'][0] + .25 * t + g.normal(0, .12); p = np.array([*stem(k, z)[:1], z, *stem(k, z)[1:]]); pts = [p]; a = az
+        for j in range(6): e = up * (1 - k['rise'][1] * (j / 5) ** 1.2); a += g.normal(0, .13); p = p + L / 6 * np.array([np.cos(e) * np.cos(a), np.sin(e), np.cos(e) * np.sin(a)]); pts.append(p)
+        pts = np.array(pts); pts[:, 1] = np.minimum(pts[:, 1], .985); out.append((pts, k['trunk'] * (.12 + .28 * L / k['r']) * (1 - .5 * t), L))
+    top = [k['crown'] - .02, .985]; z = np.linspace(*top, 7); q = stem(k, k['crown'] - .02); out.append((np.stack([q[0] + .012 * np.sin(z * 30), z, q[1] + .010 * np.cos(z * 23)], 1), k['trunk'] * .22, .09))
+    return out
+def grow_leafy(k):
+    """Sprays of twigs along every limb, looser and hanging towards the ends."""
+    g = np.random.default_rng(k['seed'] + 77); out = []
+    for pts, _, L in limbs(k):
+        m = int(np.clip(round(3 + 17 * L), 4, 9)); s = np.linspace(.36, 1, m) + g.normal(0, .03, m)
+        for j, t in enumerate(np.clip(s, .2, 1)):
+            u = t * 6; i = min(5, int(u)); f = u - i; p = pts[i] * (1 - f) + pts[i + 1] * f; d = pts[i + 1] - pts[i]; a = np.arctan2(d[2], d[0]); e = np.arctan2(d[1], np.hypot(d[0], d[2]))
+            tip = j == m - 1; yaw = 0 if tip else (-1) ** j * g.uniform(.35, 1.45); pitch = e * (.75 if tip else .35) - k['droop'] * g.uniform(.2, 1.5) * t + g.normal(.12, .22)
+            size = k['r'] * g.uniform(.40, .66) * (1.05 - .25 * t) * (1.05 if tip else 1)
+            out.append((float(p[1]), float((a + yaw) % 6.2832), float(size), float(np.clip(pitch, -1.25, 1.2)), float(g.normal(0, .5)), int(g.integers(len(k['b']))), float(p[0]), float(p[2])))
+    return out, np.zeros(2)
 def grow(k):
-    """Boughs as (height, azimuth, length, pitch, roll, bough index), for height 1."""
+    """Boughs as (height, azimuth, length, pitch, roll, bough index[, x, z of the foot]), for height 1."""
+    if 'limbs' in k: return grow_leafy(k)
     g = np.random.default_rng(k['seed']); out = []; n = k['n']; az = g.uniform(0, 6.28)
     lump = g.uniform(0, 6.28, 6)
     for i in range(n):

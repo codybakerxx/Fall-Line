@@ -31,10 +31,10 @@ const touch = navigator.maxTouchPoints > 0 || matchMedia('(pointer:coarse)').mat
 const look = new Orbit(),
   padState = new Pad()
 const profiles = [
-  ['Low', 'Compact terrain and lightweight trees'],
-  ['Medium', 'Denser forest and HDR reflections'],
-  ['High', 'Detailed suit, rock scans and soft shadows'],
-  ['Ultra', 'Longer draw distances and finer shadows'],
+  ['Low', 'Smaller textures, simpler trees, no live shadows'],
+  ['Medium', 'Full forest, grass and near shadows'],
+  ['High', 'Sharp ground and rock, longer shadows'],
+  ['Ultra', 'Finest terrain, grass and shadows'],
 ]
 const preference = (key, fallback) => {
   try {
@@ -1160,7 +1160,7 @@ function showReplay(dt) {
   drawWorld(pilot.root.position, frame.clock, frame.speed)
 }
 function simulate(dt) {
-  // Keep world motion (especially the train) on the same clock as the pilot.
+  // Keep world motion (cabins, riders, water) on the same clock as the pilot.
   if (impact) {
     const before = impact.time
     tick(dt)

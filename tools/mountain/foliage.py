@@ -17,9 +17,10 @@ def bough(name, bare=False):
         q = np.load('/tmp/fr/%s.npz' % part); p = (q['p'] / float(q['reach'])).reshape(-1, 3) @ FLIP.T
         p = p @ (ry(np.radians(yaw)) @ rx(roll)).T * sc; p[:, 1] += drop * p[:, 0]
         if at:                                                  # twigs sit on a drooping spine
-            p[:, 0] += at[0]; p[:, 1] += -.10 * at[0] ** 2 + drop; spine = True
+            p[:, 0] += at[0]; p[:, 1] += -.10 * at[0] ** 2 + drop; p[:, 2] += at[1] if len(at) > 1 else 0; spine = True
         k = np.ones(len(q['leaf']), bool)
         if bare: k = ~q['leaf']
+        elif part.startswith('leaf'): k = q['leaf'].copy()         # bare twig ends read as spikes
         P.append(p.reshape(-1, 3, 3)[k]); U.append(q['uv'][k]); L.append(q['leaf'][k])
         if bare:
             for j in range(7):
@@ -28,6 +29,9 @@ def bough(name, bare=False):
         n, m = 9, 5; t = np.linspace(0, .86, n + 1); ring = [(np.cos(a), np.sin(a)) for a in np.linspace(0, 2 * np.pi, m + 1)]; r = .011 * (1.05 - t)
         q = lambda i, j: (t[i], -.10 * t[i] ** 2 + ring[j][0] * r[i], ring[j][1] * r[i]); tri = [[q(i, j), q(i + 1, j), q(i, j + 1)] for i in range(n) for j in range(m)] + [[q(i, j + 1), q(i + 1, j), q(i + 1, j + 1)] for i in range(n) for j in range(m)]
         P.append(np.array(tri, np.float32)); U.append(np.full((len(tri), 3, 2), .06, np.float32)); L.append(np.zeros(len(tri), bool))
+    for t, yaw, L_ in TWIGS.get(name, [])[1:]:                   # thin wood under the side twigs
+        a = np.array([t, -.10 * t * t, 0]); b = a + L_ * np.array([np.cos(yaw), -.08, -np.sin(yaw)]); w = np.array([np.sin(yaw), 0, np.cos(yaw)]) * .0035; y = np.array([0, .0035, 0])
+        tri = np.array([[a - w, b, a + w], [a - y, b, a + y]], np.float32); P.append(tri); U.append(np.full((2, 3, 2), .06, np.float32)); L.append(np.zeros(2, bool))
     return np.vstack(P), np.vstack(U), np.concatenate(L)
 def blend_mesh(bpy, name, P, U, L, mats):
     n = len(P); m = bpy.data.meshes.new(name); m.vertices.add(n * 3); m.vertices.foreach_set('co', P.ravel()); m.loops.add(n * 3); m.loops.foreach_set('vertex_index', np.arange(n * 3, dtype=np.int32))
@@ -41,6 +45,7 @@ def mats_for(name, look=None):
     if name[0] == 'l': return [material('lb', t('tree_small_02', 'tree_small_02_branch_diff_1k.jpg')), material('lt', t('tree_small_02', 'tree_small_02_leaves_diff_1k.jpg'), sat=.95, val=1.1)]
     return [material('fb', t('fir_sapling_medium', 'fir_sapling_medium_branches_diff_1k.jpg')), material('ft', t('fir_sapling_medium', 'fir_sapling_medium_twigs_diff_1k.jpg'))]
 def trunk(k, lean, sides=12, rings=14):
+    if 'limbs' in k: return wood(k, sides, rings)
     r0 = k['trunk']; v = []; uv = []
     for j in range(rings + 1):
         t = j / rings; y = t * .99 - .012; r = r0 * ((1 - t) ** .9 * .96 + .05) * (1 + .7 * np.exp(-max(y, 0) * 60)); off = lean * t * t * 1.0 + .0012 * np.array([np.sin(9 * t + k['seed']), np.cos(7 * t)])
@@ -51,10 +56,25 @@ def trunk(k, lean, sides=12, rings=14):
         for i in range(sides):
             a = j * (sides + 1) + i; b = a + sides + 1; T += [(a, b, a + 1), (a + 1, b, b + 1)]
     return v, uv, np.array(T)
+def wood(k, sides, rings):
+    """Trunk and limbs of a broadleaved tree as one mesh."""
+    V, U, T = [], [], []
+    def tube(p, r, sides, u0):
+        b = sum(len(x) for x in V); p = np.asarray(p, float); d = np.gradient(p, axis=0); d /= np.linalg.norm(d, axis=1, keepdims=True); e = np.cross(d, [0.31, .1, .95]); e /= np.linalg.norm(e, axis=1, keepdims=True); f = np.cross(d, e)
+        a = np.arange(sides + 1) / sides * 2 * np.pi; ring = p[:, None] + r[:, None, None] * (np.cos(a)[None, :, None] * e[:, None] + np.sin(a)[None, :, None] * f[:, None]); n = len(p)
+        V.append(ring.reshape(-1, 3)); U.append(np.stack([np.tile(a / (2 * np.pi), n), np.repeat((u0 + np.linspace(0, 1, n) * (9 if u0 == 0 else 2)) % 9.001, sides + 1)], 1))
+        for j in range(n - 1):
+            for i in range(sides): q = b + j * (sides + 1) + i; w = q + sides + 1; T.extend([(q, q + 1, w), (q + 1, w + 1, w)])
+    t = np.linspace(0, 1, rings + 1) * k['crown']; c = np.array([stem(k, z) for z in t]); r = k['trunk'] * ((1 - t / k['crown']) ** .8 * .92 + .08) * (1 + .8 * np.exp(-t * 60)); tube(np.stack([c[:, 0], t - .012, c[:, 1]], 1), r, sides, 0)
+    small = sides < 6
+    for i, (p, r0, L) in enumerate(limbs(k)):
+        if small and i % 2: continue
+        q = p[::3] if small else p; tube(q, r0 * np.linspace(1, .22, len(q)), 3 if small else max(4, sides // 2), (i * 1.7) % 6 + .1)
+    return np.concatenate(V).astype(np.float32), np.concatenate(U).astype(np.float32), np.array(T)
 def place(k, b, lean):
     """World matrix columns and origin of one bough."""
-    z, az, L, pitch, roll, i = b; R = ry(-az) @ rz(pitch) @ rx(roll); t = z
-    return R * L, np.array([lean[0] * t * t, z, lean[1] * t * t], np.float32)
+    z, az, L, pitch, roll, i, *foot = b; R = ry(-az) @ rz(pitch) @ rx(roll); t = z; x, y = foot or (lean[0] * t * t, lean[1] * t * t)
+    return R * L, np.array([x, z, y], np.float32)
 def frames():
     out = []
     for j in range(GRID):
@@ -181,8 +201,8 @@ def near_mesh(k, level, cells):
         R, o = place(k, bg, lean)
         if not leafy: todo.append((bg, R, o)); continue
         # Leaves are small. Up close a leafy bough is a spray of short twigs, not one broad card.
-        for t, yaw, sc in ((.22, .8, .46), (.38, -.75, .50), (.52, .5, .50), (.66, -.45, .48), (.80, .3, .42), (.90, -.1, .34)):
-            todo.append((bg, R @ ry(yaw + rk.normal(0, .15)) @ rz(rk.normal(.12, .22)) @ rx(rk.uniform(-.9, .9)) * sc, o + R @ np.array([t, -.10 * t * t, 0], np.float32)))
+        for t, yaw, sc in ((.05, .55, .80), (.30, -.6, .74), (.55, .1, .60)):
+            todo.append((bg, R @ ry(yaw + rk.normal(0, .15)) @ rz(rk.normal(.04, .24)) @ rx(rk.uniform(-.9, .9)) * sc, o + R @ np.array([t, -.10 * t * t, 0], np.float32)))
     for bg, R, o in todo:
         nm = k['b'][bg[5]]; s = wide if bg[0] < .93 else 1; x, y = lines[nm]; key = nm + ('-bare' if k.get('bare') else '')
         T0, S0 = cells[(key if key in cells else nm, 'top')], cells[(key if key in cells else nm, 'side')] if (key if key in cells else nm, 'side') in cells else None
@@ -213,11 +233,7 @@ def octa(n):
     """Unit normals folded onto a square: two channels, which leaves the third for shade."""
     v = n.astype(np.float32) / 127.5 - 1; v /= np.maximum(np.abs(v).sum(-1, keepdims=True), 1e-4); xy = v[..., :2]; f = (1 - np.abs(xy[..., ::-1])) * np.where(xy >= 0, 1, -1)
     return np.clip(np.where(v[..., 2:] < 0, f, xy) * 127.5 + 128, 0, 255).astype(np.uint8)
-def airy(a, seed):
-    """Open a leafy bough: narrow at the foot, ragged at the rim, with gaps for the sky."""
-    h, w = a.shape; g = np.random.default_rng(seed); n = sum(cv2.resize(g.normal(size=(h // s, w // s)).astype(np.float32), (w, h), interpolation=cv2.INTER_CUBIC) * k for s, k in ((64, .55), (28, .55), (12, .35)))
-    x, y = np.meshgrid(np.linspace(0, 1, w), np.linspace(-1, 1, h)); env = np.clip(np.minimum(.16 + 2.0 * x, 1.75 * (1.03 - x) ** .7), 0, .94)
-    return a * np.clip((env - np.abs(y) + .16 * n) / .05, 0, 1) * np.clip((n + .62) / .10, 0, 1)
+RIM = np.minimum(1, np.minimum.outer(np.minimum(np.arange(512), np.arange(512)[::-1]), np.minimum(np.arange(1024) + 40, np.arange(1024)[::-1])) / 14.)     # nothing leafy ends on a straight cut
 def pack():
     import json, gzip; from cards import read
     out = 'public/world/'; q = lambda x: np.clip(x * 255 + .5, 0, 255).astype(np.uint8); srgb = lambda c: np.clip(c, 0, 1) ** (1 / 2.2)
@@ -237,7 +253,7 @@ def pack():
     W, H, A = 1024, 512, (4096, 2816); bc = np.zeros((A[1], A[0], 3), np.uint8); ba = np.zeros((A[1], A[0]), np.uint8); cells = {}
     names = [(n, v) for n in list(BOUGHS) + ['s0-bare'] for v in ('top', 'side')]
     for i, (n, v) in enumerate(names):
-        d = read('/tmp/fr/b_%s_%s.exr' % (n, v)); x, y = i % 4 * W, i // 4 * H; a = d['a']; c = grade(n, dilate(d['rgb'], a, .5)); a = airy(a, i) if n[0] == 'l' else a; bc[y:y + H, x:x + W] = q(srgb(c * (.35 + .65 * dilate(d['ao'][..., None], a, .5)))); ba[y:y + H, x:x + W] = q(a)
+        d = read('/tmp/fr/b_%s_%s.exr' % (n, v)); x, y = i % 4 * W, i // 4 * H; a = d['a']; c = grade(n, dilate(d['rgb'], a, .5)); a = a * RIM if n[0] == 'l' else a; bc[y:y + H, x:x + W] = q(srgb(c * (.35 + .65 * dilate(d['ao'][..., None], a, .5)))); ba[y:y + H, x:x + W] = q(a)
         cells[(n, v)] = (x / A[0], y / A[1], W / A[0], H / A[1])
     for n in ('s0-bare',): cells[('s1-bare', 'top')] = cells[(n, 'top')]; cells[('s1-bare', 'side')] = cells[(n, 'side')]
     from cards import SRC

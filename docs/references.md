@@ -1,6 +1,6 @@
 # Art and motion references
 
-The map is an original composite. Its fictional exit names, village, railway alignment, flight paths and distances belong to this game. The links below document visual research. The research images and supplied footage are excluded. The game uses separate [CC0 sky and material assets](../public/licenses/Poly-Haven.txt).
+The map is an original composite. Its names, village, lift, trails, flight paths and distances belong to this game. The links below document visual research. The research images and supplied footage are excluded. The game uses separate [CC0 sky and material assets](../public/licenses/Poly-Haven.txt).
 
 ## Player-provided recording
 
@@ -8,9 +8,9 @@ The 71-second reference established the scale of the pilot in frame, the deep bl
 
 | Approximate section | Visual observation | Game decision |
 | --- | --- | --- |
-| 0–12 s | Chase view and steel structures | The camera follows the pilot from behind with limited roll. A railway crosses Birch Ridge. |
-| 12–27 s | Tree tops and narrow walls | The forest floor and side gullies provide close ground references for speed. |
-| 35–49 s | Rail traffic, bright snow and darker rock | Two moving passenger trains pass on the double-track bridge. High peaks catch snow above the valley. |
+| 0–12 s | Chase view and steel structures | The camera follows the pilot from behind with limited roll. The gondola gives a sense of speed and scale. |
+| 12–27 s | Tree tops and narrow walls | The forest, the gully and the arches provide close references for speed. |
+| 35–49 s | Rail traffic, bright snow and darker rock | Cabins, riders and boats move. High peaks catch snow across the fjord. |
 | 60–70 s | Low, warm light and a clear suit silhouette | Warm directional light contrasts with blue fabric and the cooler shaded faces. |
 
 ## Norway photo study
@@ -27,8 +27,8 @@ The 71-second reference established the scale of the pilot in frame, the deep bl
 
 ## Software
 
-Three.js and its glTF loader render the game. [Rapier](https://github.com/dimforge/rapier) handles rigid-body contacts through `@dimforge/rapier3d-compat`, which includes WebAssembly. The [Apache 2.0 license](../public/licenses/Rapier-Apache-2.0.txt) ships with the game. Blender builds the pilot and the granite material. The Fresnel function in `src/fresnel.glsl` comes from the MIT-licensed [shader-skills](https://github.com/gokayfem/shader-skills) library. Manrope and Barlow Condensed are self-hosted through Fontsource. Their notices and the Three.js and shader library notices ship in `public/licenses/`.
+Three.js and its glTF loader render the game. [Rapier](https://github.com/dimforge/rapier) handles rigid-body contacts through `@dimforge/rapier3d-compat`, which includes WebAssembly. The [Apache 2.0 license](../public/licenses/Rapier-Apache-2.0.txt) ships with the game. Blender builds the pilot, the rock and the trees. The Fresnel function in `src/fresnel.glsl` comes from the MIT-licensed [shader-skills](https://github.com/gokayfem/shader-skills) library. Manrope and Barlow Condensed are self-hosted through Fontsource. Their notices and the Three.js and shader library notices ship in `public/licenses/`.
 
 ## Close study of the supplied recording
 
-The red trains around 3.5 seconds informed the rolling stock and second track. At 21.9 seconds the camera holds the dark pack and blue cells in focus between shaded rock walls. The bank near 25.5 seconds informed the quicker roll response. The reflected snow and ridge contrast at 38 and 46 seconds informed the snow exposure. The steep turn near 70 seconds informed the distinction between the camera horizon and the pilot's attitude. Flight follows one continuous simulation across push-off, banking, tricks and canopy inflation. The recording has edited transitions and contains no numerical aerodynamic data.
+At 21.9 seconds the camera holds the dark pack and blue cells in focus between shaded rock walls. The bank near 25.5 seconds informed the quicker roll response. The reflected snow and ridge contrast at 38 and 46 seconds informed the snow exposure. The steep turn near 70 seconds informed the distinction between the camera horizon and the pilot's attitude. Flight follows one continuous simulation across push-off, banking, tricks and canopy inflation. The recording has edited transitions and contains no numerical aerodynamic data.
