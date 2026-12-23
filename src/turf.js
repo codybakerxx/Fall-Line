@@ -98,7 +98,7 @@ export function addTurf(scene, world, maps, shadows) {
             float k=fract(texture2D(drift,at/61.).a*3.+e.x*.35);hue=k<.42?vec3(.82,.80,.74):k<.74?vec3(.80,.52,.03):k<.9?vec3(.30,.12,.52):vec3(.66,.16,.34);
           }
           P=vec3(at.x,y-.02,at.y)+v*show;tip=h;sun=light.r;site=light.gb;
-          C=hue.x+hue.y>0.?hue:soil*mix(vec3(.62),vec3(1.32,1.28,1.05),h)*mix(vec3(.82,.98,.9),vec3(1.25,1.1,.85),e.x*e.x);
+          C=hue.x+hue.y>0.?hue:soil*mix(vec3(.80),vec3(1.34,1.30,1.05),h)*mix(vec3(.82,.98,.9),vec3(1.25,1.1,.85),e.x*e.x);
           float f=1.5;N=normalize(vec3(groundAt(at-vec2(f,0.),false)-groundAt(at+vec2(f,0.),false),2.*f,groundAt(at-vec2(0.,f),false)-groundAt(at+vec2(0.,f),false))+vec3(d.x,0.,d.y)*.35);
           gl_Position=projectionMatrix*viewMatrix*vec4(P,1.);
         }`,

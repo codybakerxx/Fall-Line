@@ -8,6 +8,7 @@ import { pathToFileURL } from 'node:url'
 import { parseArgs } from 'node:util'
 import { chromium } from 'playwright-core'
 import { build, preview } from 'vite'
+import { LINE, land, route, steer } from './ace.js'
 
 const sizes = {
   desktop: { viewport: { width: 960, height: 540 } },
@@ -84,23 +85,53 @@ const scenes = {
     assert.equal(s.stunt, 'roll')
     await g.shot('barrel roll')
   },
-  async landing(g) {
+  // The automatic pilot flies the whole mountain, through six arches, and
+  // puts the canopy down by the rings.
+  async line(g) {
     await g.takeoff()
-    await g.untilLow()
+    await g.follow(LINE)
+    for (const t of [5, 15, 23, 35, 51, 63, 79]) {
+      const s = await g.fly(t)
+      assert.equal(s.phase, 'air', s.reason)
+      await g.shot(t + ' seconds')
+    }
+    let s = await g.fly(110)
+    assert.ok(s.arches >= 5, 'Missed the arches: ' + s.arches)
     await g.action()
-    let s = await g.run(3)
+    s = await g.run(3)
     assert.equal(s.canopy, 1, 'The canopy did not open')
     await g.shot('canopy')
-    s = await g.run(120, (s) => s.phase === 'air' && s.clearance < 6)
+    s = await g.fly(200, (s) => s.clearance < 6)
     await g.shot('touching down')
-    s = await g.run(30)
+    s = await g.fly(200)
     assert.equal(s.phase, 'landed', s.reason)
     await g.shot('landed')
+  },
+  // On foot from the village: ride both sections of the lift, then climb.
+  async roam(g) {
+    await g.page.goto(g.url.replace(/site=\d/, 'site=3'))
+    await g.page.waitForFunction(() => window.fallLineTest, null, { timeout: 180000 })
+    await g.launchpad()
+    await g.shot('village')
+    const heights = [(await g.state()).y]
+    await g.page.evaluate(() => fallLineTest.move({ x: 508, z: -4545, y: fallLineTest.height(508, -4545) + 0.96 }))
+    for (const stop of ['middle station', 'top station', 'Storegg']) {
+      await g.run(0.2)
+      await g.shot('lift to ' + stop)
+      await g.action()
+      await g.page.waitForTimeout(80)
+      heights.push((await g.state()).y)
+    }
+    await g.shot('back at the top')
+    for (let i = 1; i < 4; i++) assert.ok(heights[i] > heights[i - 1] + 300, 'The lift did not climb')
   },
   // Glide on without ever opening the canopy, then watch it back.
   async crash(g) {
     await g.takeoff()
-    await g.untilLow()
+    await g.run(12)
+    await g.hold('KeyW')
+    await g.run(60, (s) => s.clearance < 25)
+    await g.release('KeyW')
     await g.run(60, (s) => s.clearance < 12)
     await g.shot('before impact')
     await crashed(g)
@@ -113,12 +144,12 @@ const scenes = {
     for (let i = 0; i < 60; i++) await g.press('ArrowRight')
     await g.shot('replay')
   },
-  // From Eagle Rock a full dive ends in the fjord.
-  async dive(g) {
+  // A hands-off glide clears the forest. Tuck over the fjord to end in it.
+  async water(g) {
     await g.takeoff()
-    await g.run(8)
+    await g.run(130, (s) => s.z < -4990)
     await g.hold('KeyW')
-    await g.run(60, (s) => s.clearance < 45)
+    await g.run(30, (s) => s.y < 45)
     await g.shot('before impact')
     await crashed(g)
   },
@@ -126,11 +157,18 @@ const scenes = {
   async live(g) {
     await g.launchpad()
     const before = (await g.state()).clock
-    await g.live(4)
-    const after = (await g.state()).clock
+    let after = before
+    // High and Ultra need several seconds a frame without a graphics card.
+    for (let i = 0; i < 4 && after <= before + 0.1; i++) {
+      await g.live(detail > 1 ? 16 : 4)
+      after = (await g.state()).clock
+    }
     assert.ok(after > before + 0.1, 'The normal game loop is not running')
   },
 }
+
+const formations = JSON.parse(await readFile('public/world/stone.json', 'utf8')).formations
+const field = { x: 255, z: -4640 }
 
 const { values: opt, positionals } = parseArgs({
   allowPositionals: true,
@@ -147,10 +185,10 @@ if (opt.help) {
   console.log(
     [
       'npm run play                          every scene',
-      'npm run play -- glide crash           only these scenes',
+      'npm run play -- line crash            only these scenes',
       '  --size ' + Object.keys(sizes).join('|'),
       '  --detail ' + tiers.join('|'),
-      '  --site 0|1|2                        ' + sites.join(', '),
+      '  --site 0|1|2|3                      ' + sites.join(', '),
       '  --out shots                         folder for the pictures, emptied first',
       '  --script my-scene.mjs               play a file that exports default async (g) => {}',
       '',
@@ -232,6 +270,7 @@ function player(page, scene, shots) {
   }
   const g = {
     page,
+    url,
     state: () => call('state'),
     // Runs game time without drawing. `until` runs in the page, so it can
     // only use the state it is given.
@@ -275,11 +314,33 @@ function player(page, scene, shots) {
       await g.release('KeyW')
       assert.equal((await g.state()).phase, 'air')
     },
-    async untilLow() {
-      await g.run(6)
-      const s = await g.run(180, (s) => s.clearance < 145)
-      assert.equal(s.phase, 'air', s.reason)
-      return s
+    // Hand the stick to tools/ace.js. Waypoints are listed there.
+    follow: (picks) =>
+      page.evaluate(
+        ([way, field, steer, land]) => {
+          const fly = (0, eval)('(' + steer + ')'),
+            down = (0, eval)('(' + land + ')'),
+            memory = {},
+            T = window.fallLineTest
+          window.ace = (s) => {
+            if (s.phase !== 'air') return true
+            if (!s.canopy && s.airtime > 8 && s.y < 230 && s.clearance < 165) return T.stick(0, 0), true
+            T.stick(...(s.canopy ? down(s, field) : fly(s, way, T.height, memory)))
+            return s.airtime >= window.stopAt || window.stopIf(s)
+          }
+        },
+        [route(formations, picks), field, steer.toString(), land.toString()],
+      ),
+    // Fly on to a moment, or until something happens.
+    async fly(airtime, until) {
+      await page.evaluate(
+        ([t, until]) => {
+          window.stopAt = t
+          window.stopIf = until ? (0, eval)('(' + until + ')') : () => false
+        },
+        [airtime, until?.toString()],
+      )
+      return g.run(300, 'window.ace')
     },
     async live(seconds) {
       await call('hold', false)

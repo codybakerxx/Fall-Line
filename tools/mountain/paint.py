@@ -47,6 +47,8 @@ snow = ss(2060, 2330, h + 260 * f2 + 130 * f3 - 420 * ss(.55, 1.0, slope) - 9 * 
 snow = np.maximum(snow, ss(.62, .74, .42 + .42 * f2 + .30 * f3 - .07 * curv + .12 * north) * ss(1780, 2060, h) * (1 - ss(.55, .8, slope)) * .96)
 snow *= ss(12, 40, peak + 14 * f4) * .999
 path = 1 - ss(1.2, 2.3, trail + .7 * f4)
+# Soft masks give smooth outlines. The close-up shader frays them again.
+snow, scree, rock = gaussian_filter(snow, 1.5), gaussian_filter(scree, 1.3), gaussian_filter(rock, .9)
 # Forest: thick lower down, ragged at the tree line, open along the flying line.
 line_w = 30 + 120 * np.clip(.42 + 1.5 * fbm(tp * 5000 + 50 * f2, gx * 0, 380, 3, seed=120), 0, 1) ** 1.3
 tree_top = 1390 + 170 * f1 + 130 * f2

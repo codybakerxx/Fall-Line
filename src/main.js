@@ -691,54 +691,68 @@ function observeImpact(dt) {
   if (mist.visible) animateSplash(impact.time - mist.userData.start)
   drawWorld(point, elapsed)
 }
+// Water thrown up by a landing: soft droplets in a crown and a jet, over a
+// spreading ring of foam. Everything follows from its age, so replays match.
+const DROPS = 520
 function createSplash() {
-  const g = new T.BufferGeometry()
-  const points = new Float32Array(3 * 135)
-  const speed = new Float32Array(points.length)
-  for (let i = 0; i < speed.length; i += 3) {
-    const a = i * 2.39996,
-      r = 1.1 + (i % 8) * 0.38
-    speed[i] = Math.cos(a) * r
-    speed[i + 1] = 1.3 + (5 * ((i * 13) % 73)) / 73
-    speed[i + 2] = Math.sin(a) * r
+  const g = new T.BufferGeometry(),
+    seed = new Float32Array(DROPS * 4)
+  for (let i = 0; i < DROPS; i++) {
+    const jet = i % 4 === 0
+    seed[i * 4] = i * 2.39996
+    seed[i * 4 + 1] = jet ? 0.2 + ((i * 37) % 71) / 90 : 1.6 + ((i * 53) % 97) / 38
+    seed[i * 4 + 2] = jet ? 4 + ((i * 29) % 83) / 17 : 2 + ((i * 41) % 89) / 24
+    seed[i * 4 + 3] = 0.4 + ((i * 61) % 67) / 67
   }
-  g.setAttribute('position', new T.BufferAttribute(points, 3))
+  g.setAttribute('position', new T.BufferAttribute(new Float32Array(DROPS * 3), 3))
+  g.setAttribute('seed', new T.BufferAttribute(seed, 4))
+  const uniforms = { age: { value: 0 }, tall: { value: 1 } }
   const spray = new T.Points(
     g,
-    new T.PointsMaterial({
-      color: 0xe0f6ff,
+    new T.ShaderMaterial({
+      uniforms,
       transparent: true,
-      size: 0.061,
-      opacity: 0.72,
       depthWrite: false,
+      vertexShader: `attribute vec4 seed;uniform float age,tall;varying float a;
+        void main(){float t=age;vec3 p=vec3(cos(seed.x)*seed.y*t,seed.z*t-4.9*t*t,sin(seed.x)*seed.y*t);
+        a=step(0.,p.y+.05)*(1.-smoothstep(.25,1.5,t))*(.35+.5*seed.w);
+        vec4 v=modelViewMatrix*vec4(p,1.);gl_Position=projectionMatrix*v;
+        gl_PointSize=clamp((.05+.16*seed.w)*(1.+t*1.6)*tall/max(-v.z,.3),1.5,90.);}`,
+      fragmentShader:
+        'varying float a;void main(){float r=length(gl_PointCoord-.5)*2.;gl_FragColor=vec4(vec3(.80,.87,.90),a*(1.-smoothstep(.1,1.,r)));}',
     }),
   )
-  spray.userData.speed = speed
   spray.frustumCulled = false
   const ring = new T.Mesh(
-    new T.RingGeometry(0.94, 1, 64),
-    new T.MeshBasicMaterial({ color: 0xd8f3fd, transparent: true, opacity: 0.6, depthWrite: false }),
+    new T.PlaneGeometry(2, 2),
+    new T.ShaderMaterial({
+      uniforms: { age: uniforms.age, drift: air.drift },
+      transparent: true,
+      depthWrite: false,
+      vertexShader: 'varying vec2 q;void main(){q=position.xy;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+      fragmentShader: `varying vec2 q;uniform float age;uniform sampler2D drift;
+        void main(){float r=length(q),n=texture2D(drift,q*.35).a,m=texture2D(drift,q*.9+.3).b;
+        float foam=smoothstep(.52,.74,n*.6+m*.55)*(1.-smoothstep(.35,.95,r));
+        float crest=exp(-pow((r-.80)/.05,2.))*.5+exp(-pow((r-.58)/.04,2.))*.25;
+        gl_FragColor=vec4(vec3(.74,.82,.85),(foam*.8+crest*(.4+.8*n))*(1.-smoothstep(.5,3.2,age)));}`,
+    }),
   )
   ring.rotation.x = -Math.PI / 2
-  mist.add(spray, ring)
+  ring.renderOrder = 3
+  spray.renderOrder = 6
+  mist.add(ring, spray)
   mist.visible = false
   scene.add(mist)
 }
 function animateSplash(t) {
-  if (t > 1.9) {
+  if (t > 3.2) {
     mist.visible = false
     return
   }
-  const [spray, ring] = mist.children,
-    attr = spray.geometry.attributes.position,
-    speed = spray.userData.speed
-  for (let i = 0; i < speed.length; i += 3) {
-    attr.setXYZ(i / 3, t * speed[i], t * (speed[i + 1] - 4.9 * t), t * speed[i + 2])
-  }
-  attr.needsUpdate = true
-  spray.material.opacity = 0.75 * (1 - smooth(0.18, 1.25, t))
-  ring.material.opacity = 0.45 * (1 - smooth(0.08, 1.9, t))
-  ring.scale.setScalar(0.54 + 2.77 * t)
+  const [ring, spray] = mist.children
+  spray.material.uniforms.age.value = Math.max(0, t)
+  spray.material.uniforms.tall.value = canvas.height * 0.5 * camera.projectionMatrix.elements[5]
+  ring.scale.setScalar(0.8 + 3.1 * Math.sqrt(Math.max(0, t)))
 }
 // A short salute for flying through a hole in the rock.
 let cheered = 0
@@ -889,7 +903,7 @@ function hud(clearance) {
         : 'Space to jump'
       : run.exploring
         ? elapsed - controlTime < 4
-          ? 'Find a cliff edge to jump from'
+          ? 'Ride the lift, or find an edge to jump from'
           : ''
         : touch
           ? 'Push the stick up to reach the edge'
@@ -995,22 +1009,24 @@ function hud(clearance) {
       .setAttribute('href', air ? '#chute' : '#wings')
     $('jump').querySelector('strong').textContent = ride ? 'Ride' : air ? 'Deploy' : 'Jump'
   }
+  // In the air the marker shows the landing field, on foot the nearest lift.
   const label = $('course'),
-    dist = Math.hypot(run.x - field.x, run.z - field.z)
-  landing.set(field.x, field.level + 15, field.z).project(camera)
+    goal = air || !run.exploring ? field : resort.nearest(run.x, run.z),
+    dist = Math.hypot(run.x - goal.x, run.z - goal.z)
+  landing.set(goal.x, goal.level + 15, goal.z).project(camera)
   label.hidden =
-    !air ||
-    dist < 71 ||
+    !(air || run.exploring) ||
+    dist < (air ? 71 : 22) ||
     landing.z >= 1 ||
     landing.z <= -1 ||
     Math.abs(landing.x) > 0.92 ||
     Math.abs(landing.y) > 0.82 ||
-    f.time < 1.8 ||
+    (air && f.time < 1.8) ||
     (Math.abs(landing.x) < 0.14 && landing.y < 0.01 && landing.y > -0.41)
   if (!label.hidden) {
     label.style.left = 50 + landing.x * 50 + '%'
     label.style.top = 50 - landing.y * 50 + '%'
-    setText(label.lastElementChild, fmt(dist) + ' m')
+    setText(label.lastElementChild, (air ? '' : 'Lift ') + fmt(dist) + ' m')
   }
 }
 // Camera easing that carries over from one frame to the next.
@@ -1108,7 +1124,8 @@ function drawWorld(point, time, speed = impact ? 0 : run.speed) {
   air.airTime.value = time
   // Kilometres of haze and a glove in front of the lens share one depth
   // buffer, so the near plane moves out whenever nothing is close to it.
-  const near = clamp(camera.position.distanceTo(point) * 0.22, 0.12, 1.4)
+  const eye = camera.position,
+    near = clamp(Math.min(eye.distanceTo(point) * 0.22, (eye.y - floor(eye.x, eye.z)) * 0.4), 0.1, 1.4)
   if (Math.abs(near - camera.near) > 0.02) {
     camera.near = near
     camera.updateProjectionMatrix()
@@ -1231,6 +1248,10 @@ function testControls() {
     stunt: run.f?.stunt || '',
     inverted: !!run.f?.inverted,
     canopy: run.f?.chute ?? 0,
+    yaw: run.yaw,
+    bank: run.f?.bank ?? 0,
+    ahead: run.f?.speed ?? 0,
+    arches: run.threaded.length,
     impact: impact ? impact.time : null,
     recorded: tape.duration,
   })
@@ -1260,6 +1281,11 @@ function testControls() {
     },
     move(to) {
       Object.assign(run, to)
+    },
+    // Hold the stick anywhere between centre and full, like a thumb would.
+    stick(x, y) {
+      sx = x
+      sy = y
     },
     hold(on) {
       held = on

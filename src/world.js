@@ -120,9 +120,12 @@ export async function openWorld(read, quality = 2) {
     farCell = (5 * SPAN) / FAR_CELLS
   const inside = (x, z) => x > X0 && z > Z0 && x < X0 + SPAN && z < Z0 + SPAN
   function height(x, z) {
-    if (inside(x, z))
-      return cubic(near, CELLS, (x - X0) / cell - 0.5, (z - Z0) / cell - 0.5) + hummock(x, z)
-    return cubic(far, FAR_CELLS, (x - X0 + 2 * SPAN) / farCell - 0.5, (z - Z0 + 2 * SPAN) / farCell - 0.5)
+    const rim = SPAN / 2 - Math.max(Math.abs(x - X0 - SPAN / 2), Math.abs(z - Z0 - SPAN / 2))
+    if (rim >= 80) return cubic(near, CELLS, (x - X0) / cell - 0.5, (z - Z0) / cell - 0.5) + hummock(x, z)
+    const outer = cubic(far, FAR_CELLS, (x - X0 + 2 * SPAN) / farCell - 0.5, (z - Z0 + 2 * SPAN) / farCell - 0.5)
+    if (rim <= 0) return outer
+    const inner = cubic(near, CELLS, (x - X0) / cell - 0.5, (z - Z0) / cell - 0.5) + hummock(x, z)
+    return mix(outer, inner, smooth(0, 80, rim))
   }
   return { near, far, height, inside, starts, quality, low: quality < 2, shade: () => 1 }
 }

@@ -38,14 +38,37 @@ async function stack(name, anisotropy) {
   t.generateMipmaps = t.needsUpdate = true
   return t
 }
+// Grey pictures stacked in one file become the channels of one texture.
+async function channels(name, anisotropy) {
+  const { image } = await loader.loadAsync(at(name)),
+    n = image.width,
+    layers = Math.round(image.height / n),
+    data = new Uint8Array(n * n * 4).fill(255)
+  const c = document.createElement('canvas')
+  c.width = n
+  c.height = 256
+  const g = c.getContext('2d', { willReadFrequently: true })
+  for (let i = 0; i < layers; i++)
+    for (let y = 0; y < n; y += 256) {
+      g.drawImage(image, 0, i * n + y, n, 256, 0, 0, n, 256)
+      const px = g.getImageData(0, 0, n, 256).data
+      for (let k = 0, o = y * n * 4 + i; k < px.length; k += 4) data[o + k] = px[k]
+    }
+  const t = new T.DataTexture(data, n, n)
+  t.magFilter = T.LinearFilter
+  t.minFilter = T.LinearMipmapLinearFilter
+  t.anisotropy = anisotropy
+  t.generateMipmaps = t.needsUpdate = true
+  return t
+}
 export async function loadMaps(quality) {
   const fine = quality > 1,
     a = [2, 4, 8, 16][quality]
   const [ground, farGround, cover, light, farLight, ways, sky, detail, relief, trees, treesAlpha, treesNormal, boughs, boughsAlpha] = await Promise.all([
     picture(fine ? 'ground.webp' : 'ground-low.webp', { color: true, anisotropy: a }),
     picture('far-ground.webp', { color: true, anisotropy: a }),
-    picture('cover.webp', { anisotropy: a }),
-    picture('light.webp', { anisotropy: a }),
+    channels('cover.webp', a),
+    channels('light.webp', a),
     picture('far-light.webp'),
     picture('ways.webp'),
     picture(fine ? 'sky.webp' : 'sky-low.webp'),
@@ -61,16 +84,10 @@ export async function loadMaps(quality) {
   return { ground, farGround, cover, light, farLight, ways, sky, detail, relief, trees, treesAlpha, treesNormal, boughs, boughsAlpha, horizon: horizonRing(sky.image) }
 }
 // Direct sun at a point on the ground, for things lit on the CPU.
-export function lightProbe(texture) {
-  const n = 512,
-    c = document.createElement('canvas')
-  c.width = c.height = n
-  const g = c.getContext('2d', { willReadFrequently: true })
-  g.drawImage(texture.image, 0, 0, n, n)
-  const px = g.getImageData(0, 0, n, n).data
+export function lightProbe({ image: { data, width: n } }) {
   return (u, v) => {
     const i = Math.max(0, Math.min(n - 1, Math.floor(u * n))),
       j = Math.max(0, Math.min(n - 1, Math.floor(v * n)))
-    return px[4 * (j * n + i)] / 255
+    return data[4 * (j * n + i)] / 255
   }
 }

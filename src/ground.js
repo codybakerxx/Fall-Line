@@ -28,8 +28,11 @@ float hummock(vec2 p){
 }
 bool surveyed(vec2 p){vec2 q=(p-${near2})/${SPAN}.;return min(q.x,q.y)>0.&&max(q.x,q.y)<1.;}
 float groundAt(vec2 p,bool fine){
-  if(surveyed(p)){vec2 q=(p-${near2})/${num(SPAN / CELLS)}-.5;return (fine?curveAt(survey,q,${CELLS}.):lineAt(survey,q,${CELLS}.))+(fine?hummock(p):0.);}
-  return curveAt(ranges,(p-${near2}+${2 * SPAN}.)/${num((5 * SPAN) / FAR_CELLS)}-.5,${FAR_CELLS}.);
+  vec2 rim=${SPAN / 2}.-abs(p-${near2}-${SPAN / 2}.);float in_=min(rim.x,rim.y),far=0.;
+  // The two maps meet exactly at the rim, so no sky shows between them.
+  if(in_<80.){far=curveAt(ranges,(p-${near2}+${2 * SPAN}.)/${num((5 * SPAN) / FAR_CELLS)}-.5,${FAR_CELLS}.);if(in_<=0.)return far;}
+  vec2 q=(p-${near2})/${num(SPAN / CELLS)}-.5;float h=(fine?curveAt(survey,q,${CELLS}.):lineAt(survey,q,${CELLS}.))+(fine?hummock(p):0.);
+  return in_<80.?mix(far,h,smoothstep(0.,80.,in_)):h;
 }
 `
 export function floatMap(data, n) {
@@ -254,6 +257,8 @@ export function addGround(scene, renderer, world, maps, shadows) {
       float wet=1.-smoothstep(.1,1.3,P.y);albedo*=1.-.45*wet;rough=mix(rough,.25,wet);
       vec3 v=normalize(cameraPosition-P);
       float shadow=ridgeShade(P,flatN,dist);
+      // Past the live shadows, single trees keep the shade baked for them.
+      if(here)shadow*=mix(1.,texture2D(lightMap,st).a,LEVEL<1?1.:smoothstep(LEVEL<2?30.:LEVEL<3?108.:155.,LEVEL<2?46.:LEVEL<3?142.:200.,dist)*(1.-smoothstep(.3,.8,site.z)));
       vec3 c=lit(albedo,n,P,site,shadow,clamp(ao,.35,1.15),cameraPosition,mix(rough,.35,snow));
       // Blades catch light from behind and from the side; snow glows blue.
       float lift=pow(1.-max(dot(flatN,v),0.),3.);

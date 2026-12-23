@@ -154,7 +154,7 @@ def pack():
         ao = np.zeros(len(V))
         for t in (.6, 1.4, 3.2, 6.5): p = ((V + nor * t) - o) / s; ao += np.clip(mc(d, p.T, order=1, mode='nearest') / t + .12, 0, 1)
         k = max(1, int(round(.95 / s))); lo = d[::k, ::k, ::k]; vol = np.clip(np.round(lo * 40), -127, 127)
-        tris = dict(grand=30000, mid=19000, eye=14000, gate=25000, bridge=24000, spire=13000, fin=13000, crag=9000, ledge=9000, face=10000)[name]; add(name, V, F, nor, .30 + .70 * ao / 4, (tris, tris // 5, tris // 26), (vol, o, s * k))
+        tris = dict(grand=54000, mid=38000, eye=30000, gate=46000, bridge=40000, spire=13000, fin=13000, crag=9000, ledge=9000, face=10000)[name]; add(name, V, F, nor, .30 + .70 * ao / 4, (tris, tris // 7, tris // 40), (vol, o, s * k))
     for name, file, part, front, lv in SCANS:
         V, F = scan(file, part); c = np.array([(V[:, 0].min() + V[:, 0].max()) / 2, V[:, 1].min(), V[:, 2].min() if front else (V[:, 2].min() + V[:, 2].max()) / 2]); V = V - c; nor = vertex_normals(V, F)
         # A height field from the front, or from above, is enough to touch.

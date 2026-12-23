@@ -54,6 +54,18 @@ def pack(a, path):
     b = b''.join(np.frombuffer(q.tobytes(), np.uint8).reshape(-1, 2).T.tobytes() for q in (d(o['x']), d(o['z']), o['s'])) + o['k'].tobytes() + o['l'].tobytes()
     open(path, 'wb').write(b); return a
 trees = pack(trees, '/tmp/mt/trees.bin'); np.save('/tmp/mt/trees.npy', trees)
+# Far from the camera there are no live shadows. Lay each tree's shade on the map.
+@nb.njit(fastmath=True, cache=True)
+def shade(T, cell, sx, sz, tan):
+    out = np.zeros((N, N), np.float32)
+    for q in range(T.shape[0]):
+        x, z, s, wide = T[q, 0] - X0, T[q, 1] - Z0, T[q, 2], .17 if T[q, 3] != 3 else .24; L = .92 * s / tan
+        for k in range(9):
+            t = (k + .5) / 9; r = max(1.2, wide * s * (1 - .8 * t)); sig = max(r * .75, .55 * cell); cx, cz = (x - sx * L * t) / cell - .5, (z - sz * L * t) / cell - .5; g = sig / cell; a = r * (L / 9) * 2 / (6.2832 * sig * sig) * .9
+            for j in range(max(0, int(cz - 2.5 * g)), min(N, int(cz + 2.5 * g) + 2)):
+                for i in range(max(0, int(cx - 2.5 * g)), min(N, int(cx + 2.5 * g) + 2)): out[j, i] += a * np.exp(-((i - cx) ** 2 + (j - cz) ** 2) / (2 * g * g))
+    return out
+S = np.array(SUN) / np.linalg.norm(SUN); flat = np.hypot(S[0], S[2]); np.save('/tmp/mt/treeshade.npy', np.exp(-1.5 * shade(trees[:, :4].astype(np.float64), cell, S[0] / flat, S[2] / flat, S[1] / flat)) * .85 + .15)
 x, z = scatter(6.5, -1700, 1700, -4900, 500)
 sl = at(m['slope'], x, z); y = at(h, x, z)
 p = .16 * at(m['scree'], x, z) + .05 * at(m['rock'], x, z) * (sl < 1.0) + .012 * ss(1000, 1500, y) + .004 + .10 * np.exp(-at(m['dg'], x, z) / 14)

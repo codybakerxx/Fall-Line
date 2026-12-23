@@ -354,6 +354,8 @@ export function planResort(places, world) {
         const e = [[(sx * W) / 2, 0.9, sx * L * 0.42], [(sx * W) / 2, 0.9, -sx * L * 0.42], [(sx * W) / 2, 3.4, -sx * L * 0.42], [(sx * W) / 2, 3.4, sx * L * 0.42]]
         k.face(e, dark, GLASS)
         k.face([...e].reverse(), dark, GLASS)
+        for (let q = -4; q <= 4; q++) k.box((sx * W) / 2, 0.6, (q / 4) * L * 0.42, 0.1, 2.85, 0.1, steel, STEEL, 1)
+        for (const y of [0.85, 2.1, 3.4]) k.box((sx * W) / 2, y, 0, 0.12, 0.08, L * 0.84, steel, STEEL, 1)
       }
       const seg = 10
       for (let q = 0; q < seg; q++) {
@@ -773,12 +775,14 @@ export async function addResort(scene, world, maps, shadows, read) {
   const stops = halls.map((t, i) => ({
     x: t.x,
     z: t.z,
+    level: t.ground,
     label: i ? 'ride up to ' + ['the ridge', 'the middle station'][i - 1] : 'climb to Storegg',
     to: i ? beside(halls[i - 1]) : { x: 0, z: 13, yaw: 0 },
   }))
   return {
     ...touch(plan, cabinAt),
     places,
+    nearest: (x, z) => stops.reduce((a, b) => (Math.hypot(b.x - x, b.z - z) < Math.hypot(a.x - x, a.z - z) ? b : a)),
     stop: (x, z) => stops.find((s) => Math.hypot(s.x - x, s.z - z) < 17),
     move,
     update(camera, time) {

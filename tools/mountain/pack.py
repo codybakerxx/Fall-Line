@@ -17,10 +17,11 @@ u8 = lambda a: np.clip(a * 255 + .5, 0, 255).astype(np.uint8)
 def image(rgb, name, q): cv2.imwrite(out + name, rgb[..., ::-1], [cv2.IMWRITE_WEBP_QUALITY, q])
 g = np.load('/tmp/mt/ground.npy'); image(g, 'ground.webp', 84); image(cv2.resize(g, (2048, 2048), interpolation=cv2.INTER_AREA), 'ground-low.webp', 82)
 image(np.load('/tmp/mt/fargound.npy'), 'far-ground.webp', 84)
-# rock, scree, snow
-image(u8(np.stack([m['rock'], np.maximum(m['scree'], m['bed']), m['snow']], -1)), 'cover.webp', 88)
-# sun, sky, forest
-image(u8(np.stack([m['sun'], m['sky'], m['wood']], -1)), 'light.webp', 90)
+# Four plain grey pictures on top of each other. WebP halves the resolution of
+# colour, which would leave blocky edges on snow and shade.
+def tiles(maps, name, q): cv2.imwrite(out + name, np.vstack([u8(a) for a in maps]), [cv2.IMWRITE_WEBP_QUALITY, q])
+tiles([m['rock'], np.maximum(m['scree'], m['bed']), m['snow']], 'cover.webp', 84)
+tiles([m['sun'], m['sky'], m['wood'], np.load('/tmp/mt/treeshade.npy')], 'light.webp', 86)          # sun, sky, forest, shade of single trees
 image(u8(np.stack([m['far_sun'], m['far_sky'], np.zeros_like(m['far_sun'])], -1)), 'far-light.webp', 90)
 # offset to the nearest trail or road, within 12 m, so its edges stay crisp up close
 w = np.load('/tmp/mt/ways.npz'); cv2.imwrite(out + 'ways.webp', np.dstack([u8(w['road'] * 1.0), u8(np.clip(w['way'][..., 1] / 24 + .5, 0, 1)), u8(np.clip(w['way'][..., 0] / 24 + .5, 0, 1))]), [cv2.IMWRITE_WEBP_QUALITY, 101])

@@ -133,8 +133,8 @@ vec3 foliage(vec3 albedo,vec3 n,vec3 p,float open,float occlusion,float shadow,f
   // Needles glow when the sun is behind them.
   float back=pow(max(dot(-v,sunDir),0.),4.)*.85+max(-l,0.)*.18;
   // Light scatters inside a crown, so its shaded side is never black.
-  vec3 c=albedo*sunColor*s*(front*(.42+.58*occlusion)+back*thin*vec3(1.15,1.2,.55)*occlusion+.13*(.4+.6*occlusion));
-  c+=albedo*mix(bounce*1.5,skyColor*1.25,.5+.5*n.y)*(.25+.75*occlusion)*1.5;
+  vec3 c=albedo*sunColor*s*(front*(.16+1.05*occlusion)+back*thin*vec3(1.15,1.2,.55)*occlusion+.10*(.3+.7*occlusion));
+  c+=albedo*mix(bounce*1.5,skyColor*1.25,.5+.5*n.y)*(.22+.9*occlusion)*1.45;
   c+=vec3(.045,.05,.052)*s*pow(max(dot(n,normalize(v+sunDir)),0.),14.)*occlusion;
   return haze(c,p,cameraPosition);
 }
@@ -214,6 +214,7 @@ export async function addForest(scene, world, maps, shadows, read) {
     // Cells are packed eight across, first row on top. Gradients come from
     // the smooth position inside a cell, so its border never smears.
     const vec2 SHEET=vec2(4096.,6144.);
+    vec3 unfold(vec2 q){q=q*2.-1.;vec3 v=vec3(q,1.-abs(q.x)-abs(q.y));float t=max(-v.z,0.);v.xy-=vec2(v.x>=0.?t:-t,v.y>=0.?t:-t);return normalize(v);}
     vec2 st(vec2 q,vec2 g){q=clamp(q,.006,.994);return (slot+(g+vec2(q.x,1.-q.y))/8.)/vec2(4.,3.);}
     void main(){
       vec2 dx=dFdx(a)*vec2(1.,-1.)/vec2(32.,24.),dy=dFdy(a)*vec2(1.,-1.)/vec2(32.,24.);
@@ -224,12 +225,12 @@ export async function addForest(scene, world, maps, shadows, read) {
         w=w*w;w=w*w*w;w/=w.x+w.y+w.z;
         #define SEE(m,q) textureGrad(m,q,dx,dy)
         vec4 q0=SEE(treeAlpha,A),q1=SEE(treeAlpha,B),q2=SEE(treeAlpha,C);
-        float al=q0.r*w.x+q1.r*w.y+q2.r*w.z,ao=(q0.g*w.x*q0.r+q1.g*w.y*q1.r+q2.g*w.z*q2.r)/max(al,.01);
+        float al=q0.r*w.x+q1.r*w.y+q2.r*w.z;
       #else
         vec2 M=w.x>w.y?(w.x>w.z?A:C):(w.y>w.z?B:C);
         
         #define SEE(m,q) textureGrad(m,q,dx,dy)
-        vec4 q0=SEE(treeAlpha,M);float al=q0.r,ao=q0.g;
+        vec4 q0=SEE(treeAlpha,M);float al=q0.r;
       #endif
       // Mipmaps thin out needles; widen them again as they shrink.
       float mip=max(0.,log2(wide));
@@ -245,11 +246,11 @@ export async function addForest(scene, world, maps, shadows, read) {
         if(fade<1.&&dither(gl_FragCoord.xy)>fade)discard;
       #endif
       #if BLEND
-        float s0=q0.r*w.x,s1=q1.r*w.y,s2=q2.r*w.z,t=max(s0+s1+s2,.001);
+        float s0=q0.r*w.x,s1=q1.r*w.y,s2=q2.r*w.z,t=s0+s1+s2;if(t<.004)discard;
         vec3 col=(SEE(treeColor,A).rgb*s0+SEE(treeColor,B).rgb*s1+SEE(treeColor,C).rgb*s2)/t;
-        vec3 n=(SEE(treeNormal,A).rgb*s0+SEE(treeNormal,B).rgb*s1+SEE(treeNormal,C).rgb*s2)/t*2.-1.;
+        vec3 h0=SEE(treeNormal,A).rgb,h1=SEE(treeNormal,B).rgb,h2=SEE(treeNormal,C).rgb,n=unfold(h0.xy)*s0+unfold(h1.xy)*s1+unfold(h2.xy)*s2;float ao=(h0.z*s0+h1.z*s1+h2.z*s2)/t;
       #else
-        vec3 col=SEE(treeColor,M).rgb,n=SEE(treeNormal,M).rgb*2.-1.;
+        vec3 col=SEE(treeColor,M).rgb,h0=SEE(treeNormal,M).rgb,n=unfold(h0.xy);float ao=h0.z;
       #endif
       n=normalize(turn(n,info.z));
       vec3 site=siteLight(P.xz);
@@ -278,7 +279,7 @@ export async function addForest(scene, world, maps, shadows, read) {
   // --- boughs ------------------------------------------------------------
   const boughVertex = `
     attribute vec4 root,trait;attribute vec4 shape;attribute vec2 leaf;attribute vec4 facing;
-    varying vec3 P,N;varying vec2 st;varying vec4 info;uniform float airTime,nearLimit;
+    varying vec3 P,N;varying vec2 st;varying vec4 info;varying float open;uniform float airTime,nearLimit;
     ${spin}
     void main(){
       float size=root.w;vec3 v=shape.xyz*1.2;
@@ -287,11 +288,11 @@ export async function addForest(scene, world, maps, shadows, read) {
       float flex=shape.w;
       w.xz+=vec2(.8,.6)*(gust*.012*size*v.y*v.y+flex*size*.10*sin(airTime*2.3+trait.x*9.+v.y*31.+v.x*40.)*.16);
       w.y+=flex*size*.018*sin(airTime*1.9+trait.x*5.+v.x*50.+v.z*47.);
-      P=root.xyz+w;N=turn(facing.xyz,trait.x);st=leaf;info=vec4(trait.z,trait.w,v.y,flex);
+      P=root.xyz+w;N=turn(facing.xyz,trait.x);st=leaf;open=facing.w;info=vec4(trait.z,trait.w,v.y,flex);
       gl_Position=projectionMatrix*viewMatrix*vec4(P,1.);
     }`
   const boughFragment = (depth) => `
-    varying vec3 P,N;varying vec2 st;varying vec4 info;uniform sampler2D boughColor,boughAlpha;uniform float nearLimit;
+    varying vec3 P,N;varying vec2 st;varying vec4 info;varying float open;uniform sampler2D boughColor,boughAlpha;uniform float nearLimit;
     ${depth ? '' : airGLSL + shadows.glsl + look}
     void main(){
       vec4 q=texture2D(boughAlpha,st);float al=q.r;
@@ -318,9 +319,8 @@ export async function addForest(scene, world, maps, shadows, read) {
       vec3 col=texture2D(boughColor,st).rgb;
       vec3 site=siteLight(P.xz);
       float deep=mix(1.,smoothstep(-.35,.75,info.z),site.z*.8);
-      float inner=info.w>0.?smoothstep(.0,.35,info.w)*.62+.38:.55;
       float shadow=ridgeShade(P,n,d);
-      gl_FragColor=vec4(foliage(col,n,P,info.x,q.g*inner*deep,shadow,fract(floor(info.y)/255.),1.),al);
+      gl_FragColor=vec4(foliage(col,n,P,info.x,open*deep,shadow,fract(floor(info.y)/255.),1.),al);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>`
       }
