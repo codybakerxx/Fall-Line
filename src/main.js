@@ -17,6 +17,7 @@ import { addWater } from './water.js'
 import { addForest } from './forest.js'
 import { addCrags } from './crags.js'
 import { addResort } from './resort.js'
+import { createSplash } from './splash.js'
 import { addStream } from './stream.js'
 import { addTurf } from './turf.js'
 import { createPilot } from './pilot.js'
@@ -92,7 +93,7 @@ let impact = null,
   thudAt = 0
 const impactEye = new T.Vector3()
 const startEye = new T.Vector3()
-const mist = new T.Group()
+let mist
 let stuntTouch = null
 let mode = 'loading',
   elapsed = 0,
@@ -691,69 +692,7 @@ function observeImpact(dt) {
   if (mist.visible) animateSplash(impact.time - mist.userData.start)
   drawWorld(point, elapsed)
 }
-// Water thrown up by a landing: soft droplets in a crown and a jet, over a
-// spreading ring of foam. Everything follows from its age, so replays match.
-const DROPS = 520
-function createSplash() {
-  const g = new T.BufferGeometry(),
-    seed = new Float32Array(DROPS * 4)
-  for (let i = 0; i < DROPS; i++) {
-    const jet = i % 4 === 0
-    seed[i * 4] = i * 2.39996
-    seed[i * 4 + 1] = jet ? 0.2 + ((i * 37) % 71) / 90 : 1.6 + ((i * 53) % 97) / 38
-    seed[i * 4 + 2] = jet ? 4 + ((i * 29) % 83) / 17 : 2 + ((i * 41) % 89) / 24
-    seed[i * 4 + 3] = 0.4 + ((i * 61) % 67) / 67
-  }
-  g.setAttribute('position', new T.BufferAttribute(new Float32Array(DROPS * 3), 3))
-  g.setAttribute('seed', new T.BufferAttribute(seed, 4))
-  const uniforms = { age: { value: 0 }, tall: { value: 1 } }
-  const spray = new T.Points(
-    g,
-    new T.ShaderMaterial({
-      uniforms,
-      transparent: true,
-      depthWrite: false,
-      vertexShader: `attribute vec4 seed;uniform float age,tall;varying float a;
-        void main(){float t=age;vec3 p=vec3(cos(seed.x)*seed.y*t,seed.z*t-4.9*t*t,sin(seed.x)*seed.y*t);
-        a=step(0.,p.y+.05)*(1.-smoothstep(.25,1.5,t))*(.35+.5*seed.w);
-        vec4 v=modelViewMatrix*vec4(p,1.);gl_Position=projectionMatrix*v;
-        gl_PointSize=clamp((.05+.16*seed.w)*(1.+t*1.6)*tall/max(-v.z,.3),1.5,90.);}`,
-      fragmentShader:
-        'varying float a;void main(){float r=length(gl_PointCoord-.5)*2.;gl_FragColor=vec4(vec3(.80,.87,.90),a*(1.-smoothstep(.1,1.,r)));}',
-    }),
-  )
-  spray.frustumCulled = false
-  const ring = new T.Mesh(
-    new T.PlaneGeometry(2, 2),
-    new T.ShaderMaterial({
-      uniforms: { age: uniforms.age, drift: air.drift },
-      transparent: true,
-      depthWrite: false,
-      vertexShader: 'varying vec2 q;void main(){q=position.xy;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-      fragmentShader: `varying vec2 q;uniform float age;uniform sampler2D drift;
-        void main(){float r=length(q),n=texture2D(drift,q*.35).a,m=texture2D(drift,q*.9+.3).b;
-        float foam=smoothstep(.52,.74,n*.6+m*.55)*(1.-smoothstep(.35,.95,r));
-        float crest=exp(-pow((r-.80)/.05,2.))*.5+exp(-pow((r-.58)/.04,2.))*.25;
-        gl_FragColor=vec4(vec3(.74,.82,.85),(foam*.8+crest*(.4+.8*n))*(1.-smoothstep(.5,3.2,age)));}`,
-    }),
-  )
-  ring.rotation.x = -Math.PI / 2
-  ring.renderOrder = 3
-  spray.renderOrder = 6
-  mist.add(ring, spray)
-  mist.visible = false
-  scene.add(mist)
-}
-function animateSplash(t) {
-  if (t > 3.2) {
-    mist.visible = false
-    return
-  }
-  const [ring, spray] = mist.children
-  spray.material.uniforms.age.value = Math.max(0, t)
-  spray.material.uniforms.tall.value = canvas.height * 0.5 * camera.projectionMatrix.elements[5]
-  ring.scale.setScalar(0.8 + 3.1 * Math.sqrt(Math.max(0, t)))
-}
+const animateSplash = (t) => mist.userData.animate(t)
 // A short salute for flying through a hole in the rock.
 let cheered = 0
 function cheer() {
@@ -1389,7 +1328,8 @@ async function start() {
   sunlight.position.copy(sun)
   scene.add(skylight, sunlight)
   const loading = createPilot(tier)
-  createSplash()
+  mist = createSplash(tier < 2)
+  scene.add(mist)
   // Preload physics in parallel so the large WASM module never stalls an exit.
   const ready = import('./impact.js')
     .then(async (m) => {

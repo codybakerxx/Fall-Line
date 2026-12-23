@@ -51,6 +51,10 @@ export function addWater(scene, world, maps, sky) {
       float gust=.35+1.1*smoothstep(.35,.72,texture2D(drift,p/1700.+t*.0011).r);
       vec2 s=((a.xy*2.-1.)*.085+(b.xy*2.-1.)*.075+(c.xy*2.-1.)*.055+(g.xy*2.-1.)*.03)*gust;
       float lost=(max(a.z-dot(a.xy*2.-1.,a.xy*2.-1.)*.5,0.)*.0072+max(b.z-dot(b.xy*2.-1.,b.xy*2.-1.)*.5,0.)*.0056+max(c.z-dot(c.xy*2.-1.,c.xy*2.-1.)*.5,0.)*.0030)*gust*gust;
+      // Close to the surface, cat's-paws break the reflections and the sun.
+      float fine=1.-smoothstep(25.,140.,L);
+      if(fine>0.){vec2 w=vec2(texture2D(waves,mat2(.8,.6,-.6,.8)*p/2.3+t*vec2(.13,.09)).x,texture2D(waves,mat2(.6,-.8,.8,.6)*p/2.9+t*vec2(-.10,.12)).y)*2.-1.,k=texture2D(waves,mat2(.3,.95,-.95,.3)*p/.83+t*vec2(.21,-.17)).xy*2.-1.;
+        s+=(w*.11+k*.085*(1.-smoothstep(8.,45.,L)))*fine*gust;}
       float shore=smoothstep(0.,-3.,bed);s*=.35+.65*shore;s*=mix(1.,.45,smoothstep(150.,2500.,L));
       vec3 n=normalize(vec3(-s.x,1.,-s.y));
       float nv=max(dot(n,-v),.02);
