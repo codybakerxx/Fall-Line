@@ -37,7 +37,7 @@ export function planStream(points, world) {
       const ground = world.height(vx, vz)
       // Near the edges the water meets the bank; it never floats beside it.
       const y = Math.max(heights[i], ground + 0.06) * (Math.abs(u) > 0.9 ? 0 : 1) + (Math.abs(u) > 0.9 ? ground - 0.25 : 0)
-      p.push(vx, Math.abs(u) > 0.9 ? Math.min(y, heights[i] + 0.9) : Math.min(y, heights[i] + 1.4) + (u ? 0.04 : 0.1), vz)
+      p.push(vx, Math.abs(u) > 0.9 ? Math.min(y, heights[i] + 0.5) : Math.min(y, heights[i] + 0.5) + (u ? 0.04 : 0.1), vz)
       skin.push(u, time, Math.min(1, Math.max(0, drop)), half)
     }
     if (i)

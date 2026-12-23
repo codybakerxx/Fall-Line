@@ -41,7 +41,7 @@ test('Body incidence follows the dive and the subsequent flare trades that speed
 })
 
 function runningExit() {
-  const r = new Run({ height: (x, z) => (z > 0 ? 1000 : 0) })
+  const r = new Run({ height: (x, z) => (z > 6 ? 1000 : 0) })
   for (let i = 0; i < 100; i++) r.step(dt, { forward: 1, run: true })
   assert.ok(r.ready && r.walk > 0.95)
   const last = [r.x, r.y, r.z, r.yaw, r.walk]

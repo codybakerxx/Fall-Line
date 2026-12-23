@@ -15,6 +15,7 @@ dp, _, tp = near(C['line']); dg, _, tg = near(C['gully']); dr, _, tr = near(C['r
 f1, f2, f3, f4 = (fbm(gx, gz, w, 5, .55, 100 + i) for i, w in enumerate((900, 260, 70, 22)))
 trail = np.full((n, n), 1e6)
 for t in trails: trail = np.minimum(trail, near(curve([(x, z, 0) for x, z in t]))[0])
+trail = np.maximum(trail, 24); trail = np.minimum(trail, np.min([close(curve([(x, z, 0) for x, z in t], 1.0), 24)[0] for t in trails], 0))
 def offset(lines):
     """Vector to the nearest point of a path. It is straight across the path, so
     five-metre samples still draw a crisp two-metre trail."""
@@ -29,7 +30,7 @@ def seg(a, b):
     return np.hypot(gx - ax - (bx - ax) * t, gz - az - (bz - az) * t)
 lane = np.minimum(seg(lift[0], lift[1]), seg(lift[1], lift[2]))
 pad = np.min([np.hypot(gx - x, gz - z) - r for x, z, r, _ in pads.values()], 0)
-road = near(curve([(x, z, 0) for x, z in [(-900, -4800), (-600, -4790), (-300, -4745), (-60, -4690), (150, -4735), (330, -4730), (470, -4600), (520, -4560)]]))[0]
+road = close(curve([(x, z, 0) for x, z in [(-900, -4800), (-600, -4790), (-300, -4745), (-60, -4690), (150, -4735), (330, -4730), (470, -4600), (520, -4560)]], 1.0), 60)[0]
 north = gyb / np.maximum(slopeb, .05)                                   # faces away from the sun side
 
 # Cover, from strongest claim to weakest.

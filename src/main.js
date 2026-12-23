@@ -1136,7 +1136,7 @@ function drawWorld(point, time, speed = impact ? 0 : run.speed) {
   const lift = smooth(40, 400, point.y - floor(point.x, point.z))
   sunlight.intensity = 3.3 * mix(light, 1, lift)
   // Eyes open up under the trees and in the gorge, and close again slowly.
-  const want = 0.66 * mix(2.05, 1, Math.max(light, smooth(18, 90, point.y - floor(point.x, point.z))))
+  const want = 0.66 * mix(1.55, 1, Math.max(light, smooth(18, 90, point.y - floor(point.x, point.z))))
   adapted = Math.abs(time - adaptedAt) > 0.5 || !adapted ? want : mix(adapted, want, 1 - Math.exp(-Math.abs(time - adaptedAt) * 1.8))
   adaptedAt = time
   renderer.toneMappingExposure = adapted

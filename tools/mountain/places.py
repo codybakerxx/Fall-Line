@@ -16,13 +16,14 @@ for a, b in zip(lift, lift[1:]):
     ts = [0.]
     for k in range(1, n):
         c = np.arange((k - .32) / n, (k + .32) / n, .004); score = [np.interp(t, s, g) - .5 * (np.interp(t - .05, s, g) + np.interp(t + .05, s, g)) for t in c]; ts.append(float(c[int(np.argmax(score))]))
-    ts.append(1.); towers = []
+    # A mast just outside each hall tips the ropes over the edge of its terrace.
+    ts = [0., 40 / L] + [t for t in ts[1:] if 95 / L < t < 1 - 95 / L] + [1 - 40 / L, 1.]; towers = []
     for t in ts:
-        x, z = a + (b - a) * t; towers.append([r1(x), r1(np.interp(t, s, g)), r1(z), 7.5 if t in (0., 1.) else 15.0])
-    for _ in range(60):                                            # raise towers until every rope clears 9 m
+        x, z = a + (b - a) * t; towers.append([r1(x), r1(np.interp(t, s, g)), r1(z), 7.5 if t in (0., 1.) else 9.0 if min(t, 1 - t) * L < 50 else 15.0])
+    for _ in range(120):                                            # raise towers until every rope clears 9 m
         for i in range(len(towers) - 1):
             p, q = towers[i], towers[i + 1]; d = np.hypot(q[0] - p[0], q[2] - p[2])
-            for w in np.linspace(.04, .96, 24):
+            for w in np.linspace(.008, .992, 60):
                 x, z = p[0] + (q[0] - p[0]) * w, p[2] + (q[2] - p[2]) * w; y = (p[1] + p[3]) * (1 - w) + (q[1] + q[3]) * w - .022 * d * 4 * w * (1 - w)
                 if y - at(H, x, z) < 9.5:
                     if p[3] > 7.5 and p[3] < 44: p[3] += .5 * (1 - w)

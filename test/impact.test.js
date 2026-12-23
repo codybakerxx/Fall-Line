@@ -5,9 +5,8 @@ import { Vector3 } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { Impact, preparePhysics } from '../src/impact.js'
 import { createPilot } from '../src/pilot.js'
-import { terrain } from '../src/world.js'
+import { scenery, world } from './mountain.js'
 
-const world = terrain(true)
 await preparePhysics()
 
 // Node has no browser origin for relative URLs. Only replace transport, so
@@ -80,7 +79,7 @@ async function crash(t, z) {
 }
 
 test('high-speed terrain impact tumbles without tunnelling or breaking the rig', async (t) => {
-  const result = await crash(t, -2300)
+  const result = await crash(t, -4700)
   assert.ok(result.tumble > Math.PI / 2)
   assert.ok(result.clearance > -0.05)
   assert.equal(result.water, false)
@@ -88,7 +87,7 @@ test('high-speed terrain impact tumbles without tunnelling or breaking the rig',
 })
 
 test('fjord entry decelerates, submerges and resurfaces under buoyancy', async (t) => {
-  const result = await crash(t, -1000)
+  const result = await crash(t, -5300)
   assert.equal(result.water, true)
   assert.equal(result.splashes, 1)
   assert.ok(result.speedAtHalfSecond < 5)
@@ -96,33 +95,33 @@ test('fjord entry decelerates, submerges and resurfaces under buoyancy', async (
   assert.ok(Math.abs(result.y) < 0.25)
 })
 
-test('a moving carriage deflects the pilot sideways at the viaduct', async (t) => {
-  const { Scene } = await import('three')
-  const { addBridge } = await import('../src/bridge.js')
-  const bridge = addBridge(new Scene(), world)
-  // The first car is centred on x = -1350 at this instant.
-  bridge.update(510 / 18)
-  const pilot = await loadPilot(t)
-  const run = {
-    world,
-    x: -1350,
-    y: 418.4,
-    z: -1198,
-    f: { speed: 42, vy: -5, yaw: 0 },
-    speed: Math.hypot(42, 5),
-  }
-  pilot.root.position.set(run.x, run.y, run.z)
+test('a strike on the leg of an arch stops the pilot at the rock face', async (t) => {
+  const { stone } = await scenery(0),
+    arch = stone.arches[0],
+    pilot = await loadPilot(t)
+  // Straight at the left leg, from ten metres in front of the rock.
+  const u = arch.shape.half[0] * 0.62 * arch.scale
+  const at = (w) => [arch.x + arch.cos * u + arch.sin * w, arch.z - arch.sin * u + arch.cos * w]
+  let w = -40
+  const y = arch.y + 11
+  while (!stone.solid(at(w)[0], y, at(w)[1])) w += 0.1
+  assert.ok(w < 10, 'found the face')
+  const [x, z] = at(w - 0.4),
+    yaw = Math.atan2(arch.sin, -arch.cos)
+  const run = { world, x, y, z, f: { speed: 42, vy: -5, yaw }, speed: Math.hypot(42, 5) }
+  pilot.root.position.set(x, y, z)
+  pilot.root.rotation.set(-0.1, -yaw, 0, 'YXZ')
   pilot.update({ flight: 1, spread: 1 })
-  const impact = new Impact(pilot, run, [bridge])
+  const impact = new Impact(pilot, run, [stone])
   t.after(() => impact.dispose())
-  let hitX = 0
-  for (let i = 0; i < 45; i++) {
+  for (let i = 0; i < 90; i++) {
     impact.advance(1 / 60)
-    hitX = Math.max(hitX, impact.center.x - run.x)
-    assert.ok(impact.center.z > -1199, 'carriage blocks forward travel')
-    assert.ok(impact.center.toArray().every(Number.isFinite))
+    const c = impact.center,
+      deep = (c.x - x) * arch.sin + (c.z - z) * arch.cos
+    assert.ok(deep < 4, 'went through the rock')
+    assert.ok(c.toArray().every(Number.isFinite))
   }
-  assert.ok(hitX > 0.1, 'moving train transfers lateral momentum')
+  assert.ok(impact.center.y < y, 'slides down the face')
 })
 
 test('banked cliff strike keeps the leading glove outside the rock and every joint attached', async (t) => {
@@ -157,16 +156,16 @@ test('banked cliff strike keeps the leading glove outside the rock and every joi
 test('replay callbacks see identical fixed-step motion across variable render intervals', async (t) => {
   const pilot = await loadPilot(t)
   function trace(intervals) {
-    const y = world.height(0, -2300) + 0.38
+    const y = world.height(0, -4700) + 0.38
     const f = { speed: 53, vy: -34, yaw: 0 }
-    pilot.root.position.set(0, y, -2300)
+    pilot.root.position.set(0, y, -4700)
     pilot.root.rotation.set(-0.36, 0, -0.19, 'YXZ')
     pilot.update({ flight: 1, spread: 1, bank: 0.19 })
     const impact = new Impact(pilot, {
       world,
       x: 0,
       y,
-      z: -2300,
+      z: -4700,
       f,
       speed: Math.hypot(f.speed, f.vy),
     })

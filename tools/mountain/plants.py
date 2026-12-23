@@ -37,6 +37,7 @@ for step, box in ((6.4, (-1500, 1500, -4900, -900)), (10.5, (-5000, 5000, -6800,
     low = scrub[ok] * .55 > np.maximum(ss(.12, .75, w) * .93, lone[ok]); size = np.where(low, rng.uniform(.8, 2.3, x.size) * (1 - .3 * top), size); kind = np.where(low, np.where(rng.random(x.size) < .7, 2, 0), kind)
     sets.append(np.stack([x, z, np.clip(size, .8, 38), kind, at(m['open_sun'], x, z)], 1))
 trees = np.vstack(sets)
+trees = trees[(at(m['trail'], trees[:, 0], trees[:, 1]) > 2.4 + .19 * trees[:, 2]) & (at(m['lane'], trees[:, 0], trees[:, 1]) > 6 + .20 * trees[:, 2])]        # boughs keep off the trails and the ropes
 # Keep the holes in the rock open, front and back, and the houses clear.
 for name, X, Y, Z, yaw, sc, _, flip in json.load(open('public/world/stone.json'))['formations']:
     wide, long = dict(grand=(24, 62), twin=(36, 62), mid=(17, 48), eye=(15, 44), gate=(26, 80), bridge=(30, 60), spire=(9, 12), fin=(13, 13))[name]; dx, dz = trees[:, 0] - X, trees[:, 1] - Z

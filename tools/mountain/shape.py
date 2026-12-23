@@ -88,6 +88,11 @@ def fbm(x, z, wave, octaves=5, gain=0.5, seed=0, ridged=False):
         x, z = (x * c - z * s) * 2.03 + 5.2, (x * s + z * c) * 2.03 + 1.7
     return out / tot
 
+def close(c, reach, n=N):
+    """near(), measured cell by cell for narrow things such as a trail. Cells out of reach get reach."""
+    from scipy.spatial import cKDTree
+    s = SPAN / n; gx, gz = np.meshgrid(X0 + (np.arange(n) + .5) * s, Z0 + (np.arange(n) + .5) * s); d, k = cKDTree(c[:, :2]).query(np.stack([gx.ravel(), gz.ravel()], 1), workers=2, distance_upper_bound=reach)
+    k = np.minimum(k, len(c) - 1); return np.minimum(d, reach).reshape(n, n), c[k, 2].reshape(n, n)
 ss = lambda a, b, v: (lambda t: t * t * (3 - 2 * t))(np.clip((v - a) / (b - a), 0, 1))
 
 def near(c, n=N):
@@ -273,10 +278,10 @@ def author(h, gx, gz, cell, n, dg, tg, dp, tp, C):
     h += (np.minimum(base, h) - h) * drop * reach
     # Trails: a shallow bench cut across the slope.
     for t in trails:
-        c = curve([(x, z, 0) for x, z in t]); k = to_px(c[:, 0], c[:, 1], n)
+        c = curve([(x, z, 0) for x, z in t], 1.5); k = to_px(c[:, 0], c[:, 1], n)
         prof = cv2.remap(h.astype(np.float32), k[0].astype(np.float32)[None] - .5, k[1].astype(np.float32)[None] - .5, cv2.INTER_LINEAR)[0]
-        c[:, 2] = gaussian_filter(prof, 9)
-        d, y, _ = near(c, n); h += (y - h) * (1 - ss(3.5, 13, d)) * .85
+        c[:, 2] = gaussian_filter(prof, 24)
+        d, y = close(c, 16, n); h += (y - h) * (1 - ss(3.5, 13, d)) * .85
     # The stream finds the lowest thread of its gully and cuts itself a bed
     # that only ever falls, so the water drawn in it never runs uphill.
     from scipy.ndimage import gaussian_filter1d
@@ -286,9 +291,9 @@ def author(h, gx, gz, cell, n, dg, tg, dp, tp, C):
     for i in range(1, len(g)): step = best[None, :] + 1.6 * np.abs(off[:, None] - off[None, :]); k = step.argmin(1); back.append(k); best = step.min(1) + cost[i]
     k = int(best.argmin()); path = [k]
     for b in back[::-1]: k = int(b[k]); path.append(k)
-    s = g + nn * gaussian_filter1d(off[path[::-1]], 3.0)[:, None]; y = at(s); s, y = s[y > -1.5], y[y > -1.5]; bed = np.minimum.accumulate(y - .8 * np.linspace(0, 1, len(y))) - .7
+    s = g + nn * gaussian_filter1d(off[path[::-1]], 3.0)[:, None]; y = at(s); s, y = s[y > -1.5], y[y > -1.5]; bed = np.minimum.accumulate(y - .8 * np.linspace(0, 1, len(y))) - 1.3
     half = 1.2 + 2.9 * np.linspace(0, 1, len(s)) ** .8 * (1 + .18 * np.sin(np.arange(len(s)) * .23)); np.savez('/tmp/mt/stream.npz', s=s, half=half)
-    d, y, t = near(np.column_stack([s, bed]), n); from scipy.spatial import cKDTree; m = d < 26; q = np.stack([gx[m], gz[m]], 1); dd, kk = cKDTree(s).query(q); w = half[kk] + 1.2
+    d, y, t = near(np.column_stack([s, bed]), n); from scipy.spatial import cKDTree; m = d < 26; q = np.stack([gx[m], gz[m]], 1); dd, kk = cKDTree(s).query(q); w = half[kk] + 2.4
     h[m] = np.minimum(h[m], bed[kk] + np.maximum(dd - w, 0) * .62 + np.maximum(dd - w - 6, 0) ** 2 * .06)
     # A farmed terrace along the water.
     ds, _, _ = near(C['shore'], n)
@@ -300,6 +305,12 @@ def author(h, gx, gz, cell, n, dg, tg, dp, tp, C):
         y = max(2.4, np.median(h[m]))
         if name == 'field': y = 13.0
         h += (y - h) * (1 - ss(rad, rad + blend, d))
+    # Cabins leave a station low, so the hill is cut back where the ropes run out.
+    stops = [pads[k][:2] for k in ('top', 'mid', 'valley')]; floor_ = [float(np.median(h[np.hypot(gx - x, gz - z) < 12])) for x, z in stops]
+    for a, b, down in ((0, 1, True), (1, 2, True), (1, 0, False), (2, 1, False)):
+        (ax, az), (bx, bz) = stops[a], stops[b]; L = np.hypot(bx - ax, bz - az); ux, uz = (bx - ax) / L, (bz - az) / L; u, v = (gx - ax) * ux + (gz - az) * uz, np.abs(-(gx - ax) * uz + (gz - az) * ux)
+        grade = -.03 if down else .62 * (floor_[b] - floor_[a]) / L; top = floor_[a] + .3 + grade * np.maximum(u, 0) + np.maximum(v - 9, 0) * .62 + np.maximum(u - 95, 0) * .5
+        k = (u > 0) & (u < 190) & (v < 60); h[k] = np.minimum(h[k], top[k])
     return h
 
 if __name__ == '__main__':
