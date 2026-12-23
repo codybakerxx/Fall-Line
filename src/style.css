@@ -698,10 +698,14 @@ kbd {
   }
   .touchDevice #hint,
   #hint {
-    bottom: calc(var(--bottom) + 6px);
+    bottom: calc(var(--bottom) + 38px);
     font-size: 0.79rem;
     max-width: 50%;
     padding: 8px 14px;
+  }
+  /* The key list can wrap to a second row here. */
+  .compact:not(.touchDevice) #hint {
+    bottom: calc(var(--bottom) + 69px);
   }
   #stats strong {
     font-size: 1.8rem;
@@ -1025,6 +1029,7 @@ button:focus-visible {
 }
 .compact #help {
   flex-wrap: wrap;
+  row-gap: 5px;
 }
 .compact #counter {
   font-size: 10px;
