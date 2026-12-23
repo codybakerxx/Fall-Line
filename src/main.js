@@ -98,6 +98,8 @@ let last = 0,
   frozen = false,
   fps = 0,
   frames = 0
+// The test build starts with the clock stopped. See testControls below.
+let held = import.meta.env.MODE === 'harness'
 let quality = 1,
   cap = [1.35, 1.55, 1.85, 2.2][tier]
 const pos = new T.Vector3(),
@@ -931,6 +933,11 @@ function hud(clearance) {
     setText(label.lastElementChild, fmt(dist) + ' m')
   }
 }
+// Camera easing that carries over from one frame to the next.
+function follow(dt) {
+  look.update(dt)
+  zoom = mix(zoom, smooth(16, 104, run.speed), 1 - Math.exp(-3.1 * dt))
+}
 function render(dt, clearance = aboveLedges(run.x, run.y, run.z)) {
   if (impact) {
     observeImpact(dt)
@@ -964,7 +971,7 @@ function render(dt, clearance = aboveLedges(run.x, run.y, run.z)) {
     chute,
     crashed: run.mode === 'crashed',
   })
-  look.update(dt)
+  follow(dt)
   const introSwing = home ? Math.sin(elapsed * 0.133) * 0.027 : 0
   const yaw = run.yaw + look.yaw + introSwing - (home ? 0.18 * narrow : 0)
   const dy = home
@@ -973,7 +980,6 @@ function render(dt, clearance = aboveLedges(run.x, run.y, run.z)) {
       pitch * (head ? 0.91 : 0.71 + 0.18 * smooth(0.2, 1.15, -pitch)) -
       0.105 * fly +
       look.pitch
-  zoom = mix(zoom, smooth(16, 104, run.speed), 1 - Math.exp(-3.1 * dt))
   camera.fov = home ? 66 + 9 * narrow : (head ? 79 : 63) + zoom * 19 + 14 * narrow
   camera.updateProjectionMatrix()
   if (head && !home) {
@@ -1030,36 +1036,41 @@ function drawWorld(point, time, speed = impact ? 0 : run.speed) {
   shadows.draw(point)
   lens.render(smooth(26, 104, speed))
 }
+function showReplay(dt) {
+  const frame = player.update(dt, camera, pilot, floor, rockContact, aboveLedges)
+  if (!frame) return
+  mist.visible = !!tape.splash && frame.t >= tape.splash.t
+  if (mist.visible) {
+    mist.position.set(tape.splash.x, 0.035, tape.splash.z)
+    animateSplash(frame.t - tape.splash.t)
+  }
+  drawWorld(pilot.root.position, frame.clock, frame.speed)
+}
+function simulate(dt) {
+  // Keep world motion (especially the train) on the same clock as the pilot.
+  if (impact) {
+    const before = impact.time
+    tick(dt)
+    elapsed += impact.time - before
+  } else {
+    elapsed += dt
+    if (mode === 'play') tick(dt)
+  }
+}
 function loop(now) {
   requestAnimationFrame(loop)
-  if (document.hidden || lost) return
+  if (document.hidden || lost || held) return
   const raw = (now - last) * 0.001,
     dt = clamp(raw, 0, 0.15)
   last = now
   pollPad(dt)
   if (mode === 'replay') {
-    const frame = player.update(dt, camera, pilot, floor, rockContact, aboveLedges)
-    if (frame) {
-      mist.visible = !!tape.splash && frame.t >= tape.splash.t
-      if (mist.visible) {
-        mist.position.set(tape.splash.x, 0.035, tape.splash.z)
-        animateSplash(frame.t - tape.splash.t)
-      }
-      drawWorld(pilot.root.position, frame.clock, frame.speed)
-    }
+    showReplay(dt)
     return
   }
   let clearance
   if (mode === 'play' || mode === 'home') {
-    // Keep world motion (especially the train) on the same clock as the pilot.
-    if (impact) {
-      const before = impact.time
-      tick(dt)
-      elapsed += impact.time - before
-    } else {
-      elapsed += dt
-      if (mode === 'play') tick(dt)
-    }
+    simulate(dt)
     clearance = aboveLedges(run.x, run.y, run.z)
     sound.update(impact?.speed ?? run.speed, run.f ? 0 : run.walk, mode === 'play', dt, {
       roll: run.f?.roll || 0,
@@ -1108,6 +1119,59 @@ function loop(now) {
   } else if (frozen) return
   else frozen = true
   render(dt, clearance)
+}
+// Lets tools/play.mjs fly the real game without drawing every frame. Only
+// `vite build --mode harness` includes this. The public build drops it, and
+// tools/check-cloudflare.mjs stops a release that still contains it.
+function testControls() {
+  const state = () => ({
+    screen: mode,
+    site: starts[run.index].name,
+    phase: run.mode,
+    ready: run.ready,
+    x: run.x,
+    y: run.y,
+    z: run.z,
+    kmh: run.speed * 3.6,
+    clearance: aboveLedges(run.x, run.y, run.z),
+    reason: run.reason,
+    clock: elapsed,
+    airtime: run.f?.time ?? 0,
+    climb: run.f?.vy ?? 0,
+    tuck: run.f?.tuck ?? 0,
+    stunt: run.f?.stunt || '',
+    inverted: !!run.f?.inverted,
+    canopy: run.f?.chute ?? 0,
+    impact: impact ? impact.time : null,
+    recorded: tape.duration,
+  })
+  return {
+    state,
+    hold(on) {
+      held = on
+      last = performance.now()
+    },
+    // Step at 60 Hz with whatever keys or touches are held. Stops early when
+    // `until` accepts the state, or when a menu or result screen opens.
+    advance(seconds, until) {
+      const dt = 1 / 60
+      for (let i = Math.round(seconds / dt); i > 0; i--) {
+        if (mode !== 'play' && mode !== 'home') break
+        simulate(dt)
+        bridge.update(elapsed)
+        if (!impact) follow(dt)
+        if (until?.(state())) break
+      }
+      return state()
+    },
+    draw() {
+      shadows.invalidate()
+      if (mode === 'replay') {
+        player.redraw()
+        showReplay(0)
+      } else render(impact ? 1 : 0)
+    },
+  }
 }
 async function start() {
   renderer = new T.WebGLRenderer({
@@ -1214,6 +1278,7 @@ async function start() {
   render(0)
   last = performance.now()
   requestAnimationFrame(loop)
+  if (import.meta.env.MODE === 'harness') window.fallLineTest = testControls()
 }
 $('recover').onclick = () => {
   presetURL.searchParams.set('detail', 0)
