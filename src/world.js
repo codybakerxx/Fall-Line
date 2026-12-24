@@ -64,7 +64,7 @@ export const starts = [
   { name: 'Glacier', route: 'On foot · blue ice, the tunnel starts here', x: -3888, z: 336, yaw: -0.02, foot: true },
   { name: 'Blue hall', route: 'On foot · deep in the ice, where the tunnels meet', x: -3936, z: -1385, yaw: 0, foot: true, inside: true },
   { name: 'Ski lift', route: 'On foot · chairs, skiers and cabins', x: -3382, z: -3010, yaw: -0.1, foot: true },
-  { name: 'White forest', route: 'On foot · firs under deep snow', x: -3239, z: -1536, yaw: 0.5, foot: true },
+  { name: 'White forest', route: 'On foot · firs under deep snow', x: -3221, z: -1512, yaw: 0.5, foot: true },
   { name: 'Frozen falls', route: 'On foot · at the bottom of the frost gorge', x: -4706, z: -1652, yaw: 0, foot: true },
   { name: 'Snow field', route: 'On foot · landing target by the bay', x: -3420, z: -4290, yaw: 0, foot: true },
   { name: 'White sky', route: 'Out of a plane, 1,500 m over the crest', x: -3860, z: 1900, yaw: 0, air: 1500 },

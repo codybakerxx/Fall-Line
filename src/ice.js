@@ -56,7 +56,7 @@ export function addIce(scene, world, maps, shadows) {
       float snow=max(firn,laid);
       vec3 albedo=ice,site=siteLight(P.xz);
       float shadow=ridgeShade(P,flatN,dist)*cloudShade(P);
-      float sun=smoothstep(.25,.75,D.x)*site.x,direct=sun*max(dot(n,sunDir),0.)*shadow;
+      float sun=D.x*site.x,direct=sun*max(dot(n,sunDir),0.)*shadow;
       // Light that has been through ice arrives blue. The nearer to the snow
       // above, or to an opening, the more of it there is.
       float through=exp(-under/13.),deep=D.z;

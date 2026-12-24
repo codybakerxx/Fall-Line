@@ -39,9 +39,9 @@ export function planChair([[x0, z0], [x1, z1]], height) {
   for (let pass = 0; pass < 60; pass++)
     for (let i = 0; i < n; i++) {
       let low = Infinity
-      for (let u = 0.12; u < 0.9; u += 0.08) {
+      for (let u = 0.1; u < 0.95; u += 0.05) {
         const s = mix(masts[i].s, masts[i + 1].s, u)
-        low = min(low, rope(s) - max(height(x0 + ux * s, z0 + uz * s), height(x0 + ux * s - uz * ARM, z0 + uz * s + ux * ARM)))
+        for (const e of [-ARM, 0, ARM]) low = min(low, rope(s) - height(x0 + ux * s + uz * e, z0 + uz * s - ux * e))
       }
       const want = i === 0 || i === n - 1 ? 5.2 : 8
       if (low < want) for (const m of [masts[i], masts[i + 1]]) if (!m.end) m.y += (want - low) * 0.6
@@ -309,19 +309,23 @@ export function addSlopes(scene, world, { skins, places, size, built }, shadows,
     middle = new T.Vector3(lift.x0 + (lift.ux * lift.L) / 2, 0, lift.z0 + (lift.uz * lift.L) / 2)
   const c = {}
   let shown = true
+  let eye = middle
   function move(time) {
     if (!shown) return
     ;[lift.masts[0], lift.masts.at(-1)].forEach((m, i) => wheels.spot.setXYZW(i, m.x, m.y, m.z, (-time * PACE) / ARM))
     wheels.spot.needsUpdate = true
+    // Nobody can tell a skier from a kilometre away.
+    const n = packs.map(() => 0)
     people.forEach((p, i) => {
       p(time, c)
+      if (hypot(c.x - eye.x, c.z - eye.z) > (low ? 500 : 1000)) return
       const f = packs[i % kinds],
-        k = floor(i / kinds)
+        k = n[i % kinds]++
       f.spot.setXYZW(k, c.x, c.y, c.z, c.yaw)
       f.tilt.setXYZ(k, c.pitch, c.lean, 0)
     })
     packs.forEach((f, k) => {
-      f.mesh.geometry.instanceCount = Math.ceil((people.length - k) / kinds)
+      f.mesh.geometry.instanceCount = n[k]
       f.spot.needsUpdate = f.tilt.needsUpdate = true
     })
   }
@@ -333,9 +337,9 @@ export function addSlopes(scene, world, { skins, places, size, built }, shadows,
     solid: () => false,
     move,
     update(camera, time, point) {
-      const eye = camera.position,
-        away = hypot(eye.x - middle.x, eye.z - middle.z)
-      shown = away < 5200
+      eye = camera.position
+      const away = hypot(eye.x - middle.x, eye.z - middle.z)
+      shown = away < 3600
       for (const f of [row, wheels, chairs, ...packs]) f.mesh.visible = shown
       for (const f of crowd) f.mesh.visible = shown
       if (shown) {

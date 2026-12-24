@@ -361,7 +361,7 @@ function openMap() {
   chart.you.style.setProperty('--turn', run.yaw + 'rad')
   Object.assign(chart.here, { x, z })
   chart.you.classList.toggle('away', chartFrom === 'home')
-  if (chartFrom === 'home') chart.look(0, -2050, 9600)
+  if (chartFrom === 'home') chart.look(0, -1780, 10700)
   else chart.look(x, z, 3400)
 }
 function closeMap() {

@@ -469,7 +469,7 @@ vec2 runSlope(vec2 p){vec2 g=vec2(runAt(p+vec2(2.,0.))-runAt(p-vec2(2.,0.)),runA
       if(gap<6.){
         // The lip of a crevasse: packed, blue in the shade, dark where it drops.
         float lip=1.-smoothstep(.2,4.5,gap+grain*1.6);albedo=mix(albedo,vec3(.42,.58,.70),lip*.55);
-        if(gap<0.){float deep=smoothstep(0.,-3.,gap);albedo=mix(vec3(.16,.33,.45),vec3(.02,.07,.12),deep);ao=.6;}
+        if(gap<0.){float deep=smoothstep(0.,-4.,gap);albedo=mix(vec3(.22,.44,.56),vec3(.10,.31,.45),deep);ao=.95;n=flatN;}
       }
       // Wet gravel where the ground meets the water.
       float wet=1.-smoothstep(.1,1.3,P.y);albedo*=1.-.45*wet;rough=mix(rough,.25,wet);

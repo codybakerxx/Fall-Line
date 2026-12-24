@@ -215,7 +215,7 @@ def pack():
         nonlocal at
         half = np.abs(V).max(0) * 1.001; lods = []; tree = cKDTree(V)
         for t in levels:
-            v, f = decimate(V, F, t); _, k = tree.query(v); n, a = nor[k], ao[k]; q = np.zeros(len(v), dtype=[('p', '<i2', 4), ('n', 'i1', 4)]); q['p'][:, :3] = np.round(v / half * 32767); q['n'][:, :3] = np.round(n * 127); q['n'][:, 3] = np.round(np.clip(a, 0, 1) * 127)
+            v, f = decimate(V, F, t); _, k = tree.query(v); n, a = nor[k], ao[k]; q = np.zeros(len(v), dtype=[('p', '<i2', 4), ('n', 'i1', 4)]); q['p'][:, :3] = np.round(np.clip(v / half, -1, 1) * 32767); q['n'][:, :3] = np.round(n * 127); q['n'][:, 3] = np.round(np.clip(a, 0, 1) * 127)
             ib = f.astype('<u2').tobytes(); ib += b'\0' * (-len(ib) % 4); vb = q.tobytes(); lods.append(dict(v=at, nv=len(v), i=at + len(vb), ni=len(f) * 3)); blob.extend([vb, ib]); at += len(vb) + len(ib)
         e = dict(name=name, half=[round(float(x), 4) for x in half], lods=lods)
         if volume is not None: d, o, s = volume; b = d.astype(np.int8).tobytes(); b += b'\0' * (-len(b) % 4); e['volume'] = dict(at=at, size=list(d.shape), origin=[float(x) for x in o], step=float(s)); blob.append(b); at += len(b)
