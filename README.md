@@ -20,6 +20,7 @@ The other three starts are ready in the menu: **Ridge hut**, **Lift station** an
 - **Land on your feet.** Pull back just before the ground for a smooth landing. He runs it off, hauls in the canopy, packs it and walks on. Come in too fast, or turning hard, and it is a crash.
 - **Hit the target.** The rings by the village pay 100, 80, 60, 40, 20 and 10 points from the middle out. He packs the parachute, then the points come up.
 - **Walk around.** After landing, explore the village and the shore.
+- **Go into the houses.** Every home in the valley and the hut on the ridge has a front door. Tap it, or press the button. Downstairs a fire is burning, upstairs a door leads out to a balcony that looks up at the mountain, and no two households care about the same things.
 - **Ride the gondola.** Walk up the ramp of a station and into an open cabin, or press the button. Look out of the windows, get off at any platform, skip ahead, or jump out halfway.
 
 ## Controls
@@ -35,7 +36,7 @@ Use a mouse, a standard-layout gamepad or the touch controls. When using a contr
 | Jump, flip in the air, dive, then deploy | Space | A | The big button |
 | Dive (anywhere) | X | Right trigger | Dive |
 | Roll | Q | B | Roll |
-| Board the gondola, step out, open a door | E | X | The button above Dive |
+| Board the gondola, step out, open a door | E, or click the door | X | The button above Dive, or tap the door |
 | Bank | A/D | Left stick sideways | Stick sideways |
 | Tuck or pull up | W/S | Left stick up/down | Stick up/down |
 | Rolls in suit or canopy | Hold Shift + A/D | Hold bumper + left/right | Hold Stunt + left/right |

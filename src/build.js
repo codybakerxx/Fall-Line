@@ -1,5 +1,3 @@
-import * as T from 'three'
-
 // Flat-faced building kit: every face carries its colour, a scanned skin and
 // the way the grain runs. One material draws it all.
 // Layers of detail.webp, then two that are made in the shader.
@@ -207,21 +205,20 @@ export class Builder {
   pipe(points, r, color, layer = STEEL, sides = 8) {
     for (let i = 0; i < points.length - 1; i++) this.tube(points[i], points[i + 1], r, r, color, layer, sides)
   }
-  geometry() {
-    const g = new T.BufferGeometry()
-    g.setAttribute('position', new T.Float32BufferAttribute(this.p, 3))
-    g.setAttribute('normal', new T.Float32BufferAttribute(this.n, 3))
-    g.setAttribute('paint', new T.Float32BufferAttribute(this.c, 3))
-    g.setAttribute('skin', new T.Float32BufferAttribute(this.s, 3))
-    g.setIndex(this.p.length / 3 > 65535 ? new T.Uint32BufferAttribute(this.i, 1) : new T.Uint16BufferAttribute(this.i, 1))
-    g.computeBoundingSphere()
-    return g
+  // What a GPU wants, and what a worker can hand over without copying.
+  arrays() {
+    const n = this.p.length / 3
+    return {
+      position: new Float32Array(this.p),
+      normal: new Float32Array(this.n),
+      paint: new Float32Array(this.c),
+      skin: new Float32Array(this.s),
+      index: n > 65535 ? new Uint32Array(this.i) : new Uint16Array(this.i),
+    }
   }
 }
-export const hex = (h) => {
-  const c = new T.Color(h)
-  return [c.r, c.g, c.b]
-}
+const linear = (v) => (v < 0.04045 ? v * 0.0773993808 : Math.pow(v * 0.9478672986 + 0.0521327014, 2.4))
+export const hex = (h) => [h >> 16, (h >> 8) & 255, h & 255].map((v) => linear(v / 255))
 export const wood = [0x6b4a30, 0x5a3c28, 0x7a5a3c, 0x4b3424, 0x8a6a48].map(hex),
   painted = [0x8e2f22, 0xb8a078, 0xd8d2c2, 0x7d8b78, 0xa3762f].map(hex)
 export const steel = hex(0x8d9498),

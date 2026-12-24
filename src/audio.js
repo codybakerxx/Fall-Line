@@ -218,6 +218,17 @@ export class Sound {
       this.burst(0.09 * s, 0.35, 880, 878, 0, 0, true, 0.01)
       this.burst(0.09 * s, 0.4, 660, 658, 0.2, 0, true, 0.01)
       this.burst(0.2 * s, 0.9, 700 * pitch, 240, 0.35, -0.2, false, 0.2)
+    } else if (kind === 'open' || kind === 'shut') {
+      // Latch, a hinge that wants oil, and the leaf in its frame.
+      const shut = kind === 'shut'
+      this.burst(0.3 * s, 0.07, 2300 * pitch, 900, shut ? 0.52 : 0, 0.15, false, 0.003)
+      this.burst(0.16 * s, 0.06, 1500 * pitch, 700, shut ? 0.56 : 0.07, 0.15, false, 0.003)
+      for (let i = 0; i < 5; i++) this.burst(0.028 * s, 0.13, (510 + 60 * i) * vary(0.05), 470 + 55 * i, 0.12 + i * 0.075, 0.1, true, 0.03)
+      this.burst(0.42 * s, 0.2, 300 * pitch, 80, shut ? 0.5 : 0.62, 0, false, 0.006)
+    } else if (kind === 'crack') {
+      // A log settling, or just resin.
+      this.burst(0.11 * s, 0.03 + 0.05 * Math.random(), 1700 + 2600 * Math.random(), 700, 0, Math.random() - 0.5, false, 0.0015)
+      if (Math.random() < 0.12) this.burst(0.16 * s, 0.2, 420 * pitch, 130, 0.01, Math.random() - 0.5, false, 0.01)
     } else if (kind === 'gate') {
       // Two bright notes and air rushing past the ring.
       this.burst(0.2 * s, 0.5, 660, 655, 0, 0, true, 0.006)
@@ -281,6 +292,7 @@ export class Sound {
       spread = 0,
       near = Infinity,
       underwater = false,
+      indoors = 0,
       stuntRate = 0,
       roll = 0,
       loop = 0,
@@ -314,7 +326,7 @@ export class Sound {
     const mod = (param, value, lag = 0.096) => param.setTargetAtTime(value, t, lag)
     mod(this.depth.frequency, underwater ? 395 : Math.min(c.sampleRate * 0.45, 17000), 0.045)
     mod(this.wash.filter.frequency, 155 + 112 * air + 68 * gust)
-    mod(this.wash.gain.gain, (0.083 + 0.92 * air + 0.12 * proximity) * (1 + gust))
+    mod(this.wash.gain.gain, (0.083 + 0.92 * air + 0.12 * proximity) * (1 + gust) * (1 - 0.72 * indoors))
     for (let i = 0; i < 2; i++) {
       const side = i * 2 - 1
       const stream = this.air[i]
@@ -323,7 +335,7 @@ export class Sound {
       mod(stream.filter.frequency, 485 + rush * 2150 + 650 * proximity + 310 * gust)
       mod(
         stream.gain.gain,
-        (0.034 + rush * 0.56 + 0.064 * proximity) * (1 + gust + eddy + side * lean),
+        (0.034 + rush * 0.56 + 0.064 * proximity) * (1 + gust + eddy + side * lean) * (1 - 0.85 * indoors),
         0.096 - 0.052 * spin,
       )
       // Each face of the wing catches the flow in turn. Continuous gain and

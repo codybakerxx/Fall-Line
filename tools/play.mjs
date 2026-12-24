@@ -278,6 +278,83 @@ const scenes = {
     assert.ok(s.y > low + 1600)
     await g.shot('top station')
   },
+  // Up the steps of a house, open the door with a tap, upstairs, balcony.
+  async house(g) {
+    await g.page.goto(g.url.replace(/site=\d/, 'site=3'))
+    await g.page.waitForFunction(() => window.fallLineTest, null, { timeout: 180000 })
+    await g.launchpad()
+    const H = await g.page.evaluate(() => fallLineTest.homes()[4]),
+      c = Math.cos(H.yaw),
+      s = Math.sin(H.yaw),
+      at = (u, v) => [H.x + u * c + v * s, H.z - u * s + v * c]
+    const place = (u, v, tu, tv) =>
+      g.page.evaluate(
+        ([[x, z], [tx, tz]]) => {
+          const yaw = Math.atan2(tx - x, z - tz)
+          fallLineTest.move({ x, z, y: fallLineTest.height(x, z) + 0.96, yaw, rig: yaw, speed: 0 })
+        },
+        [at(u, v), at(tu, tv)],
+      )
+    const face = (u, v) =>
+      g.page.evaluate(([tx, tz]) => {
+        const q = fallLineTest.state(),
+          yaw = Math.atan2(tx - q.x, q.z - tz)
+        fallLineTest.move({ yaw, rig: yaw })
+      }, at(u, v))
+    const go = async (u, v) => {
+      const [x, z] = at(u, v)
+      await face(u, v)
+      await g.hold('KeyW')
+      const q = await g.run(7, `(q) => Math.hypot(q.x - ${x}, q.z - ${z}) < 0.4`)
+      await g.release('KeyW')
+      await g.run(0.35)
+      assert.ok(Math.hypot(q.x - x, q.z - z) < 0.5, 'Could not walk to ' + u + ', ' + v)
+    }
+    const { m, A, B, hw, hd } = H
+    await place(m * (hw + 9), H.doorZ + 2.2, m * hw, H.doorZ)
+    await g.run(0.2)
+    await g.shot('house')
+    await place(m * (hw + 6.5), H.doorZ, m * hw, H.doorZ)
+    await g.hold('KeyW')
+    let q = await g.run(3.2)
+    await g.release('KeyW')
+    q = await g.shot('front door')
+    assert.equal((await g.state()).use, 'Open door')
+    // Put a finger on it.
+    const door = async (kind) => (await g.page.evaluate(() => fallLineTest.doors())).find((d) => d.house === H.i && d.kind === kind)
+    const front = await door(0),
+      [px, py] = await g.page.evaluate((p) => fallLineTest.spot(p), [front.at[0], front.y + 1.5, front.at[1]])
+    await (g.touch ? g.page.touchscreen.tap(px, py) : g.page.mouse.click(px, py))
+    await g.run(0.8)
+    assert.equal((await door(0)).open, 1, 'A tap should open the door')
+    await go(m * (A - 0.9), H.doorZ)
+    assert.equal((await g.state()).house, H.i)
+    await face(-m * 0.6, -B)
+    await g.run(0.3)
+    await g.shot('living room')
+    await face(m * 1.4, B)
+    await g.run(0.3)
+    await g.shot('kitchen')
+    await go(-m * (A - 0.47), -0.72)
+    await go(-m * (A - 0.47), 3.7)
+    q = await g.state()
+    assert.ok(q.y - 0.96 - H.top > 2.6, 'He should be upstairs')
+    await face(m * 1.5, -B)
+    await g.run(0.3)
+    await g.shot('loft')
+    await go(-m * 0.3, B - 0.8)
+    await face(0, hd)
+    await g.run(0.2)
+    await g.page.evaluate(() => fallLineTest.draw())
+    await (g.touch ? g.click('#ride') : g.press('KeyE'))
+    await g.run(0.8)
+    assert.equal((await door(1)).open, 1, 'The balcony door should open')
+    await go(0, hd + 0.45)
+    await face(0, hd + 60)
+    await g.run(0.3)
+    await g.shot('balcony')
+    assert.equal((await g.state()).house, null)
+  },
   // Land short of the target, pack the parachute and walk on.
   async landing(g) {
     await g.takeoff()
