@@ -10,12 +10,14 @@ Call `launch(speed)` with horizontal takeoff speed in metres per second. The jum
 | --- | --- |
 | `turn` | −1 left to +1 right |
 | `pitch` input | −1 dive to +1 pull up or brake |
-| `stunt` input | Hold with a direction once either wing has inflated |
+| `stunt` input | Hold with one of eight directions once either wing has inflated |
 | `deploy` | A single true step latches canopy deployment |
 | `speed`, `vy` | Horizontal speed and vertical velocity in m/s, up positive |
 | `yaw`, `bank`, `pitch` | Radians, positive right turn, right wing down and nose up respectively |
-| `roll`, `loop`, `stuntRate` | Unwrapped roll and somersault angles and active angular velocity in radians and radians per second |
+| `roll`, `loop`, `spin`, `tumble` | Unwrapped roll and somersault angles and their angular velocities. `stuntRate` is the faster of the two |
+| `rollTurn`, `loopTurn` | The turn in progress on each axis: where it began, which way, how fast, and the curve that ends it |
 | `stunt`, `inverted` | Active maneuver name and persistent back-flight state |
+| `tricks`, `chain`, `bestChain` | Whole turns so far, turns without a pause, and the longest such chain |
 | `flight`, `spread`, `chute` | Prone pose, initial wing inflation and canopy inflation, each from 0 to 1 |
 | `tuck` | Smoothed closure of the limbs and wing panels during a dive, 0 to 1 |
 
@@ -43,15 +45,27 @@ Deployment latches on the first request. Inflation blends over 1.8 s and opening
 
 He runs off the speed while the canopy falls in front of him, hauls it in hand over hand and packs it. `run.touch` holds those three stages (`fall`, `pull`, `stow`), and `src/gait.js` and `src/canopy.js` both pose from it. The first footfall on the rings in `src/target.js` sets the score, and the flight ends there.
 
-Use Shift, either bumper or **Stunt** with a direction. Center the stick or release the modifier to rearm. Holding a sprint through launch still means dive. Holding the tornado input through deployment cannot trigger a second trick.
+He runs that off whether or not he hit the target. On the target, `touch.wait` keeps him there once he has packed, and the points come up then.
+
+## Stunts
+
+Hold Shift, either bumper or **Stunt** and push a direction. The turn carries on for as long as the direction is held, then eases out on the next whole turn, so a flick is one roll and holding on is two, three or more without a stop. Moving to another direction starts that trick while the first one finishes, because the two axes turn independently. Holding a sprint through launch still means dive, and a direction held through deployment does not start a trick until it changes.
 
 | Direction | Wingsuit | Open canopy |
 | --- | --- | --- |
-| Left or right | Barrel roll in the chosen direction | Full canopy roll |
-| Back | Half roll, inverting both flight axes until repeated | Backflip |
-| Forward | Sustained spiral dive, winding down to the original side | Front flip |
+| Left or right | Barrel rolls | Canopy rolls |
+| Back | Backflips | Backflips |
+| Forward | Front flips | Front flips |
+| Forward corners | Tornado: a fast spiral dive to that side | Corkscrew: roll and flip together |
+| Back corners | Half roll onto his back, and again to recover. Controls are reversed meanwhile | Corkscrew |
 
-Stunt rotation uses unwrapped angles. Cubic Hermite curves retain the incoming angular velocity and finish at rest. A continuous spiral accelerates with speed. A canopy roll or flip takes 1.5–2.15 s, sinks more while inverted and adds drag. These canopy acrobatics are fictional. The [motion study](motion-study.md) explains the visual references. The canopy and pilot share an attitude and the wing deforms with inputs. There is no line-tension, collapse or entanglement simulation.
+Turns run at 7 to 9 radians a second in the suit and 4 to 5.4 under canopy. Both angles are unwrapped, and cubic Hermite curves take over the turning speed he has. Rolling on edge and going head over heels cost lift and speed. Whole turns within 0.8 seconds of one another count as one chain, and the longest chain is kept with the other records. These canopy acrobatics are fictional. The [motion study](motion-study.md) explains the visual references. The canopy and pilot share an attitude and the wing deforms with inputs. There is no line-tension, collapse or entanglement simulation.
+
+## Jumping, flipping and rolling on foot
+
+`src/run.js` has two more modes on foot. `hop` is a jump: 6.1 m/s up under a pull of 13 m/s², which is about 1.4 m high and just under a second long. One tap in the air is a whole flip in the direction of the stick, timed to finish before the ground. A flip that the ground cuts short becomes the belly flop. `tumble` is a roll that keeps his running speed. A long drop turns a landing into a roll by itself.
+
+The big button runs through them in order: jump, flip, dive. A jump off an edge pushes off as hard as a launch does, and it turns into a flight by itself once there is nothing below. A flip in progress carries on into the flight through `carry` in `src/flight.js`, and the replay starts there.
 
 ## Measurements
 
@@ -64,7 +78,6 @@ These are repeatable game traces at 120 Hz. Each comparison starts after 60 s of
 | Dive for 4 s | 83.6 m/s (301 km/h), previously 57.8 m/s (208 km/h) |
 | Pull back after that dive | 92.7 m regained at the peak after first descending another 69.1 m. Holding the input eventually settles at 8.2 m/s down. |
 | Pull back and bank fully for 4 s after that dive | 50.5 m regained, 190.8° of turn and still climbing at 12.6 m/s |
-| Tornado for 4 s | 82.6 m/s, 203.3° of heading change |
 | Deploy and settle for 6 s, then flare | 4.5 m regained |
 | Deploy and settle for 6 s, dive for 5 s and flare | 27.8 m regained after first descending another 8.3 m |
 

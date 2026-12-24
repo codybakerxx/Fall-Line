@@ -1,7 +1,7 @@
 import { makeCanopy } from './canopy.js'
 import * as T from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
-import { absorb, blank, blend, flopped, onFoot, packing } from './gait.js'
+import { absorb, blank, blend, curled, flopped, onFoot, packing, springing } from './gait.js'
 
 const { sin, cos, PI, max, min, abs } = Math
 const mix = (a, b, k) => a + (b - a) * k
@@ -446,6 +446,12 @@ export async function createPilot(tier = 0) {
     flop = null,
     touch = null,
     near = 0,
+    // Jumping, rolling and flipping: how much, and where in the jump he is.
+    curl = 0,
+    spring = 0,
+    fall = 0,
+    side = 0,
+    squash = null,
     hop = false,
     exitTime = 0,
     trim = 0,
@@ -501,7 +507,11 @@ export async function createPilot(tier = 0) {
       }
     }
     if (feet > 0 && !flop)
-      blend(pose, onFoot(ground, { cycle: phase, pace, walk, lean, time, ground: footing }), feet)
+      blend(pose, onFoot(ground, { cycle: phase, pace, walk, lean, time, ground: footing, crouch: squash ? absorb(squash) : 0 }), feet)
+    if (!flop && !touch) {
+      springing(pose, spring * (1 - chute), { fall, pace, side, time })
+      curled(pose, curl * (1 - chute) * (1 - 0.35 * spread))
+    }
     if (flop) {
       // Carry the pose of the leap into the slap over a few frames.
       const slope = footing ? Math.atan((footing(0.45, 0) - footing(-0.45, 0)) / 0.9) : 0
@@ -514,7 +524,7 @@ export async function createPilot(tier = 0) {
       spread = flop.spread * max(0, 1 - flop.age / 0.55)
     }
     // Loading the back leg and driving both arms up into the leap.
-    const leap = flop ? 0 : push
+    const leap = flop ? 0 : push * (1 - spring) * (1 - curl)
     pelvis.position.set(pose.sway, pose.drop, 0)
     pelvis.rotation.set(pose.pelvis[0] - 0.162 * leap, pose.pelvis[1], pose.pelvis[2], 'XYZ')
     torso.rotation.set(...pose.torso)

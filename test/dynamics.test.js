@@ -93,40 +93,68 @@ test('A running jump carries stride, momentum and steering through inflation', (
   assert.equal(r.f.spread, 1)
 })
 
-const flip = { stunt: true, pitch: 1 }
-const tornado = { stunt: true, pitch: -1 }
+// Eight directions: these two are diagonals.
+const flip = { stunt: true, pitch: 1, turn: 1 }
+const tornado = { stunt: true, pitch: -1, turn: 1 }
 const rev = 2 * Math.PI
 
-test('Barrel rolls mirror, finish one revolution and require rearming', () => {
+test('A flick is one barrel roll, holding on keeps rolling, and both end the right way up', () => {
   const left = cruise()
   const right = { ...left }
   let peak = 0
-  for (let i = 0; i < 360; i++) {
-    const before = right.roll
-    stepFlight(right, dt, { stunt: true, turn: 1 })
-    stepFlight(left, dt, { stunt: true, turn: -1 })
-    peak = Math.max(peak, right.stuntRate)
-    assert.ok(right.roll >= before && right.roll - before < 0.1)
-    assert.ok(Math.abs(right.roll + left.roll) < 1e-10)
-    assert.ok(Math.abs(right.yaw + left.yaw) < 1e-10)
-    assert.ok(Math.abs(right.vy - left.vy) < 1e-10)
-    if (i === 60) assert.ok(right.yaw > 0.04 && right.vy < -16)
+  const both = (steps, turn) => {
+    for (let i = 0; i < steps; i++) {
+      const before = right.roll
+      stepFlight(right, dt, { stunt: !!turn, turn })
+      stepFlight(left, dt, { stunt: !!turn, turn: -turn })
+      peak = Math.max(peak, right.stuntRate)
+      assert.ok(right.roll >= before && right.roll - before < 0.1)
+      assert.ok(Math.abs(right.roll + left.roll) < 1e-10)
+      assert.ok(Math.abs(right.yaw + left.yaw) < 1e-10)
+      assert.ok(Math.abs(right.vy - left.vy) < 1e-10)
+    }
   }
+  both(24, 1)
+  both(200, 0)
   assert.equal(right.roll, rev)
   assert.equal(left.roll, -rev)
-  assert.equal(right.stuntRate, 0)
-  assert.equal(right.stunt, '')
-  assert.ok(peak > 7)
-  advance(right, dt)
-  advance(right, dt, { stunt: true, turn: 1 })
-  advance(right, 1.5)
-  assert.equal(right.roll, 2 * rev)
+  assert.ok(right.stuntRate === 0 && right.stunt === '' && right.tricks === 1)
+  assert.ok(peak > 6)
+  // Three seconds on the stick: no pause between one roll and the next.
+  both(30, 1)
+  let slowest = 99
+  for (let i = 0; i < 330; i++) {
+    both(1, 1)
+    slowest = Math.min(slowest, right.stuntRate)
+  }
+  assert.ok(slowest > 5, 'it paused: ' + slowest)
+  both(200, 0)
+  const turns = right.roll / rev
+  assert.ok(turns >= 4 && turns === Math.round(turns), 'turns: ' + turns)
+  assert.ok(right.stunt === '' && right.bestChain >= 3)
+})
+
+test('Flips and rolls run into each other and overlap as one movement', () => {
+  const f = cruise()
+  const seen = new Set()
+  for (const [seconds, input] of [[1, { pitch: 1 }], [1.2, { turn: 1 }], [1, { pitch: -1 }], [2, {}]])
+    for (let i = 0; i < seconds / dt; i++) {
+      const { roll, loop } = f
+      stepFlight(f, dt, { ...input, stunt: seconds < 2 })
+      seen.add(f.stunt)
+      assert.ok(Math.abs(f.roll - roll) < 0.1 && Math.abs(f.loop - loop) < 0.1)
+    }
+  for (const name of ['backflip', 'roll', 'cork', 'frontflip']) assert.ok(seen.has(name), 'no ' + name)
+  assert.ok(f.stunt === '' && f.bestChain >= 3, 'one chain of ' + f.bestChain)
+  for (const a of [f.roll, f.loop]) assert.ok(Math.abs(a / rev - Math.round(a / rev)) < 1e-9)
+  advance(f, 1)
+  assert.equal(f.chain, 0)
 })
 
 test('A persistent half-flip reverses both axes and the next one restores them', () => {
   const f = cruise()
   advance(f, 2.5, flip)
-  assert.equal(f.roll, Math.PI)
+  assert.ok(Math.abs(f.roll - Math.PI) < 1e-9)
   assert.equal(f.inverted, true)
   assert.equal(f.stunt, '')
   const yaw = f.yaw
@@ -170,7 +198,7 @@ test('Sprint held from launch leaves flight controls live and cannot accidentall
   assert.ok(r.f.trim < -0.9 && r.f.bank > 0.2)
   r.step(dt)
   r.step(dt, { forward: 1, stunt: true })
-  assert.equal(r.f.stunt, 'tornado')
+  assert.equal(r.f.stunt, 'frontflip')
 })
 
 test('Live run supplies continuous roll velocity on impact during a stunt', () => {
@@ -235,15 +263,21 @@ test('Pressure changes roll duration and thumb stick jitter does not trigger rep
   const slow = cruise()
   const fast = { ...slow }
   advance(fast, 8, { pitch: -1 })
-  advance(fast, 1, { turn: 1, stunt: true })
-  advance(slow, 1, { turn: 1, stunt: true })
-  assert.equal(fast.stunt, '')
-  assert.equal(slow.stunt, 'roll')
-  advance(slow, 1)
-  advance(slow, 1, { stunt: true, pitch: 0.58 })
+  const roll = (f) => {
+    advance(f, 0.1, { turn: 1, stunt: true })
+    let t = 0.1
+    for (; f.stunt; t += dt) stepFlight(f, dt)
+    return t
+  }
+  const [quick, easy] = [roll(fast), roll(slow)]
+  assert.ok(quick < easy * 0.95 && easy < 1.5, quick + ' ' + easy)
+  // Onto his back, with a thumb that shakes around the threshold.
+  const k = Math.SQRT1_2
+  advance(slow, 1, { stunt: true, pitch: 0.58 * k, turn: 0.58 * k })
   for (let i = 0; i < 250; i++) {
-    stepFlight(slow, dt, { stunt: true, pitch: 0.54 + 0.12 * Math.sin(i) })
+    const a = (0.54 + 0.12 * Math.sin(i)) * k
+    stepFlight(slow, dt, { stunt: true, pitch: a, turn: a })
   }
   assert.equal(slow.inverted, true)
-  assert.equal(slow.roll, rev + Math.PI)
+  assert.ok(Math.abs(slow.roll - rev - Math.PI) < 1e-9)
 })

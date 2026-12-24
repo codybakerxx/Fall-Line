@@ -2,7 +2,7 @@
 
 ## Play it automatically
 
-`npm run play` builds a private copy of the game with test controls, plays it in a headless browser and saves pictures to `shots/`. Open `shots/sheet.png` for all of them on one page and `shots/shots.json` for the speed, height and flight state behind each picture. It needs no graphics card. Flights are simulated without drawing, so all twelve scenes take a few minutes on two CPU cores on Low and longer on High. The command fails if the page logs an error or a scene does not end as expected.
+`npm run play` builds a private copy of the game with test controls, plays it in a headless browser and saves pictures to `shots/`. Open `shots/sheet.png` for all of them on one page and `shots/shots.json` for the speed, height and flight state behind each picture. It needs no graphics card. Flights are simulated without drawing, so all the scenes take a few minutes on two CPU cores on Low and longer on High. The command fails if the page logs an error or a scene does not end as expected.
 
 ```sh
 npm run play
@@ -17,11 +17,13 @@ npm run play -- --help
 | `walk` | Start, the jump prompt at the edge and the pause menu |
 | `foot` | Stroll, sprint, turn, look around, then a belly flop on level ground and getting up |
 | `glide` | The leap, a settled glide and the helmet view |
-| `stunts` | Tucked dive, climb and barrel roll |
+| `moves` | Jump, flip off the cliff into a dive, jump and roll on the grass |
+| `stunts` | Tucked dive, climb, barrel rolls held into backflips |
+| `checkpoints` | The ridge line, ring by ring, with the marker and the points |
 | `line` | An automatic pilot flies the arches from the cliff to a landing at the village |
 | `roam` | On foot at the hut, a ride on the lift and the village |
 | `landing` | A steep canopy dive, a flared landing beside the target, packing the parachute and walking on |
-| `target` | A landing on the rings, the points and packing up afterwards |
+| `target` | A landing on the rings, packing up and then the points |
 | `crash` | Hard landing with the canopy packed, tumble, results and replay |
 | `water` | Splashdown in the fjord |
 | `live` | A few seconds of the normal game loop, without pictures |
@@ -47,11 +49,11 @@ The test controls live in `testControls` in `src/main.js` and exist only in buil
 ## Play a test run
 
 1. Start at Storegg. Drag horizontally, then vertically through a pole. The pilot keeps facing the cliff. Let go: after about two seconds the view drifts back behind him. Look aside and push forward: he should run where the camera points. Double-tap the scene, press F or click the right stick to return at once. Repeat while running, in helmet view and in the air.
-2. Push the stick a little, half way and all the way: stroll, jog, sprint. Run circles and turn on the spot. Watch the boots: they should not slide. Jump away from the edge for a belly flop and wait for him to get up. Then run to the edge. Jump at the prompt without releasing the stick. The last stride continues into the leap. Watch the shoulder spread, knee drive, padded cells and subtle ripples. Release steering for an unpowered glide.
+2. Push the stick a little, half way and all the way: stroll, jog, sprint. Run circles and turn on the spot. Watch the boots: they should not slide. Press Jump, then again in the air for a flip with the stick forward, back and to a side. Roll, and roll out of a jump. Press Dive away from the edge for a belly flop and wait for him to get up. At the cliff, tap Jump three times in a row: jump, flip, dive. Then run to the edge. Jump at the prompt without releasing the stick. The last stride continues into the leap. Watch the shoulder spread, knee drive, padded cells and subtle ripples. Release steering for an unpowered glide.
 3. Let speed settle. Hold a turn and check that the bank builds, the heading tightens and the speed drops. Hold forward for three or four seconds. Look for hands beside the hips and feet together, then pull back and bank. The membrane should reopen. Watch the positive climb rate fade and check the recorded climb on the results screen. Watch the speed, clearance, camera angle and widening field of view. The wind builds and softens with airspeed.
-4. With fully spread wings, hold Shift, either bumper or **Stunt** and steer left, then release. Repeat to the right. Each roll should end on the original side. Use the same modifier with back to invert. Check both axes reverse. Release and repeat to recover. Hold modifier and forward to spiral down. Release to finish the roll.
+4. With fully spread wings, hold Shift, either bumper or **Stunt** and flick left, then right. Each flick is one roll. Hold the direction: the rolls should run on without a stop and end the right way up when you let go. Move the stick to another direction without letting go of the button, and back again. Try the corners: forward for a tornado, back to lie on his back, and the same again to recover. Three or more in a row show a message.
 5. Open the canopy during a maneuver to check that the line tension brings the pilot upright. In a separate run, hit a slope mid-roll, watch the tumble and scrub the impact in slow motion. Confirm that seeking across the impact restores the pose, wing shape and spin.
-6. After opening, wait for the canopy to fill and the Stunt button to return on touch. Hold forward for five seconds: the wing should tip over and the speed pass 140 km/h. Pull back fully for a climb, or gently to skim level. Land three times: with a flare just above the ground, without one, and out of a dive. Only the last should crash. Try the rings. After leveling off, use the modifier with forward, back, left and right in separate attempts. Look for a front flip, backflip and rolls in the corresponding direction. A held input should perform only one rotation. Try pausing at the inverted point and seeking through the same rotation in replay.
+6. After a crash, drag the view round while he tumbles and after he lies still, pinch to move closer, and open the results yourself. After opening, wait for the canopy to fill and the Stunt button to return on touch. Hold forward for five seconds: the wing should tip over and the speed pass 140 km/h. Pull back fully for a climb, or gently to skim level. Land three times: with a flare just above the ground, without one, and out of a dive. Only the last should crash. Try the rings. After leveling off, use the modifier with forward, back, left and right in separate attempts. Look for a front flip, backflip and rolls in the corresponding direction. A held input should perform only one rotation. Try pausing at the inverted point and seeking through the same rotation in replay.
 7. Try the [arches](routes.md). Check that each one counts once and that the rock stops you where it looks solid. Land by the village, walk through it, ride the lift up from the valley station and get off at each stop. Look for trees, rocks or shadows that change as you come closer.
 8. Repeat the same route on each preset with **Frame rate** enabled. Changing the preset reloads the level. For a hardware comparison, record the browser, display resolution, rendering resolution, average FPS and stutters over the forest and the village after warm-up. The target on the Acer Predator is 60 FPS on High, about 16.7 ms per frame.
 

@@ -355,6 +355,9 @@ h2 {
   border-bottom: 1px solid #ffffff26;
   font-weight: 700;
 }
+#details button > span:last-child {
+  white-space: nowrap;
+}
 #details button:hover,
 #details button.selected {
   color: #ff845f;
@@ -620,8 +623,12 @@ kbd {
     width: min(92%, 420px);
     justify-content: center;
   }
+  .actions {
+    flex-wrap: wrap;
+    gap: 9px;
+  }
   .actions button {
-    flex: 1;
+    flex: 1 1 42%;
     padding: 0 10px;
     gap: 7px;
     height: 54px;
@@ -736,10 +743,18 @@ kbd {
   }
 }
 
-#skip {
+#after {
   position: absolute;
   bottom: var(--bottom);
   right: var(--side);
+  display: flex;
+  gap: 9px;
+}
+#after[hidden] {
+  display: none;
+}
+#skip,
+#results {
   padding: 12px 20px;
   border-radius: 24px;
   font-size: 0.9rem;
@@ -942,6 +957,8 @@ kbd {
   }
 }
 #stunt,
+#dive,
+#roll,
 #ride {
   position: absolute;
   pointer-events: auto;
@@ -955,16 +972,48 @@ kbd {
   font-weight: 800;
   background: #10202c9e;
 }
+#dive,
+#roll {
+  flex-direction: column;
+  gap: 2px;
+  font-size: 0.8rem;
+}
+#dive svg {
+  width: 32px;
+  height: 17px;
+}
+#roll {
+  bottom: calc(var(--bottom) + 10px);
+  right: calc(var(--side) + 108px);
+}
+/* Whatever is within reach, above the thumb. */
+#ride {
+  bottom: calc(var(--bottom) + 186px);
+  right: calc(var(--side) + 8px);
+  width: auto;
+  height: 46px;
+  padding: 0 20px;
+  border-radius: 24px;
+}
 #stunt.held {
   background: #ff572d;
   color: white;
 }
 @media (max-height: 520px) {
   #stunt,
-  #ride {
+  #dive {
     bottom: calc(var(--bottom) + 90px);
     width: 60px;
     height: 60px;
+  }
+  #roll {
+    right: calc(var(--side) + 98px);
+    width: 60px;
+    height: 60px;
+  }
+  #ride {
+    bottom: calc(var(--bottom) + 160px);
+    height: 42px;
   }
 }
 #counter {
@@ -1214,5 +1263,101 @@ button:focus-visible {
   }
   #details .score svg {
     width: 88px;
+  }
+}
+
+/* The next checkpoint: where it is and how far. */
+#beacon {
+  position: absolute;
+  display: grid;
+  justify-items: center;
+  gap: 3px;
+  transform: translate(-50%, calc(-1 * var(--size, 22px)));
+  text-align: center;
+  white-space: nowrap;
+}
+#beacon[hidden],
+#tally[hidden] {
+  display: none;
+}
+#beacon i {
+  position: relative;
+  width: calc(2 * var(--size, 22px));
+  height: calc(2 * var(--size, 22px));
+}
+#beacon i::before {
+  content: '';
+  position: absolute;
+  inset: 6px;
+  border: 3px solid #ffb163;
+  border-radius: 50%;
+  box-shadow: 0 0 14px #ff7a1ecc, inset 0 0 10px #ff7a1e88;
+}
+#beacon.out i::before {
+  inset: 9px;
+  border-radius: 4px;
+  border-width: 4px 4px 0 0;
+  box-shadow: none;
+  transform: rotate(calc(var(--turn) - 45deg));
+}
+#beacon.near i {
+  opacity: 0;
+}
+#beacon strong {
+  font: 700 1.45rem/1 'Barlow Condensed';
+  font-variant-numeric: tabular-nums;
+}
+#beacon small {
+  font-size: 0.72rem;
+  font-weight: 800;
+  opacity: 0.85;
+}
+#tally {
+  position: absolute;
+  right: var(--side);
+  top: calc(var(--top) + 54px);
+  text-align: right;
+  display: grid;
+  justify-items: end;
+}
+#tally strong {
+  font: 700 clamp(1.9rem, 4vw, 2.9rem) / 1 'Barlow Condensed';
+}
+#tally small {
+  font-variant-numeric: tabular-nums;
+  font-weight: 800;
+  font-size: 0.86rem;
+}
+.score.tally {
+  align-items: flex-start;
+}
+.score ol {
+  list-style: none;
+  margin: 4px 0 0;
+  padding: 0;
+  flex: 1;
+  font-size: 0.84rem;
+}
+.score li {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 3px 0;
+}
+.score li.missed {
+  opacity: 0.5;
+}
+.score li.hit span:last-child {
+  color: #ffb163;
+}
+@media (max-height: 640px) and (min-width: 620px) {
+  #details .score.tally {
+    grid-row: span 6;
+  }
+}
+@media (max-height: 420px) {
+  .score li {
+    padding: 1px 0;
+    font-size: 0.78rem;
   }
 }

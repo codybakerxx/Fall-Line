@@ -26,6 +26,17 @@ Thirteen formations can be flown through. The game shows a message when you make
 
 Tuck off the cliff for speed and take 0 and 1 straight ahead. Drift left past the hut to 4, follow the ridge down to 5, come back right for 7, then cross the trail and aim for the Gate. Turn right over the last trees and open the parachute above the village. It takes about two minutes. An automatic pilot flies this line in the tests and for pictures, steering with the same stick a player has, so it is known to be possible. It is tidier than a person will be.
 
+## Checkpoint runs
+
+`src/checkpoints.js` lists the courses. A ring in a hole measures the opening and hangs in the middle of it, so it follows the rock if a formation moves. A ring in the open is given a place, a height, a heading and a radius.
+
+| Run | Rings |
+| --- | --- |
+| Ridge line | Arches 0, 1, 4, 5, 7 and 10 |
+| The gorge | Arches 0 and 1, a bend in the stream, bridges 8 and 9, the slot below them and the edge of the fall |
+
+A ring is worth 100 points and up to 50 more for the middle. The landing target adds its own points, and a run without a miss adds 200. A ring he has flown past is lost and the marker moves on. A later ring still counts. `test/checkpoints.test.js` flies both runs clean with the automatic pilot.
+
 ## Trails, lift and village
 
 Two bike trails wind from the top of the lift to the middle station and a third carries on to the valley station, with 82 jumps between them and riders on the way down. The gondola has two sections. Its ropes, masts and cabins are solid, and so are buildings, parked cars, trees and rock. The probe sits around the pilot's torso, so a wingtip can brush something without a crash.

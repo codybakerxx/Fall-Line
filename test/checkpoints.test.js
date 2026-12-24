@@ -1,0 +1,71 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { Run } from '../src/run.js'
+import { Course, courses, hang } from '../src/checkpoints.js'
+import { field } from '../src/world.js'
+import { LINE, land, route, steer } from '../tools/ace.js'
+import { formations, scenery, world } from './mountain.js'
+
+const { stone, blocked } = await scenery(2)
+const gatesOf = (def) => def.gates.map((g) => hang(g, stone.arches, stone.solid, world.height))
+const dt = 1 / 120
+
+function fly(def, picks) {
+  const r = new Run(world, blocked, stone.thread),
+    c = new Course(def, gatesOf(def)),
+    way = route(formations, picks),
+    memory = {}
+  for (let i = 0; i < 900 && !r.ready; i++) r.step(dt, { forward: 1 })
+  r.action()
+  for (let i = 0; i < 26000 && r.mode === 'air'; i++) {
+    if (r.f.time > 8 && r.y < 230 && r.clearance < 165) r.action()
+    const s = { x: r.x, y: r.y, z: r.z, yaw: r.yaw, bank: r.f.bank, ahead: r.f.speed, climb: r.f.vy, clearance: r.clearance }
+    const [turn, forward] = r.f.opening ? land(s, field) : steer(s, way, world.height, memory)
+    const from = [r.x, r.y, r.z]
+    r.step(dt, { turn, forward })
+    if (r.mode === 'air') c.step(dt, from, r)
+  }
+  return { r, c }
+}
+
+test('every ring hangs free of the rock and the ground, and points downhill', () => {
+  for (const def of courses) {
+    let last = Infinity
+    for (const g of gatesOf(def)) {
+      assert.ok(!stone.solid(g.x, g.y, g.z) && g.y > world.height(g.x, g.z) + 2, g.name)
+      assert.ok(g.r >= 4 && Math.abs(Math.hypot(g.nx, g.nz) - 1) < 1e-9 && g.name)
+      assert.ok(g.y < last, g.name + ' is above the one before')
+      last = g.y
+    }
+  }
+  assert.equal(gatesOf(courses[0])[0].name, 'Great arch', 'the first is the hole in the rocks below the cliff')
+})
+
+test('the ridge line can be flown clean and ends on the target', () => {
+  const { r, c } = fly(courses[0], LINE)
+  assert.equal(r.mode, 'landed', r.reason)
+  assert.ok(c.clean && c.next === null && c.goal().land)
+  assert.equal(c.made, courses[0].gates.length)
+  assert.equal(c.total(r.landing), c.points + r.landing.points + 200)
+  assert.ok(c.points >= 600 && c.points <= 900)
+  c.reset()
+  assert.ok(c.made === 0 && c.points === 0 && c.i === 0)
+})
+
+test('the gorge can be flown too', () => {
+  const { r, c } = fly(courses[1], [0, 1, [230, -1500, 34], [157, -1764, 24], [95, -2100, 30], [70, -2400, 34], 8, 9, [372, -3697, 34], [470, -3860, 34], [534, -4024, 34], [400, -4300, 120], [255, -4640, 120]])
+  assert.equal(c.made, courses[1].gates.length, JSON.stringify([c.marks, r.x, r.y, r.z]))
+  assert.equal(r.mode, 'landed', r.reason)
+})
+
+test('a ring he flew past is lost, a later one still counts, and backwards does not', () => {
+  const gates = [0, 1, 2].map((k) => ({ x: 0, y: 500 - 50 * k, z: -200 * k, nx: 0, nz: -1, r: 10, name: 'g' + k }))
+  const c = new Course({}, gates)
+  const cross = (z, y, x = 0, back = 1) => c.step(dt, [x, y, z + back], { x, y, z: z - back })
+  assert.equal(cross(0, 500, 0, -1), null)
+  assert.equal(cross(0, 500, 14), null, 'beside it')
+  assert.deepEqual(cross(-200, 450), { hit: true, points: 150, time: c.time })
+  assert.deepEqual([c.marks[0].hit, c.made, c.i], [false, 1, 2])
+  assert.equal(c.step(dt, [30, 390, -440], { x: 30, y: 380, z: -450 }).hit, false, 'well below and past the last one')
+  assert.ok(!c.next && !c.clean && c.total(null) === 150)
+})
