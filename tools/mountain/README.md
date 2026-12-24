@@ -10,6 +10,7 @@ The mountain is baked once on a computer and shipped as files in `public/world/`
 | Ground | `python3 tools/mountain/paint.py` | Ground photograph, cover, forest density, sun and sky light |
 | Rock | `python3 tools/mountain/stone.py -- sculpt`, then `-- pack` | Arches, spires, bluffs and boulders, and where they stand |
 | Places | `python3 tools/mountain/places.py` | Lift, trails with jumps, houses, stream |
+| Lift | `node tools/mountain/lift.mjs`, after Plants and Pack | Places the gondola's towers so that cabins clear the ground and the trees |
 | Plants | `python3 tools/mountain/plants.py` | 306,000 trees and 7,800 boulders |
 | Pack | `python3 tools/mountain/pack.py` | Writes the maps above into `public/world/` |
 | Surfaces | `python3 tools/mountain/textures.py` | Close-up textures and the sky |

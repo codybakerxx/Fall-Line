@@ -185,6 +185,7 @@ function place(i = run.index, home = false) {
   mist.visible = false
   run.reset(i, home)
   cheered = alarm = chained = 0
+  resort.cabins.take(-1)
   eyeLevel = run.y
   $('thread').classList.remove('show')
   screen(home ? 'home' : 'play')
@@ -579,27 +580,82 @@ function dive() {
 function roll() {
   if (mode === 'play' && !impact && run.roll() && run.mode === 'tumble') sound.event('roll')
 }
-// On foot, any lift station carries you one stop up.
-let ride = null
-const board = () => mode === 'play' && ride && run.mode === 'walk' && takeLift(ride)
-function liftNearby() {
-  if (run.mode !== 'walk' || !run.exploring) return null
-  return resort?.stop(run.x, run.z) ?? null
-}
-function takeLift(stop) {
-  ride = null
+// Whatever is within reach: a gondola to board, its door, the next station.
+// One button, one key. `use` is what it would do now, or null.
+let use = null
+const reach = () => mode === 'play' && !impact && use?.act()
+// Behind a curtain, for steps that move him or the clock at once.
+function curtain(act) {
+  use = null
   const veil = $('veil')
   veil.classList.add('drawn')
   clear()
   setTimeout(() => {
     if (mode === 'play') {
-      run.moveTo(stop.to)
+      act()
       look.reset()
       controlTime = elapsed
       currentHelp = ''
     }
     veil.classList.remove('drawn')
   }, held ? 0 : 420)
+}
+function boardCabin(car) {
+  resort.cabins.take(car.i)
+  run.board(car)
+  // Look out of the front window, whichever way he came in.
+  run.yaw = run.rig = Math.PI - car.yaw
+  head = true
+  look.reset()
+  controlTime = elapsed
+  currentHelp = ''
+  sound.event('step')
+}
+function within() {
+  if (run.mode === 'ride') {
+    const { car } = run
+    if (car.stop >= 0) return car.door > 0.6 ? { label: 'Step out', act: () => run.alightFrom() && left() } : null
+    return { label: 'Skip to ' + ahead(car).name, act: () => curtain(() => skipTo(ahead(car))) }
+  }
+  if (run.mode !== 'walk') return null
+  const stop = resort?.stop(run.x, run.z)
+  if (!stop) return null
+  const [u] = resort.sideOf(stop.k, run.x, run.z),
+    up = stop.k === 2 ? true : stop.k === 0 ? false : u > 0
+  return {
+    label: 'Ride ' + (up ? 'up' : 'down'),
+    act: () =>
+      curtain(() => {
+        const car = resort.cabins.next(stop.k, stop.k === 1 ? up : undefined)
+        if (car) boardCabin(car)
+      }),
+  }
+}
+// The next platform a cabin comes to, and how long until its doors are open.
+const hallNames = ['the top', 'the middle station', 'the valley']
+let coming = null
+function ahead(car) {
+  if (coming?.i !== car.i || elapsed > coming.at - 1) {
+    const c = {}
+    let t = elapsed
+    do resort.lift.cabin(car.i, (t += 0.5), c)
+    while ((c.stop < 0 || c.door < 1) && t < elapsed + 1500)
+    coming = { i: car.i, at: t, name: hallNames[c.stop] }
+  }
+  return coming
+}
+function skipTo(stop) {
+  elapsed = stop.at
+  resort.move(elapsed)
+  run.carried(0, 0, 0)
+}
+function left() {
+  resort.cabins.take(-1)
+  head = false
+  look.reset()
+  controlTime = elapsed
+  currentHelp = ''
+  sound.event('step')
 }
 function switchCam() {
   if (impact) return
@@ -630,7 +686,7 @@ function pollPad(dt) {
     if (p.pressed(0)) action()
     if (p.pressed(1)) roll()
     if (p.pressed(7)) dive()
-    if (p.pressed(2)) board()
+    if (p.pressed(2)) reach()
     if (p.pressed(9)) pause()
     if (p.pressed(3)) switchCam()
   } else {
@@ -708,7 +764,7 @@ function controls() {
     }
     if (k === 'KeyF' && mode === 'play') look.center()
     if (k === 'KeyC' && mode === 'play') switchCam()
-    if (k === 'KeyE') board()
+    if (k === 'KeyE') reach()
     if (k === 'KeyX') dive()
     if (k === 'KeyQ') roll()
     if (k === 'Space' || k === 'Enter') {
@@ -756,7 +812,7 @@ function controls() {
     ['jump', action],
     ['dive', dive],
     ['roll', roll],
-    ['ride', board],
+    ['ride', reach],
   ]) {
     $(id).onpointerdown = (e) => e.button || act()
     $(id).onclick = (e) => e.detail || act()
@@ -913,6 +969,10 @@ function tick(dt) {
       from = [run.x, run.y, run.z]
     run.step(1 / 120, { turn, forward, analog, run: modifier, stunt: modifier || stuntTouch !== null })
     if (run.mode !== before) changed(before)
+    if (run.mode === 'walk' && run.speed > 0.3 && resort.stop(run.x, run.z)) {
+      const car = resort.cabins.entered(run.x, run.y, run.z)
+      if (car) boardCabin(car)
+    }
     if (run.f) tape.record(run, run.mode !== 'air')
     if (course) {
       if (run.mode === 'air' && before === 'air') gatePassed(course.step(1 / 120, from, run))
@@ -971,6 +1031,15 @@ function chain(f) {
     chained = 0
   }
 }
+// The grip over the rollers of a tower, and doors at a platform.
+let ridden = { piece: null, door: 0 }
+function rideSounds(car) {
+  const s = car.l < resort.lift.loop / 2 ? resort.lift.total - car.l : car.l - resort.lift.loop / 2,
+    piece = resort.lift.pieces.findLast((p) => p.from <= s)
+  if (piece !== ridden.piece && ridden.piece && car.stop < 0) sound.event('rollers')
+  if (car.door > 0.05 !== ridden.door > 0.05) sound.event('doors', car.door > 0.05 ? 1 : 0.8)
+  ridden = { piece, door: car.door }
+}
 let hauled = 0
 function packingSounds({ pull, stow }) {
   const step = stow > 0.62 ? 8 : stow > 0.08 ? 7 : Math.ceil(pull * 6)
@@ -1010,6 +1079,10 @@ function changed(from) {
       controlTime = elapsed - 9
     }
     if (run.mode !== 'flop') return
+  }
+  if (from === 'ride') {
+    left()
+    return
   }
   if (from === 'landed') {
     cheered = 0
@@ -1066,6 +1139,7 @@ function hud(clearance) {
     air = !!f,
     open = f?.opening > 0,
     leap = run.leap,
+    riding = run.mode === 'ride',
     landed = run.touch
   const h = air ? clearance : run.y - 0.96
   const danger = air && !open && f.time > 3.2 && outOfSlope()
@@ -1091,6 +1165,8 @@ function hud(clearance) {
                   : 'Wingsuit'
       : run.mode === 'flop'
         ? 'Belly flop'
+        : riding
+          ? 'Gondola ' + (run.car.i + 1) + ' · ' + (run.car.stop >= 0 ? ['Top station', 'Middle station', 'Valley station'][run.car.stop] : clock(ahead(run.car).at - elapsed).replace(/\.\d$/, ''))
         : run.mode === 'tumble'
           ? 'Roll'
         : run.leap
@@ -1124,7 +1200,7 @@ function hud(clearance) {
   setText($('ratioUnit'), climbing ? 'm/s climb' : 'Glide')
   document.querySelector('.glide').hidden = !air || f.time < 1
   const hint = $('hint')
-  ride = air ? null : liftNearby()
+  use = air ? null : within()
   const message = run.mode === 'flop'
     ? ''
     : landed
@@ -1133,16 +1209,22 @@ function hud(clearance) {
       : ''
     : leap || run.tumble
     ? ''
+    : riding
+    ? run.car.stop >= 0 && run.car.door > 0.6
+      ? 'Walk out of the door to get off'
+      : elapsed - controlTime < 5
+        ? 'Look around. The stick moves you to another window'
+        : ''
     : !air
-    ? ride
-      ? (touch ? 'Tap Ride' : padState.connected ? 'X' : 'E') + ' to ' + ride.label
+    ? use
+      ? 'Walk into an open cabin, or ' + (touch ? 'tap ' + use.label : padState.connected ? 'press X' : 'press E')
       : run.ready
       ? touch
         ? 'Tap Jump, or flip off the edge'
         : 'Space to jump, again to flip'
       : run.exploring
         ? elapsed - controlTime < 4
-          ? 'Ride the lift, or find an edge to jump from'
+          ? 'Ride the gondola, or find an edge to jump from'
           : ''
         : touch
           ? 'Push the stick all the way to sprint'
@@ -1165,7 +1247,8 @@ function hud(clearance) {
   const stuntHeld =
     stuntTouch !== null || padState.bumper || keys.has('ShiftLeft') || keys.has('ShiftRight')
   const stuntsAvailable = stuntReady(f)
-  hint.classList.toggle('clear', !stuntsAvailable && !ride && !run.onFoot)
+  hint.classList.toggle('above', !!use)
+  hint.classList.toggle('clear', !stuntsAvailable && !use && !run.onFoot)
   $('stunt').hidden = !stuntsAvailable
   const gamepad = padState.connected
   const controlsHint =
@@ -1197,17 +1280,22 @@ function hud(clearance) {
     open && !stuntsAvailable ? 'Canopy opening' : !danger && f?.stunt ? '' : displayedHint,
   )
   hint.classList.toggle('urgent', !!danger)
-  $('jump').hidden = open || run.mode === 'flop' || !!landed
-  $('dive').hidden = $('roll').hidden = !run.onFoot
+  $('jump').hidden = open || run.mode === 'flop' || !!landed || riding
+  $('roll').hidden = !run.onFoot
+  // Out of the door halfway up is an exit like any other.
+  const exit = riding && run.car.stop < 0 && run.y - floor(run.x, run.z) > 12
+  $('dive').hidden = !run.onFoot && !exit
+  setText($('dive').lastChild, exit ? 'Jump out' : 'Dive')
   // What the big button does next: jump, flip, dive, and later the canopy.
   const next = air ? 'Deploy' : !leap ? 'Jump' : leap.flips && (run.ready || run.clearance > 3) ? 'Dive' : 'Flip'
   setText($('jump').lastElementChild, next)
   const icon = { Deploy: '#chute', Jump: '#hop', Flip: '#spin', Dive: '#wings' }[next],
-    use = $('jump').querySelector('use')
-  if (use.getAttribute('href') !== icon) use.setAttribute('href', icon)
-  $('ride').hidden = !ride
-  const state = ride
-    ? 'lift'
+    glyph = $('jump').querySelector('use')
+  if (glyph.getAttribute('href') !== icon) glyph.setAttribute('href', icon)
+  $('ride').hidden = !use
+  if (use) setText($('ride'), use.label)
+  const state = use
+    ? use.label
     : open
     ? 'canopy'
     : air
@@ -1215,7 +1303,7 @@ function hud(clearance) {
       : run.exploring && !run.ready
         ? 'exploring'
         : 'walking'
-  const helpKey = state + gamepad + stuntsAvailable + !!landed
+  const helpKey = state + gamepad + stuntsAvailable + !!landed + riding + exit
   if (currentHelp !== helpKey) {
     currentHelp = helpKey
     const items = air
@@ -1228,12 +1316,13 @@ function hud(clearance) {
         ? []
         : [
             ['W A S D', 'Move'],
-            ['Shift', 'Sprint'],
+            ...(riding ? [] : [['Shift', 'Sprint']]),
           ]
     if (stuntsAvailable) items.push(['Shift', 'Stunt'])
-    if (!open && !landed) items.push(['Space', air ? 'Deploy' : 'Jump'])
-    if (!air && !landed) items.push(['X', 'Dive'], ['Q', 'Roll'])
-    if (ride) items.push(['E', 'Ride'])
+    if (!open && !landed && !riding) items.push(['Space', air ? 'Deploy' : 'Jump'])
+    if (riding) exit && items.push(['X', 'Jump out'])
+    else if (!air && !landed) items.push(['X', 'Dive'], ['Q', 'Roll'])
+    if (use) items.push(['E', use.label])
     else if (state === 'exploring') items.push(['R', 'Return'])
     if (gamepad && !landed) {
       items.length = 0
@@ -1241,7 +1330,7 @@ function hud(clearance) {
       if (stuntsAvailable) items.push(['LB', 'Stunt'])
       if (!open) items.push(['A', air ? 'Deploy' : 'Jump'])
       if (!air) items.push(['RT', 'Dive'], ['B', 'Roll'])
-      if (ride) items.push(['X', 'Ride'])
+      if (use) items.push(['X', use.label])
     }
     $('help').innerHTML = items
       .map(
@@ -1265,7 +1354,8 @@ function hud(clearance) {
   label.hidden =
     !!course ||
     !(air || run.exploring) ||
-    dist < (air ? 71 : 22) ||
+    riding ||
+    dist < (air ? 71 : 26) ||
     landing.z >= 1 ||
     landing.z <= -1 ||
     Math.abs(landing.x) > 0.92 ||
@@ -1275,7 +1365,7 @@ function hud(clearance) {
   if (!label.hidden) {
     label.style.left = 50 + landing.x * 50 + '%'
     label.style.top = 50 - landing.y * 50 + '%'
-    setText(label.lastElementChild, (air ? '' : 'Lift ') + fmt(dist) + ' m')
+    setText(label.lastElementChild, (air ? '' : 'Gondola ') + fmt(dist) + ' m')
   }
 }
 // Points at the next ring. Past the rim of the picture it sticks to the edge
@@ -1320,11 +1410,13 @@ function beacon() {
 }
 // Camera easing that carries over from one frame to the next.
 function follow(dt) {
-  look.update(dt, !!mouse, run.onFoot && run.push > 0.05)
+  look.update(dt, !!mouse || run.mode === 'ride', run.onFoot && run.push > 0.05)
+  if (run.mode === 'ride') rideSounds(run.car)
   kick *= Math.exp(-dt * 7)
   // Uneven ground moves the boots, not the camera, and a jump lifts him up the
   // picture. In flight it stays with him and only makes up what it is behind.
-  if (run.mode === 'air') {
+  if (run.mode === 'ride') eyeLevel = run.y
+  else if (run.mode === 'air') {
     behind = (Math.abs(behind) > 3 ? 0 : behind) * Math.exp(-dt * 4)
     eyeLevel = run.y + behind
   } else {
@@ -1333,8 +1425,8 @@ function follow(dt) {
     else eyeLevel = mix(eyeLevel, level, 1 - Math.exp(-dt * (run.mode === 'hop' ? 6 : 9)))
     behind = eyeLevel - run.y
   }
-  hurry = mix(hurry, run.mode === 'air' ? 0 : smooth(4.2, 7.4, run.speed), 1 - Math.exp(-dt * 4))
-  zoom = mix(zoom, smooth(16, 104, run.speed), 1 - Math.exp(-3.1 * dt))
+  hurry = mix(hurry, run.mode === 'air' || run.mode === 'ride' ? 0 : smooth(4.2, 7.4, run.speed), 1 - Math.exp(-dt * 4))
+  zoom = mix(zoom, run.mode === 'ride' ? 0 : smooth(16, 104, run.speed), 1 - Math.exp(-3.1 * dt))
 }
 function render(dt, clearance = aboveLedges(run.x, run.y, run.z)) {
   if (impact) {
@@ -1410,7 +1502,8 @@ function render(dt, clearance = aboveLedges(run.x, run.y, run.z)) {
   camera.updateProjectionMatrix()
   if (head && !home) {
     camera.position.copy(pos)
-    camera.position.y += 0.71 * (1 - fly) + 0.18 * fly
+    // In a cabin he bends down to the windows.
+    camera.position.y += (run.mode === 'ride' ? 0.44 : 0.71) * (1 - fly) + 0.18 * fly
     camera.rotation.set(dy + (f?.loop || 0), -yaw, -bank * 0.65 - (f?.roll || 0), 'YXZ')
   } else {
     const dist = home
@@ -1425,8 +1518,10 @@ function render(dt, clearance = aboveLedges(run.x, run.y, run.z)) {
       target.copy(pos)
       if (t) target.y += 2.35 * chute
       else if (chute) canopyFocus(target, f)
-      const afoot = run.mode !== 'air',
-        room = chase(camera, target, yaw, dy, dist * look.range, floor, afoot ? walls : rockContact)
+      // From outside the cabin when he rides, clear of its walls.
+      const riding = run.mode === 'ride',
+        afoot = run.mode !== 'air' && !riding,
+        room = chase(camera, target, yaw, dy, dist * look.range + (riding ? 3.6 : 0), floor, afoot ? walls : rockContact)
       // Close in at once when something is in the way, ease out again after.
       boom = dt && afoot ? Math.min(room, mix(boom, room, 1 - Math.exp(-dt * 5))) : room
       if (boom < room) camera.position.lerp(target, 1 - boom / room)
@@ -1511,6 +1606,8 @@ function simulate(dt) {
     elapsed += impact.finished ? dt : impact.time - before
   } else {
     elapsed += dt
+    // The cabin he stands in has to be where it is now, not a frame ago.
+    if (run.mode === 'ride') resort.move(elapsed)
     if (mode === 'play') tick(dt)
   }
 }
@@ -1608,6 +1705,8 @@ function testControls() {
     bank: run.f?.bank ?? 0,
     ahead: run.f?.speed ?? 0,
     arches: run.threaded.length,
+    use: use?.label ?? null,
+    ride: run.car ? { cabin: run.car.i + 1, stop: run.car.stop, door: run.car.door, height: run.y - floor(run.x, run.z) } : null,
     gates: course ? { next: course.i, made: course.made, points: course.points } : null,
     impact: impact ? impact.time : null,
     recorded: tape.duration,
@@ -1628,6 +1727,8 @@ function testControls() {
     },
     scene,
     cycle: () => run.cycle,
+    cabins: () => resort.cabins.all.map(({ i, x, z, floor, door, stop, yaw }) => ({ i, x, z, floor, door, stop, yaw })),
+    stations: () => resort.lift.stations.map(({ x, z, ground, yaw }) => ({ x, z, ground, yaw })),
     height: (x, z) => world.height(x, z),
     // What one frame costs: draw calls and triangles over every pass.
     cost() {
@@ -1794,6 +1895,7 @@ async function start() {
   const rocks = sights[0]
   arches = rocks.arches.length
   run = new Run(world, blocked, rocks.thread)
+  run.deck = resort.level
   controls()
   place(
     starts[Number(presetURL.searchParams.get('site'))]

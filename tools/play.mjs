@@ -227,23 +227,56 @@ const scenes = {
     assert.equal(s.screen, 'result', 'The run should end with its points')
     await g.shot('points')
   },
-  // On foot from the village: ride both sections of the lift, then climb.
-  async roam(g) {
+  // Walk up to the gondola, ride it to the top and look out on the way.
+  async gondola(g) {
     await g.page.goto(g.url.replace(/site=\d/, 'site=3'))
     await g.page.waitForFunction(() => window.fallLineTest, null, { timeout: 180000 })
     await g.launchpad()
-    await g.shot('village')
-    const heights = [(await g.state()).y]
-    await g.page.evaluate(() => fallLineTest.move({ x: 508, z: -4545, y: fallLineTest.height(508, -4545) + 0.96 }))
-    for (const stop of ['middle station', 'top station', 'Storegg']) {
-      await g.run(0.2)
-      await g.shot('lift to ' + stop)
+    await g.page.evaluate(() => {
+      const t = fallLineTest.stations()[2],
+        c = Math.cos(t.yaw),
+        s = Math.sin(t.yaw),
+        [x, z] = [t.x + 6.3 * c + 20 * s, t.z - 6.3 * s + 20 * c],
+        yaw = Math.atan2(-s, c)
+      fallLineTest.move({ x, z, y: fallLineTest.height(x, z) + 0.96, yaw, rig: yaw })
+    })
+    const use = async () => {
+      await g.page.evaluate(() => fallLineTest.draw())
       await (g.touch ? g.click('#ride') : g.press('KeyE'))
       await g.page.waitForTimeout(80)
-      heights.push((await g.state()).y)
     }
-    await g.shot('back at the top')
-    for (let i = 1; i < 4; i++) assert.ok(heights[i] > heights[i - 1] + 300, 'The lift did not climb')
+    await g.run(0.2)
+    await g.shot('valley station')
+    await g.hold('KeyW')
+    let s = await g.run(3.4)
+    await g.release('KeyW')
+    await g.shot('platform')
+    const low = s.y
+    await use()
+    s = await g.run(1)
+    assert.equal(s.phase, 'ride', 'Never got into a cabin')
+    await g.shot('in the cabin')
+    s = await g.run(90, (s) => s.ride.height > 16)
+    await g.look(200, -20)
+    await g.run(0.5)
+    await g.shot('out of the window')
+    await g.press('KeyC')
+    await g.run(0.2)
+    await g.shot('from outside')
+    await g.press('KeyC')
+    await use()
+    s = await g.run(1)
+    assert.equal(s.ride.stop, 1)
+    assert.ok(s.y > low + 800, 'The middle station should be higher')
+    s = await g.run(90, (s) => s.ride.stop < 0)
+    await use()
+    s = await g.run(1)
+    assert.equal(s.ride.stop, 0)
+    await use()
+    s = await g.run(0.5)
+    assert.equal(s.phase, 'walk', 'He should step out at the top')
+    assert.ok(s.y > low + 1600)
+    await g.shot('top station')
   },
   // Land short of the target, pack the parachute and walk on.
   async landing(g) {

@@ -207,6 +207,17 @@ export class Sound {
       this.burst(0.2 * s, 0.6, 1500 * pitch, 300, 0.08, 0.1, false, 0.12)
       this.burst(0.1 * s, 0.5, 3000 * vary(), 640, 0.16, 0.2, false, 0.1)
       this.burst(0.3 * s, 0.18, 380 * pitch, 90, 0.52, 0.1, false, 0.014)
+    } else if (kind === 'step') {
+      this.step = null
+      this.boot(0.8 * s)
+    } else if (kind === 'rollers') {
+      // Eight rollers under the grip, one after another.
+      for (let i = 0; i < 8; i++) this.burst(0.12 * s, 0.09, 210 * vary(), 80, i * 0.075, i % 2 ? 0.2 : -0.2, false, 0.004)
+      this.burst(0.05 * s, 0.7, 62, 55, 0, 0, true, 0.05)
+    } else if (kind === 'doors') {
+      this.burst(0.09 * s, 0.35, 880, 878, 0, 0, true, 0.01)
+      this.burst(0.09 * s, 0.4, 660, 658, 0.2, 0, true, 0.01)
+      this.burst(0.2 * s, 0.9, 700 * pitch, 240, 0.35, -0.2, false, 0.2)
     } else if (kind === 'gate') {
       // Two bright notes and air rushing past the ring.
       this.burst(0.2 * s, 0.5, 660, 655, 0, 0, true, 0.006)

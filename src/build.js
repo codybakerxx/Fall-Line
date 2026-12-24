@@ -10,7 +10,17 @@ export const BOARDS = 8,
   DIRT = 6,
   PLAIN = 7
 export const GLASS = 40,
-  STEEL = 41
+  STEEL = 41,
+  // Lacquered metal, a lamp that glows, words and numbers from signs.js, woven
+  // cloth, and glass that can be seen through (drawn by its own material).
+  PAINT = 42,
+  LAMP = 43,
+  SIGN = 44,
+  NUMBER = 45,
+  CLOTH = 46,
+  CLEAR = 47,
+  // Cast concrete, plaster and stone flags: plain, with a little wear.
+  MATTE = 48
 
 export class Builder {
   constructor() {
@@ -96,6 +106,106 @@ export class Builder {
         this.i.push(k, k + 2, k + 1, k + 1, k + 2, k + 3)
       }
     }
+  }
+  // Four corners that show one cell of the sign sheet: [left, top, right,
+  // bottom] in its own units, written from the first corner along the first edge.
+  decal([a, b, c, d], [l, t, r, m], color, layer = SIGN) {
+    const at = this.s.length
+    this.face([a, b, c, d], color, layer, 1)
+    ;[[l, m], [r, m], [r, t], [l, t]].forEach(([u, v], i) => {
+      this.s[at + i * 3] = u
+      this.s[at + i * 3 + 1] = v
+    })
+  }
+  // A board with words on it, facing +z of a frame turned by `turn`.
+  sign(x, y, z, turn, h, cell, color, back = 0.03) {
+    const w = h * cell.wide,
+      c = Math.cos(turn),
+      s = Math.sin(turn)
+    const p = (u, v, o) => [x + u * c + o * s, y + v, z - u * s + o * c]
+    if (back) {
+      const q = [p(-w / 2, 0, 0), p(w / 2, 0, 0), p(w / 2, h, 0), p(-w / 2, h, 0)],
+        r = [p(-w / 2, 0, -back), p(w / 2, 0, -back), p(w / 2, h, -back), p(-w / 2, h, -back)]
+      this.face([r[1], r[0], r[3], r[2]], color ?? [0.2, 0.2, 0.2], PAINT, 1)
+      for (let i = 0; i < 4; i++) this.face([r[i], r[(i + 1) % 4], q[(i + 1) % 4], q[i]], color ?? [0.2, 0.2, 0.2], PAINT, 1)
+    }
+    this.decal([p(-w / 2, 0, 0), p(w / 2, 0, 0), p(w / 2, h, 0), p(-w / 2, h, 0)], cell.at, [1, 1, 1], SIGN)
+  }
+  // Skin over a stack of closed rings with the same number of points, smooth
+  // all round. `paint(row, column)` gives [color, layer] or null for a hole.
+  loft(rings, paint, { crease = 0.7, scale = 1, closed = true } = {}) {
+    const R = rings.length,
+      N = rings[0].length,
+      m = closed ? N : N - 1
+    const sub = (a, b) => a.map((v, k) => v - b[k]),
+      cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]],
+      unit = (v) => {
+        const l = Math.hypot(...v) || 1
+        return v.map((e) => e / l)
+      }
+    const flat = []
+    for (let r = 0; r < R - 1; r++) {
+      flat.push([])
+      for (let i = 0; i < m; i++) {
+        const a = rings[r][i],
+          b = rings[r][(i + 1) % N],
+          c = rings[r + 1][(i + 1) % N],
+          d = rings[r + 1][i]
+        flat[r].push(unit(cross(sub(c, a), sub(d, b))))
+      }
+    }
+    for (let r = 0; r < R - 1; r++)
+      for (let i = 0; i < m; i++) {
+        const look = paint(r, i)
+        if (!look) continue
+        const [color, layer] = look,
+          own = flat[r][i],
+          base = this.p.length / 3
+        const corners = [[r, i], [r, i + 1], [r + 1, i + 1], [r + 1, i]]
+        corners.forEach(([rr, ii], k) => {
+          let n = [0, 0, 0]
+          for (const dr of [-1, 0])
+            for (const di of [-1, 0]) {
+              const f = flat[rr + dr]?.[closed ? (ii + di + m) % m : ii + di]
+              if (f && f[0] * own[0] + f[1] * own[1] + f[2] * own[2] > crease) n = n.map((v, j) => v + f[j])
+            }
+          n = unit(n)
+          const p = this.world(rings[rr][ii % N])
+          this.p.push(...p)
+          this.n.push(n[0] * this.cos + n[2] * this.sin, n[1], -n[0] * this.sin + n[2] * this.cos)
+          this.c.push(...color)
+          this.s.push((k === 1 || k === 2 ? i + 1 : i) / scale, r / scale + (k > 1 ? 1 / scale : 0), layer)
+        })
+        this.i.push(base, base + 1, base + 2, base, base + 2, base + 3)
+      }
+  }
+  // Turned on a lathe: [radius, height] pairs from the foot up.
+  lathe(x, y, z, profile, color, layer = PLAIN, sides = 14) {
+    const rings = profile.map(([r, h]) =>
+      Array.from({ length: sides }, (_, i) => {
+        const a = (-i / sides) * Math.PI * 2
+        return [x + r * Math.cos(a), y + h, z + r * Math.sin(a)]
+      }),
+    )
+    const own = typeof color === 'function' ? color : () => [color, layer]
+    this.loft(rings, own, { crease: 0.6 })
+  }
+  // An egg, for heads, cushions and bread.
+  ball(x, y, z, rx, ry, rz, color, layer = PLAIN, sides = 12) {
+    const rows = Math.max(5, Math.round(sides * 0.6)),
+      rings = Array.from({ length: rows + 1 }, (_, j) => {
+        const t = -Math.PI / 2 + (j / rows) * Math.PI,
+          k = Math.max(0.02, Math.cos(t))
+        return Array.from({ length: sides }, (_, i) => {
+          const a = (-i / sides) * Math.PI * 2
+          return [x + rx * k * Math.cos(a), y + ry * Math.sin(t), z + rz * k * Math.sin(a)]
+        })
+      })
+    this.loft(rings, () => [color, layer], { crease: -1 })
+  }
+  // A bent pipe through a list of points.
+  pipe(points, r, color, layer = STEEL, sides = 8) {
+    for (let i = 0; i < points.length - 1; i++) this.tube(points[i], points[i + 1], r, r, color, layer, sides)
   }
   geometry() {
     const g = new T.BufferGeometry()
