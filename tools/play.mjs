@@ -8,7 +8,7 @@ import { pathToFileURL } from 'node:url'
 import { parseArgs } from 'node:util'
 import { chromium } from 'playwright-core'
 import { build, preview } from 'vite'
-import { LINE, NARROWS, land, route, steer } from './ace.js'
+import { LINE, NARROWS, TUNNEL, bore, burrow, land, route, steer } from './ace.js'
 
 const sizes = {
   desktop: { viewport: { width: 960, height: 540 } },
@@ -425,6 +425,41 @@ const scenes = {
     await to(3265, -1752, 3265, -1852, 'the fins')
     await to(3572, 438, 3572, 338, 'the choir')
   },
+  // Under the glacier and out at its mouth, then a look round the winter side.
+  async winter(g) {
+    await g.page.goto(g.url.replace(/site=\d+/, 'site=21'))
+    await g.page.waitForFunction(() => window.fallLineTest, null, { timeout: 180000 })
+    await g.takeoff()
+    await g.run(3)
+    await g.shot('off the crest')
+    await g.follow(TUNNEL.before)
+    let s = await g.fly(40, (s) => s.z < 470)
+    await g.shot('ice arch')
+    await g.bore(TUNNEL.through)
+    for (const [z, label] of [[175, 'the way in'], [-260, 'the fork'], [-690, 'blue light'], [-1470, 'the hall'], [-2040, 'round the column'], [-3005, 'the way out']]) {
+      s = await g.fly(200, `(s) => s.z < ${z}`)
+      assert.equal(s.phase, 'air', label + ': ' + s.reason)
+      await g.shot(label)
+    }
+    await g.fly(200, (s) => s.z < -3085)
+    await g.follow(TUNNEL.after, true)
+    s = await g.fly(200, (s) => s.z < -3560)
+    assert.equal(s.phase, 'air', s.reason)
+    await g.shot('below the glacier')
+    const to = async (x, z, tx, tz, label, inside = false) => {
+      await g.page.evaluate(([x, z, tx, tz, inside]) => {
+        const yaw = Math.atan2(tx - x, z - tz)
+        fallLineTest.move({ x, z, y: (inside ? fallLineTest.floorIn(x, z) : fallLineTest.height(x, z)) + 0.96, yaw, rig: yaw, speed: 0, mode: 'walk', f: null, touch: null, exploring: true, roaming: true })
+      }, [x, z, tx, tz, inside])
+      await g.run(0.3)
+      await g.shot(label)
+    }
+    await to(-3936, -1385, -3940, -1485, 'blue hall', true)
+    await to(-3382, -3010, -3392, -3110, 'ski lift')
+    await to(-3239, -1536, -3190, -1626, 'white forest')
+    await to(-4706, -1652, -4706, -1752, 'frozen falls')
+    await to(-3420, -4270, -3420, -4340, 'snow field')
+  },
   // Land short of the target, pack the parachute and walk on.
   async landing(g) {
     await g.takeoff()
@@ -523,6 +558,7 @@ const scenes = {
 }
 
 const formations = JSON.parse(await readFile('public/world/stone.json', 'utf8')).formations
+const places = JSON.parse(await readFile('public/world/places.json', 'utf8'))
 const field = { x: 255, z: -4640 }
 
 const { values: opt, positionals } = parseArgs({
@@ -707,7 +743,7 @@ function player(page, scene, shots) {
     drop: (x, z, height) =>
       page.evaluate(([x, z, h]) => fallLineTest.move({ x, z, y: fallLineTest.height(x, z) + h }), [x, z, height]),
     // Hand the stick to tools/ace.js. Waypoints are listed there.
-    follow: (picks) =>
+    follow: (picks, white = false) =>
       page.evaluate(
         ([way, field, steer, land]) => {
           const fly = (0, eval)('(' + steer + ')'),
@@ -721,7 +757,22 @@ function player(page, scene, shots) {
             return s.airtime >= window.stopAt || window.stopIf(s)
           }
         },
-        [route(formations, picks), field, steer.toString(), land.toString()],
+        [route(formations, picks), white ? { x: -3420, z: -4340 } : field, steer.toString(), land.toString()],
+      ),
+    // The same through the tunnels, named in the order he takes them.
+    bore: (names) =>
+      page.evaluate(
+        ([line, columns, burrow]) => {
+          const dig = (0, eval)('(' + burrow + ')'),
+            memory = {},
+            T = window.fallLineTest
+          window.ace = (s) => {
+            if (s.phase !== 'air' || memory.i >= line.length - 1) return true
+            T.stick(...dig(s, line, memory, columns))
+            return s.airtime >= window.stopAt || window.stopIf(s)
+          }
+        },
+        [bore(places.tunnels, names), places.columns, burrow.toString()],
       ),
     // Fly on to a moment, or until something happens.
     async fly(airtime, until) {
