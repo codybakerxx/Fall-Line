@@ -40,7 +40,7 @@ export function pilotShadow(renderer, pilot, world) {
     light.zoom = wide ? 0.225 : 1
     light.updateProjectionMatrix()
     // Follow the local suspension axis through canopy rolls and loops.
-    if (wide) center.set(0, 2.2, 0).applyQuaternion(root.quaternion).add(p)
+    if (wide) center.copy(canopy.userData.middle).multiplyScalar(0.5).applyQuaternion(root.quaternion).add(p)
     else center.copy(p)
     light.position.copy(center).addScaledVector(dir, 6.5)
     light.lookAt(center)

@@ -298,6 +298,8 @@ function makeDrogue(detail) {
 export function makeCanopy(root, detail) {
   const rig = new T.Group()
   rig.name = 'Parachute'
+  // Where the sail is, for whoever has to frame it with the pilot.
+  const middle = (rig.userData.middle = vec().set(0, 4.4, 0))
   root.add(rig)
   const { wing, pins } = airfoil(detail)
   rig.add(wing)
@@ -423,6 +425,7 @@ export function makeCanopy(root, detail) {
     wing.updateMatrix()
     a.copy(heart).applyMatrix4(wing.matrix).sub(wing.position)
     wing.position.copy(spot).sub(a)
+    middle.lerp(spot, flat)
   }
 
   function update(chute, bank, time, sides, trim = 0, airspeed = 0, stuntRate = 0, loop = 0, touch = null, footing = null) {
@@ -463,6 +466,7 @@ export function makeCanopy(root, detail) {
       'YXZ',
     )
     morph[4] = 0
+    middle.set(0, 4.4, 0)
     if (touch) settleDown(fall, flat, pull, stow, time, footing)
     wing.updateMatrix()
     next = 0
