@@ -84,7 +84,8 @@ const rockContact = (x, y, z) => sights.some((s) => s.solid?.(x, y, z))
 const walls = (x, y, z) => rockContact(x, y, z) || !!resort?.collide(x, y, z, true)
 let boom = 0,
   // In somebody's house: 0 outside, 1 when he is well in.
-  indoors = 0
+  indoors = 0,
+  tight = false
 const aboveLedges = (x, y, z) =>
   Math.max(
     0,
@@ -1246,7 +1247,7 @@ function hud(clearance) {
         : 'Space to jump, again to flip'
       : run.exploring
         ? elapsed - controlTime < 4
-          ? 'Ride the gondola, or find an edge to jump from'
+          ? 'Visit a house, or ride the gondola'
           : ''
         : touch
           ? 'Push the stick all the way to sprint'
@@ -1377,6 +1378,7 @@ function hud(clearance) {
     !!course ||
     !(air || run.exploring) ||
     riding ||
+    indoors > 0.5 ||
     dist < (air ? 71 : 26) ||
     landing.z >= 1 ||
     landing.z <= -1 ||
@@ -1520,7 +1522,7 @@ function render(dt, clearance = aboveLedges(run.x, run.y, run.z)) {
       0.105 * fly +
       look.pitch
   if (!home) pos.y = eyeLevel
-  camera.fov = home ? 66 + 9 * narrow : (head ? 79 : 63) + zoom * 19 + 14 * narrow + 5 * hurry
+  camera.fov = home ? 66 + 9 * narrow : (head ? 79 : tight ? 71 : 63) + zoom * 19 + 14 * narrow + 5 * hurry
   camera.updateProjectionMatrix()
   if (head && !home) {
     camera.position.copy(pos)
@@ -1547,6 +1549,14 @@ function render(dt, clearance = aboveLedges(run.x, run.y, run.z)) {
       // Close in at once when something is in the way, ease out again after.
       boom = dt && afoot ? Math.min(room, mix(boom, room, 1 - Math.exp(-dt * 5))) : room
       if (boom < room) camera.position.lerp(target, 1 - boom / room)
+      // With his back to a wall indoors, look out of his eyes instead of at
+      // the weave of his suit.
+      tight = indoors > 0.3 && afoot && boom < (tight ? 1.4 : 0.95)
+      if (tight) {
+        camera.position.copy(pos)
+        camera.position.y += 0.68
+        pilot.root.visible = false
+      }
     } else {
       const l = dist * Math.cos(dy)
       camera.position.set(
@@ -1762,6 +1772,12 @@ function testControls() {
     cycle: () => run.cycle,
     cabins: () => resort.cabins.all.map(({ i, x, z, floor, door, stop, yaw }) => ({ i, x, z, floor, door, stop, yaw })),
     homes: () => resort.homes.homes.map(({ i, x, z, yaw, top, m, hw, hd, A, B, e, rise, doorZ, theme, side, name, roof }) => ({ i, x, z, yaw, top, m, hw, hd, A, B, e, rise, doorZ, theme, side, name, roof })),
+    doors: () => resort.homes.doors.map(({ house, kind, at, y, open, want }) => ({ house: house.i, kind, at, y, open, want })),
+    // Where a point of the world is on the page, in pixels.
+    spot(p) {
+      target.set(...p).project(camera)
+      return [((target.x + 1) / 2) * innerWidth, ((1 - target.y) / 2) * innerHeight]
+    },
     stations: () => resort.lift.stations.map(({ x, z, ground, yaw }) => ({ x, z, ground, yaw })),
     height: (x, z) => world.height(x, z),
     // What one frame costs: draw calls and triangles over every pass.

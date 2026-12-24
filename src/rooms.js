@@ -363,7 +363,7 @@ export function furnish(H) {
   // Something to do in the middle of the loft, and more of theirs on the wall.
   put(m * 0.35, UP + 0.004, 0.55, 0, (q) => F.rug(q, 2.0, 2.0, [c3, c1, c2], H.seed * 4 + 100))
   put(m * 0.35, UP, 0.55, H.seed % 6, (q) => F.nooks[H.i % F.nooks.length](q, look.cloth, H.seed, e + rise * (1 - 0.35 / hw) - UP), [0.8, 0.5, 0.8])
-  put(-m * (A - 0.005), UP + 0.95, (well[0] + well[1]) / 2 + 0.2, inward, (q) => side.wall?.(q, H.seed + 61))
+  put(-m * (A - 0.005), UP + 0.95, 0.05, inward, (q) => side.wall?.(q, H.seed + 61))
 
   // --- Curtains, plants on the sills, pictures where there is room.
   for (const h of H.windows) {

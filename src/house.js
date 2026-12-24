@@ -425,7 +425,7 @@ function entrance(b, fine, H, site, land) {
     }
   // Little roof on two posts, lantern, name board and a mat.
   for (const k of [-1, 1]) {
-    b.box(out(deep - 0.2), 0, z + k * 0.88, 0.1, 2.3, 0.1, trim, PAINT)
+    b.box(out(deep - 0.2), 0, z + k * 0.88, 0.1, 2.5, 0.1, trim, PAINT)
     site.box(out(deep - 0.2), 0, z + k * 0.88, 0.45, 2.2, 0.45)
     const p = [[out(-0.05), 2.95, z], [out(-0.05), 2.42, z + k * 1.15], [out(deep + 0.1), 2.42, z + k * 1.15], [out(deep + 0.1), 2.95, z]]
     b.face(k * m > 0 ? p : [...p].reverse(), H.roof === 'tile' ? hex(0x8a4a34) : slate, SLATE, 2)
@@ -445,7 +445,7 @@ function entrance(b, fine, H, site, land) {
         const y = 0.13 + q * 0.2,
           v = z - 1.75 - j * 0.21
         if (v < -H.hd + 0.3) continue
-        if (abs(v - (-H.B + 1.75)) < 0.8 && y > 0.8) continue
+        if (abs(v - (-H.B + 1.75)) < 0.95 && y > 0.45) continue
         fine.tube([out(-0.05), y + 0.005, v], [out(0.4), y, v], 0.1, 0.1, wood[(q * 3 + j) % 5], BOARDS, 6)
       }
 }
