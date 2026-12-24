@@ -112,3 +112,6 @@ export function burrow(s, line, memory, columns = [], high = 0.46) {
     want = (s.y - b[2] - b[4] * high) / Math.max(12, Math.hypot(b[0] - s.x, b[1] - s.z))
   return [Math.max(-1, Math.min(1, off * 4.4 - s.bank * 1.1)), Math.max(-1, Math.min(1, (s.climb / Math.max(5, s.ahead) + want) * 4.5))]
 }
+// Under the glacier: the way in, the tunnels, the gorge below its mouth.
+export const ICEFALL = [87, [-3960, 180, 60], 88, [-3950, -800, 45], 90, [-3960, -1750, 45], [-3990, -2150, 60], 92, 94, [-3860, -3230, 45], 112, [-3700, -3900, 150], [-3420, -4340, 190]]
+export const TUNNEL = { before: [86], through: ['throat', 'east', 'cross', 'trunk', 'right', 'tail'], after: [[-3760, -3250, 26], [-3705, -3440, 26], 85, [-3690, -3860, 140], [-3420, -4340, 190]] }

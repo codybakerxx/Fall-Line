@@ -10,7 +10,7 @@ import * as T from 'three'
 import { addDesert } from './desert.js'
 import { MountainMap } from './map.js'
 import { describe, fromAbove, onFoot, standing } from './spots.js'
-import { openWorld, starts, sections, fields, goalOf, redland, clamp, mix, smooth, SPAN, X0, Z0 } from './world.js'
+import { openWorld, starts, sections, fields, goalOf, redland, frostland, clamp, mix, smooth, SPAN, X0, Z0 } from './world.js'
 import { read, loadMaps, lightProbe } from './assets.js'
 import { uniforms as air, glsl as airGLSL, driftMap, airOnMaterials, sun } from './air.js'
 import { addSky } from './sky.js'
@@ -298,14 +298,17 @@ function graphics() {
 }
 function select() {
   if (mode !== 'map') overlayOrigin = mode
-  const red = (s) => redland(s.x, s.z) > 0.5,
+  const side = (s) => (redland(s.x, s.z) > 0.5 ? 'red' : frostland(s.x, s.z) > 0.5 ? 'white' : 'green'),
+    cliff = (s) => !s.air && !s.foot,
     kinds = [
-    ['Cliffs to jump from', (s) => !s.foot && !s.air && !red(s)],
-    ['On foot', (s) => s.foot && !red(s)],
-    ['Red Rim, the canyon country', (s) => !s.air && !s.foot && red(s)],
-    ['Red Rim on foot', (s) => s.foot && red(s)],
-    ['From the air', (s) => s.air],
-  ]
+      ['Cliffs to jump from', (s) => cliff(s) && side(s) === 'green'],
+      ['On foot', (s) => s.foot && side(s) === 'green'],
+      ['Red Rim, the canyon country', (s) => cliff(s) && side(s) === 'red'],
+      ['Red Rim on foot', (s) => s.foot && side(s) === 'red'],
+      ['North Icefall, the winter side', (s) => cliff(s) && side(s) === 'white'],
+      ['North Icefall on foot', (s) => s.foot && side(s) === 'white'],
+      ['From the air', (s) => s.air],
+    ]
   dialog(
     'select',
     'Langeggen',
@@ -318,7 +321,7 @@ function select() {
             starts
               .map((s, i) =>
                 fits(s)
-                  ? '<button data-site="' + i + '" class="' + (i === run.index ? 'selected' : '') + '"><span>' + s.name + '<small>' + s.route + '</small></span><span>' + fmt(s.altitude ?? world.height(s.x, s.z) + (s.air ?? 0)) + ' m</span></button>'
+                  ? '<button data-site="' + i + '" class="' + (i === run.index ? 'selected' : '') + '"><span>' + s.name + '<small>' + s.route + '</small></span><span>' + fmt(s.altitude ?? world.surface(s.x, s.z, s.inside ? -Infinity : Infinity) + (s.air ?? 0)) + ' m</span></button>'
                   : '',
               )
               .join(''),
@@ -358,7 +361,7 @@ function openMap() {
   chart.you.style.setProperty('--turn', run.yaw + 'rad')
   Object.assign(chart.here, { x, z })
   chart.you.classList.toggle('away', chartFrom === 'home')
-  if (chartFrom === 'home') chart.look(1150, -2050, 7000)
+  if (chartFrom === 'home') chart.look(0, -2050, 9600)
   else chart.look(x, z, 3400)
 }
 function closeMap() {
@@ -382,7 +385,7 @@ function drawChart() {
   for (const o of sights[0].arches) chart.mark(node('arch', icon('ring')), o.x, o.z, 4200)
   for (const f of fields) chart.mark(node('goal', icon('ring') + '<b>Landing target</b>'), f.x, f.z)
   for (const [name, x, z] of resort.lift.stations.map((t, i) => [['Top station', '', 'Valley station'][i], t.x, t.z]).filter((q) => q[0])) chart.mark(node('name', name), x, z, 3000)
-  for (const [name, x, z] of [['The gorge', 300, -3250], ['Fjord', 700, -5500], ['Bike trails', -150, -2150], ['The Narrows', 3010, -2560]]) chart.mark(node('area', name), x, z, 7000)
+  for (const [name, x, z] of [['The gorge', 300, -3250], ['Fjord', 700, -5500], ['Bike trails', -150, -2150], ['The Narrows', 3010, -2560], ['Glacier', -3900, -700], ['Frost gorge', -4620, -2050], ['Ski runs', -3200, -1900]]) chart.mark(node('area', name), x, z, 7000)
   starts.forEach((s) => {
     const b = node('start ' + (s.air ? 'air' : s.foot ? 'foot' : 'cliff'), icon(s.air ? 'chute' : s.foot ? 'boot' : 'wings') + '<b>' + s.name + '</b>', 'button')
     b.onclick = () => chosen(s)
@@ -397,15 +400,18 @@ function drawChart() {
   // Roads, trails and the lift as lines that keep their width.
   const path = (points) => 'M' + points.map(([x, z]) => x.toFixed(0) + ' ' + z.toFixed(0)).join('L'),
     line = (cls, d) => '<path class="' + cls + '" d="' + d + '"/>',
-    { roads, trails, stream, river, creeks, buildings } = resort.places
+    { roads, trails, stream, river, creeks, melt, pistes, chair, tunnels, cabins, buildings } = resort.places
   $('lines').innerHTML =
     line('stream', path(stream)) +
     line('stream', path(river)) +
-    creeks.map((c) => line('stream', path(c))).join('') +
+    [...creeks, ...melt].map((c) => line('stream', path(c))).join('') +
+    Object.values(tunnels).map((t) => line('tunnel', path(t))).join('') +
+    pistes.map((p) => line('piste ' + p.colour, path(p.points))).join('') +
+    line('rope', path(chair)) +
     roads.map((q) => line('road', path(q))).join('') +
     trails.map((t) => line('trail', path(t.points))).join('') +
     line('rope', path(resort.lift.up.map((t) => [t.x, t.z]))) +
-    line('house', buildings.map(([, x, z]) => 'M' + (x - 5).toFixed(0) + ' ' + (z - 5).toFixed(0) + 'h10v10h-10z').join(''))
+    line('house', [...buildings, ...cabins.map((c) => ['house', ...c])].map(([, x, z]) => 'M' + (x - 5).toFixed(0) + ' ' + (z - 5).toFixed(0) + 'h10v10h-10z').join(''))
 }
 function pin(x, z) {
   if (Math.max(Math.abs(x - X0 - SPAN / 2), Math.abs(z - Z0 - SPAN / 2)) > SPAN / 2 - 60) return chosen(null)
@@ -474,7 +480,7 @@ function races() {
 function race(i) {
   const def = courses[i],
     { arches, solid } = sights[0]
-  course = new Course(def, def.gates.map((g) => hang(g, arches, solid, world.height)))
+  course = new Course(def, def.gates.map((g) => hang(g, arches, solid, world.height, (x, z) => world.surface(x, z, -Infinity))))
   place(def.start)
   banner(def.name, def.gates.length + ' rings and the target')
 }
@@ -1820,7 +1826,8 @@ function loop(now) {
   if (mode === 'play' || mode === 'home') {
     simulate(dt)
     clearance = aboveLedges(run.x, run.y, run.z)
-    const air = run.mode === 'air' ? run.f : null
+    const air = run.mode === 'air' ? run.f : null,
+      buried = ice.shade(run.x, run.y, run.z)
     sound.update(impact?.speed ?? run.speed, air || impact ? 0 : run.walk, mode === 'play', dt, {
       cycle: run.mode === 'walk' || run.mode === 'landed' ? run.cycle : null,
       roll: air?.roll || 0,
@@ -1831,10 +1838,13 @@ function loop(now) {
       chute: air?.chute || 0,
       spread: air?.spread || 0,
       near: clearance,
-      indoors,
+      indoors: Math.max(indoors, 0.35 * buried),
+      ice: buried,
+      snow: frostland(run.x, run.z),
       ...hearWater?.(run.x, run.y, run.z),
       underwater: !!impact && impact.center.y < 0,
     })
+    if (buried > 0.4 && Math.random() < dt * 0.8) sound.event('drip')
     // Logs crackle as often as he is close to them.
     if (indoors > 0.5 && !impact && Math.random() < dt * 9 * resort.homes.warmth(run.x, run.y, run.z)) sound.event('crack', 0.35 + resort.homes.warmth(run.x, run.y, run.z))
     if (raw < 10) {

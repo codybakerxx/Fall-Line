@@ -90,7 +90,7 @@ export class Run {
       pitchRate: 0,
       rollRate: 0,
     })
-    this.y = this.under(this.x, this.z, Infinity) + 0.96
+    this.y = this.under(this.x, this.z, start.inside ? -Infinity : Infinity) + 0.96
     this.probe()
     if (air && !preview) this.fallIn(air)
   }

@@ -5,7 +5,7 @@ import { holes } from './holes.js'
 
 // Checkpoint runs. A gate hangs in a hole in the rock, named by its number in
 // docs/routes.md, or in the open: [x, z, metres above ground, heading, radius,
-// name]. The landing target is always the last one.
+// name, true if it hangs in a tunnel under the ice]. The landing target is always the last one.
 export const courses = [
   {
     name: 'Ridge line',
@@ -42,12 +42,36 @@ export const courses = [
     goal: 1,
     gates: [[4185, -540, 100, 0.4, 18, 'Past the towers'], 34, 36, 37, 38, 39],
   },
+  {
+    name: 'The blue tunnel',
+    note: 'Under the glacier from end to end, 3 km, then the frozen bay',
+    start: starts.findIndex((s) => s.name === 'North Icefall'),
+    goal: 2,
+    gates: [
+      86,
+      [-3862, -40, 16, 0.09, 10, 'Into the ice', true],
+      [-3745, -710, 13, -0.13, 9, 'The right fork', true],
+      [-3865, -1165, 13, -0.4, 8.5, 'The bend', true],
+      [-3950, -1560, 14, 0.08, 9, 'Blue hall', true],
+      [-3862, -1850, 13, 0.41, 8.5, 'Left again', true],
+      [-3880, -2450, 12, -0.09, 8.5, 'The long tail', true],
+      [-3823, -2945, 13, 0.25, 9, 'Daylight', true],
+      85,
+    ],
+  },
+  {
+    name: 'Icefall',
+    note: 'Down the glacier, over both icefalls and through six rings of ice',
+    start: starts.findIndex((s) => s.name === 'North Icefall'),
+    goal: 2,
+    gates: [87, 88, 90, 92, 94, 112],
+  },
 ]
 // Where a gate hangs and how wide it may be: as wide as the rock lets it.
-export function hang(pick, arches, solid, height) {
+export function hang(pick, arches, solid, height, under = height) {
   if (Array.isArray(pick)) {
-    const [x, z, up, yaw, r, name] = pick
-    return { x, y: height(x, z) + up, z, nx: Math.sin(yaw), nz: -Math.cos(yaw), r, name }
+    const [x, z, up, yaw, r, name, inside] = pick
+    return { x, y: (inside ? under : height)(x, z) + up, z, nx: Math.sin(yaw), nz: -Math.cos(yaw), r, name }
   }
   const o = arches[pick],
     [, across, up] = holes[o.shape.name],

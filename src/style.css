@@ -1408,6 +1408,21 @@ button:focus-visible {
   stroke: #7cd3e6;
   stroke-width: 1.8;
 }
+#lines .piste {
+  stroke: #1f6fd0;
+  stroke-width: 2.4;
+}
+#lines .piste.red {
+  stroke: #d2342a;
+}
+#lines .piste.black {
+  stroke: #22252b;
+}
+#lines .tunnel {
+  stroke: #0b7fae;
+  stroke-width: 4.5;
+  stroke-dasharray: 2 7;
+}
 #lines .rope {
   stroke: #1d2a33;
   stroke-width: 2.2;

@@ -94,6 +94,9 @@ export class Sound {
     // Running water, high and close, and the low roar of a fall.
     this.water = [layer(-0.45, 0.52, 0, master), layer(0.45, 0.94, 0.7, master)]
 
+    // The hollow note of moving air in a tunnel of ice.
+    this.cave = [layer(-0.3, 0.41, 5.5, master), layer(0.3, 0.63, 7, master)]
+
     // Two loose edges beat at different rates. Offset their slower motions
     // too, so the suit doesn't sound like a motor held at one speed.
     this.fabric = [-1, 1].map((side) => {
@@ -160,6 +163,13 @@ export class Sound {
     const side = (this.foot *= -1) * vary()
     const force = weight * vary(0.14)
     const pitch = vary(0.15)
+    if (this.snow > 0.5) {
+      // Cold snow packs down under the sole: a low crump, then it creaks.
+      this.burst(0.34 * force, 0.2 * vary(), 520 * pitch, 130, 0, side * 0.29)
+      for (let i = 0; i < 6; i++) this.burst(0.085 * force * vary(0.4), 0.045 * vary(), 1500 * vary(0.3), 620, 0.012 + i * 0.024 * vary(0.3), side * 0.4, false, 0.003)
+      this.burst(0.02 * force, 0.12, 640 * pitch, 890 * pitch, 0.05, side * 0.3, true, 0.03)
+      return
+    }
     // Rubber heel, outsole flex and two quiet pieces of grit sliding clear.
     this.burst(0.46 * force, 0.23 * vary(), 420 * pitch, 104, 0, side * 0.29)
     this.burst(0.047 * force, 0.17, 118 * pitch, 57, 0, side * 0.17, true, 0.014)
@@ -232,6 +242,11 @@ export class Sound {
       // A log settling, or just resin.
       this.burst(0.11 * s, 0.03 + 0.05 * Math.random(), 1700 + 2600 * Math.random(), 700, 0, Math.random() - 0.5, false, 0.0015)
       if (Math.random() < 0.12) this.burst(0.16 * s, 0.2, 420 * pitch, 130, 0.01, Math.random() - 0.5, false, 0.01)
+    } else if (kind === 'drip') {
+      // One drop into a puddle, and the walls answering.
+      const f = 1100 + 900 * Math.random(),
+        side = Math.random() * 1.6 - 0.8
+      for (const [at, k] of [[0, 1], [0.13, 0.4], [0.29, 0.2]]) this.burst(0.05 * s * k, 0.09, f, f * 1.5, at, side * (1 - at), true, 0.003)
     } else if (kind === 'gate') {
       // Two bright notes and air rushing past the ring.
       this.burst(0.2 * s, 0.5, 660, 655, 0, 0, true, 0.006)
@@ -304,6 +319,9 @@ export class Sound {
       // How loud a fall and a stream are from here, 0 to 1.
       roar = 0,
       brook = 0,
+      // Under the ice, and on snow.
+      ice = 0,
+      snow = 0,
     } = {},
   ) {
     const c = this.ctx
@@ -333,6 +351,11 @@ export class Sound {
     mod(this.depth.frequency, underwater ? 395 : Math.min(c.sampleRate * 0.45, 17000), 0.045)
     mod(this.wash.filter.frequency, 155 + 112 * air + 68 * gust)
     mod(this.wash.gain.gain, (0.083 + 0.92 * air + 0.12 * proximity) * (1 + gust) * (1 - 0.72 * indoors))
+    this.snow = snow
+    this.cave.forEach((tone, i) => {
+      mod(tone.filter.frequency, (i ? 318 : 187) * (1 + 0.35 * air + 0.3 * gust), 0.2)
+      mod(tone.gain.gain, ice * (0.1 + 0.62 * air) * (1 + gust), 0.18)
+    })
     const [fall, run] = this.water,
       hush = (1 - 0.8 * indoors) * (1 - 0.5 * air)
     mod(fall.filter.frequency, 210 + 520 * roar + 60 * gust, 0.25)

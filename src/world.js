@@ -55,6 +55,19 @@ export const starts = [
   { name: 'The Fins', route: 'On foot · long walls a wingspan or two apart', x: 3265, z: -1752, yaw: 0, foot: true },
   { name: 'Blue Fork', route: 'On foot · the wide canyon and its falls', x: 4284, z: -2075, yaw: 0.79, foot: true },
   { name: 'Red wall', route: 'The west face, 700 m down to the green side', x: 2440, z: 104, yaw: -1, altitude: 1988 },
+  { name: 'North Icefall', route: 'The crest over the glacier, tunnel ahead', x: -3820, z: 1124, yaw: 0, altitude: 2757 },
+  { name: 'Frost gorge', route: 'Down between frozen falls and black rock', x: -4636, z: 1020, yaw: 0.1, altitude: 2800 },
+  { name: 'Fir ridge', route: 'Over the ski runs and the white forest', x: -3380, z: 1020, yaw: 0, altitude: 2791 },
+  { name: 'Middle wall', route: 'Half way down, next to the lower icefall', x: -4492, z: -1492, yaw: -0.7, altitude: 1473 },
+  { name: 'Frost step', route: 'A quick one, down to the frozen bay', x: -4500, z: -3142, yaw: -0.7, altitude: 646, short: true },
+  { name: 'Cold wall', route: 'Out of the snow, down to the green side', x: -2544, z: -76, yaw: 1.8, altitude: 1495, goal: 0 },
+  { name: 'Glacier', route: 'On foot · blue ice, the tunnel starts here', x: -3888, z: 336, yaw: -0.02, foot: true },
+  { name: 'Blue hall', route: 'On foot · deep in the ice, where the tunnels meet', x: -3936, z: -1385, yaw: 0, foot: true, inside: true },
+  { name: 'Ski lift', route: 'On foot · chairs, skiers and cabins', x: -3382, z: -3010, yaw: -0.1, foot: true },
+  { name: 'White forest', route: 'On foot · firs under deep snow', x: -3239, z: -1536, yaw: 0.5, foot: true },
+  { name: 'Frozen falls', route: 'On foot · at the bottom of the frost gorge', x: -4706, z: -1652, yaw: 0, foot: true },
+  { name: 'Snow field', route: 'On foot · landing target by the bay', x: -3420, z: -4290, yaw: 0, foot: true },
+  { name: 'White sky', route: 'Out of a plane, 1,500 m over the crest', x: -3860, z: 1900, yaw: 0, air: 1500 },
 ]
 // The other faces of the same mountain. Not built yet.
 export const sections = [
