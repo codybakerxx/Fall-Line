@@ -23,14 +23,16 @@ export const SUN = [0.6545, 0.6595, -0.3697]
 // anywhere on the ground, `air` ones that many metres above it. The first is
 // the main exit. Links and saved distances count on the order, so new ones go
 // at the end.
-// Landing fields: by the village, and on the beach under the red country.
+// Landing fields: by the village, on the beach under the red country, and on
+// the snow by the frozen bay.
 export const fields = [
   { x: 255, z: -4640, level: 13, name: 'Landing target' },
   { x: 3190, z: -4320, level: 6.5, name: 'Red beach target' },
+  { x: -3420, z: -4340, level: 6, name: 'Snow field target' },
 ]
 export const field = fields[0]
 // Which one a start leads to.
-export const goalOf = (start) => fields[start.goal ?? (redland(start.x, start.z) > 0.5 ? 1 : 0)]
+export const goalOf = (start) => fields[start.goal ?? (redland(start.x, start.z) > 0.5 ? 1 : frostland(start.x, start.z) > 0.5 ? 2 : 0)]
 export const starts = [
   { name: 'Storegg', route: 'Summit cliff · 5 km run to the fjord', x: 0, z: 13, yaw: 0, altitude: 2400 },
   { name: 'Ridge hut', route: 'On foot · alpine meadows', x: -238, z: -1026, yaw: -0.5, foot: true },
@@ -57,7 +59,6 @@ export const starts = [
 // The other faces of the same mountain. Not built yet.
 export const sections = [
   { name: 'Fourteener', place: 'Colorado high Rockies' },
-  { name: 'North Icefall', place: 'Glacier and seracs' },
 ]
 
 // Red Rim, the canyon country in the east: 0 outside, 1 inside. The same soft
@@ -198,5 +199,5 @@ export async function openWorld(read, quality = 2) {
     const d = hollows.depth(x, z)
     return y < t - d - 1 || (d > 0 && y > t - d + hollows.room(x, z))
   }
-  return { near, far, height, top, surface, buried, hollows, inside, starts, quality, low: quality < 2, shade: () => 1 }
+  return { near, far, height, top, surface, buried, hollows, onIce: hollows.sheet, inside, starts, quality, low: quality < 2, shade: () => 1 }
 }

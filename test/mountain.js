@@ -21,6 +21,6 @@ export async function scenery(quality = 2) {
   const forest = plantForest(world, await gunzip(await read('trees.bin')), quality)
   const plan = planResort(places, world)
   const built = touch(plan)
-  const all = [stone, built, forest, { collide: touchWall(world) }]
+  const all = [stone, built, forest, { collide: touchWall(world) }, { collide: world.buried }]
   return { stone, boulders, forest, plan, built, blocked: (x, y, z) => all.some((s) => s.collide(x, y, z)) }
 }

@@ -75,3 +75,40 @@ export const LINE = [0, 1, [-180, -1350], 4, 5, 7, [-60, -3350, 40], 10, [60, -3
 // Down the two big canyons of Red Rim, and when to open.
 export const NARROWS = [[3135, 640, 200], [3010, 380, 90], [3040, 130, 60], [3150, -160, 45], 13, [2940, -780, 35], [2930, -1040, 35], [3060, -1330, 35], 15, [3190, -1640, 60], [3160, -1790, 60], [3120, -1910, 55], 16, [2905, -2440, 45], 18, 19, 20, [3150, -3440, 75], [3085, -3550, 75], [3000, -3720, 75], [2985, -3840, 75], [3030, -4090, 80], [3190, -4320, 80]]
 export const BLUE = [[4160, -520, 90], [4400, -760, 90], 34, [4215, -1420, 45], [4190, -1800, 45], 36, [4310, -2300, 45], [4290, -2560, 45], 37, 38, [4040, -3240, 45], [3900, -3560, 45], 39, [3430, -3960, 80], [3190, -4320, 80]]
+// Through the ice: the tunnels in the order they are flown, joined to one line
+// of [x, z, floor, half width, height]. Then the stick that keeps him on it.
+export const bore = (tunnels, names) => names.flatMap((n, i) => tunnels[n].slice(i ? 1 : 0))
+export function burrow(s, line, memory, columns = [], high = 0.46) {
+  let i = memory.i ?? 0
+  const far = (k) => Math.hypot(line[k][0] - s.x, line[k][1] - s.z)
+  while (i < line.length - 1 && far(i + 1) < far(i) + 1) i++
+  memory.i = i
+  const look = (d) => {
+    let k = i
+    for (let sum = 0; k < line.length - 1 && sum < d; k++) sum += Math.hypot(line[k + 1][0] - line[k][0], line[k + 1][1] - line[k][1])
+    return line[k]
+  }
+  let [ax, az] = look(52)
+  // Round the columns, on the side with more room.
+  for (const [x, z, r] of columns) {
+    const d = Math.hypot(x - s.x, z - s.z)
+    if (d > 105) continue
+    const ux = (ax - s.x) / Math.hypot(ax - s.x, az - s.z),
+      uz = (az - s.z) / Math.hypot(ax - s.x, az - s.z),
+      along = (x - s.x) * ux + (z - s.z) * uz,
+      beside = (x - s.x) * -uz + (z - s.z) * ux,
+      need = r + 8 - Math.abs(beside)
+    if (along < -4 || need < 0) continue
+    const [mx, mz] = line.reduce((a, b) => (Math.hypot(a[0] - x, a[1] - z) < Math.hypot(b[0] - x, b[1] - z) ? a : b)),
+      side = -Math.sign((x - mx) * -uz + (z - mz) * ux || beside || 1),
+      k = Math.min(3, 52 / Math.max(14, along)) * (r + 8 + side * beside)
+    ax += -uz * side * k
+    az += ux * side * k
+    break
+  }
+  const b = look(66),
+    e = Math.atan2(ax - s.x, s.z - az) - s.yaw,
+    off = Math.atan2(Math.sin(e), Math.cos(e)),
+    want = (s.y - b[2] - b[4] * high) / Math.max(12, Math.hypot(b[0] - s.x, b[1] - s.z))
+  return [Math.max(-1, Math.min(1, off * 4.4 - s.bank * 1.1)), Math.max(-1, Math.min(1, (s.climb / Math.max(5, s.ahead) + want) * 4.5))]
+}

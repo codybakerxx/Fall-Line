@@ -44,7 +44,17 @@ export function readHollows(bytes, table) {
     const k = cell(x, z)
     return k >= 0 && dig[k] > 0 && roof[k] < OPEN
   }
+  // The glacier itself: its middle and half width at every fifty metres.
+  function sheet(x, z) {
+    if (x < ICE.x || x > ICE.x + nx || z < ICE.z || z > 1000) return false
+    const c = table.sheet,
+      t = clamp((c[0][0] - z) / 50, 0, c.length - 1.001),
+      i = Math.floor(t),
+      u = t - i
+    return Math.abs(x - c[i][1] * (1 - u) - c[i + 1][1] * u) < c[i][2] * (1 - u) + c[i + 1][2] * u
+  }
   return {
+    sheet,
     openings: bytes.subarray(gap, gap + size),
     depth,
     roofed,

@@ -12,7 +12,7 @@ import json, gzip, sys, numba as nb
 sys.path.insert(0, 'tools/mountain')
 from winter import *
 from layout import ICE, tunnels, mouths, DEEP, columns, moulins, slots
-NX, NZ = ICE['nx'], ICE['nz']; LOW, HIGH = -78, 3; S = np.arange(LOW, HIGH + 1); OPEN = 255; SUN_ = np.array([.6545, .6595, -.3697]); SUN_ /= np.linalg.norm(SUN_)
+NX, NZ = ICE['nx'], ICE['nz']; LOW, HIGH = -84, 3; S = np.arange(LOW, HIGH + 1); OPEN = 255; SUN_ = np.array([.6545, .6595, -.3697]); SUN_ /= np.linalg.norm(SUN_)
 def survey(h, x, z):
     """The drawn surface between the 5 m samples: the same curve as cubic() in src/world.js."""
     u, v = (x - X0) / cell - .5, (z - Z0) / cell - .5; i, j = np.floor(u).astype(int), np.floor(v).astype(int); u, v = u - i, v - j; W = lambda t: (t * (-.5 + t * (1 - .5 * t)), 1 + t * t * (1.5 * t - 2.5), t * (.5 + t * (2 - 1.5 * t)), t * t * (.5 * t - .5))
@@ -96,7 +96,7 @@ def hollow(X, Z, near, W, H, fl, sky, cd, ca, cD, cb, col, shaft, lo, n):
     return out
 @nb.njit(cache=True)
 def feel(V, lo):
-    """For every column: how deep the floor of its tallest hollow lies, how high that hollow is, and whether it is open to the sky."""
+    """For every column: how deep the floor of its lowest hollow lies, how high that hollow is, and whether it is open to the sky."""
     J, I, n = V.shape; dig, roof = np.zeros((J, I), np.float32), np.zeros((J, I), np.float32); top = -lo
     for j in range(J):
         for i in range(I):
@@ -107,6 +107,7 @@ def feel(V, lo):
                 while k <= top and V[j, i, k] < 0: k += 1
                 g = 1. if k > top else lo + k - 1 + V[j, i, k - 1] / (V[j, i, k - 1] - V[j, i, k])
                 if g - f > best: best = g - f; dig[j, i] = -f; roof[j, i] = 999. if g >= 0 else g - f
+                if best > 7: break                             # a crack that ends above a tunnel does not hide it
     return dig, roof
 def carve_():
     """Mesh the walls, patch by patch, and thin them out as one skin so that no patch shows."""
@@ -188,7 +189,13 @@ def pack():
         if name == 'dig': e = np.diff(a.astype(np.int32), axis=1, prepend=0); e = ((e << 1) ^ (e >> 31)).astype('<u2'); b = (e & 255).astype(np.uint8).tobytes() + (e >> 8).astype(np.uint8).tobytes()
         else: b = a.tobytes()
         b += b'\0' * (-len(b) % 4); out[name] = pos; blob.append(b); pos += len(b)
-    open('public/world/ice.bin', 'wb').write(gzip.compress(b''.join(blob), 9, mtime=0)); json.dump(dict(y=[Y0, YS], maps=out, tiles=meta), open('public/world/ice.json', 'w'), separators=(',', ':')); log('tiles', len(meta), os.path.getsize('public/world/ice.bin') // 1024, 'KB; whole', pos // 1024, 'KB'); np.savez(T + 'ice.npz', dig=dig, roof=roof, gap=gap, lit=lit, top=top)
+    c, L, (w,) = along(glacier); sheet = [[int(v), round(float(np.interp(-v, -c[:, 1], c[:, 0])), 1), round(float(np.interp(-v, -c[:, 1], w)) * 1.10 + 4, 1)] for v in range(1000, -3151, -50)]
+    open('public/world/ice.bin', 'wb').write(gzip.compress(b''.join(blob), 9, mtime=0)); json.dump(dict(y=[Y0, YS], maps=out, sheet=sheet, tiles=meta), open('public/world/ice.json', 'w'), separators=(',', ':')); log('tiles', len(meta), os.path.getsize('public/world/ice.bin') // 1024, 'KB; whole', pos // 1024, 'KB'); np.savez(T + 'ice.npz', dig=dig, roof=roof, gap=gap, lit=lit, top=top)
+    # The course of every tunnel: x, z, height of the floor, half width, height of the roof over it.
+    places = json.load(open('public/world/places.json')); lines = {}
+    for name, P in tunnels.items():
+        c, L, (w, tall) = along(P); k = np.unique(np.r_[np.arange(0, len(c), 10), len(c) - 1]); fl = gaussian_filter1d(at(top, c) - at(dig, c), 4); lines[name] = [[round(float(v), 1) for v in (c[i, 0], c[i, 1], fl[i], w[i], tall[i])] for i in k]
+    places['tunnels'] = lines; places['columns'] = [list(q) for q in columns]; json.dump(places, open('public/world/places.json', 'w'), separators=(',', ':'))
 if __name__ == '__main__':
     what = sys.argv[1] if len(sys.argv) > 1 else 'all'
     if what in ('carve', 'all'): carve_()

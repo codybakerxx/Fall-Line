@@ -131,7 +131,7 @@ vec3 foliage(vec3 albedo,vec3 n,vec3 p,float open,float occlusion,float shadow,f
   if(white>.01){
     // Snow lies on whatever faces up and stays off the inside of the crown.
     float lie=n.y*1.15+(occlusion-.55)*.9+(dot(albedo,vec3(.3,.6,.1))-.05)*2.4+(texture2D(drift,p.xz/3.1+p.y/2.3).a-.5)*.9+(b-.5)*.5;
-    float load=white*smoothstep(.02,.62,lie);albedo=mix(albedo*mix(1.,.62,white),vec3(.60,.66,.74),load*.92);thin*=1.-load;
+    float load=white*smoothstep(.12,.74,lie);albedo=mix(albedo*mix(1.,.70,white),vec3(.58,.64,.72),load*.90);thin*=1.-load;
   }
   float s=open*shadow*cloudShade(p);
   vec3 v=normalize(cameraPosition-p);

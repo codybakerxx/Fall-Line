@@ -367,7 +367,7 @@ def pack():
                 if ground(x + nx * 9, z + nz * 9) - ground(x, z) > 11: foot = s; break
             if foot is None: continue
             tall = max(ground(x + nx * e, z + nz * e) for e in (14, 20, 28)) - ground(x, z); sc = float(np.round(np.clip(tall / 50 * rng.uniform(.85, 1.1), .32, 1.25), 2))
-            if tall < 15 or any(np.hypot(x - a, z - b) < 34 * (sc + e) * .8 for a, b, e in hung) or any(np.hypot(x - q[0], z - q[1]) < 60 for q in way): continue
+            if tall < 15 or np.hypot(x + 3790, z + 3130) < 90 or any(np.hypot(x - a, z - b) < 34 * (sc + e) * .8 for a, b, e in hung) or any(np.hypot(x - q[0], z - q[1]) < 60 for q in way): continue
             hung.append((x, z, sc)); n0 += 1; stand('curtain', x + nx * 5 * sc, z + nz * 5 * sc, float(np.arctan2(-nx, -nz)), sc, 0, ground(x, z) - 5 * sc)
         print('  frozen falls in', k, n0)
     print('winter', len(out) - home, 'with a way through', sum(q[0] in CORE or q[0] == 'bridge' for q in out[home:]))

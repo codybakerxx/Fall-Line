@@ -20,7 +20,7 @@ export function score(x, z) {
 const num = (x) => x.toFixed(2)
 // vec4: colour, and how much of it covers the grass. `e` blurs the edges.
 export const targetGLSL = `
-vec2 toField(vec2 p){vec2 a=p-vec2(${num(fields[0].x)},${num(fields[0].z)}),b=p-vec2(${num(fields[1].x)},${num(fields[1].z)});return dot(a,a)<dot(b,b)?a:b;}
+vec2 toField(vec2 p){vec2 a,b=vec2(1e6);${fields.map((f) => `a=p-vec2(${num(f.x)},${num(f.z)});if(dot(a,a)<dot(b,b))b=a;`).join('')}return b;}
 vec4 target(vec2 p,float e){
   p=toField(p);float r=length(p);
   if(r>${num(rings.at(-1)[0] + 1)})return vec4(0.);

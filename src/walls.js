@@ -134,6 +134,8 @@ function survey(world, x0, z0) {
         if (s > steep) steep = s
       }
     }
+  // The steps of the glacier are ice, not rock.
+  if (world.onIce(x0 + SLAB / 2, z0 + SLAB / 2)) steep = 0
   return { h, lo, hi, steep, x0, z0 }
 }
 // Fill one patch: a net over the wall that hangs in the plane of height and
@@ -301,7 +303,7 @@ export function weave(tile, k, axis, n, out) {
 export function touchWall(world) {
   return (x, y, z) => {
     const h = world.top(x, z)
-    if (y - h > 40) return false
+    if (y - h > 40 || world.onIce(x, z)) return false
     const sx = (world.top(x + 1.2, z) - world.top(x - 1.2, z)) / 2.4,
       sz = (world.top(x, z + 1.2) - world.top(x, z - 1.2)) / 2.4,
       s = hypot(sx, sz)
