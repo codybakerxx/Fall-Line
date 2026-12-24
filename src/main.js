@@ -7,6 +7,8 @@ import { FlightTape } from './replay.js'
 import { playback } from './player.js'
 import { pilotShadow } from './shadow.js'
 import * as T from 'three'
+import { MountainMap } from './map.js'
+import { describe, fromAbove, onFoot, standing } from './spots.js'
 import { openWorld, starts, sections, field, clamp, mix, smooth, SPAN, X0, Z0 } from './world.js'
 import { read, loadMaps, lightProbe } from './assets.js'
 import { uniforms as air, glsl as airGLSL, driftMap, airOnMaterials, sun } from './air.js'
@@ -94,7 +96,8 @@ const aboveLedges = (x, y, z) =>
 const fmt = (n) => Math.round(n).toLocaleString('en-US')
 const next = () => new Promise((done) => requestAnimationFrame(done))
 const keys = new Set()
-let resort,
+let atlas,
+  resort,
   arches = 0,
   // The checkpoint run he is on, if any, and the lights that show it.
   course = null,
@@ -171,13 +174,15 @@ function screen(name) {
   $('results').hidden = !impact?.finished
   $('overlay').hidden = !['pause', 'select', 'result', 'graphics'].includes(name)
   document.querySelector('.tools').hidden = name !== 'home' && name !== 'play'
+  $('map').hidden = name !== 'map'
+  $('chart').hidden = name !== 'play' || !!impact
   $('settings').hidden = name !== 'home'
   $('menu').hidden = name !== 'play'
   $('cam').hidden = name !== 'play' || !!impact
   $('loading').hidden = !lost
   frozen = false
 }
-function place(i = run.index, home = false) {
+function place(start = run.start, home = false) {
   if (home) course = null
   course?.reset()
   sound.update(0, 0, false, 0)
@@ -186,7 +191,7 @@ function place(i = run.index, home = false) {
   impact?.dispose()
   impact = null
   mist.visible = false
-  run.reset(i, home)
+  run.reset(start, home)
   cheered = alarm = chained = 0
   resort.cabins.take(-1)
   eyeLevel = run.y
@@ -197,7 +202,12 @@ function place(i = run.index, home = false) {
   look.reset()
   zoom = 0
   controlTime = elapsed
-  $('current').textContent = $('viewpoint').textContent = starts[i].name
+  $('current').textContent = $('viewpoint').textContent = run.start.name
+  if (run.mode === 'air') {
+    tape.reset(elapsed)
+    tape.record(run, true)
+    sound.event('jump', 0.6)
+  }
   $('elevation').textContent = fmt(run.y) + ' m'
   currentHelp = ''
 }
@@ -249,7 +259,7 @@ function graphics() {
           }
           save('tier', pending)
           presetURL.searchParams.set('detail', pending)
-          presetURL.searchParams.set('site', run.index)
+          presetURL.searchParams.set('site', Math.max(0, run.index))
           location.replace(presetURL.href)
         },
       ],
@@ -282,27 +292,30 @@ function graphics() {
   refresh()
 }
 function select() {
-  overlayOrigin = mode
+  if (mode !== 'map') overlayOrigin = mode
+  const kinds = [
+    ['Cliffs to jump from', (s) => !s.foot && !s.air],
+    ['On foot', (s) => s.foot],
+    ['From the air', (s) => s.air],
+  ]
   dialog(
     'select',
     'Langeggen',
     'Where to start',
-    starts
-      .map(
-        (s, i) =>
-          '<button data-site="' +
-          i +
-          '" class="' +
-          (i === run.index ? 'selected' : '') +
-          '"><span>' +
-          s.name +
-          '<small>' +
-          s.route +
-          '</small></span><span>' +
-          fmt(s.altitude ?? world.height(s.x, s.z)) +
-          ' m</span></button>',
-      )
-      .join('') +
+    '<button id="openMap" class="mapRow"><svg><use href="#chartIcon" /></svg><span>Open the map<small>Start anywhere on the mountain</small></span></button>' +
+      kinds
+        .map(
+          ([title, fits]) =>
+            '<p class="soon">' + title + '</p>' +
+            starts
+              .map((s, i) =>
+                fits(s)
+                  ? '<button data-site="' + i + '" class="' + (i === run.index ? 'selected' : '') + '"><span>' + s.name + '<small>' + s.route + '</small></span><span>' + fmt(s.altitude ?? world.height(s.x, s.z) + (s.air ?? 0)) + ' m</span></button>'
+                  : '',
+              )
+              .join(''),
+        )
+        .join('') +
       '<p class="soon">More of the mountain, coming later</p>' +
       sections
         .map(
@@ -316,9 +329,117 @@ function select() {
         .join(''),
     [],
   )
+  $('openMap').onclick = openMap
   document
     .querySelectorAll('[data-site]')
-    .forEach((b) => (b.onclick = () => place(+b.dataset.site, overlayOrigin === 'home')))
+    .forEach((b) => (b.onclick = () => place(+b.dataset.site, overlayOrigin === 'home' && !starts[+b.dataset.site].air)))
+}
+// --- The map: every start on it, and a pin that can go anywhere.
+let chart = null,
+  chartFrom = 'home',
+  drop = 800,
+  pinned = null
+function openMap() {
+  if (mode === 'map') return
+  chartFrom = mode === 'select' ? overlayOrigin : mode
+  if (!chart) drawChart()
+  screen('map')
+  sound.update(0, 0, false, 0)
+  chosen(null)
+  const { x, z } = run
+  chart.you.style.setProperty('--turn', run.yaw + 'rad')
+  Object.assign(chart.here, { x, z })
+  chart.you.classList.toggle('away', chartFrom === 'home')
+  if (chartFrom === 'home') chart.look(0, -2050, 5400)
+  else chart.look(x, z, 3400)
+}
+function closeMap() {
+  if (chartFrom === 'play') resume()
+  else if (chartFrom === 'pause') {
+    screen('play')
+    pause()
+  } else if (chartFrom === 'result') result()
+  else screen('home')
+}
+function drawChart() {
+  chart = new MountainMap(renderer, atlas, ground.uniforms, $('map'), { onPick: pin })
+  const node = (cls, html, tag = 'div') => {
+    const n = document.createElement(tag)
+    n.className = 'mark ' + cls
+    n.innerHTML = '<span>' + html + '</span>'
+    $('marks').append(n)
+    return n
+  }
+  const icon = (name) => '<svg><use href="#' + name + '" /></svg>'
+  for (const o of sights[0].arches) chart.mark(node('arch', icon('ring')), o.x, o.z, 4200)
+  chart.mark(node('goal', icon('ring') + '<b>Landing target</b>'), field.x, field.z)
+  for (const [name, x, z] of resort.lift.stations.map((t, i) => [['Top station', '', 'Valley station'][i], t.x, t.z]).filter((q) => q[0])) chart.mark(node('name', name), x, z, 3000)
+  for (const [name, x, z] of [['The gorge', 300, -3250], ['Fjord', 700, -5500], ['Bike trails', -150, -2150]]) chart.mark(node('area', name), x, z, 7000)
+  starts.forEach((s) => {
+    const b = node('start ' + (s.air ? 'air' : s.foot ? 'foot' : 'cliff'), icon(s.air ? 'chute' : s.foot ? 'boot' : 'wings') + '<b>' + s.name + '</b>', 'button')
+    b.onclick = () => chosen(s)
+    chart.mark(b, s.x, s.z)
+  })
+  chart.you = node('you', '<i></i>')
+  chart.mark(chart.you, 0, 0)
+  chart.here = chart.marks.at(-1)
+  chart.pin = node('pin', icon('pin'))
+  chart.mark(chart.pin, 0, 0)
+  chart.spot = chart.marks.at(-1)
+  // Roads, trails and the lift as lines that keep their width.
+  const path = (points) => 'M' + points.map(([x, z]) => x.toFixed(0) + ' ' + z.toFixed(0)).join('L'),
+    line = (cls, d) => '<path class="' + cls + '" d="' + d + '"/>',
+    { roads, trails, stream, buildings } = resort.places
+  $('lines').innerHTML =
+    line('stream', path(stream)) +
+    roads.map((q) => line('road', path(q))).join('') +
+    trails.map((t) => line('trail', path(t.points))).join('') +
+    line('rope', path(resort.lift.up.map((t) => [t.x, t.z]))) +
+    line('house', buildings.map(([, x, z]) => 'M' + (x - 5).toFixed(0) + ' ' + (z - 5).toFixed(0) + 'h10v10h-10z').join(''))
+}
+function pin(x, z) {
+  if (Math.max(Math.abs(x - X0 - SPAN / 2), Math.abs(z - Z0 - SPAN / 2)) > SPAN / 2 - 60) return chosen(null)
+  const spot = standing(world, blocked, (a, b, y) => resort.level(a, b, y), x, z)
+  chosen({ name: 'Drop point', x, z, spot, pin: true })
+}
+// The card at the foot of the map: what is picked, and ways to begin there.
+function chosen(place_) {
+  pinned = place_
+  const card = $('mapCard'),
+    p = place_
+  card.hidden = !p
+  Object.assign(chart.spot, p?.pin ? { x: p.x, z: p.z } : { x: 1e7 })
+  chart.marks.forEach((m) => m.node.classList.toggle('chosen', !!p && !p.pin && m.x === p.x && m.z === p.z))
+  if (!p) return
+  // Up from under the card.
+  if (chart.screenOf(p.x, p.z)[1] > innerHeight * 0.6) chart.go(p.x, p.z, chart.span, 0.14)
+  const ways = p.pin
+    ? '<div class="ways">' +
+      (p.spot ? '<button class="hot" data-go="foot">Stand here</button>' : '') +
+      '<button class="' + (p.spot ? 'soft' : 'hot') + '" data-go="air">Drop in</button></div><div class="heights"><span>from</span>' +
+      [300, 800, 2000].map((h) => '<button data-height="' + h + '" class="' + (h === drop ? 'on' : '') + '">' + fmt(h) + ' m</button>').join('') +
+      '</div>'
+    : '<div class="ways"><button class="hot" data-go="start">Start here</button></div>'
+  card.innerHTML =
+    '<strong>' + p.name + '</strong><small>' + (p.pin ? describe(world, p.x, p.z) : p.route + ' · ' + fmt(p.altitude ?? world.height(p.x, p.z) + (p.air ?? 0)) + ' m') + '</small>' + ways
+  card.querySelectorAll('[data-height]').forEach((b) => {
+    b.onclick = () => {
+      drop = +b.dataset.height
+      card.querySelectorAll('[data-height]').forEach((o) => o.classList.toggle('on', o === b))
+    }
+  })
+  card.querySelectorAll('[data-go]').forEach((b) => {
+    b.onclick = () => begin(b.dataset.go === 'start' ? p : b.dataset.go === 'foot' ? onFoot(world, p.spot) : fromAbove(world, p.x, p.z, drop))
+  })
+}
+// Behind a curtain: a new place needs a frame or two to grow its trees.
+function begin(start) {
+  course = null
+  screen('play')
+  curtain(() => {
+    place(start)
+    render(0)
+  })
 }
 // Checkpoint runs: which one, how far down it he got last time.
 function races() {
@@ -414,7 +535,7 @@ function pause() {
   const canopy = !!run.f?.opening
   dialog(
     'pause',
-    starts[run.index].name,
+    run.start.name,
     'Paused',
     rows(
       padState.connected
@@ -449,6 +570,7 @@ function pause() {
       ['Resume', resume],
       ...replayButton(),
       ['Restart', () => place()],
+      ['Map', openMap],
       ['Change start', select],
       ['Graphics', graphics],
     ],
@@ -460,7 +582,8 @@ function resume() {
   last = performance.now()
 }
 function back() {
-  if (mode === 'select' || mode === 'graphics') {
+  if (mode === 'map') closeMap()
+  else if (mode === 'select' || mode === 'graphics') {
     if (overlayOrigin === 'pause') {
       screen('play')
       pause()
@@ -505,7 +628,7 @@ function result() {
     ['Top speed', peak],
   ]
   if (run.bestClimb >= 1) data.push(['Biggest climb', '+' + fmt(run.bestClimb) + ' m'])
-  if (safe && !run.landing.points) data.push(['Best landed distance', fmt(record('best.' + run.index, 0).best) + ' m'])
+  if (safe && !run.landing.points && run.index >= 0) data.push(['Best landed distance', fmt(record('best.' + run.index, 0).best) + ' m'])
   if (run.f.tricks)
     data.push(['Tricks', run.f.tricks + (run.f.bestChain > 1 ? ' · best chain ' + run.f.bestChain : '')])
   if (run.threaded.length && !course)
@@ -535,10 +658,10 @@ function result() {
         resume()
       },
     ])
-  actions.push(['Main menu', () => place(run.index, true)])
+  actions.push(['Main menu', () => place(run.index < 0 ? 0 : run.start, true)])
   dialog(
     'result',
-    course ? course.def.name : safe ? 'Game over' : starts[run.index].name,
+    course ? course.def.name : safe ? 'Game over' : run.start.name,
     course && safe ? course.made + ' of ' + course.gates.length + ' rings' : run.reason,
     (course ? racecard() : safe ? scorecard() : '') + rows(data),
     actions,
@@ -709,7 +832,7 @@ function pollPad(dt) {
   } else {
     if (!p.down) return
     const buttons = Array.from(
-      document.querySelectorAll(mode === 'home' ? '#home button,.tools button' : '#overlay button'),
+      document.querySelectorAll(mode === 'home' ? '#home button,.tools button' : mode === 'map' ? '#map button' : '#overlay button'),
     ).filter((b) => !b.hidden && b.offsetHeight)
     if (p.pressed(12) || p.pressed(13) || p.pressed(14) || p.pressed(15)) {
       const delta = p.pressed(12) || p.pressed(14) ? -1 : 1
@@ -732,6 +855,12 @@ function controls() {
   $('results').onclick = () => impact?.finished && result()
   $('choose').onclick = select
   $('race').onclick = races
+  $('chart').onclick = $('homeMap').onclick = openMap
+  $('closeMap').onclick = closeMap
+  // Towards the pin, if there is one.
+  const closer = (k) => (pinned ? chart.go(pinned.x, pinned.z, chart.span * k, 0.14) : chart.go(chart.x, chart.z, chart.span * k))
+  $('nearer').onclick = () => closer(0.5)
+  $('farther').onclick = () => closer(2)
   $('settings').onclick = graphics
   $('back').onclick = back
   $('menu').onclick = pause
@@ -779,6 +908,11 @@ function controls() {
       place()
       return
     }
+    if (k === 'KeyM' && ['play', 'home', 'pause', 'map'].includes(mode)) {
+      mode === 'map' ? closeMap() : openMap()
+      return
+    }
+    if (mode === 'map') return
     if (k === 'KeyF' && mode === 'play') look.center()
     if (k === 'KeyC' && mode === 'play') switchCam()
     if (k === 'KeyE') reach()
@@ -1076,7 +1210,8 @@ function changed(from) {
     hauled = 0
     sound.event('touchdown', 0.5 + sink * 0.12)
     kick = Math.min(0.8, sink * 0.09)
-    const best = record('best.' + run.index, run.distance)
+    // Only the listed starts keep a record of the best distance.
+    const best = run.index < 0 ? {} : record('best.' + run.index, run.distance)
     // A checkpoint run ends wherever he comes down.
     if (course) run.touch.wait = true
     if (points) {
@@ -1206,7 +1341,7 @@ function hud(clearance) {
             : 'Packing the parachute'
         : run.exploring
           ? 'Explore'
-          : starts[run.index].name,
+          : run.start.name,
   )
   setText($('spd'), fmt(Math.abs(run.speed) * 3.6))
   setText($('alt'), fmt(h))
@@ -1247,7 +1382,9 @@ function hud(clearance) {
         : 'Space to jump, again to flip'
       : run.exploring
         ? elapsed - controlTime < 4
-          ? 'Visit a house, or ride the gondola'
+          ? resort.homes.homes.some((H) => Math.hypot(H.x - run.x, H.z - run.z) < 260)
+            ? 'Visit a house, or ride the gondola'
+            : 'Find an edge to jump from, or open the map'
           : ''
         : touch
           ? 'Push the stick all the way to sprint'
@@ -1661,6 +1798,10 @@ function loop(now) {
     showReplay(dt)
     return
   }
+  if (mode === 'map') {
+    chart.draw(dt)
+    return
+  }
   let clearance
   if (mode === 'play' || mode === 'home') {
     simulate(dt)
@@ -1724,7 +1865,7 @@ function loop(now) {
 function testControls() {
   const state = () => ({
     screen: mode,
-    site: starts[run.index].name,
+    site: run.start.name,
     phase: run.mode,
     ready: run.ready,
     x: run.x,
@@ -1821,7 +1962,8 @@ function testControls() {
     },
     draw() {
       shadows.invalidate()
-      if (mode === 'replay') {
+      if (mode === 'map') chart.draw(1)
+      else if (mode === 'replay') {
         player.redraw()
         showReplay(0)
       } else render(impact ? 1 : 0)
@@ -1910,6 +2052,7 @@ async function start() {
     .catch((e) => console.warn('Impact effects unavailable', e))
   const [survey, maps] = await Promise.all([openWorld(read, tier), loadMaps(tier)])
   world = survey
+  atlas = maps
   maps.survey = surveyMaps(world)
   air.lightMap.value = maps.light
   air.farLight.value = maps.farLight
