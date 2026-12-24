@@ -35,12 +35,17 @@ export class Run {
     this.deck = () => -Infinity
     this.reset(0)
   }
-  reset(index = this.index, preview = false) {
-    this.index = index
-    const { x, z, yaw, foot = false } = starts[index]
+  // `start` is one of `starts`, its number, or any other place like them.
+  reset(start = this.start, preview = false) {
+    if (typeof start === 'number') start = starts[start]
+    this.start = start
+    this.index = starts.indexOf(start)
+    const { x, z, yaw, foot = false, air = 0 } = start,
+      // The title picture has him nearer the edge.
+      ahead = preview && !foot && !air ? 9.6 : 0
     Object.assign(this, {
-      x,
-      z: preview && !foot ? 3.4 : z,
+      x: x + ahead * Math.sin(yaw),
+      z: z - ahead * Math.cos(yaw),
       yaw,
       speed: 0,
       walk: 0,
@@ -84,8 +89,17 @@ export class Run {
       pitchRate: 0,
       rollRate: 0,
     })
-    this.y = this.under(x, this.z, Infinity) + 0.96
+    this.y = this.under(this.x, this.z, Infinity) + 0.96
     this.probe()
+    if (air && !preview) this.fallIn(air)
+  }
+  // Straight into the sky: he has just left a plane.
+  fallIn(height) {
+    this.y += height
+    this.mode = 'air'
+    this.ready = this.exploring = this.hop = false
+    this.roaming = true
+    this.f = Object.assign(launch(26), { yaw: this.yaw, vy: -4 })
   }
   // Step out somewhere else on foot, such as the next lift station.
   moveTo({ x, z, yaw }) {

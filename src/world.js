@@ -17,13 +17,22 @@ export const CELLS = 2048
 export const FAR_CELLS = 2048
 export const SUN = [0.6545, 0.6595, -0.3697]
 
-// Places to start from. The first is the exit; the others begin on foot.
+// Places to start from. Cliffs begin a short run from the edge, `foot` ones
+// anywhere on the ground, `air` ones that many metres above it. The first is
+// the main exit. Links and saved distances count on the order, so new ones go
+// at the end.
 export const field = { x: 255, z: -4640, level: 13 }
 export const starts = [
   { name: 'Storegg', route: 'Summit cliff · 5 km run to the fjord', x: 0, z: 13, yaw: 0, altitude: 2400 },
   { name: 'Ridge hut', route: 'On foot · alpine meadows', x: -238, z: -1026, yaw: -0.5, foot: true },
   { name: 'Lift station', route: 'On foot · forest and trails', x: -190, z: -2740, yaw: 0.3, foot: true },
   { name: 'Fjord village', route: 'On foot · landing field', x: 255, z: -4590, yaw: 0, foot: true },
+  { name: 'High shoulder', route: 'The highest cliff, over the west side', x: -218.4, z: 574, yaw: 4.712, altitude: 2747 },
+  { name: 'West wall', route: 'Straight off the ridge, 350 m sheer', x: -817.1, z: -1538.2, yaw: 4.974, altitude: 1791 },
+  { name: 'Forest edge', route: 'Out over the trees', x: -965.8, z: -2551.3, yaw: 4.974, altitude: 1385 },
+  { name: 'Last cliff', route: 'Short and quick, close to the village', x: -569.2, z: -3783.2, yaw: 5.498, altitude: 726 },
+  { name: 'East wall', route: 'Over the quiet valley to the east', x: 1130.7, z: -1010.3, yaw: 0.524, altitude: 1816 },
+  { name: 'Cloud drop', route: 'Out of a plane, 1,800 m over the summit', x: 0, z: 500, yaw: 0, air: 1800 },
 ]
 // The other faces of the same mountain. Not built yet.
 export const sections = [

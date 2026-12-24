@@ -50,6 +50,9 @@
         />
       </symbol>
       <symbol id="ring" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" /><path d="M12 .8v4.4M12 18.8v4.4M.8 12h4.4M18.8 12h4.4" /></symbol>
+      <symbol id="chartIcon" viewBox="0 0 24 24"><path d="M3 6.5 9 4l6 2.5L21 4v13.5L15 20l-6-2.5L3 20zM9 4v13.5M15 6.5V20" /></symbol>
+      <symbol id="pin" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M12 23.5S4.2 14.4 4.2 8.6a7.8 7.8 0 0 1 15.6 0C19.8 14.4 12 23.5 12 23.5zM12 11.6a3 3 0 1 0 0-6 3 3 0 0 0 0 6z" /></symbol>
+      <symbol id="boot" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M7 3h7v8.4c0 1.6 6.5 1.7 6.5 5.1V18H7zM7 19.4h13.5V21H7z" /></symbol>
       <symbol id="hop" viewBox="0 0 24 24"><path stroke-width="2.4" d="M12 15V3.5M6.5 9 12 3.5 17.5 9M4 20.5h16" /></symbol>
       <symbol id="spin" viewBox="0 0 24 24"><path stroke-width="2.2" d="M19.5 14.5A8 8 0 1 1 20 9.5M20.5 4v5.8h-5.8" /></symbol>
       <symbol id="tumble" viewBox="0 0 24 24"><path d="M3 20.5h18M16.8 9.5a5.6 5.6 0 1 0 .3 4M17.8 5.6l-.8 4.2-4.1-1" /></symbol>
@@ -82,6 +85,9 @@
             <button class="choose blur" id="race">
               <svg><use href="#ring" /></svg><span>Checkpoint run</span>
             </button>
+            <button class="choose blur" id="homeMap">
+              <svg><use href="#chartIcon" /></svg><span>Map</span>
+            </button>
           </div>
         </div>
         <div class="location">
@@ -98,6 +104,9 @@
         </button>
         <button title="Sound" aria-label="Sound" id="sound">
           <svg><use href="#volume" /></svg>
+        </button>
+        <button title="Map (M)" aria-label="Map" id="chart" hidden>
+          <svg><use href="#chartIcon" /></svg>
         </button>
         <button title="Switch view (C)" aria-label="Switch view" id="cam" hidden>
           <svg><use href="#camera" /></svg>
@@ -142,6 +151,21 @@
           <svg><use href="#reset"></use></svg>Try again
         </button>
       </div>
+      <section id="map" hidden aria-label="Map of the mountain">
+        <svg id="lines" aria-hidden="true"></svg>
+        <div id="marks"></div>
+        <div class="mapHead">
+          <h2>Langeggen</h2>
+          <small id="mapHint">Tap anywhere to pick a drop point</small>
+        </div>
+        <div class="mapTools">
+          <button class="blur" id="closeMap" aria-label="Close map"><svg><use href="#close" /></svg></button>
+          <button class="blur" id="nearer" aria-label="Zoom in">+</button>
+          <button class="blur" id="farther" aria-label="Zoom out">−</button>
+        </div>
+        <div id="ruler"><i></i><span></span></div>
+        <div id="mapCard" class="card blur" hidden></div>
+      </section>
       <section id="replay" hidden aria-label="Flight replay">
         <div class="hudHead"><i></i><span id="replayTitle">Replay</span></div>
         <button class="blur" id="finishReplay" aria-label="Exit replay">

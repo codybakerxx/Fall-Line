@@ -23,6 +23,7 @@ npm run play -- --help
 | `line` | An automatic pilot flies the arches from the cliff to a landing at the village |
 | `gondola` | Up the ramp, into a cabin, out of the window, and up to the top station |
 | `house` | Up the steps, a tap on the door, living room, kitchen, upstairs and out on the balcony |
+| `map` | The whole map, a pin, zooming in, standing there, dropping in from above |
 | `landing` | A steep canopy dive, a flared landing beside the target, packing the parachute and walking on |
 | `target` | A landing on the rings, packing up and then the points |
 | `crash` | Hard landing with the canopy packed, tumble, results and replay |

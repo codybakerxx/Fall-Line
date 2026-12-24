@@ -355,6 +355,41 @@ const scenes = {
     await g.shot('balcony')
     assert.equal((await g.state()).house, null)
   },
+  // Open the map, zoom in, put down a pin, start there, then drop in from above.
+  async map(g) {
+    await g.click('#homeMap')
+    const { width, height } = g.page.viewportSize(),
+      settle = () => g.page.evaluate(() => { for (let i = 0; i < 60; i++) fallLineTest.draw() }),
+      tap = (x, y) => (g.touch ? g.page.touchscreen.tap(x, y) : g.page.mouse.click(x, y))
+    await g.shot('all of it')
+    await tap(width * 0.56, height * 0.42)
+    await g.page.waitForSelector('#mapCard [data-go]')
+    await g.shot('pin')
+    await g.click('#nearer')
+    await settle()
+    await g.click('#nearer')
+    await settle()
+    await g.shot('closer')
+    assert.ok(await g.page.locator('[data-go=foot]').count(), 'There should be room to stand')
+    await g.click('[data-go=foot]')
+    await g.page.waitForTimeout(150)
+    let s = await g.state()
+    assert.equal(s.screen, 'play')
+    assert.equal(s.phase, 'walk')
+    await g.run(0.5)
+    await g.shot('standing there')
+    await g.click('#chart')
+    await tap(width * 0.5, height * 0.3)
+    await g.click('[data-height="800"]')
+    await g.click('[data-go=air]')
+    await g.page.waitForTimeout(150)
+    s = await g.state()
+    assert.equal(s.phase, 'air')
+    assert.ok(s.clearance > 700)
+    s = await g.run(4)
+    await g.shot('dropping in')
+    assert.equal(s.phase, 'air')
+  },
   // Land short of the target, pack the parachute and walk on.
   async landing(g) {
     await g.takeoff()

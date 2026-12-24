@@ -1374,3 +1374,297 @@ button:focus-visible {
     bottom: calc(var(--bottom) + 12px);
   }
 }
+/* The map. The canvas behind draws the ground; everything here lies on it. */
+#map {
+  position: absolute;
+  inset: 0;
+  pointer-events: auto;
+  touch-action: none;
+  overflow: hidden;
+  cursor: grab;
+}
+#lines {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  fill: none;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+#lines path {
+  vector-effect: non-scaling-stroke;
+}
+#lines .road {
+  stroke: #f7ecd2;
+  stroke-width: 2;
+}
+#lines .trail {
+  stroke: #ffb25c;
+  stroke-width: 1.6;
+  stroke-dasharray: 5 4;
+}
+#lines .stream {
+  stroke: #8fd0ea;
+  stroke-width: 1.8;
+}
+#lines .rope {
+  stroke: #1d2a33;
+  stroke-width: 2.2;
+}
+#lines .house {
+  stroke: none;
+  fill: #fff2dc;
+  display: none;
+}
+#map.close #lines .house {
+  display: block;
+}
+#marks {
+  position: absolute;
+  z-index: 0;
+  inset: 0;
+  pointer-events: none;
+}
+.mark {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #fff;
+  font-size: 0.72rem;
+  will-change: transform;
+}
+.mark > span {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  white-space: nowrap;
+}
+.mark svg {
+  width: 15px;
+  height: 15px;
+}
+.mark b {
+  position: absolute;
+  top: calc(100% + 3px);
+  font-weight: 700;
+  text-shadow:
+    0 0 3px #06121c,
+    0 0 6px #06121c,
+    0 1px 2px #06121c;
+}
+.mark.start {
+  pointer-events: auto;
+  z-index: 2;
+}
+.mark.start > span {
+  width: 34px;
+  height: 34px;
+  justify-content: center;
+  border-radius: 50%;
+  border: 2px solid #fff;
+  background: #ff5427;
+  box-shadow: 0 2px 10px #0006;
+}
+.mark.start.foot > span {
+  background: #2f6f59;
+}
+.mark.start.air > span {
+  background: #2d6fb3;
+}
+.mark.start.chosen > span {
+  outline: 4px solid #ffffff80;
+}
+.mark.start svg {
+  width: 18px;
+  height: 18px;
+}
+.mark.arch {
+  color: #ffe08a;
+}
+.mark.arch svg {
+  width: 13px;
+  filter: drop-shadow(0 0 2px #000);
+}
+.mark.goal > span {
+  width: 26px;
+  height: 26px;
+  justify-content: center;
+  border-radius: 50%;
+  background: #fff;
+  color: #d3271c;
+}
+.mark.goal b {
+  color: #fff;
+}
+.mark.name,
+.mark.area {
+  font-weight: 600;
+  text-shadow:
+    0 0 3px #06121c,
+    0 1px 5px #06121c;
+}
+.mark.area {
+  font-size: 0.78rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  opacity: 0.86;
+}
+#map.wide .mark.start:not(.chosen) b,
+#map.wide .mark.goal b {
+  display: none;
+}
+.mark.you {
+  z-index: 3;
+}
+.mark.you i {
+  width: 0;
+  height: 0;
+  border: 9px solid transparent;
+  border-top-width: 0;
+  border-bottom: 22px solid #fff;
+  filter: drop-shadow(0 0 4px #000a);
+  transform: rotate(var(--turn, 0rad));
+}
+.mark.you.away {
+  display: none;
+}
+.mark.pin {
+  z-index: 4;
+  color: #ff5427;
+}
+.mark.pin > span {
+  transform: translate(-50%, -100%);
+}
+.mark.pin svg {
+  width: 38px;
+  height: 38px;
+  filter: drop-shadow(0 2px 4px #0008);
+}
+.mapHead {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  padding: var(--top) var(--side) 34px;
+  background: linear-gradient(#0b1c28d0, #0b1c2800);
+  pointer-events: none;
+  text-shadow: 0 1px 8px #06121c;
+}
+.mapHead h2 {
+  margin: 0;
+  font-size: 1.5rem;
+}
+.mapTools {
+  position: absolute;
+  top: var(--top);
+  right: var(--side);
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+.mapTools button {
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  font-size: 1.5rem;
+}
+#closeMap {
+  margin-bottom: 10px;
+}
+#ruler {
+  position: absolute;
+  left: var(--side);
+  bottom: var(--bottom);
+  font-size: 0.7rem;
+  pointer-events: none;
+  text-shadow: 0 1px 4px #000;
+}
+#ruler i {
+  display: block;
+  height: 5px;
+  border: solid #fff;
+  border-width: 0 2px 2px;
+  margin-bottom: 4px;
+}
+#mapCard {
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--bottom) + 34px);
+  transform: translateX(-50%);
+  width: min(92%, 390px);
+  padding: 16px 18px;
+  border-radius: 20px;
+  background: #10202ce6;
+  cursor: default;
+}
+#mapCard strong {
+  display: block;
+  font-size: 1.12rem;
+}
+#mapCard small {
+  color: #c9d6de;
+}
+.ways {
+  display: flex;
+  gap: 9px;
+  margin-top: 13px;
+}
+.ways button {
+  flex: 1;
+  height: 50px;
+  padding: 0 12px;
+}
+.heights {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 10px;
+  font-size: 0.8rem;
+}
+.heights button {
+  flex: 1;
+  height: 36px;
+  border-radius: 10px;
+  background: #ffffff14;
+  font-size: 0.82rem;
+}
+.heights button.on {
+  background: #ffffff38;
+  box-shadow: inset 0 0 0 1.5px #fff;
+}
+#details .mapRow {
+  gap: 14px;
+}
+#details .mapRow svg {
+  width: 26px;
+  height: 26px;
+  flex: none;
+}
+#details .mapRow span {
+  flex: 1;
+}
+@media (min-aspect-ratio: 5/4) {
+  #mapCard {
+    left: var(--side);
+    transform: none;
+    bottom: var(--bottom);
+  }
+  #ruler {
+    left: auto;
+    right: var(--side);
+  }
+}
+@media (max-height: 520px) {
+  .mapTools {
+    gap: 6px;
+  }
+}
