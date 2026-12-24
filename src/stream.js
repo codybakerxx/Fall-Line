@@ -187,3 +187,32 @@ export function addStream(scene, world, courses, tint = [0.012, 0.044, 0.042]) {
   }
   return plan
 }
+// How loud the water is at a point: the roar of falls and the rush of the
+// streams, 0 to 1 each. Looked up by 80 m squares.
+export function waterside(plans) {
+  const G = 80,
+    squares = new Map(),
+    put = (x, z, reach, item) => {
+      for (let i = Math.floor((x - reach) / G); i <= Math.floor((x + reach) / G); i++)
+        for (let j = Math.floor((z - reach) / G); j <= Math.floor((z + reach) / G); j++) {
+          const k = i * 4096 + j
+          if (!squares.has(k)) squares.set(k, [])
+          squares.get(k).push(item)
+        }
+    }
+  for (const { p, skin, falls } of plans) {
+    // Midstream, every third row: seven points lie across.
+    for (let i = 3; i < p.length / 3; i += 21) put(p[i * 3], p[i * 3 + 2], 45, [p[i * 3], p[i * 3 + 1], p[i * 3 + 1], p[i * 3 + 2], 0.35 + 0.12 * Math.min(5, skin[i * 4 + 3]), 11, 1])
+    for (const f of falls) put(f.x, f.z, 160, [f.x, f.to, f.top, f.z, Math.min(1, (0.35 + (f.top - f.to) / 110) * (0.6 + f.half / 9)), 46, 0])
+  }
+  return (x, y, z) => {
+    let roar = 0,
+      brook = 0
+    for (const [a, low, high, b, loud, fade, small] of squares.get(Math.floor(x / G) * 4096 + Math.floor(z / G)) ?? []) {
+      const v = loud * Math.exp(-Math.hypot(x - a, Math.max(low - y, y - high, 0), z - b) / fade)
+      if (small) brook = Math.max(brook, v)
+      else roar = Math.hypot(roar, v)
+    }
+    return { roar: Math.min(1, roar), brook: Math.min(1, brook) }
+  }
+}

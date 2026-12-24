@@ -91,6 +91,9 @@ export class Sound {
     this.wash = layer(0, 0.64)
     this.spin = [layer(-0.96, 0.94, 0.81), layer(0.96, 0.79, 0.81)]
 
+    // Running water, high and close, and the low roar of a fall.
+    this.water = [layer(-0.45, 0.52, 0, master), layer(0.45, 0.94, 0.7, master)]
+
     // Two loose edges beat at different rates. Offset their slower motions
     // too, so the suit doesn't sound like a motor held at one speed.
     this.fabric = [-1, 1].map((side) => {
@@ -298,6 +301,9 @@ export class Sound {
       loop = 0,
       tuck = 0,
       cycle = null,
+      // How loud a fall and a stream are from here, 0 to 1.
+      roar = 0,
+      brook = 0,
     } = {},
   ) {
     const c = this.ctx
@@ -327,6 +333,12 @@ export class Sound {
     mod(this.depth.frequency, underwater ? 395 : Math.min(c.sampleRate * 0.45, 17000), 0.045)
     mod(this.wash.filter.frequency, 155 + 112 * air + 68 * gust)
     mod(this.wash.gain.gain, (0.083 + 0.92 * air + 0.12 * proximity) * (1 + gust) * (1 - 0.72 * indoors))
+    const [fall, run] = this.water,
+      hush = (1 - 0.8 * indoors) * (1 - 0.5 * air)
+    mod(fall.filter.frequency, 210 + 520 * roar + 60 * gust, 0.25)
+    mod(fall.gain.gain, 0.62 * roar * hush * (1 + 0.5 * gust), 0.25)
+    mod(run.filter.frequency, 1150 + 420 * gust + 240 * Math.sin(t * 1.9), 0.2)
+    mod(run.gain.gain, (0.34 * brook + 0.1 * roar) * hush * (1 + gust), 0.25)
     for (let i = 0; i < 2; i++) {
       const side = i * 2 - 1
       const stream = this.air[i]

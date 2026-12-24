@@ -156,3 +156,15 @@ test('airflow quiets the tucked cloth while a canopy flip still sweeps across th
   const [left, right] = sound.spin.map((s) => s.gain.gain.value)
   assert.ok(right > left && left > 0)
 })
+
+test('Falls roar low, brooks run high, and both fade out behind a door', () => {
+  const { sound } = record()
+  const [fall, run] = sound.water
+  sound.update(0, 0, true, 1 / 60)
+  assert.equal(fall.gain.gain.value + run.gain.gain.value, 0)
+  sound.update(0, 0, true, 1 / 60, { roar: 1, brook: 0.6 })
+  const loud = fall.gain.gain.value
+  assert.ok(loud > 0.4 && run.gain.gain.value > 0.15 && fall.filter.frequency.value < run.filter.frequency.value)
+  sound.update(0, 0, true, 1 / 60, { roar: 1, brook: 0.6, indoors: 1 })
+  assert.ok(fall.gain.gain.value < loud * 0.3)
+})

@@ -12,7 +12,7 @@ The other three starts are ready in the menu: **Ridge hut**, **Lift station** an
 
 ## Things to try
 
-- **Thread the arches.** Thirteen rock formations have a hole you can fly through, from wide to tight. The game counts them, and the results show how many you made. The [route guide](docs/routes.md) has a line that links six.
+- **Thread the arches.** 72 rocks have a hole you can fly through, from wide to tight, 13 of them on the green side. The game counts them, and the results show how many you made. The [route guide](docs/routes.md) has a line that links six.
 - **Pull up.** After a long tuck, pull back and bank at the same time. The display switches from glide ratio to **m/s climb**. The results show **Biggest climb**.
 - **Checkpoint runs.** Hit glowing rings in the hardest gaps, one after another. The marker shows where the next one is and how far.
 - **Stunts.** Hold the stunt modifier and push a direction for rolls, flips and tornado dives. Keep holding to go round again, or move to another direction to chain tricks.
@@ -20,7 +20,7 @@ The other three starts are ready in the menu: **Ridge hut**, **Lift station** an
 - **Land on your feet.** Pull back just before the ground for a smooth landing. He runs it off, hauls in the canopy, packs it and walks on. Come in too fast, or turning hard, and it is a crash.
 - **Hit the target.** The rings by the village pay 100, 80, 60, 40, 20 and 10 points from the middle out. He packs the parachute, then the points come up.
 - **Walk around.** After landing, explore the village and the shore.
-- **Fly the red country.** East of the ridge the mountain turns to sandstone: a rim half a kilometre sheer, a river canyon with falls and turquoise pools, buttes, hoodoos, slender arches and a narrow side canyon to walk up. It has its own landing target on a river bar and its own checkpoint run.
+- **Fly the red country.** East of the ridge a second face falls 2,765 metres to its own beach, steeper than he can glide nearly everywhere. Four narrow canyons run down it with rivers and more than a hundred waterfalls. Between them stand towers, fins and hoodoos to steer round, tall fir woods, cactus slopes and 59 rocks with a hole, from an eye 12 metres across to an arch of 70. It has its own landing target and two checkpoint runs.
 - **Start anywhere.** Open the map from the title screen, the pause menu, the button at the top or with M. Drag, pinch or scroll to zoom from the whole mountain down to single houses. Tap to put down a pin, then stand there or drop in from 300, 800 or 2,000 m above it. Seventeen marked starts cover cliffs, places on foot and jumps from a plane.
 - **Go into the houses.** Every home in the valley and the hut on the ridge has a front door. Tap it, or press the button. Downstairs a fire is burning, upstairs a door leads out to a balcony that looks up at the mountain, and no two households care about the same things.
 - **Ride the gondola.** Walk up the ramp of a station and into an open cabin, or press the button. Look out of the windows, get off at any platform, skip ahead, or jump out halfway.
@@ -81,19 +81,23 @@ On a keyboard, press **V** from pause or results. Use **Space** to play or pause
 | Ridge hut | 1,774 m | Hut, meadows and the first arches below the ridge |
 | Lift station | 970 m | Forest, trails and the middle of the gondola |
 | Fjord village | 13 m | Harbour, farms and the landing field |
-| High shoulder | 2,747 m | The highest cliff, over the west side |
+| High shoulder | 2,747 m | The highest on the green side, over the west |
 | West wall | 1,791 m | 350 m straight off the ridge |
 | Forest edge | 1,385 m | Out over the trees |
 | Last cliff | 726 m | A short flight to the village |
 | East wall | 1,816 m | Looks out over the red country |
 | Cloud drop | 4,500 m | Out of a plane above the summit |
-| Red Rim | 1,950 m | The rim of the canyon country, 500 m sheer |
-| Canyon edge | 1,000 m | Off the bench and down to the river |
-| Butte top | 1,081 m | A quick jump from a table of rock |
-| River bar | 528 m | On foot by the water, next to the second landing target |
-| Mesa flats | 806 m | On foot between the buttes |
-| The Choir | 1,264 m | On foot among the hoodoos below the rim |
-| Red sky | 3,450 m | Out of a plane above the rim |
+| Red Rim | 2,765 m | The highest cliff of all, 6 km down to the beach |
+| Canyon edge | 1,803 m | Off the wall into the Narrows |
+| Last wall | 384 m | A quick one, straight down to the beach |
+| Red beach | 6 m | On foot by the second landing target, sea arches and the river mouth |
+| Fern canyon | 997 m | On foot by the river, a tunnel ahead |
+| The Choir | 2,232 m | On foot among firs, flowers and hoodoos below the rim |
+| Red sky | 4,006 m | Out of a plane above the rim |
+| The Needles | 1,870 m | Down through the towers |
+| The Fins | 1,007 m | On foot between long walls, a wingspan or two apart |
+| Red wall | 1,988 m | The west face, 700 m down to the green side |
+| Blue Fork | 952 m | On foot in the wide canyon with its falls |
 
 The place, its names, the flight model and the landing field are inventions. **Never use this game to train for a real jump or plan a route.**
 

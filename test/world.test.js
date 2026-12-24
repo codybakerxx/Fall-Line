@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Run } from '../src/run.js'
 import { decodeHeights, field, SPAN, starts, X0, Z0 } from '../src/world.js'
-import { planStream } from '../src/stream.js'
+import { planStream, waterside } from '../src/stream.js'
 import { places, scenery, world } from './mountain.js'
 
 const dt = 1 / 120
@@ -157,4 +157,17 @@ test('the stream only ever flows downhill and leaves the cliff as a waterfall', 
   })
   assert.ok(all[0].some((f) => f.top - f.to > 40), 'no high fall')
   assert.ok(all.slice(1).flat().length > 100, 'the red country is full of falls')
+})
+
+test('a fall can be heard from far off, a stream only from its bank', () => {
+  const plans = [places.river, ...places.creeks].map((c) => planStream(c, world)),
+    hear = waterside(plans),
+    fall = plans.flatMap((p) => p.falls).sort((a, b) => b.top - b.to - a.top + a.to)[0]
+  assert.ok(fall.top - fall.to > 300, 'the first river comes over the rim')
+  const at = (d) => hear(fall.x + d, fall.to + 2, fall.z)
+  assert.ok(at(4).roar > 0.8 && at(60).roar < at(4).roar && at(60).roar > 0.15)
+  assert.deepEqual(hear(0, 2400, 0), { roar: 0, brook: 0 })
+  const [x, z] = places.river[400]
+  assert.ok(hear(x, world.height(x, z) + 1, z).brook > 0.4)
+  assert.ok(hear(x, world.height(x, z) + 120, z).brook < 0.05)
 })
