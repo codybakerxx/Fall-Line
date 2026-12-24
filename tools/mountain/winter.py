@@ -77,7 +77,10 @@ def shape():
     worn = cv2.resize(H - H1, (N, N), interpolation=cv2.INTER_CUBIC)[box]; m = m + worn * ss(-4450, -4000, z) * (1 - ice); log('weather', worn.min(), worn.max())
     r = strata(m, x, z, cell, (.26 * ss(-4150, -4400, x) + .22 * ss(-2980, -2760, x)) * ss(-.05, .30, fbm(x, z, 330, 3, .5, 665))); r = r + (ss(900, 700, wz) * 3.2 * fbm(x, z, 44, 3, .5, 662)) * (1 - ice) * (.35 + .65 * ss(-4100, -4400, x)); TW = horns(C); r = blocks(r, x, z, TW); r = r + (m - r) * ice; r, off = ski_runs(r, x, z); r, d, bed = carve(r, x, z, C); log('gorges', r.min(), r.max(), len(TW))
     b = np.hypot(x - BAY[0], z - BAY[1]) + 26 * fbm(x, z, 130, 3, .5, 664) * ss(100, 180, np.hypot(x - BAY[0], z - BAY[1])); far_ = np.maximum(b - BAY[2], 0); spit = 6 - .042 * far_ - .00016 * far_ ** 2; wash = ss(9, 24, d); r = np.where(b < 420, np.maximum(r, np.minimum(spit, 6) * wash - 3 * (1 - wash)), r); r = r + (6 - r) * (1 - ss(BAY[2], BAY[2] + 70, b)) * wash
-    r = gaussian_filter(r, .62); g = h.copy(); g[box] = h[box] + (r - h[box]) * ss(0, 1, w[box]); SIDE, wet = creeks(g, C, w, 13, [([(-4540, 1330), (-4560, 1200), (-4540, 1080), (-4556, 960), (-4560, 800)], 4.0)], np.maximum(hold, np.pad(np.abs(off) < 26, ((j0, N - j1 - 1), (0, N - i1))))); r = g[box]; g = h.copy(); g[box] = h[box] + (r - h[box]) * ss(0, 1, w[box])
+    r = gaussian_filter(r, .62)
+    for a, b_, size in [(a, b_, 9) for a, b_, _ in cabins] + [(*q, 13) for q in CHAIR]:          # level ground for every house and for both ends of the lift
+        q = np.hypot(x - a, z - b_); k = 1 - ss(size, size * 2.6, q); r = r + (np.median(r[q < size * .8]) - r) * k
+    g = h.copy(); g[box] = h[box] + (r - h[box]) * ss(0, 1, w[box]); SIDE, wet = creeks(g, C, w, 13, [([(-4540, 1330), (-4560, 1200), (-4540, 1080), (-4556, 960), (-4560, 800)], 4.0)], np.maximum(hold, np.pad(np.abs(off) < 26, ((j0, N - j1 - 1), (0, N - i1))))); r = g[box]; g = h.copy(); g[box] = h[box] + (r - h[box]) * ss(0, 1, w[box])
     X, Z = np.meshgrid(fx0 + (np.arange(N) + .5) * fc, fz0 + (np.arange(N) + .5) * fc); W = frostland(X, Z); a0 = int(np.argmax(W.max(0) > 0)); a1 = N - int(np.argmax(W.max(0)[::-1] > 0)); b0, b1 = np.where(W.max(1) > 0)[0][[0, -1]]; box2 = np.s_[b0:b1 + 1, a0:a1]
     rf, _ = winter_slope(X[box2], Z[box2]); o = gaussian_filter(far, 3)[box2]; rf = o + (rf - o) * ss(2430, 2960, -X[box2]) ** .8; rf = strata(rf, X[box2], Z[box2], fc, .7); f = far.copy(); f[box2] = far[box2] + (rf - far[box2]) * ss(0, 1, W[box2])
     e_ = np.minimum(np.minimum(gx - X0, X0 + SPAN - gx), np.minimum(gz - Z0, Z0 + SPAN - gz)); up = cv2.remap(f.astype(np.float32), ((gx - fx0) / fc - .5).astype(np.float32), ((gz - fz0) / fc - .5).astype(np.float32), cv2.INTER_LINEAR).astype(np.float64); g = np.where(w > 0, up + (g - up) * ss(0, 200, e_), g)
@@ -145,7 +148,7 @@ def plant():
         for i in range(len(t)):
             if t[i] - last >= (3.5 if near_[i] else 9.0): keep.append(i); last = t[i]
         k = t[keep]; x, z, w = np.interp(k, L, p[:, 0]), np.interp(k, L, p[:, 1]), np.interp(k, L, half); return [[round(float(a), 1), round(float(b), 1), round(float(c), 1)] for a, b, c in zip(x, z, w) if b > y1]
-    P['melt'] = [course(Q[c['name'] + '_P'], water(dict(c, L=Q[c['name'] + '_L']))) for c in GORGES] + [course(s[:, :2], s[:, 2]) for s in side]; P['pistes'] = [dict(name=n, colour=c, half=w, points=[[round(float(a), 1), round(float(b), 1)] for a, b in along([(a, b, 0) for a, b in p])[0][::6]]) for n, c, w, p in pistes]; P['chair'] = [list(q) for q in CHAIR]
+    P['melt'] = [course(Q[c['name'] + '_P'], water(dict(c, L=Q[c['name'] + '_L']))) for c in GORGES] + [course(s[:, :2], s[:, 2]) for s in side]; P['pistes'] = [dict(name=n, colour=c, half=w, points=[[round(float(a), 1), round(float(b), 1)] for a, b in along([(a, b, 0) for a, b in p])[0][::6]]) for n, c, w, p in pistes]; P['chair'] = [list(q) for q in CHAIR]; P['cabins'] = [list(q) for q in cabins]
     json.dump(P, open('public/world/places.json', 'w'), separators=(',', ':')); log('plants')
 if __name__ == '__main__':
     what = sys.argv[1] if len(sys.argv) > 1 else 'all'

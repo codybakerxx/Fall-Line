@@ -20,6 +20,7 @@ import { addForest } from './forest.js'
 import { addCrags } from './crags.js'
 import { addWalls } from './walls.js'
 import { addIce } from './ice.js'
+import { addSlopes } from './slopes.js'
 import { addResort } from './resort.js'
 import { createSplash } from './splash.js'
 import { addStream, waterside } from './stream.js'
@@ -2095,6 +2096,7 @@ async function start() {
   sights.push(addWalls(scene, world, shadows, sights[0], tier))
   sights.push((ice = addIce(scene, world, maps, shadows)))
   sights.push((resort = await addResort(scene, world, maps, shadows, read)))
+  sights.push(addSlopes(scene, world, resort, shadows, ice))
   const brooks = [addStream(scene, world, resort.places.stream)]
   const red = [resort.places.river, ...resort.places.creeks]
   brooks.push(addStream(scene, world, red, [0.02, 0.105, 0.1]))

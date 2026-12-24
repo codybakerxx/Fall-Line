@@ -22,6 +22,8 @@ export function planHomes(places, land, built, halls, chunks) {
   const list = places.buildings.filter((b) => b[0] === 'house').map(([, x, z, yaw, seed]) => [x, z, yaw, seed])
   // The mountain hut is one of them, on its own up the hill.
   if (places.hut) list.push([...places.hut, 0.35, 77])
+  // So are the cabins in the snow.
+  for (const [k, [x, z, yaw]] of (places.cabins ?? []).entries()) list.push([x, z, yaw, 901 + k * 37])
   let main
   list.forEach(([x, z, yaw, seed], i) => {
     if (i % 9 === 0 || i === list.length - 1) main = fresh()
