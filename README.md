@@ -46,7 +46,7 @@ Give the wings 1.3 seconds to inflate. Hold the modifier and push one direction.
 
 ## Graphics and performance
 
-Open the sliders on the title screen, or **Pause → Graphics**. Select **Low**, **Medium**, **High** or **Ultra**. Changing presets reloads the mountain at the selected start and clears the current replay. The first load is about 24 MB on Low and Medium and 36 MB on High and Ultra. The **Frame rate** toggle or **F3** displays the active preset, measured frame rate and actual rendering resolution.
+Open the sliders on the title screen, or **Pause → Graphics**. Select **Low**, **Medium**, **High** or **Ultra**. Changing presets reloads the mountain at the selected start and clears the current replay. The first load is about 28 MB on Low and Medium and 40 MB on High and Ultra. The **Frame rate** toggle or **F3** displays the active preset, measured frame rate and actual rendering resolution.
 
 Touch devices start on Low. Most desktop browsers start on High. High and Ultra add sharper ground and rock, thicker grass, longer shadows and a finishing pass that needs a WebGL 2 float color buffer. The game falls back to direct rendering when that is unavailable.
 
