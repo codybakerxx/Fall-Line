@@ -3,7 +3,7 @@ import { clamp, mix, starts, field, smooth } from './world.js'
 
 const TURN = Math.PI * 2
 const wrap = (a) => a - TURN * Math.round(a / TURN)
-const curve = (points) => (v) => {
+export const curve = (points) => (v) => {
   let i = 1
   while (i < points.length - 1 && v > points[i][0]) i++
   const [x0, a] = points[i - 1],
@@ -273,7 +273,7 @@ export class Run {
   belly() {
     const f = this.f
     this.mode = 'flop'
-    this.flop = { age: 0, still: 0, rise: 0, flight: f.flight, spread: f.spread, hit: Math.hypot(f.vy, f.speed * 0.4), pitch: f.pitch, bank: f.bank, drop: this.y - this.floor(this.x, this.z) }
+    this.flop = { age: 0, time: f.time, still: 0, rise: 0, flight: f.flight, spread: f.spread, hit: Math.hypot(f.vy, f.speed * 0.4), pitch: f.pitch, bank: f.bank, drop: this.y - this.floor(this.x, this.z) }
     this.speed = f.speed * 0.82
     this.walk = this.pace = 0
     this.y = this.floor(this.x, this.z) + 0.96

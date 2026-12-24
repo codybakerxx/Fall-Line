@@ -1,7 +1,6 @@
 import './style.css'
 import { Orbit, Pad, chase, canopyFocus } from './view.js'
 import { optics } from './finish.js'
-import { dress } from './surfaces.js'
 import { cascades, shade } from './cascades.js'
 import { createDebris } from './debris.js'
 import { FlightTape } from './replay.js'
@@ -21,6 +20,7 @@ import { createSplash } from './splash.js'
 import { addStream } from './stream.js'
 import { addTurf } from './turf.js'
 import { createPilot } from './pilot.js'
+import { loadOutfit, tailor } from './outfit.js'
 import { MAX_BANK, bodyPitch, bodyRoll, stuntReady } from './flight.js'
 import { Run } from './run.js'
 import { Sound } from './audio.js'
@@ -1045,6 +1045,7 @@ function render(dt, clearance = aboveLedges(run.x, run.y, run.z)) {
     pace: run.pace,
     lean: run.yawRate,
     flop: run.flop,
+    hop: !!f && run.hop,
     footing: f ? null : footing,
     exitTime: f?.time,
     cycle: run.cycle,
@@ -1273,6 +1274,7 @@ function testControls() {
       drawWorld(at.clone(), time, 0)
     },
     scene,
+    cycle: () => run.cycle,
     height: (x, z) => world.height(x, z),
     // What one frame costs: draw calls and triangles over every pass.
     cost() {
@@ -1384,7 +1386,7 @@ async function start() {
   sunlight = new T.DirectionalLight(0xffe9cc, 3.3)
   sunlight.position.copy(sun)
   scene.add(skylight, sunlight)
-  const loading = createPilot(tier)
+  const loading = Promise.all([createPilot(tier), loadOutfit(tier)])
   mist = createSplash(tier < 2)
   scene.add(mist)
   // Preload physics in parallel so the large WASM module never stalls an exit.
@@ -1404,12 +1406,14 @@ async function start() {
   probe = lightProbe(maps.light)
   $('progress').textContent = 'Raising the mountain'
   await next()
-  pilot = await loading
+  const [rig, prints] = await loading
+  pilot = rig
   debris = createDebris(scene, world)
   shadow = pilotShadow(renderer, pilot, world)
   shadows = cascades(renderer, scene, tier, shadow.uniforms)
   dome = addSky(scene, maps.sky)
-  if (tier) scene.environment = skyReflections(renderer, maps.sky)
+  const reflections = skyReflections(renderer, maps.sky)
+  if (tier) scene.environment = reflections
   scene.environmentIntensity = 0.62
   ground = addGround(scene, renderer, world, maps, shadows)
   addWater(scene, world, maps, maps.sky)
@@ -1425,7 +1429,7 @@ async function start() {
   await ready
   await next()
   scene.add(pilot.root)
-  dress(pilot.root, tier)
+  pilot.wear(tailor(prints, maps, maps.sky, reflections, tier))
   const rocks = sights[0]
   arches = rocks.arches.length
   run = new Run(world, blocked, rocks.thread)
