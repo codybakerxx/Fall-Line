@@ -436,7 +436,7 @@ function result() {
     ['Top speed', peak],
   ]
   if (run.bestClimb >= 1) data.push(['Biggest climb', '+' + fmt(run.bestClimb) + ' m'])
-  if (safe) data.push(['Best landed distance', fmt(record('best.' + run.index, 0).best) + ' m'])
+  if (safe && !run.landing.points) data.push(['Best landed distance', fmt(record('best.' + run.index, 0).best) + ' m'])
   if (run.threaded.length)
     data.push(['Arches threaded', run.threaded.length + ' of ' + arches])
   const actions = [['Fly again', () => place()], ...replayButton(), ['Change start', select]]
@@ -841,6 +841,7 @@ function changed(from) {
     return
   }
   if (from === 'landed') {
+    cheered = 0
     controlTime = elapsed
     currentHelp = ''
     return
@@ -1023,15 +1024,17 @@ function hud(clearance) {
           ['W', open ? 'Dive' : 'Tuck'],
           ['S', open ? 'Flare' : 'Pull up'],
         ]
-      : [
-          ['W A S D', 'Move'],
-          ['Shift', 'Sprint'],
-        ]
+      : landed
+        ? []
+        : [
+            ['W A S D', 'Move'],
+            ['Shift', 'Sprint'],
+          ]
     if (stuntsAvailable) items.push(['Shift', 'Stunt'])
     if (!open && !landed) items.push(['Space', air ? 'Deploy' : 'Jump'])
     if (ride) items.push(['E', 'Ride'])
     else if (state === 'exploring') items.push(['R', 'Return'])
-    if (gamepad) {
+    if (gamepad && !landed) {
       items.length = 0
       items.push(['L', air ? 'Fly' : 'Move'], ['R', 'Look'], ['Y', 'View'])
       if (stuntsAvailable) items.push(['LB', 'Stunt'])

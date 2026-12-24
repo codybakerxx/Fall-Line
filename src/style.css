@@ -1177,3 +1177,42 @@ button:focus-visible {
     font-size: 2.6rem;
   }
 }
+/* Short and wide: numbers in two columns, so the buttons stay in view. */
+@media (max-height: 640px) and (min-width: 620px) {
+  .dialog:has(.row) {
+    width: min(100%, 640px);
+    padding: 18px 26px;
+  }
+  #details:has(.row) {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    column-gap: 28px;
+    margin: 8px 0;
+  }
+  #details .row {
+    padding: 9px 0;
+  }
+  #details .score {
+    grid-row: span 3;
+    margin: 0;
+  }
+  #details .score svg {
+    width: 104px;
+  }
+  .dialog:has(.row) #buttons {
+    margin-top: 12px;
+    flex-wrap: nowrap;
+  }
+  .dialog:has(.row) #buttons button {
+    flex: 1 1 0;
+    padding-inline: 8px;
+  }
+}
+@media (max-height: 420px) and (min-width: 620px) {
+  .dialog:has(.row) #buttons button {
+    font-size: 0.86rem;
+  }
+  #details .score svg {
+    width: 88px;
+  }
+}
