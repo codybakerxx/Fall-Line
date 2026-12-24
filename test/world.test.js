@@ -132,9 +132,10 @@ test('the stream only ever flows downhill and leaves the cliff as a waterfall', 
   const { p, falls } = planStream(places.stream, world)
   assert.ok(p.every(Number.isFinite))
   let last = Infinity
-  for (let i = 0; i < p.length; i += 15) {
-    assert.ok(p[i + 7] < last + 0.8, 'water runs uphill')
-    last = Math.min(last, p[i + 7])
+  // Seven points across; the fourth is midstream.
+  for (let i = 0; i < p.length; i += 21) {
+    assert.ok(p[i + 10] < last + 0.8, 'water runs uphill')
+    last = Math.min(last, p[i + 10])
   }
   assert.ok(falls.some((f) => f.top - f.to > 40), 'no high fall')
 })

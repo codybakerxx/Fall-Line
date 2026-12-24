@@ -7,22 +7,50 @@ import { uniforms as air, glsl as airGLSL } from './air.js'
 export function planStream(points, world) {
   const p = [],
     skin = [],
+    lie = [],
     index = [],
     falls = []
-  let time = 0,
-    level = Infinity
-  const heights = points.map(([x, z]) => (level = Math.min(level - 0.01, world.height(x, z) + 0.35)))
-  const across = [-1, -0.6, 0, 0.6, 1]
-  let open = null
-  for (let i = 0; i < points.length; i++) {
-    const [x, z, half] = points[i],
-      a = points[Math.max(0, i - 1)],
-      b = points[Math.min(points.length - 1, i + 1)]
+  // Finer and smoother than the plan, so the surface bends instead of folding.
+  const path = []
+  for (let i = 0; i < points.length - 1; i++) {
+    const q = [points[Math.max(0, i - 1)], points[i], points[i + 1], points[Math.min(points.length - 1, i + 2)]]
+    for (const t of [0, 0.5])
+      path.push([0, 1, 2].map((k) => (t ? (-q[0][k] + 9 * q[1][k] + 9 * q[2][k] - q[3][k]) / 16 : q[1][k])))
+  }
+  path.push(points.at(-1))
+  const n = path.length
+  let level = Infinity
+  const bed = path.map(([x, z]) => (level = Math.min(level - 0.005, world.height(x, z) + 0.35)))
+  const heights = bed.map((h, i) => {
+    let s = 0,
+      w = 0
+    for (let k = -3; k <= 3; k++) {
+      const j = Math.max(0, Math.min(n - 1, i + k)),
+        f = 4 - Math.abs(k)
+      s += bed[j] * f
+      w += f
+    }
+    return Math.max(s / w, h - 0.12)
+  })
+  for (let i = 1; i < n; i++) heights[i] = Math.min(heights[i], heights[i - 1] - 0.004)
+  const drops = path.map((_, i) => {
+    const a = Math.max(0, i - 2),
+      b = Math.min(n - 1, i + 2)
+    return (heights[a] - heights[b]) / (Math.hypot(path[b][0] - path[a][0], path[b][1] - path[a][1]) || 1)
+  })
+  const across = [-1, -0.72, -0.36, 0, 0.36, 0.72, 1],
+    row = across.length
+  let open = null,
+    time = 0
+  for (let i = 0; i < n; i++) {
+    const [x, z, half] = path[i],
+      a = path[Math.max(0, i - 2)],
+      b = path[Math.min(n - 1, i + 2)]
     const L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1,
-      nx = -(b[1] - a[1]) / L,
-      nz = (b[0] - a[0]) / L
-    const drop = (heights[Math.max(0, i - 1)] - heights[Math.min(points.length - 1, i + 1)]) / L
-    if (i) time += Math.hypot(x - points[i - 1][0], z - points[i - 1][1], heights[i] - heights[i - 1]) / (1.6 + 9 * Math.min(1.3, Math.sqrt(Math.max(0, drop))))
+      fx = (b[0] - a[0]) / L,
+      fz = (b[1] - a[1]) / L,
+      drop = drops[i]
+    if (i) time += Math.hypot(x - path[i - 1][0], z - path[i - 1][1], heights[i] - heights[i - 1]) / (1.6 + 9 * Math.min(1.3, Math.sqrt(Math.max(0, drop))))
     if (drop > 1.5) {
       open ??= { x, z, top: heights[i], half }
       open.foot = [x, heights[i], z]
@@ -31,28 +59,36 @@ export function planStream(points, world) {
       if (open.top - open.to > 14) falls.push(open)
       open = null
     }
+    // Where it leaves the rock it fans out and hangs clear of the wall.
+    const hang = Math.min(1, Math.max(0, (drop - 0.9) / 1.4)),
+      fallen = open ? open.top - heights[i] : 0,
+      wide = half * (1 + hang * (0.7 + Math.min(1.5, fallen * 0.022))),
+      out = hang * Math.min(3.2, 0.5 + 0.3 * Math.sqrt(Math.max(0, fallen)))
+    const len = Math.hypot(1, drop)
     for (const u of across) {
-      const vx = x + nx * u * half,
-        vz = z + nz * u * half
-      const ground = world.height(vx, vz)
+      const vx = x - fz * u * wide + fx * out,
+        vz = z + fx * u * wide + fz * out,
+        ground = world.height(vx, vz)
       // Near the edges the water meets the bank; it never floats beside it.
-      const y = Math.max(heights[i], ground + 0.06) * (Math.abs(u) > 0.9 ? 0 : 1) + (Math.abs(u) > 0.9 ? ground - 0.25 : 0)
-      p.push(vx, Math.abs(u) > 0.9 ? Math.min(y, heights[i] + 0.5) : Math.min(y, heights[i] + 0.5) + (u ? 0.04 : 0.1), vz)
-      skin.push(u, time, Math.min(1, Math.max(0, drop)), half)
+      const rest = Math.abs(u) > 0.9 ? Math.min(ground - 0.25, heights[i] + 0.5) : Math.min(Math.max(heights[i], ground + 0.06), heights[i] + 0.5) + (u ? 0.05 : 0.1)
+      p.push(vx, rest + (heights[i] - rest) * hang, vz)
+      lie.push((fx * drop) / len, 1 / len, (fz * drop) / len)
+      skin.push(u, time, Math.min(1.6, Math.max(0, drop)), wide)
     }
     if (i)
-      for (let k = 0; k < 4; k++) {
-        const c = i * 5 + k
-        index.push(c - 5, c, c - 4, c - 4, c, c + 1)
+      for (let k = 0; k < row - 1; k++) {
+        const c = i * row + k
+        index.push(c - row, c, c - row + 1, c - row + 1, c, c + 1)
       }
   }
-  return { p, skin, index, falls }
+  return { p, skin, lie, index, falls }
 }
 export function addStream(scene, world, points) {
   const plan = planStream(points, world),
     g = new T.BufferGeometry()
   g.setAttribute('position', new T.Float32BufferAttribute(plan.p, 3))
   g.setAttribute('skin', new T.Float32BufferAttribute(plan.skin, 4))
+  g.setAttribute('lie', new T.Float32BufferAttribute(plan.lie, 3))
   g.setIndex(plan.index)
   g.computeBoundingSphere()
   const water = new T.Mesh(
@@ -66,25 +102,36 @@ export function addStream(scene, world, points) {
       polygonOffsetFactor: -2,
       polygonOffsetUnits: -4,
       vertexShader:
-        'attribute vec4 skin;varying vec4 S;varying vec3 P;void main(){S=skin;P=position;gl_Position=projectionMatrix*viewMatrix*vec4(P,1.);}',
-      fragmentShader: `varying vec4 S;varying vec3 P;${airGLSL}
+        'attribute vec4 skin;attribute vec3 lie;varying vec4 S;varying vec3 P,N;void main(){S=skin;P=position;N=lie;gl_Position=projectionMatrix*viewMatrix*vec4(P,1.);}',
+      fragmentShader: `varying vec4 S;varying vec3 P,N;${airGLSL}
       void main(){
-        float t=S.y-airTime,u=S.x*S.w;
-        float a=texture2D(drift,vec2(u/5.,t*.11)).a,b=texture2D(drift,vec2(u/2.1+.3,t*.19)).b,c=texture2D(drift,vec2(u/11.,t*.05)).g;
-        // Falling water separates into threads that drift apart and rejoin.
-        float thread=texture2D(drift,vec2(u*1.9+.17,t*.055)).a*.55+texture2D(drift,vec2(u*.83,t*.034+.4)).b*.6;
-        float steep=S.z,foam=smoothstep(.80-.52*steep,.98-.32*steep,a*.5+b*.35+c*.25)*smoothstep(.10,.42,steep+(c-.5)*.5);
-        foam=mix(foam,smoothstep(.40,.74,thread),smoothstep(.55,.95,steep));
-        float edge=1.-smoothstep(.50,.98,abs(S.x)+(b-.5)*.45+(thread-.55)*.5*steep);
-        vec3 v=normalize(cameraPosition-P);vec3 n=normalize(cross(dFdx(P),dFdy(P)));if(n.y<0.)n=-n;
-        n=normalize(n+vec3(a-.5,0.,b-.5)*.8);
+        float t=S.y-airTime,u=S.x*S.w,steep=min(S.z,1.),fall=smoothstep(.8,1.5,S.z);
+        // Riffles: slow pools with a dark, clear skin, and white where it breaks.
+        float a=texture2D(drift,vec2(u/4.3,t*.17)).a,b=texture2D(drift,vec2(u/1.7+.3,t*.43)).b,c=texture2D(drift,vec2(u/13.,t*.06)).g,k=texture2D(drift,vec2(u/.8,t*.9)).a;
+        float rough=smoothstep(.06,.55,steep+(c-.5)*.55);
+        float foam=smoothstep(.92-.50*rough,1.10-.34*rough,a*.55+b*.40+k*.30)*smoothstep(.02,.4,rough);
+        // Falling water: ropes that stretch, tear into clumps and drift apart.
+        float rope=texture2D(drift,vec2(u*.42+.17,t*.10)).a,strand=texture2D(drift,vec2(u*1.35,t*.21+.4)).b,clump=texture2D(drift,vec2(u*.25+.6,t*.62)).g,spit=texture2D(drift,vec2(u*2.9,t*1.3)).a;
+        float veil=rope*.42+strand*.34+clump*.34+spit*.16;
+        foam=mix(foam,smoothstep(.42,.86,veil),fall);
+        float ragged=abs(S.x)+(b-.5)*.55+(c-.5)*.5;
+        float edge=mix(1.-smoothstep(.55,.90,ragged),(1.-smoothstep(.25,1.,abs(S.x)+(rope-.5)*.7+(clump-.5)*.5)),fall);
+        vec3 v=normalize(cameraPosition-P),n=normalize(normalize(N)+vec3(a-.5,0.,b-.5)*mix(.45,.9,rough)+vec3(k-.5,0.,a-.5)*.25);
         vec3 site=siteLight(P.xz);float sunny=site.x*cloudShade(P);
-        vec3 body=vec3(.030,.055,.048),white=vec3(.74,.79,.80);
-        float F=.03+.97*pow(1.-max(dot(n,v),0.),5.);
-        vec3 light=sunColor*sunny*(.35+.5*max(dot(n,sunDir),0.))+skyColor*(.45+.55*site.y);
-        vec3 col=mix(body*light+horizonColor(reflect(-v,n))*F*.7,white*light*(.40+.22*a),foam);
-        col+=sunColor*sunny*pow(max(dot(n,normalize(v+sunDir)),0.),90.)*1.4*(1.-foam);
-        float al=edge*mix(.72,.95,foam)*mix(1.,.10+.86*foam,smoothstep(.5,.95,steep));
+        float F=.02+.98*pow(1.-max(dot(n,v),0.),5.);
+        vec3 light=sunColor*sunny*(.30+.45*max(dot(n,sunDir),0.)+.30*fall)+skyColor*(.40+.55*site.y);
+        // Small standing waves cross the current and break up the sky in it.
+        float w0=texture2D(drift,P.xz/2.1-normalize(N.xz+1e-4)*airTime*.10).b-.5,w1=texture2D(drift,P.zx/.9+normalize(N.zx+1e-4)*airTime*.16).a-.5;
+        vec3 m=normalize(n+vec3(w0,0.,w1)*(1.-fall)*.9),r=reflect(-v,m);r.y=abs(r.y);
+        F=.02+.98*pow(1.-max(dot(m,v),0.),5.);
+        vec3 body=vec3(.012,.044,.042)*light,white=vec3(.70,.75,.77)*light*mix(.34+.30*a,.42+.42*veil,fall);
+        // Banks and trees shade a low reflection; only the steep part sees blue.
+        vec3 mirror=mix(vec3(.030,.052,.034)*light,mix(horizonColor(r)*.55,skyColor*vec3(.55,.80,1.05),smoothstep(.1,.6,r.y)),smoothstep(.10,.42,r.y+(w0+w1)*.45));
+        vec3 col=mix(body+mirror*min(F,.55)*mix(.45,1.,site.y),white,foam);
+        col+=sunColor*sunny*pow(max(dot(m,normalize(v+sunDir)),0.),160.)*1.6*(1.-foam)*(1.-fall);
+        // Clear and shallow at the sides, deeper down the middle.
+        float clear=mix(.38,.80,1.-smoothstep(.2,.85,abs(S.x)));
+        float al=edge*mix(mix(clear,.94,foam),.06+.88*foam,fall);
         gl_FragColor=vec4(haze(col,P,cameraPosition),al);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -97,7 +144,7 @@ export function addStream(scene, world, points) {
   // Spray drifting off the foot of each fall.
   const puffs = []
   for (const f of plan.falls)
-    for (let i = 0; i < 12; i++) puffs.push(f.foot[0], f.foot[1], f.foot[2], Math.min(26, 7 + (f.top - f.to) * 0.22), i / 12, i * 2.4, f.half, 0)
+    for (let i = 0; i < 20; i++) puffs.push(f.foot[0], f.foot[1], f.foot[2], Math.min(30, 8 + (f.top - f.to) * 0.24), i / 20, i * 2.4, f.half * 2, 0)
   if (puffs.length) {
     const q = new T.InstancedBufferGeometry(),
       plane = new T.PlaneGeometry(2, 2)
@@ -120,7 +167,7 @@ export function addStream(scene, world, points) {
         fragmentShader: `varying vec2 st;varying float a;varying vec3 P;${airGLSL}
         void main(){float r=length(st);float n=texture2D(drift,st*.21+a*.3).g;float k=(1.-smoothstep(.15,1.,r))*smoothstep(.2,.8,n+.25*(1.-r));
           vec3 s=siteLight(P.xz);vec3 c=vec3(.75,.79,.82)*(sunColor*.34*s.x*cloudShade(P)+skyColor*.7);
-          gl_FragColor=vec4(haze(c,P,cameraPosition),a*k*.34);
+          gl_FragColor=vec4(haze(c,P,cameraPosition),a*k*.42);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
         }`,

@@ -115,7 +115,7 @@ vec3 strata(vec3 p,vec3 n){
   c=mix(c,vec3(.262,.212,.146),.5*smoothstep(.5,.72,texture2D(drift,(p.xz+p.y*.4)/140.).b));
   float wall=1.-smoothstep(.25,.72,n.y);
   // Water draws long dark and pale streaks down a wall.
-  c=mix(c,vec3(.078,.077,.075),.72*smoothstep(.50,.68,texture2D(drift,vec2((p.x-p.z)/37.,p.y/290.)).a)*wall);
+  c=mix(c,vec3(.078,.077,.075),(.18+.62*texture2D(drift,(p.xz+p.y*.8)/210.).g)*smoothstep(.52,.72,texture2D(drift,vec2((p.x-p.z)/71.,p.y/330.)).a)*wall);
   return mix(c,vec3(.31,.29,.255),.45*smoothstep(.56,.72,texture2D(drift,vec2((p.x+p.z)/61.,p.y/340.+.3)).b)*wall);
 }
 vec3 lit(vec3 albedo,vec3 n,vec3 p,vec3 site,float shadow,float occlusion,vec3 eye,float rough){
@@ -197,6 +197,10 @@ export function addGround(scene, renderer, world, maps, shadows) {
       vec2 st=(P.xz-NEAR0)/SPAN;bool here=isNear(P.xz);
       float dist=distance(P,cameraPosition);
       vec2 s=slopeAt(P.xz);
+      // On a sheer wall five metres of survey span fifty of rock. Its ribs would
+      // read as bark, so let the photographed stone shape the face instead.
+      float sheer=smoothstep(1.3,2.8,length(s));
+      if(here&&sheer>0.)s=mix(s,textureLod(slopes,st,3.2).xy*1.08,sheer*.85);
       if(!here){
         // The outer map is coarse. Borrow gullies from the finer survey.
         vec2 q=abs(fract(P.xz/11200.+.13)*2.-1.)*.62+.30;
@@ -237,6 +241,7 @@ export function addGround(scene, renderer, world, maps, shadows) {
         base=mix(base,mix(vec3(.112,.118,.046),vec3(.172,.163,.148),scree)*mix(1.,bright,.35),smoothstep(.1,.5,rim)*.85*(1.-rock)*(1.-snow)*(1.-wood));
       }
       float turf=1.-max(max(rock,scree),max(snow,wood));
+      base*=1.+.75*wood*(1.-smoothstep(120.,420.,dist));
       if(rock>.01){
         vec3 m=n;vec3 c=stone(P,m,dist,cavity);
         // Seen from above, a photograph smears down a wall. Read the beds there.

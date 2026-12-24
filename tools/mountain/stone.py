@@ -90,7 +90,7 @@ SHAPES = dict(
     spire=((-15, 15), (-12, 48), (-15, 15), .32, lambda P: smin(smin(buttress(P - np.array([.0, 0, 0], np.float32), 0, 8.6, 47), buttress(P, 5.5, 5.6, 30, 3.5), 2.5), buttress(P, -5, 5.2, 22, -3.5), 2.5)),
     # Bluffs that break through steep slopes.
     crag=((-15, 15), (-11, 16), (-10, 10), .27, lambda P: keel(P, smin(slab(P, 19, 10.5, 11, 6, .10, 3, 7), buttress(P, -4, 5.4, 12.5, 1.5), 3), 11.5, 8)),
-    ledge=((-20, 20), (-9, 11), (-10, 10), .29, lambda P: keel(P, smin(slab(P, 30, 6.2, 12, 7.5, .20, 2, 8), buttress(P, 7, 4.8, 8.5, 1), 3), 17, 6.5)),
+    ledge=((-20, 20), (-9, 14), (-10, 10), .29, lambda P: keel(P, smin(slab(P, 30, 6.2, 12, 7.5, .20, 2, 8), buttress(P, 7, 4.8, 8.5, 1), 3), 17, 6.5)),
     face=((-14, 14), (-13, 25), (-10, 10), .30, lambda P: keel(P, smin(slab(P, 17, 18.5, 11, 6.5, .06, 4, 9), buttress(P, 3.5, 5.4, 21.5, -1), 3), 10.5, 10)),
     fin=((-26, 26), (-12, 30), (-11, 11), .32, lambda P: smin(slab(P, 40, 22, 9, 2.4, .16, 6, 6), buttress(P, -11, 6, 15, 1), 4)),
 )
@@ -100,6 +100,10 @@ def sculpt(name):
     P = np.stack(np.meshgrid(*ax, indexing='ij'), -1).reshape(-1, 3); seed = 11 + list(SHAPES).index(name) * 17
     d = np.concatenate([weather(fn(p).astype(np.float32), p, seed, .8 if name == 'eye' else 1.0) for p in np.array_split(P, max(1, len(P) // 700000))]).reshape(sh)
     if name in ('crag', 'ledge', 'face'): d[:, :2] = np.maximum(d[:, :2], .3)
+    # Rock that would run past the block it is cut from rounds off just inside, never flat.
+    X, Y, Z = (np.abs(q) for q in np.meshgrid(*ax, indexing='ij')); wall = np.minimum(bz[1] - Z, by[1] - np.meshgrid(*ax, indexing='ij')[1])
+    if name != 'bridge': wall = np.minimum(wall, bx[1] - X)
+    ripple = value3(P, 6.5, seed + 90, 3).reshape(sh); d = smax(d, (1.5 + 1.1 * ripple - wall).astype(np.float32), 1.8)
     if name in CORE:
         x0, y0, rx, ry, r = CORE[name]; c = np.concatenate([lintel(p, *CORE[name]) for p in np.array_split(P, max(1, len(P) // 700000))]).reshape(sh); Y = P[:, 1].reshape(sh)
         c = np.minimum(c, np.concatenate([lintel(p, *CORE2[name]) for p in np.array_split(P, max(1, len(P) // 700000))]).reshape(sh)) if name in CORE2 else c

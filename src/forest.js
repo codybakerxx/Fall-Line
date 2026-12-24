@@ -256,7 +256,7 @@ export async function addForest(scene, world, maps, shadows, read) {
       #endif
       n=normalize(turn(n,info.z));
       vec3 site=siteLight(P.xz);
-      float deep=mix(1.,smoothstep(-.35,.75,info.w),site.z*.8);
+      float deep=mix(1.,.34+.66*smoothstep(-.35,.75,info.w),site.z*.8);
       gl_FragColor=vec4(foliage(col,n,P,info.x,ao*deep,1.,fract(floor(info.y)/255.),.8),al);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
@@ -320,7 +320,7 @@ export async function addForest(scene, world, maps, shadows, read) {
       n=normalize(n+face*.35);
       vec3 col=texture2D(boughColor,st).rgb;
       vec3 site=siteLight(P.xz);
-      float deep=mix(1.,smoothstep(-.35,.75,info.z),site.z*.8);
+      float deep=mix(1.,.34+.66*smoothstep(-.35,.75,info.z),site.z*.8);
       float shadow=ridgeShade(P,n,d);
       gl_FragColor=vec4(foliage(col,n,P,info.x,open*deep,shadow,fract(floor(info.y)/255.),1.),al);
       #include <tonemapping_fragment>
