@@ -515,6 +515,7 @@ export async function addResort(scene, world, maps, shadows, read) {
     sky: { value: maps.sky },
   }
   const body = (moving) => ({
+    defines: { LEVEL: world.quality },
     vertexShader: `
       attribute vec3 paint,skin;varying vec3 P,N,C;varying vec3 S;varying vec3 along;
       ${moving ? 'attribute vec4 spot;attribute vec2 tilt;' : ''}

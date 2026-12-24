@@ -221,7 +221,7 @@ export async function addCrags(scene, world, maps, shadows, read) {
   for (const shape of stone.shapes.values()) {
     const items = stone.all.filter((o) => o.shape === shape)
     const own = { ...uniforms, halfSize: { value: new T.Vector3(...shape.half) } }
-    const material = new T.ShaderMaterial({ uniforms: own, vertexShader: vertex, fragmentShader: fragment, side: T.DoubleSide })
+    const material = new T.ShaderMaterial({ uniforms: own, defines: { LEVEL: quality }, vertexShader: vertex, fragmentShader: fragment, side: T.DoubleSide })
     const shadowMaterial = new T.ShaderMaterial({ uniforms: own, vertexShader: vertex, fragmentShader: depth, side: T.DoubleSide })
     const levels = shape.lods.map((l) => {
       const g = new T.InstancedBufferGeometry(),

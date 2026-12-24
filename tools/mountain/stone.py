@@ -78,7 +78,7 @@ def buttress(P, x0, r, h, z0=0):
 def keel(P, d, w, deep):
     """Round off everything below the ground line, so a bluff on a wall has no flat sole."""
     x, y, z = P.T; e = (np.sqrt((x / w) ** 2 + (np.minimum(y - 1, 0) / deep) ** 2 + (z / 7.0) ** 2) - 1) * min(w, deep, 7) * .8
-    return np.where(y < 1, smax(d, e, 2.5), d)
+    return smax(d, e - 1.1 * np.maximum(y - 1, 0), 2.5)            # lets go gradually, or it leaves a flat step
 SHAPES = dict(
     grand=((-46, 46), (-14, 52), (-17, 17), .42, lambda P: smax(smin(smin(slab(P, 74, 44, 15, 6, .03, 5, 1), buttress(P, -30, 11, 26, 3), 5), buttress(P, 31, 10, 22, -3), 5), -hole(P, 1, 14, 14.5, 18), 3)),
     # Two windows side by side: a wide one and a dare.
@@ -220,7 +220,7 @@ def pack():
     rng = np.random.default_rng(3); gy, gx = np.gradient(H, cell); sl = np.hypot(gx, gy); D = np.load('/tmp/mt/maps.npz'); dp, dg = D['dp'], D['dg']; trail = D['trail']
     X, Z = np.meshgrid(X0 + (np.arange(N) + .5) * cell, Z0 + (np.arange(N) + .5) * cell); clad = []
     from scipy.spatial import cKDTree as KD; WET = KD(np.load('/tmp/mt/stream.npz')['s']).query(np.stack([X.ravel(), Z.ravel()], 1), workers=2)[0].reshape(X.shape)
-    want = np.clip((sl - 1.05) / .6, 0, 1) * (((dp < 430) | (dg < 90)) & (trail > 14) & (H > 60)) * (np.hypot(X, Z - 10) > 26) * (WET > 15); j, i = np.where(rng.random(want.shape) < want * .16)
+    want = np.clip((sl - 1.05) / .6, 0, 1) * (((dp < 430) | (dg < 90)) & (trail > 14) & (H > 60)) * (np.hypot(X, Z - 10) > 26) * (WET > 15); j, i = np.where(rng.random(want.shape) < want * .21)
     for a, b in zip(j, i):
         x, z = X[a, b], Z[a, b]
         if any((x - q[1]) ** 2 + (z - q[3]) ** 2 < (7 + 3.2 * q[5]) ** 2 for q in clad[-900:]): continue
@@ -229,6 +229,7 @@ def pack():
             dx, dz = x - q[1], z - q[3]; u, v = dx * np.cos(q[4]) - dz * np.sin(q[4]), dx * np.sin(q[4]) + dz * np.cos(q[4]); return abs(u) < 26 * q[5] and -95 < v < 62
         if any(shuts(q) for q in out): continue
         yaw = np.arctan2(-gx[a, b], -gy[a, b]) + rng.normal(0, .22); n = ('crag', 'ledge', 'face')[rng.choice(3, p=[.45, .38, .17])]; sc = float(np.exp(rng.normal(0, .35)) * dict(crag=.80, ledge=.72, face=.80)[n] * np.clip(sl[a, b] / 1.5, .7, 1.6))
+        sc = min(sc, 1.05 + max(0, sc - 1.05) * .22)            # enlarged further, a crack turns into a doorway
         lean = -float(np.clip(1.57 - np.arctan(sl[a, b]), 0, .75)) * .8; m = next(q for q in meta if q['name'] == n); hgt = m['half'][1] * sc; back = m['half'][2] * sc * .34; x, z = x - np.sin(yaw) * back, z - np.cos(yaw) * back
         clad.append([n, round(float(x), 2), round(ground(x, z) - hgt * .42, 2), round(float(z), 2), round(float(yaw), 3), round(sc, 3), round(lean, 3)])
     print('formations', len(out), 'crags', len(clad))

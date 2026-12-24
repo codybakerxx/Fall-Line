@@ -104,6 +104,12 @@ vec3 stone(vec3 p,inout vec3 n,float dist,out float cavity){
   if(dist<420.){float f=1.-smoothstep(180.,420.,dist);vec3 k=m;float q;
     vec3 e=wrapStone(1.,p/5.1,w,k,.95,q);
     c*=mix(vec3(1.),e,f*.85);m=normalize(mix(m,k,f));cavity=mix(cavity,q,f*.5);}
+  #if LEVEL>1
+  // Within reach of a hand: grit and hairline cracks.
+  if(dist<75.){float f=1.-smoothstep(28.,75.,dist);vec3 k=m;float q;
+    vec3 e=wrapStone(0.,p/1.55+.53,w,k,.8,q);
+    c*=mix(vec3(1.),clamp(e,vec3(.45),vec3(1.6)),f*.7);m=normalize(mix(m,k,f*.8));cavity=mix(cavity,q,f*.3);}
+  #endif
   n=m;return c;
 }
 // Tilted beds of pale and dark limestone, iron stains and seepage. Ground and
