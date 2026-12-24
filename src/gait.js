@@ -18,7 +18,7 @@ const frac = (t) => t - Math.floor(t)
 
 // Share of a stride that each foot spends on the ground.
 export const contact = curve([
-  [0.4, 0.68], [1.4, 0.62], [2.2, 0.5], [3.4, 0.36], [5, 0.29], [7.6, 0.235],
+  [0.4, 0.68], [1.4, 0.62], [2.2, 0.5], [3.4, 0.36], [5, 0.29], [7.6, 0.235], [12, 0.18], [18, 0.13],
 ])
 const running = (v) => smooth(1.7, 3, v)
 
@@ -123,7 +123,7 @@ const at = [0, 0, 0],
 
 // `cycle` counts strides, `pace` is metres per second, `walk` fades the gait in
 // from standing, `lean` is the rate of turn.
-export function onFoot(pose, { cycle = 0, pace = 0, walk = 0, lean = 0, time = 0, ground = null }) {
+export function onFoot(pose, { cycle = 0, pace = 0, walk = 0, lean = 0, time = 0, ground = null, crouch = 0 }) {
   const v = pace,
     run = running(v),
     sprint = smooth(4.5, 7.4, v),
@@ -135,7 +135,7 @@ export function onFoot(pose, { cycle = 0, pace = 0, walk = 0, lean = 0, time = 0
   const bank = clamp(-0.6 * Math.atan((lean * v) / 9.81), -0.3, 0.3)
   // A walk vaults over the standing leg, a run sinks onto it.
   const bob = mix(0.017, mix(-0.036, -0.026, sprint), run) * walk
-  let drop = -(0.011 + mix(mix(0.022, 0.058, run), 0.062, sprint) * walk) + bob * wave(2 * middle) + 0.0025 * breath
+  let drop = -(0.011 + mix(mix(0.022, 0.058, run), 0.062, sprint) * walk) + bob * wave(2 * middle) + 0.0025 * breath - crouch
   pose.sway = -mix(0.02, 0.008, run) * walk * wave(middle) + 0.014 * shift
   const turn = -mix(mix(0.09, 0.13, run), 0.19, sprint) * walk * wave(cycle - 0.02)
   const list = -mix(0.045, 0.06, run) * walk * wave(middle)
@@ -316,6 +316,58 @@ export function flopped(pose, flop, { time = 0, slope = 0, speed = 0 }) {
   }
   return pose
 }
+// Knees soak up the last of the descent.
+export const absorb = (t) =>
+  Math.min(0.3, 0.052 * t.sink) * sin(PI * clamp(t.age / 0.62) ** 0.62)
+
+// Six pulls bring the canopy in. How far out each hand is, 0 at the belt.
+const PULLS = 6
+function haul(phase) {
+  const u = frac(phase)
+  return u < 0.4 ? smooth(0, 0.4, u) : 1 - smooth(0.4, 1, u)
+}
+// Arms and back for the time after a landing: steering up to the last step,
+// then hand over hand, then the bundle over the shoulder into the container.
+const arms = make()
+export function packing(pose, t, time) {
+  const ready = smooth(0.45, 1, t.fall)
+  if (ready <= 0) return pose
+  const work = ready * (1 - smooth(0.78, 1, t.stow)),
+    lift = smooth(0.02, 0.36, t.stow) * (1 - smooth(0.74, 0.98, t.stow)),
+    tuck = sin(PI * clamp((t.stow - 0.36) / 0.4)) ** 2
+  const reach = [0, 1].map((i) => mix(haul(t.pull * PULLS + i * 0.5), 0.22, smooth(0.94, 1, t.pull)))
+  const twist = (reach[0] - reach[1]) * 0.17 * (1 - lift)
+  arms.drop = pose.drop - 0.05 * (1 - lift) - 0.014 * sin(t.pull * PULLS * 2 * PI)
+  arms.sway = pose.sway
+  arms.pelvis = [pose.pelvis[0] - 0.05, pose.pelvis[1] + twist * 0.35, pose.pelvis[2]]
+  arms.torso = [mix(-0.27, 0.05, lift), twist - 0.3 * lift, 0.05 * lift]
+  arms.head = [mix(-0.2, 0.05, lift), -twist * 0.8 - 0.12 * lift, 0]
+  for (let i = 0; i < 2; i++) {
+    const s = i * 2 - 1,
+      r = reach[i]
+    // The right hand carries the bundle up and over; the left keeps hold of
+    // the harness and then pulls the flap shut.
+    const over = i ? lift : 0,
+      hold = i ? 0 : lift
+    arms.upper[i][0] = mix(mix(0.1, 1.12, r), i ? 2.5 - 0.16 * tuck : 0.5, i ? over : hold)
+    arms.upper[i][1] = s * mix(0.5, i ? 0.5 : 0.75, i ? over : hold)
+    arms.upper[i][2] = s * mix(0.1, i ? 0.36 : 0.12, i ? over : hold)
+    arms.fore[i][0] = mix(mix(1.72, 0.42, r), i ? 2.02 + 0.2 * tuck : 1.85, i ? over : hold)
+    arms.fore[i][1] = s * 0.1
+    arms.fore[i][2] = -s * 0.06
+    arms.hand[i][0] = 0.1
+    arms.hand[i][1] = s * 0.3
+    arms.hand[i][2] = 0
+    arms.thigh[i] = pose.thigh[i]
+    arms.calf[i] = pose.calf[i]
+    arms.boot[i] = pose.boot[i]
+  }
+  // Only the upper body leans; the boots were already solved for the hips.
+  arms.pelvis = pose.pelvis
+  arms.drop = pose.drop
+  return blend(pose, arms, work)
+}
+
 // Move `a` towards `b`.
 export function blend(a, b, k) {
   const lerp = (x, y) => {

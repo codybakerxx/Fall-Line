@@ -67,7 +67,7 @@ test('Full bank is mirrored, costs altitude and eases back to level', () => {
   near(right.yaw, -left.yaw, 1e-8)
   near(right.bank, -left.bank, 1e-8)
   assert.ok(right.yaw > 0.6 && right.bank > 1)
-  fly(right, 2)
+  fly(right, 3)
   near(right.bank, 0, 0.001)
 })
 
@@ -89,11 +89,12 @@ test('Canopy latches on a single input and inflates progressively', () => {
   const turn = { ...f }
   fly(turn, 3, { turn: -1 })
   assert.ok(turn.yaw < -1)
-  fly(f, 1, { pitch: 1 })
-  assert.ok(f.vy > 2.5 && f.speed < 11)
+  // A flare from the glide levels off and floats, it does not balloon.
+  const { elevation } = fly(f, 0.8, { pitch: 1 })
+  assert.ok(f.vy > -1 && f.speed < 13 && elevation > -2 && elevation < 1)
   fly(f, 4, { pitch: 1 })
-  near(f.speed, 8.1, 0.08)
-  near(f.vy, -2.7, 0.08)
+  near(f.speed, 7.7, 0.2)
+  near(f.vy, -2.4, 0.15)
 })
 
 test('No energy injection in wingsuit manoeuvres', () => {

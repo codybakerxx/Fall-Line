@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { uniforms as air, glsl as airGLSL } from './air.js'
 import { surveyGLSL } from './ground.js'
+import { targetGLSL } from './target.js'
 
 // Grass and flowers around the camera. Tufts sit on a grid fixed to the
 // ground, take their colour from the ground photograph and shrink into it at
@@ -55,7 +56,7 @@ export function addTurf(scene, world, maps, shadows) {
         vertexShader: `
         uniform sampler2D ground,cover,ways,drift,lightMap;uniform float airTime;
         varying vec3 P,C,N;varying float tip,sun;varying vec2 site;
-        ${surveyGLSL}
+        ${surveyGLSL}${targetGLSL}
         vec4 hash(vec2 p){uvec2 q=uvec2(ivec2(p))*uvec2(1597334673u,3812015801u);uint n=(q.x^q.y)*1597334673u;uvec4 v=n*uvec4(1597334673u,3812015801u,2798796415u,1979697793u);v^=v>>16;v*=2246822519u;v^=v>>13;return vec4(v>>8)/16777216.;}
         void main(){
           int id=gl_InstanceID;vec2 cell=floor(cameraPosition.xz/${step.toFixed(3)})+vec2(id%${n},id/${n})-${half}.;
@@ -73,13 +74,16 @@ export function addTurf(scene, world, maps, shadows) {
           bare=max(bare,smoothstep(.3,.75,light.b)*.75);
           float y=groundAt(at,true);if(y<.8)return;
           show*=step(bare,r.z);if(show<.02)return;
-          vec3 soil=texture2D(ground,st).rgb;
+          vec4 mark=target(at,.15);
+          vec3 soil=mix(texture2D(ground,st).rgb,mark.rgb*.85,mark.a*.9);
           // Rank growth in patches, cropped turf between.
           float lush=texture2D(drift,at/37.).g,high=smoothstep(900.,2000.,y);
           float tall=(.13+.38*smoothstep(.42,.72,lush)*(1.-.6*high))*(.65+.7*r.w)*${size.toFixed(2)};
+          // The target is mown, so its paint shows from the ground too.
+          tall=mix(tall,min(tall,.05),step(.01,mark.a));
           float b=position.z,a=r.x*6.28+b*2.399+e.x*3.;vec2 d=vec2(cos(a),sin(a));
           float len=tall*(.6+.55*fract(b*.618+e.y)),lean=.35+.75*fract(b*.381+e.z),h=position.y;
-          bool flower=b<.5&&e.w>.86&&${size < 1.5 ? 'true' : 'e.w>.95'};
+          bool flower=mark.a<.01&&b<.5&&e.w>.86&&${size < 1.5 ? 'true' : 'e.w>.95'};
           if(flower){len=max(tall*1.15,.13);lean*=.3;}
           float w=(.0060+.0045*e.x)*${(size * 1.15).toFixed(2)}*(1.+away*.045);
           vec3 v=vec3(d.x,0.,d.y)*(.05*${size.toFixed(2)}*fract(b*.77+e.w)+len*lean*h*h)+vec3(0.,len*h*(1.-.28*lean*h),0.);

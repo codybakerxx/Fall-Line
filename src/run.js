@@ -1,5 +1,6 @@
 import { launch, stepFlight, bodyPitch, bodyRoll } from './flight.js'
-import { clamp, mix, starts, field, smooth } from './world.js'
+import { clamp, mix, starts, smooth } from './world.js'
+import { score } from './target.js'
 
 const TURN = Math.PI * 2
 const wrap = (a) => a - TURN * Math.round(a / TURN)
@@ -18,7 +19,7 @@ export const JOG = 3.6,
 // One full stride (two steps) covers more ground the faster you go. The legs
 // are posed from the same curve, which is what keeps the feet from sliding.
 export const strideLength = curve([
-  [0, 0.7], [1.4, 1.42], [2.2, 1.86], [3.4, 2.5], [5, 3.2], [7.6, 4.25],
+  [0, 0.7], [1.4, 1.42], [2.2, 1.86], [3.4, 2.5], [5, 3.2], [7.6, 4.25], [12, 5.7], [18, 7.6],
 ])
 
 export class Run {
@@ -48,6 +49,8 @@ export class Run {
       push: 0,
       sprinting: false,
       flop: null,
+      touch: null,
+      landing: null,
       roaming: foot,
       mode: 'walk',
       f: null,
@@ -75,16 +78,23 @@ export class Run {
   }
   explore() {
     if (this.mode !== 'landed') return false
+    // Let him finish with the parachute first.
+    this.touch.wait = false
+    this.exploring = this.roaming = true
+    return true
+  }
+  afoot() {
     this.mode = 'walk'
+    this.touch = null
     this.speed = this.walk = this.pace = this.max = this.distance = 0
     this.threaded = []
     this.f = null
     this.rig = this.yaw
     this.yawRate = 0
     this.exploring = this.roaming = true
+    this.idle = 0
     this.reason = ''
     this.probe()
-    return true
   }
   floor(x, z) {
     return Math.max(0, this.world.height(x, z))
@@ -134,6 +144,8 @@ export class Run {
       this.stroll(dt, turn, forward, run, analog)
     } else if (this.mode === 'flop') {
       this.slide(dt)
+    } else if (this.mode === 'landed') {
+      this.pack(dt, Math.min(1, Math.hypot(turn, forward)))
     } else if (this.mode === 'air') {
       const f = this.f
       const yaw = f.yaw,
@@ -173,42 +185,101 @@ export class Run {
           f.speed = 0.01
           f.vy = Math.min(f.vy, 0)
           if (this.blocked(this.x, this.y, this.z)) this.belly()
-        } else this.finish(false, 'Clipped an obstacle')
+        } else this.crash('Clipped an obstacle')
       } else if (f.chute > 0.6 && this.canopyStrike()) {
-        this.finish(false, 'Clipped the canopy')
+        this.crash('Clipped the canopy')
       } else if (this.y <= surface + feet) {
         this.contactY = this.y
         this.y = surface + feet
-        const slope = Math.hypot(
-          this.floor(this.x + 0.9, this.z) - h,
-          this.floor(this.x, this.z + 0.9) - h,
-        )
+        // The lean of the ground he is on, not of a drop that starts beside it.
+        const lean = (dx, dz) => {
+          const a = this.floor(this.x + dx, this.z + dz) - surface,
+            b = surface - this.floor(this.x - dx, this.z - dz)
+          return (Math.abs(a) < Math.abs(b) ? a : b) / 0.9
+        }
+        const px = lean(0.9, 0),
+          pz = lean(0, 0.9),
+          slope = Math.hypot(px, pz)
+        // How hard he meets the ground, whatever way it leans. Legs can take a
+        // full glide without a flare. A dive or a steep turn is too much, and
+        // so is more speed than he can run off.
+        const sink =
+          (px * Math.sin(f.yaw) * f.speed - pz * Math.cos(f.yaw) * f.speed - f.vy) /
+          Math.hypot(1, slope)
         const safe =
           f.chute > 0.95 &&
           !f.stunt &&
           Math.abs(f.bank) < 0.72 &&
-          f.vy > -6.8 &&
-          f.speed < 15 &&
+          sink < 6.9 &&
+          f.speed < 18 &&
           h > 0 &&
           slope < 0.86
         if (!safe && h > 0 && this.gentle(slope)) return this.belly()
-        this.finish(
-          safe,
-          safe
-            ? Math.hypot(this.x - field.x, this.z - field.z) < field.radius
-              ? 'On target'
-              : 'Safe landing'
-            : h <= 0
-              ? 'Water landing'
-              : slope >= 0.86
-                ? 'Hit the mountainside'
+        if (safe) return this.touchdown(Math.max(0, sink))
+        this.crash(
+          h <= 0
+            ? 'Water landing'
+            : slope >= 0.86
+              ? 'Hit the mountainside'
+              : f.chute > 0.95 && f.speed >= 18
+                ? 'Too fast'
                 : 'Hard landing',
         )
       }
     }
   }
-  // The stick points where to go, measured from the resting camera. Looking
-  // around with the free camera never changes the way you are walking.
+  // Boots down. The first footfall is what counts on the target.
+  touchdown(sink) {
+    const f = this.f,
+      soft = sink < 3.4 && f.speed < 12
+    this.mode = 'landed'
+    this.landing = { ...score(this.x, this.z), sink, speed: f.speed, soft }
+    const { points, ring } = this.landing
+    this.reason = ring === 0 ? 'Bullseye' : points ? 'On target' : soft ? 'Smooth landing' : 'Safe landing'
+    this.touch = {
+      age: 0,
+      sink,
+      trim: f.trim,
+      pitch: bodyPitch(f),
+      roll: bodyRoll(f),
+      fall: 0,
+      pull: 0,
+      stow: 0,
+      // On the target the flight is over. Hold there until he is sent on.
+      wait: points > 0,
+    }
+    this.speed = f.speed
+    this.y = this.floor(this.x, this.z) + 0.96
+    this.contactY = null
+    this.cycle = Math.ceil(this.cycle)
+    this.walk = 1
+    this.pace = f.speed
+    this.yawRate = 0
+  }
+  // Run off the speed, let the canopy fall, haul in the lines hand over hand
+  // and stuff everything back in the container. Pushing the stick hurries him.
+  pack(dt, push) {
+    const t = this.touch,
+      brisk = dt * (1 + 1.6 * push)
+    t.age += dt
+    this.speed = Math.max(0, this.speed - (this.speed > 7 ? 9 : 4.8) * dt)
+    if (this.speed > 0) this.advance(dt)
+    this.walk += (clamp(this.speed / 1.3) - this.walk) * (1 - Math.exp(-dt * 9))
+    this.pace += (this.speed - this.pace) * (1 - Math.exp(-dt * 14))
+    this.stride(dt)
+    this.rig += wrap(this.yaw - this.rig) * (1 - Math.exp(-dt * 2.5))
+    if (this.speed < 5) t.fall = Math.min(1, t.fall + dt / 1.6)
+    if (t.fall < 1 || this.speed > 0 || t.wait) return
+    if (t.pull < 1) t.pull = Math.min(1, t.pull + brisk / 4.4)
+    else if (t.stow < 1) t.stow = Math.min(1, t.stow + brisk / 1.7)
+    else this.afoot()
+  }
+  // On his feet with the canopy on the ground, and nothing more to come.
+  get over() {
+    return this.mode === 'landed' && this.touch.wait && this.touch.fall === 1 && this.speed === 0
+  }
+  // The stick points where to go, measured from the camera: up is where it
+  // looks. main.js hands over any free look the moment he starts to move.
   stroll(dt, x, y, run, analog) {
     const push = Math.min(1, Math.hypot(x, y))
     this.push = push
@@ -231,10 +302,15 @@ export class Run {
       this.idle += dt
     }
     this.yaw += this.yawRate * dt
-    // The camera swings round behind you: straight away while you steer, not at
-    // all while you run towards it, and after a moment once you stand still.
+    // The camera swings round behind you while you steer to a side, and after a
+    // moment once you stand still. Straight ahead it is behind you already, and
+    // running towards it must not spin it.
     const lag = wrap(this.yaw - this.rig)
-    const swing = push > 0.02 ? 1.2 * (1 - smooth(1.9, 2.8, Math.abs(lag))) : 1.7 * smooth(0.7, 1.9, this.idle)
+    const aside = push > 0.02 ? Math.abs(x) / Math.hypot(x, y) : 0
+    const swing =
+      push > 0.02
+        ? 1.15 * aside * (1 - smooth(1.9, 2.8, Math.abs(lag)))
+        : 1.7 * smooth(0.7, 1.9, this.idle)
     this.rig += lag * (1 - Math.exp(-dt * swing))
     const gap = pace - this.speed
     this.speed += clamp(gap * 7, -15, 8.5) * dt
@@ -351,8 +427,8 @@ export class Run {
     }
     return false
   }
-  finish(safe, reason) {
-    this.mode = safe ? 'landed' : 'crashed'
+  crash(reason) {
+    this.mode = 'crashed'
     this.reason = reason
   }
 }

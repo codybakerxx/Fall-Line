@@ -18,7 +18,7 @@ function airfoil(detail) {
     art = [],
     rgb = [],
     index = []
-  const shapes = [[], [], [], []]
+  const shapes = [[], [], [], [], []]
   // The print carries the colour. Vertex colours add the shade between ribs,
   // and tint the linings, which sample a white strip at the foot of the print.
   const inside = new T.Color(0x0a0d12),
@@ -69,6 +69,11 @@ function airfoil(detail) {
         const phase = 16 * u - 13 * t + 0.7 * sin(20 * u)
         shapes[2].push(0, wave * sin(phase), wave * 0.22 * cos(phase))
         shapes[3].push(0, wave * cos(phase), -wave * 0.22 * sin(phase))
+        // Gathered up on the ground: folds that run towards the lines, with
+        // humps across them. A metre high here, scaled down when it is used.
+        const fold = sin(24 * u + 2.4 * sin(5 * t + 2 * u)) * 0.6 + sin(41 * u - 7 * t) * 0.25,
+          hump = sin(11 * t + 4 * sin(6 * u)) * 0.35
+        shapes[4].push(0.05 * sin(13 * t + 9 * u), fold * (0.55 + 0.45 * t) + hump, 0.12 * sin(17 * u + 3 * t))
         if (i < nx && j < nz) {
           if (face > 0) index.push(k, l, l + 1, k, l + 1, k + 1)
           else index.push(k, l + 1, l, k, k + 1, l + 1)
@@ -293,6 +298,8 @@ function makeDrogue(detail) {
 export function makeCanopy(root, detail) {
   const rig = new T.Group()
   rig.name = 'Parachute'
+  // Where the sail is, for whoever has to frame it with the pilot.
+  const middle = (rig.userData.middle = vec().set(0, 4.4, 0))
   root.add(rig)
   const { wing, pins } = airfoil(detail)
   rig.add(wing)
@@ -376,9 +383,60 @@ export function makeCanopy(root, detail) {
     return wing.getVertexPosition(pins[rib][row], out).applyMatrix4(wing.matrix)
   }
 
-  function update(chute, bank, time, sides, trim = 0, airspeed = 0, stuntRate = 0, loop = 0) {
-    rig.visible = chute > 0.012
+  // The sail swings over his head as he stops, comes down in front of him, is
+  // dragged in along the grass and goes over his shoulder into the container.
+  let reachY = 0
+  const heart = vec().set(0, 5.55, -0.2),
+    spot = vec()
+  function settleDown(fall, flat, pull, stow, time, footing) {
+    const ease = smoothstep(pull, 0, 1),
+      away = 4.9 + (0.62 - 4.9) * ease,
+      up = smoothstep(pull, 0.8, 1)
+    reachY = footing ? clamp(footing(away, 0), -1.6, 1.6) : 0
+    const theta = 1.42 * fall ** 1.5
+    // In the air it is an arc round the shoulders; on the ground, a place.
+    spot.set(0, heart.y * cos(theta), heart.z - heart.y * sin(theta))
+    a.set(0, reachY - 0.96 + 0.13 + up * (0.78 - reachY), -away + 0.22 * up)
+    spot.lerp(a, flat)
+    // Over the right shoulder and down behind the neck.
+    const s = smoothstep(stow, 0.04, 0.72)
+    if (stow > 0) {
+      const w = 1 - s
+      b.set(0.27, 0.86, -0.1)
+      top.set(0.02, 0.4, 0.2)
+      spot.multiplyScalar(w * w).addScaledVector(b, 2 * w * s).addScaledVector(top, s * s)
+    }
+    const small = 1 - smoothstep(stow, 0.35, 0.84) * 0.85
+    wing.scale.set(
+      (1 - 0.16 * flat) * (1 - 0.925 * ease ** 0.8) * small,
+      (1 - 0.88 * flat) * (1 + 0.35 * ease) * small,
+      (1 - 0.22 * flat) * (1 - 0.86 * ease) * small,
+    )
+    // Metres of fold, whatever the sail is flattened to at the moment.
+    wing.morphTargetInfluences[4] =
+      (flat * (0.045 + 0.62 * ease * (1 - ease) + 0.05 * ease) * small) / wing.scale.y
+    const slope = footing ? Math.atan2(footing(away + 0.8, 0) - footing(away - 0.8, 0), 1.6) : 0
+    wing.rotation.set(
+      -0.62 * theta * (1 - flat) + flat * (slope * (1 - up) + 0.3 * ease),
+      0.1 * flat * (1 - ease) + 0.05 * sin(time * 5) * ease * (1 - up),
+      0.16 * ease * sin(pull * 19),
+      'YXZ',
+    )
+    wing.updateMatrix()
+    a.copy(heart).applyMatrix4(wing.matrix).sub(wing.position)
+    wing.position.copy(spot).sub(a)
+    middle.lerp(spot, flat)
+  }
+
+  function update(chute, bank, time, sides, trim = 0, airspeed = 0, stuntRate = 0, loop = 0, touch = null, footing = null) {
+    rig.visible = chute > 0.012 && !(touch?.stow > 0.86)
     if (!rig.visible) return
+    // After a landing: how far it has come down, been pulled in and packed.
+    const fall = touch ? smoothstep(touch.fall, 0.05, 1) : 0,
+      flat = touch ? smoothstep(touch.fall, 0.4, 1) : 0,
+      pull = touch ? touch.pull : 0,
+      stow = touch ? touch.stow : 0,
+      lie = -0.96
     // Steer with one toggle on a barrel roll, with both on a pitch loop.
     // Loop is an unwrapped angle, and the stunt rate eases to zero at both
     // ends. No previous-frame state is needed when seeking a replay.
@@ -390,28 +448,33 @@ export function makeCanopy(root, detail) {
       dive = max(0, -pitch)
     const tension = smoothstep(chute, 0, 0.56)
     const open = smoothstep(chute, 0.24, 1)
-    const grip = smoothstep(chute, 0.53, 0.96)
+    const grip = touch ? 0 : smoothstep(chute, 0.53, 0.96)
+    const held = smoothstep(chute, 0.53, 0.96)
     const rush = smoothstep(airspeed, 8, 50)
     const load = abs(acro)
     const morph = wing.morphTargetInfluences
-    const flutter = (0.35 + 0.51 * rush + 0.14 * load) * open
+    const flutter = (0.35 + 0.51 * rush + 0.14 * load) * open * (1 - 0.7 * flat)
     morph[2] = flutter * cos(time * 13)
     morph[3] = flutter * sin(time * 13)
     // Lines pay out behind the pilot before the centre cell pressurises.
     wing.scale.set(0.028 + 0.972 * open, 0.15 + 0.85 * tension, 0.095 + 0.905 * open ** 0.67)
-    wing.position.z = (1 - tension) * 0.67
+    wing.position.set(0, 0, (1 - tension) * 0.67)
     wing.rotation.set(
       -0.028 + 0.015 * sin(time * 2.1) + open * (0.105 * flare - 0.127 * dive),
       open * steer * 0.095,
       open * (-steer * 0.093 + 0.013 * sin(time * 1.74)),
       'YXZ',
     )
+    morph[4] = 0
+    middle.set(0, 4.4, 0)
+    if (touch) settleDown(fall, flat, pull, stow, time, footing)
     wing.updateMatrix()
     next = 0
     for (let i = 0; i < 2; i++) {
       const { sign: s, upper, fore, hand } = sides[i]
       const input = clamp(0.91 * flare + 0.83 * s * steer, 0, 1)
-      morph[i] = input * open
+      // A sail on the grass is never even: let its hem crumple.
+      morph[i] = input * open * (1 - flat) + flat * (0.55 + 0.4 * i)
       // Blend from the normal raising motion only once the fabric is tucked.
       // Pulling a brake draws the matching elbow down and back by the torso.
       upper.rotation.z += grip * (s * (2.21 - 1.56 * input + 0.11 * dive) - upper.rotation.z)
@@ -422,6 +485,9 @@ export function makeCanopy(root, detail) {
     }
     // Slammed against the sail at first, the slider rides down the lines.
     const slide = smoothstep(chute, 0.42, 0.985)
+    // Risers slip off the shoulders into his hands, and into the pack at last.
+    const inHand = flat * (1 - smoothstep(stow, 0.45, 0.8)),
+      gone = smoothstep(stow, 0.4, 0.8)
     mean.set(0, 0, 0)
     for (let i = 0; i < 2; i++) {
       const { sign: s, upper, hand } = sides[i],
@@ -434,6 +500,10 @@ export function makeCanopy(root, detail) {
         pin(a, end - 2 * s, 2 * row)
         const riser = risers[2 * i + row].lerpVectors(root0, a, 0.105)
         riser.x -= s * 0.035 * open
+        if (touch) {
+          anchor(glove.set(0, -0.09, 0), hand, root)
+          riser.lerp(glove, inHand).lerp(root0, gone)
+        }
         strapBetween(id + row, root0, riser, 0.027, 0.0055, back)
         top.subVectors(riser, root0).normalize()
         b.copy(riser).addScaledVector(top, 0.03)
@@ -454,6 +524,8 @@ export function makeCanopy(root, detail) {
           fork.lerpVectors(a, b, 0.5)
           if (j === 2) corner.lerp(fork, 0.045 + 0.9 * (1 - slide))
           fork.lerp(riser, 0.32)
+          // Slack lines sag to the ground on their way in.
+          if (flat) fork.y = Math.max(lie + reachY + 0.03, fork.y - flat * (1 - pull) * 0.34)
           connect(a, fork, row ? slate : pale, 0.0018)
           connect(b, fork, row ? slate : pale, 0.0018)
           connect(fork, riser, row ? slate : pale)
@@ -464,7 +536,7 @@ export function makeCanopy(root, detail) {
       // opens. The brake fan follows the hem, including the travelling wave.
       const rear = risers[2 * i + 1]
       anchor(glove.set(0, -0.078, 0), hand, root)
-      glove.lerp(rear, 1 - grip)
+      glove.lerp(rear, 1 - held).lerp(root0, gone)
       a.copy(glove).x -= 0.062
       b.copy(glove).x += 0.062
       strapBetween(id + 2, a, b, 0.021, 0.019, back)
@@ -478,7 +550,9 @@ export function makeCanopy(root, detail) {
     }
     // Cloth between the four groups of lines, bellied by the airflow.
     top.lerpVectors(pin(a, 4, 1), pin(b, 5, 1), 0.5).sub(mean).normalize()
-    slider.drape(corners, top, 0.4 + 0.6 * rush, time)
+    slider.mesh.visible = pull < 0.55
+    if (flat) for (const c of corners) c.y = Math.max(c.y - flat * 0.1, lie + 0.05)
+    slider.drape(corners, top, (0.4 + 0.6 * rush) * (1 - flat), time)
     // The bridle leaves the middle of the top skin.
     wing.getVertexPosition(pins.crown, a).applyMatrix4(wing.matrix).addScaledVector(top, 0.01)
     const trail = 0.55 + 0.45 * rush
@@ -486,10 +560,16 @@ export function makeCanopy(root, detail) {
       .copy(a)
       .addScaledVector(top, 0.9 - 1.4 * trail * open)
       .add(b.set(0.05 * sin(time * 2.7), 0, 0.7 + 1.15 * trail * open))
+    if (flat) {
+      b.copy(a).add(fork.set(0.25, 0, 1.1 * (1 - pull)))
+      b.y = lie + reachY + 0.1
+      drogue.position.lerp(b, flat)
+    }
     b.copy(drogue.position).sub(a).normalize()
     drogue.quaternion.setFromUnitVectors(fork.set(0, 1, 0), b)
+    drogue.visible = pull < 0.5
     drogue.scale.setScalar((0.94 + 0.05 * sin(time * 17)) * (1 - 0.5 * open))
-    connect(a, drogue.position, slate, 0.006)
+    connect(a, drogue.visible ? drogue.position : a, slate, 0.006)
     buf.needsUpdate = cord.tint.needsUpdate = true
     lines.geometry.attributes.position.needsUpdate = true
     webbing.instanceMatrix.needsUpdate = true

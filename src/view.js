@@ -26,13 +26,22 @@ export class Orbit {
     this.y -= dy
     if (dx || dy) this.quiet = 0
   }
+  // Hand the free look over to whoever is about to walk that way. The picture
+  // does not move: what leaves here is added to the resting camera.
+  release() {
+    const { yaw } = this
+    this.x -= yaw
+    this.yaw = 0
+    return yaw
+  }
   center() {
     this.x = Math.round(this.yaw / (2 * Math.PI)) * 2 * Math.PI
     this.y = Math.round(this.pitch / (2 * Math.PI)) * 2 * Math.PI
   }
-  update(dt, holding = false) {
+  update(dt, holding = false, moving = false) {
     this.quiet = holding ? 0 : this.quiet + dt
-    const back = this.quiet - this.patience
+    // On the move there is no reason to keep staring at the sky.
+    const back = this.quiet - (moving ? 0.35 : this.patience)
     if (back > 0) {
       // Take the short way round, starting gently.
       const ease = -Math.expm1(-3.4 * Math.min(1, back / 0.7) * dt)

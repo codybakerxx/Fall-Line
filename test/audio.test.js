@@ -127,7 +127,7 @@ test('Stride timing alternates feet and stops with the push off, even if walk is
 test('Pause and mute stop scheduled sounds, including in mono fallback', () => {
   const { sound, c, sources } = record({ stereo: false })
   sound.update(44, 0, true, 1 / 60)
-  for (const event of ['deploy', 'impact', 'splash']) sound.event(event)
+  for (const event of ['deploy', 'impact', 'splash', 'flop', 'touchdown', 'haul', 'bundle', 'flap']) sound.event(event)
   const pending = [...sound.hits]
   assert.ok(pending.length > 0)
   c.currentTime = 0.01

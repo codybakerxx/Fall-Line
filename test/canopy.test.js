@@ -84,6 +84,46 @@ for (const tier of [0, 2]) {
   })
 }
 
+test('on the ground the sail is laid out ahead, drawn in, shaded whole and packed away', async (t) => {
+  const { pilot, rig, wing, lines } = await setup(t, 0)
+  const shadow = pilotShadow({ getRenderTarget() {}, setRenderTarget() {}, render() {} }, pilot, {
+    height: () => 0,
+  })
+  const touch = { age: 2, sink: 2, trim: 0, pitch: 0, roll: 0, fall: 1, pull: 0, stow: 0, wait: false }
+  pilot.root.position.set(100, 0.96, -50)
+  const p = new Vector3()
+  const measure = (state) => {
+    pilot.root.rotation.set(0, state.yaw ?? 0, 0, 'YXZ')
+    pilot.update({ chute: 1, touch: { ...touch, ...state } })
+    pilot.root.updateMatrixWorld(true)
+    shadow.draw()
+    const box = { low: 1e3, far: 0, wide: 0, framed: 0 }
+    for (let i = 0; i < wing.geometry.attributes.position.count; i += 5) {
+      wing.getVertexPosition(i, p).applyMatrix4(wing.matrix)
+      box.low = Math.min(box.low, p.y)
+      box.far = Math.max(box.far, -p.z)
+      box.wide = Math.max(box.wide, Math.abs(p.x))
+      p.applyMatrix4(pilot.root.matrixWorld).applyMatrix4(shadow.uniforms.sunMatrix.value)
+      box.framed = Math.max(box.framed, Math.abs(p.x), Math.abs(p.y), Math.abs(p.z))
+    }
+    assert.ok(lines.array.every(Number.isFinite))
+    return box
+  }
+  for (const fall of [0, 0.3, 0.6, 0.8, 1])
+    for (let yaw = 0; yaw < 6; yaw += 0.7) assert.ok(measure({ fall, yaw }).framed < 1, 'shadow cut at ' + fall)
+  const laid = measure({}),
+    half = measure({ pull: 0.5 }),
+    bundle = measure({ pull: 1 })
+  assert.ok(laid.low > -1.15 && laid.low < -0.75 && laid.far > 4.5 && laid.wide > 2.8, 'flat on the grass in front')
+  assert.ok(half.far < laid.far && half.wide < laid.wide && half.low > -1.4)
+  assert.ok(bundle.far < 1.2 && bundle.wide < 0.5 && bundle.low > -0.95, 'an armful off the ground')
+  measure({ pull: 1, stow: 0.9 })
+  assert.equal(rig.visible, false)
+  // Nothing of it is left over for the next flight.
+  pilot.update({ chute: 1, time: 2.4, airspeed: 36 })
+  assert.ok(wing.position.x === 0 && wing.position.y === 0 && wing.morphTargetInfluences[4] === 0)
+})
+
 test('the complete rig stays inside the pilot shadow pass during flips', async (t) => {
   const { pilot, lines } = await setup(t, 0)
   const shadow = pilotShadow({ getRenderTarget() {}, setRenderTarget() {}, render() {} }, pilot, {

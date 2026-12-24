@@ -15,6 +15,8 @@ The other three starts are ready in the menu: **Ridge hut**, **Lift station** an
 - **Thread the arches.** Thirteen rock formations have a hole you can fly through, from wide to tight. The game counts them, and the results show how many you made. The [route guide](docs/routes.md) has a line that links six.
 - **Pull up.** After a long tuck, pull back and bank at the same time. The display switches from glide ratio to **m/s climb**. The results show **Biggest climb**.
 - **Stunts.** Hold the stunt modifier and push a direction for rolls, flips and the inverted dive.
+- **Land on your feet.** Pull back just before the ground for a smooth landing. He runs it off, hauls in the canopy, packs it and walks on. Come in too fast, or turning hard, and it is a crash.
+- **Hit the target.** The rings by the village pay 100, 80, 60, 40, 20 and 10 points from the middle out. Landing on them ends the flight.
 - **Walk around.** After landing, explore the village and the shore. Stand in a lift station to ride up to the next stop, and from the top one to Storegg.
 
 ## Controls
@@ -41,7 +43,7 @@ Use a mouse, a standard-layout gamepad or the touch controls. When using a contr
 | Pause | P or Esc | Start | Pause button |
 | Restart | R | Pause, then Restart | Pause, then Restart |
 
-Look around whenever you like, on foot or in the air. It never changes where you are going, and a moment after you let go the view drifts back behind the pilot. Jumping where there is no drop ends in a belly flop. He gets up again. On the ground the camera retracts near solid terrain. Turning the view leaves steering under your control. Use the D-pad, A and B to navigate menus.
+Look around whenever you like. On foot, forward is wherever the camera looks. In the air it does not change your course, and a moment after you let go the view drifts back behind the pilot. Jumping where there is no drop ends in a belly flop. He gets up again. On the ground the camera retracts near solid terrain. Turning the view leaves steering under your control. Use the D-pad, A and B to navigate menus.
 
 Give the wings 1.3 seconds to inflate. Hold the modifier and push one direction. Center the stick or release the modifier before starting another roll. A running exit with forward held goes into a dive. Release and press the modifier again for the tornado. Both steering and pitch reverse in inverted flight. A canopy maneuver needs a fresh input after inflation. The chase camera keeps the horizon readable while the helmet camera rolls with the pilot.
 

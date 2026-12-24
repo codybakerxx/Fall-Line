@@ -1,7 +1,7 @@
 import { makeCanopy } from './canopy.js'
 import * as T from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
-import { blank, blend, flopped, onFoot } from './gait.js'
+import { absorb, blank, blend, flopped, onFoot, packing } from './gait.js'
 
 const { sin, cos, PI, max, min, abs } = Math
 const mix = (a, b, k) => a + (b - a) * k
@@ -259,6 +259,12 @@ function anchor(out, joint, parent, y = 0) {
   }
 }
 
+const smoother = (x) => {
+  const t = min(1, max(0, x))
+  return t * t * (3 - 2 * t)
+}
+const blend3 = (a, b, k) => a.forEach((v, i) => v.forEach((x, j) => (v[j] = mix(x, b[i][j], k))))
+
 // Joint matrices are normally built in world space, and five kilometres from
 // the origin that rounds them to half a millimetre. Build them in the frame of
 // the pilot instead, where they stay exact.
@@ -438,6 +444,8 @@ export async function createPilot(tier = 0) {
     lean = 0,
     footing = null,
     flop = null,
+    touch = null,
+    near = 0,
     hop = false,
     exitTime = 0,
     trim = 0,
@@ -460,6 +468,14 @@ export async function createPilot(tier = 0) {
         bone.scale.copy(rest[i].scale)
       })
     }
+    // On the ground the canopy no longer decides the pose, only what is left of
+    // it on his back.
+    const packed = touch ? smoother((touch.stow - 0.3) / 0.6) : 0
+    if (touch) {
+      chute = 1
+      flight = spread = bank = stuntRate = loop = 0
+      trim = touch.trim * max(0, 1 - touch.age * 1.5)
+    }
     const feet = 1 - min(1, flight + chute)
     phase = cycle ?? phase + dt * pace
     const push = sin(PI * min(1, exitTime / 0.68)) ** 2
@@ -468,6 +484,22 @@ export async function createPilot(tier = 0) {
     // With no air below, the arms fly out for the landing.
     const flail = (t) => min(1, max(0, (t - 0.12) / 0.4)) * min(1, max(0, (1.7 - t) / 0.6))
     aloft(pose, { time, trim, dive, flight, spread, bank, chute, twist, reach: hop ? flail(exitTime) : 0 })
+    if (touch) {
+      const settle = smoother(touch.age / 0.24)
+      const busy = touch.fall === 1 ? 0.045 : 0
+      onFoot(ground, { cycle: phase, pace, walk, time, ground: footing, crouch: absorb(touch) + busy * (1 - packed) })
+      // Arms stay on the brakes until there is nothing left to steer.
+      for (const part of ['upper', 'fore', 'hand']) blend3(ground[part], pose[part], 1 - smoother((touch.fall - 0.25) / 0.5))
+      packing(ground, touch, time)
+      blend(pose, ground, settle)
+    } else if (near > 0) {
+      // Legs reach for the ground on the last metres.
+      for (let i = 0; i < 2; i++) {
+        pose.thigh[i][0] = mix(pose.thigh[i][0], 0.3 + 0.07 * i, near * chute)
+        pose.calf[i] = mix(pose.calf[i], -0.22 - 0.12 * i, near * chute)
+        pose.boot[i][0] = mix(pose.boot[i][0], 0.02, near * chute)
+      }
+    }
     if (feet > 0 && !flop)
       blend(pose, onFoot(ground, { cycle: phase, pace, walk, lean, time, ground: footing }), feet)
     if (flop) {
@@ -487,7 +519,9 @@ export async function createPilot(tier = 0) {
     pelvis.rotation.set(pose.pelvis[0] - 0.162 * leap, pose.pelvis[1], pose.pelvis[2], 'XYZ')
     torso.rotation.set(...pose.torso)
     head.rotation.set(pose.head[0] + 0.2 * leap, pose.head[1], pose.head[2])
-    pack.scale.z = 1 - 0.42 * chute
+    const left = chute * (1 - packed)
+    // The container fills again, with a last push to get the flap shut.
+    pack.scale.z = 1 - 0.42 * left + (touch ? 0.09 * sin(PI * min(1, max(0, (touch.stow - 0.55) / 0.35))) : 0)
     for (let i = 0; i < 2; i++) {
       const { sign: s, upper, fore, hand, thigh, calf, boot } = sides[i]
       const [a, b, c] = pose.thigh[i]
@@ -499,8 +533,8 @@ export async function createPilot(tier = 0) {
       fore.rotation.set(...pose.fore[i])
       hand.rotation.set(...pose.hand[i])
     }
-    bindCloth(time, spread, chute, 0, airspeed, dive)
-    canopy.update(crashed ? 0 : chute, bank, time, sides, trim, airspeed, stuntRate, loop)
+    bindCloth(time, spread, left, 0, airspeed, dive)
+    canopy.update(crashed ? 0 : chute, bank, time, sides, trim, airspeed, stuntRate, loop, touch, footing)
   }
   update()
   return { root, update, joints, refreshCloth, lod, wear }

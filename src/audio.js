@@ -211,6 +211,23 @@ export class Sound {
       this.burst(0.2 * s, 0.3, 96 * pitch, 38, 0, 0, true, 0.008)
       this.burst(0.2 * s, 0.42, 940 * pitch, 240, 0.05, 0.1, false, 0.05)
       this.burst(0.17 * s, 0.85, 2600 * pitch, 380, 0.08, -0.15, false, 0.12)
+    } else if (kind === 'touchdown') {
+      // Two boots, then the sail sighing down behind the last steps.
+      this.boot(1.2 * s)
+      this.burst(0.4 * s, 0.2, 480 * pitch, 96, 0.075, 0.12, false, 0.01)
+      this.burst(0.3, 1.25, 1250 * pitch, 190, 0.5, 0, false, 0.42)
+      this.burst(0.16, 0.8, 2900 * vary(), 520, 1.0, -0.3, false, 0.2)
+    } else if (kind === 'haul') {
+      // One armful of nylon and lines over grass.
+      const side = (this.foot *= -1)
+      this.burst(0.2 * s, 0.42, 1500 * pitch, 520, 0, side * 0.3, false, 0.13)
+      this.burst(0.085 * s, 0.34, 4200 * vary(), 1300, 0.05, side * 0.4, false, 0.1)
+    } else if (kind === 'bundle') {
+      this.burst(0.27 * s, 0.6, 1150 * pitch, 330, 0, 0.2, false, 0.2)
+      this.burst(0.12 * s, 0.5, 3600 * vary(), 900, 0.12, 0.1, false, 0.16)
+    } else if (kind === 'flap') {
+      this.burst(0.3 * s, 0.13, 760 * pitch, 190, 0, 0.1)
+      this.burst(0.17 * s, 0.09, 3900 * vary(), 1500, 0.16, 0.1, false, 0.006)
     } else if (kind === 'splash') {
       this.burst(0.79 * s, 0.88, 1480 * pitch, 150, 0, 0, false, 0.038)
       for (const side of [-1, 1]) {

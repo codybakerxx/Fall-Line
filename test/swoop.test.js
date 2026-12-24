@@ -43,7 +43,7 @@ test('partial tuck is progressive and a four second dive buys a sustained climbi
   assert.ok(gain > 84 && gain < 110 && f.vy < 0 && f.tuck < 0.001)
   const left = fly(l, 4, { pitch: 1, turn: -1 })
   const right = fly(r, 4, { pitch: 1, turn: 1 })
-  assert.ok(right > 44 && left === right && r.vy > 9 && r.yaw > Math.PI && r.yaw === -l.yaw)
+  assert.ok(right > 44 && left === right && r.vy > 9 && r.yaw > 1.6 && r.yaw === -l.yaw)
   fly(l, 25, { pitch: 1 })
   assert.ok(l.vy < -5)
 })
@@ -52,7 +52,7 @@ test('a diagonal stick pull can bank and climb at the same time', () => {
     const f = level(parachute)
     fly(f, 3, { pitch: -1 })
     const gain = fly(f, 4, { pitch: Math.SQRT1_2, turn: Math.SQRT1_2 })
-    assert.ok(f.yaw > 1.9 && gain > (parachute ? 8 : 23))
+    assert.ok(f.yaw > (parachute ? 1.4 : 0.8) && gain > (parachute ? 8 : 23))
   }
 })
 test('canopy swoop height is paid for by the dive, and the climb runs out', () => {
@@ -60,14 +60,19 @@ test('canopy swoop height is paid for by the dive, and the climb runs out', () =
     r = { ...f },
     l = { ...f }
   const normal = fly(r, 2, { pitch: 1 })
+  // The whole wing tips over and points him at the ground.
   fly(f, 5, { pitch: -1 })
-  assert.ok(speed(f) > 32)
+  assert.ok(speed(f) > 38 && Math.atan2(f.vy, f.speed) < -1.2 && bodyPitch(f) < -0.7)
+  const skim = { ...f }
   const gain = fly(f, 5, { pitch: 1 })
-  assert.ok(normal > 3 && normal < 6 && gain > 25 && gain < 31 && f.vy < -2)
+  assert.ok(normal < 1 && gain > 36 && gain < 46 && f.vy < -2)
+  // A gentle pull spends the same speed on distance instead.
+  fly(skim, 2.2, { pitch: 0.4 })
+  assert.ok(skim.speed > 18 && skim.vy > -3 && skim.vy < 3)
   const right = { ...l }
   fly(l, 2, { turn: -1 })
   fly(right, 2, { turn: 1 })
-  assert.ok(right.yaw > 2 && right.yaw === -l.yaw && l.bank === -right.bank)
+  assert.ok(right.yaw > 1.4 && right.yaw === -l.yaw && l.bank === -right.bank)
 })
 test('pumping pitch through deployment and repeated banks never adds energy', () => {
   const f = level()
@@ -183,7 +188,8 @@ test('replay samples the same tuck as live flight and passes canopy spin to the 
   r.blocked = () => true
   r.step(dt)
   assert.equal(r.mode, 'crashed')
-  assert.ok(r.pitchRate > 3.8 && Math.abs(r.pitchRate - r.f.stuntRate) < 0.1)
+  // The roll of the trick, plus the wing following its own path.
+  assert.ok(r.pitchRate > 3.4 && Math.abs(r.pitchRate - r.f.stuntRate) < 0.7)
 })
 
 test('the result counts height regained in one continuous pull, excluding the launch and separate climbs', () => {

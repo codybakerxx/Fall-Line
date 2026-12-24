@@ -18,7 +18,7 @@ export const FAR_CELLS = 2048
 export const SUN = [0.6545, 0.6595, -0.3697]
 
 // Places to start from. The first is the exit; the others begin on foot.
-export const field = { x: 255, z: -4640, level: 13, radius: 25 }
+export const field = { x: 255, z: -4640, level: 13 }
 export const starts = [
   { name: 'Storegg', route: 'Summit cliff · 5 km run to the fjord', x: 0, z: 13, yaw: 0, altitude: 2400 },
   { name: 'Ridge hut', route: 'On foot · alpine meadows', x: -238, z: -1026, yaw: -0.5, foot: true },

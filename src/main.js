@@ -20,6 +20,7 @@ import { createSplash } from './splash.js'
 import { addStream } from './stream.js'
 import { addTurf } from './turf.js'
 import { createPilot } from './pilot.js'
+import { rings } from './target.js'
 import { loadOutfit, tailor } from './outfit.js'
 import { MAX_BANK, bodyPitch, bodyRoll, stuntReady } from './flight.js'
 import { Run } from './run.js'
@@ -77,6 +78,9 @@ const floor = (x, z) => run.floor(x, z)
 const sights = []
 const blocked = (x, y, z) => sights.some((s) => s.collide?.(x, y, z))
 const rockContact = (x, y, z) => sights.some((s) => s.solid?.(x, y, z))
+// On foot the camera also stays out of houses, porches and lift stations.
+const walls = (x, y, z) => rockContact(x, y, z) || !!resort?.collide(x, y, z)
+let boom = 0
 const aboveLedges = (x, y, z) =>
   Math.max(
     0,
@@ -395,25 +399,44 @@ function back() {
     else screen('home')
   } else if (mode === 'pause') resume()
 }
+// Keeps the higher of a stored number and a new one.
+function record(name, value) {
+  let last = 0
+  try {
+    last = Number(localStorage.getItem('fall-line.' + name)) || 0
+    if (value > last) localStorage.setItem('fall-line.' + name, String(value))
+  } catch {}
+  return { last, best: Math.max(last, value), fresh: value > last }
+}
+// Where his boots came down on the rings, seen the way he flew in.
+function scorecard() {
+  const { x, z, miss, points } = run.landing,
+    s = Math.sin(run.yaw),
+    c = Math.cos(run.yaw),
+    R = rings.at(-1)[0]
+  const circles = rings
+    .map(([r], i) => '<circle r="' + r + '" class="' + (i % 2 ? 'odd' : 'even') + '"/>')
+    .reverse()
+    .join('')
+  return (
+    '<div class="score"><svg viewBox="' + [-R - 1, -R - 1, 2 * R + 2, 2 * R + 2].join(' ') + '" aria-hidden="true">' +
+    circles +
+    '<circle class="spot" r="1.7" cx="' + (x * c + z * s).toFixed(2) + '" cy="' + (z * c - x * s).toFixed(2) + '"/></svg>' +
+    '<div><strong>' + points + '</strong><span>points</span><small>' +
+    miss.toFixed(1) + ' m from the middle · best ' + record('points', 0).best +
+    '</small></div></div>'
+  )
+}
 function result() {
   const safe = run.mode === 'landed',
     peak = fmt(run.max) + ' km/h'
-  let best = 0
-  try {
-    const id = 'fall-line.best.' + run.index
-    best = Number(localStorage.getItem(id)) || 0
-    if (safe && run.distance > best) {
-      best = run.distance
-      localStorage.setItem(id, String(best))
-    }
-  } catch {}
   const data = [
     ['Flight time', run.f.time.toFixed(1) + ' s'],
     ['Distance', fmt(run.distance) + ' m'],
     ['Top speed', peak],
   ]
   if (run.bestClimb >= 1) data.push(['Biggest climb', '+' + fmt(run.bestClimb) + ' m'])
-  if (safe) data.push(['Best landed distance', fmt(best) + ' m'])
+  if (safe && !run.landing.points) data.push(['Best landed distance', fmt(record('best.' + run.index, 0).best) + ' m'])
   if (run.threaded.length)
     data.push(['Arches threaded', run.threaded.length + ' of ' + arches])
   const actions = [['Fly again', () => place()], ...replayButton(), ['Change start', select]]
@@ -421,7 +444,6 @@ function result() {
     actions.push([
       'Explore on foot',
       () => {
-        tape.reset()
         run.explore()
         currentHelp = ''
         look.reset()
@@ -430,7 +452,13 @@ function result() {
       },
     ])
   actions.push(['Main menu', () => place(run.index, true)])
-  dialog('result', starts[run.index].name, run.reason, rows(data), actions)
+  dialog(
+    'result',
+    safe ? 'Game over' : starts[run.index].name,
+    run.reason,
+    (safe ? scorecard() : '') + rows(data),
+    actions,
+  )
 }
 function action() {
   if (mode === 'home') {
@@ -706,13 +734,16 @@ const animateSplash = (t) => mist.userData.animate(t)
 let cheered = 0
 function cheer() {
   cheered = run.threaded.length
+  banner(run.threaded.at(-1).label, cheered + ' of ' + arches)
+  sound.pulse(0.3, 0.22, 740)
+}
+function banner(title, note) {
   const el = $('thread')
-  el.lastElementChild.textContent = cheered + ' of ' + arches
-  el.firstElementChild.textContent = run.threaded.at(-1).label
+  el.lastElementChild.textContent = note
+  el.firstElementChild.textContent = title
   el.classList.remove('show')
   void el.offsetWidth
   el.classList.add('show')
-  sound.pulse(0.3, 0.22, 740)
 }
 function tick(dt) {
   if (impact) {
@@ -744,6 +775,8 @@ function tick(dt) {
     1,
   )
   const modifier = padState.bumper || !!press('ShiftLeft', 'ShiftRight')
+  // Wherever the camera points when he sets off is the way he goes.
+  if (run.mode === 'walk' && Math.hypot(turn, forward) > 0.05) run.rig += look.release()
   acc += dt
   while (acc >= 1 / 120) {
     const before = run.mode
@@ -783,13 +816,36 @@ function tick(dt) {
     tape.capture(impact, true)
     screen('play')
     if (run.reason !== 'Water landing') sound.event('impact', 0.78)
-  } else if (run.mode === 'crashed' || run.mode === 'landed') {
+  } else if (run.mode === 'crashed') {
     sound.pulse(0.78, 0.4, 440)
     result()
-  }
+  } else if (run.over) result()
+  else if (run.touch) packingSounds(run.touch)
+}
+let hauled = 0
+function packingSounds({ pull, stow }) {
+  const step = stow > 0.62 ? 8 : stow > 0.08 ? 7 : Math.ceil(pull * 6)
+  if (step > hauled) sound.event(step < 7 ? 'haul' : step === 7 ? 'bundle' : 'flap')
+  hauled = step
 }
 // A hop that ends on the chest is no flight: nothing to replay or score.
 function changed(from) {
+  if (run.mode === 'landed') {
+    const { sink, points } = run.landing
+    hauled = 0
+    sound.event('touchdown', 0.5 + sink * 0.12)
+    kick = Math.min(0.8, sink * 0.09)
+    const best = record('best.' + run.index, run.distance)
+    if (points) record('points', points)
+    else banner(run.reason, fmt(run.distance) + ' m' + (best.fresh && best.last ? ' · best' : ''))
+    return
+  }
+  if (from === 'landed') {
+    cheered = 0
+    controlTime = elapsed
+    currentHelp = ''
+    return
+  }
   if (run.mode === 'flop') {
     sound.event('flop', 0.55 + run.flop.hit * 0.07)
     tape.reset()
@@ -826,9 +882,10 @@ const footing = (ahead, side) => {
   return floor(run.x + s * ahead + c * side, run.z - c * ahead + s * side) - floor(run.x, run.z)
 }
 function hud(clearance) {
-  const f = run.f,
+  const f = run.mode === 'air' ? run.f : null,
     air = !!f,
-    open = f?.opening > 0
+    open = f?.opening > 0,
+    landed = run.touch
   const h = air ? clearance : run.y - 0.96
   const danger = air && !open && f.time > 3.2 && outOfSlope()
   setText(
@@ -853,6 +910,10 @@ function hud(clearance) {
                   : 'Wingsuit'
       : run.mode === 'flop'
         ? 'Belly flop'
+        : landed
+          ? landed.wait || landed.fall < 1
+            ? run.reason
+            : 'Packing the parachute'
         : run.exploring
           ? 'Explore'
           : starts[run.index].name,
@@ -875,6 +936,10 @@ function hud(clearance) {
   ride = air ? null : liftNearby()
   const message = run.mode === 'flop'
     ? ''
+    : landed
+    ? landed.fall === 1 && landed.pull < 0.5
+      ? (touch ? 'Push the stick' : 'Hold W') + ' to pack faster'
+      : ''
     : !air
     ? ride
       ? (touch ? 'Tap Ride' : padState.connected ? 'X' : 'E') + ' to ' + ride.label
@@ -939,7 +1004,7 @@ function hud(clearance) {
     open && !stuntsAvailable ? 'Canopy opening' : !danger && f?.stunt ? '' : displayedHint,
   )
   hint.classList.toggle('urgent', !!danger)
-  $('jump').hidden = open || run.mode === 'flop'
+  $('jump').hidden = open || run.mode === 'flop' || !!landed
   $('ride').hidden = !ride
   const state = ride
     ? 'lift'
@@ -950,7 +1015,7 @@ function hud(clearance) {
       : run.exploring && !run.ready
         ? 'exploring'
         : 'walking'
-  const helpKey = state + gamepad + stuntsAvailable
+  const helpKey = state + gamepad + stuntsAvailable + !!landed
   if (currentHelp !== helpKey) {
     currentHelp = helpKey
     const items = air
@@ -959,15 +1024,17 @@ function hud(clearance) {
           ['W', open ? 'Dive' : 'Tuck'],
           ['S', open ? 'Flare' : 'Pull up'],
         ]
-      : [
-          ['W A S D', 'Move'],
-          ['Shift', 'Sprint'],
-        ]
+      : landed
+        ? []
+        : [
+            ['W A S D', 'Move'],
+            ['Shift', 'Sprint'],
+          ]
     if (stuntsAvailable) items.push(['Shift', 'Stunt'])
-    if (!open) items.push(['Space', air ? 'Deploy' : 'Jump'])
+    if (!open && !landed) items.push(['Space', air ? 'Deploy' : 'Jump'])
     if (ride) items.push(['E', 'Ride'])
     else if (state === 'exploring') items.push(['R', 'Return'])
-    if (gamepad) {
+    if (gamepad && !landed) {
       items.length = 0
       items.push(['L', air ? 'Fly' : 'Move'], ['R', 'Look'], ['Y', 'View'])
       if (stuntsAvailable) items.push(['LB', 'Stunt'])
@@ -1013,13 +1080,13 @@ function hud(clearance) {
 }
 // Camera easing that carries over from one frame to the next.
 function follow(dt) {
-  look.update(dt, !!mouse)
+  look.update(dt, !!mouse, run.mode === 'walk' && run.push > 0.05)
   kick *= Math.exp(-dt * 7)
   // Uneven ground moves the boots, not the camera.
   const level = run.y - (run.mode === 'flop' ? 0.62 : 0)
-  if (run.f || Math.abs(level - eyeLevel) > 1.2) eyeLevel = run.y
+  if (run.mode === 'air' || Math.abs(level - eyeLevel) > 1.2) eyeLevel = run.y
   else eyeLevel = mix(eyeLevel, level, 1 - Math.exp(-dt * 9))
-  hurry = mix(hurry, run.f ? 0 : smooth(4.2, 7.4, run.speed), 1 - Math.exp(-dt * 4))
+  hurry = mix(hurry, run.mode === 'air' ? 0 : smooth(4.2, 7.4, run.speed), 1 - Math.exp(-dt * 4))
   zoom = mix(zoom, smooth(16, 104, run.speed), 1 - Math.exp(-3.1 * dt))
 }
 function render(dt, clearance = aboveLedges(run.x, run.y, run.z)) {
@@ -1028,19 +1095,29 @@ function render(dt, clearance = aboveLedges(run.x, run.y, run.z)) {
     return
   }
   const home = mode === 'home' || (['select', 'graphics'].includes(mode) && overlayOrigin === 'home')
-  const f = run.f,
+  const t = run.touch,
+    f = t ? null : run.f,
     fly = f?.flight || 0,
-    chute = f?.chute || 0,
+    // How much the view belongs to the canopy. It comes down with it.
+    chute = t ? 1 - smooth(0.1, 1, t.fall) : f?.chute || 0,
     bank = f?.bank || 0,
     pitch = f?.pitch || 0
   const narrow = clamp(1.26 - camera.aspect, 0, 1)
   pos.set(run.x, run.y, run.z)
   pilot.root.visible = !head || home
   pilot.root.position.copy(pos)
-  pilot.root.rotation.set(f ? bodyPitch(f) : 0, -run.yaw, f ? -bodyRoll(f) : 0, 'YXZ')
+  const swing = t ? Math.exp(-9 * t.age) : 0
+  pilot.root.rotation.set(
+    f ? bodyPitch(f) : t ? t.pitch * swing : 0,
+    -run.yaw,
+    f ? -bodyRoll(f) : t ? -t.roll * swing : 0,
+    'YXZ',
+  )
   pilot.update({
     time: elapsed,
     dt,
+    touch: t,
+    near: f?.chute === 1 ? 1 - smooth(1, 6, clearance) : 0,
     walk: run.walk,
     pace: run.pace,
     lean: run.yawRate,
@@ -1057,12 +1134,14 @@ function render(dt, clearance = aboveLedges(run.x, run.y, run.z)) {
     spread: f?.spread || 0,
     stuntRate: f?.stuntRate || 0,
     bank: bank / MAX_BANK,
-    chute,
+    chute: f?.chute || 0,
     crashed: run.mode === 'crashed',
   })
   follow(dt)
   const introSwing = home ? Math.sin(elapsed * 0.133) * 0.027 : 0
-  const yaw = run.rig + look.yaw + introSwing - (home ? 0.18 * narrow : 0)
+  // Step aside while he packs, or his back would hide it all.
+  const aside = t && !t.wait ? 0.62 * smooth(0.5, 1, t.fall) * (1 - smooth(0.45, 1, t.stow)) : 0
+  const yaw = run.rig + look.yaw + aside + introSwing - (home ? 0.18 * narrow : 0)
   const dy = home
     ? -0.378 - 0.078 * narrow + Math.sin(elapsed * 0.17) * 0.012
     : (head ? -0.16 : -0.39) +
@@ -1079,11 +1158,21 @@ function render(dt, clearance = aboveLedges(run.x, run.y, run.z)) {
   } else {
     const dist = home
       ? 3.72 + 1.05 * narrow
-      : 4.2 - 1.08 * fly + chute * 5.55 + narrow * (0.84 + 1.25 * fly + 2 * chute)
+      : 4.2 -
+        1.08 * fly +
+        chute * 5.55 +
+        // Room to watch the canopy come in over the grass.
+        (t ? 1.5 * (1 - chute) * (1 - smooth(0.6, 1, t.pull)) : 0) +
+        narrow * (0.84 + 1.25 * fly + 2 * chute)
     if (!home) {
       target.copy(pos)
-      if (chute) canopyFocus(target, f)
-      chase(camera, target, yaw, dy, dist, floor, rockContact)
+      if (t) target.y += 2.35 * chute
+      else if (chute) canopyFocus(target, f)
+      const afoot = run.mode !== 'air',
+        room = chase(camera, target, yaw, dy, dist, floor, afoot ? walls : rockContact)
+      // Close in at once when something is in the way, ease out again after.
+      boom = dt && afoot ? Math.min(room, mix(boom, room, 1 - Math.exp(-dt * 5))) : room
+      if (boom < room) camera.position.lerp(target, 1 - boom / room)
     } else {
       const l = dist * Math.cos(dy)
       camera.position.set(
@@ -1180,15 +1269,16 @@ function loop(now) {
   if (mode === 'play' || mode === 'home') {
     simulate(dt)
     clearance = aboveLedges(run.x, run.y, run.z)
-    sound.update(impact?.speed ?? run.speed, run.f ? 0 : run.walk, mode === 'play', dt, {
-      cycle: run.mode === 'walk' ? run.cycle : null,
-      roll: run.f?.roll || 0,
-      loop: run.f?.loop || 0,
-      tuck: run.f?.tuck || 0,
-      stuntRate: impact ? 0 : run.f?.stuntRate || 0,
-      bank: run.f?.bank || 0,
-      chute: impact ? 0 : run.f?.chute || 0,
-      spread: impact ? 0 : run.f?.spread || 0,
+    const air = run.mode === 'air' ? run.f : null
+    sound.update(impact?.speed ?? run.speed, air || impact ? 0 : run.walk, mode === 'play', dt, {
+      cycle: run.mode === 'walk' || run.mode === 'landed' ? run.cycle : null,
+      roll: air?.roll || 0,
+      loop: air?.loop || 0,
+      tuck: air?.tuck || 0,
+      stuntRate: air?.stuntRate || 0,
+      bank: air?.bank || 0,
+      chute: air?.chute || 0,
+      spread: air?.spread || 0,
       near: clearance,
       underwater: !!impact && impact.center.y < 0,
     })
@@ -1245,6 +1335,8 @@ function testControls() {
     clearance: aboveLedges(run.x, run.y, run.z),
     reason: run.reason,
     clock: elapsed,
+    packed: run.touch ? [run.touch.fall, run.touch.pull, run.touch.stow] : null,
+    landing: run.landing ?? null,
     airtime: run.f?.time ?? 0,
     climb: run.f?.vy ?? 0,
     tuck: run.f?.tuck ?? 0,

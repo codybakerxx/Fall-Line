@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js'
+import { targetGLSL } from './target.js'
 import { SPAN, X0, Z0, CELLS, FAR_CELLS, MICRO, MICRO_CELL, micro, field } from './world.js'
 import { uniforms as air, glsl as airGLSL } from './air.js'
 
@@ -204,6 +205,7 @@ export function addGround(scene, renderer, world, maps, shadows) {
       'varying vec3 P;uniform sampler2D ground,farGround,cover,ways;' +
       airGLSL +
       surfaceGLSL +
+      targetGLSL +
       shadows.glsl +
       `
     void main(){
@@ -321,11 +323,9 @@ export function addGround(scene, renderer, world, maps, shadows) {
         vec3 b=bump(6.,P.xz/2.6);n=normalize(mix(n,normalize(flatN+vec3(b.x,0.,b.y)*.8),f));
       }
       // The landing target is chalked onto the grass.
-      if(here&&dist<2600.){vec2 q=P.xz-vec2(${field.x}.,${field.z}.);float r=length(q),e=max(fwidth(r),.05)+.12*abs(grain);
-        float ring=(1.-smoothstep(12.5-e,12.5+e,r))*smoothstep(8.6-e,8.6+e,r),spot=(1.-smoothstep(4.4-e,4.4+e,r))*smoothstep(2.9-e,2.9+e,r);
-        float far=(1.-smoothstep(24.2-e,24.2+e,r))*smoothstep(23.-e,23.+e,r)*step(.5,fract(atan(q.y,q.x)*2.5464791));
-        float wear=.72+.28*smoothstep(-.2,.2,grain);
-        base=mix(base,vec3(.72,.12,.025),ring*wear);base=mix(base,vec3(.74,.73,.69),max(spot,far)*wear);}
+      if(here&&dist<3200.){float e=max(fwidth(length(P.xz-vec2(${field.x}.,${field.z}.))),.04)+.10*abs(grain);
+        vec4 mark=target(P.xz,e);float worn=mark.a*(.80+.20*smoothstep(-.25,.1,grain));
+        base=mix(base,mark.rgb,worn);turf*=1.-worn;}
       vec3 albedo=base*tint;
       // Wet gravel where the ground meets the water.
       float wet=1.-smoothstep(.1,1.3,P.y);albedo*=1.-.45*wet;rough=mix(rough,.25,wet);
