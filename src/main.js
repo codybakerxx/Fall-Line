@@ -343,6 +343,7 @@ function pause() {
       padState.connected
         ? [
             ['Move / look', 'Left / right stick'],
+            ['Sprint', 'Left stick to the edge'],
             ['Jump / canopy', 'A'],
             ['View / center', 'Y / R3'],
             ['Hold bumper + ← →', 'Barrel roll'],
@@ -352,6 +353,7 @@ function pause() {
         : touch
           ? [
               ['Walk or fly', 'Left stick'],
+              ['Sprint', 'Stick to the edge'],
               ['Look around', 'Drag the view'],
               [canopy ? 'Dive / flare' : 'Tuck / pull up', 'Stick up / down'],
               ['Jump / canopy', 'Orange button'],
@@ -360,7 +362,7 @@ function pause() {
               ['Stunt + ↑', canopy ? 'Front flip' : 'Tornado dive'],
             ]
           : [
-              ['Move / turn', 'W S / A D'],
+              ['Move', 'W A S D'],
               ['Sprint / look', 'Shift / drag'],
               [canopy ? 'Dive / flare' : 'Tuck / pull up', 'W / S'],
               ['Jump / canopy', 'Space'],
@@ -444,10 +446,6 @@ function action() {
     place()
     return
   }
-  if (ride) {
-    takeLift(ride)
-    return
-  }
   if (run.action()) {
     controlTime = elapsed
     // Preserve the held stick and the free-look angles during the leap.
@@ -460,8 +458,9 @@ function action() {
 }
 // On foot, any lift station carries you one stop up.
 let ride = null
+const board = () => mode === 'play' && ride && run.mode === 'walk' && takeLift(ride)
 function liftNearby() {
-  if (run.mode !== 'walk' || !run.exploring || run.ready) return null
+  if (run.mode !== 'walk' || !run.exploring) return null
   return resort?.stop(run.x, run.z) ?? null
 }
 function takeLift(stop) {
@@ -506,6 +505,7 @@ function pollPad(dt) {
     look.drag(dx, dy)
     if (p.pressed(11)) look.center()
     if (p.pressed(0)) action()
+    if (p.pressed(2)) board()
     if (p.pressed(9)) pause()
     if (p.pressed(3)) switchCam()
   } else {
@@ -581,6 +581,7 @@ function controls() {
     }
     if (k === 'KeyF' && mode === 'play') look.center()
     if (k === 'KeyC' && mode === 'play') switchCam()
+    if (k === 'KeyE') board()
     if (k === 'Space' || k === 'Enter') {
       action()
       return
@@ -620,7 +621,15 @@ function controls() {
     sx = sy = 0
     pad.firstElementChild.style.transform = ''
   }
-  $('jump').onclick = action
+  // A second finger never becomes a click while a thumb is on the stick, so
+  // these answer the touch itself. Clicks without a pointer are key presses.
+  for (const [id, act] of [
+    ['jump', action],
+    ['ride', board],
+  ]) {
+    $(id).onpointerdown = (e) => e.button || act()
+    $(id).onclick = (e) => e.detail || act()
+  }
   const trick = $('stunt')
   trick.onpointerdown = (e) => {
     e.preventDefault()
@@ -722,6 +731,8 @@ function tick(dt) {
     return
   }
   const press = (...codes) => (codes.some((k) => keys.has(k)) ? 1 : 0)
+  // Only a stick has a rim to push to. Keys sprint with Shift.
+  const analog = !!(sx || sy || padState.x || padState.y)
   const turn = clamp(
     sx + padState.x + press('KeyD', 'ArrowRight') - press('KeyA', 'ArrowLeft'),
     -1,
@@ -735,7 +746,9 @@ function tick(dt) {
   const modifier = padState.bumper || !!press('ShiftLeft', 'ShiftRight')
   acc += dt
   while (acc >= 1 / 120) {
-    run.step(1 / 120, { turn, forward, run: modifier, stunt: modifier || stuntTouch !== null })
+    const before = run.mode
+    run.step(1 / 120, { turn, forward, analog, run: modifier, stunt: modifier || stuntTouch !== null })
+    if (run.mode !== before) changed(before)
     if (run.f) tape.record(run, run.mode !== 'air')
     if (run.threaded.length > cheered) cheer()
     acc -= 1 / 120
@@ -748,6 +761,7 @@ function tick(dt) {
       time: elapsed,
       cycle: run.cycle,
       walk: run.walk,
+      pace: run.pace,
       exitTime: run.f.time,
       trim: run.f.trim,
       tuck: run.f.tuck,
@@ -774,10 +788,28 @@ function tick(dt) {
     result()
   }
 }
+// A hop that ends on the chest is no flight: nothing to replay or score.
+function changed(from) {
+  if (run.mode === 'flop') {
+    sound.event('flop', 0.55 + run.flop.hit * 0.07)
+    tape.reset()
+    cheered = 0
+    kick = Math.min(1, 0.35 + run.flop.hit * 0.09)
+  } else if (from === 'flop' && run.mode === 'air') {
+    tape.reset(elapsed)
+    controlTime = elapsed
+  } else if (from === 'flop') {
+    controlTime = elapsed
+    currentHelp = ''
+  }
+}
 // Skimming a slope is the point of the flight, so being low is no alarm by
 // itself. Ask for the canopy when the best glide would meet the ground soon,
 // and hold the message long enough to read.
-let alarm = 0
+let alarm = 0,
+  kick = 0,
+  eyeLevel = 0,
+  hurry = 0
 function outOfSlope() {
   const ux = Math.sin(run.yaw),
     uz = -Math.cos(run.yaw)
@@ -786,6 +818,12 @@ function outOfSlope() {
     short = run.y - d / 2.55 < floor(run.x + ux * d, run.z + uz * d) + 3
   alarm = short ? Math.min(alarm + 1, 90) : Math.max(0, alarm - 2)
   return alarm > 24
+}
+// How high the ground is under a boot, compared with under the pilot.
+const footing = (ahead, side) => {
+  const s = Math.sin(run.yaw),
+    c = Math.cos(run.yaw)
+  return floor(run.x + s * ahead + c * side, run.z - c * ahead + s * side) - floor(run.x, run.z)
 }
 function hud(clearance) {
   const f = run.f,
@@ -813,9 +851,11 @@ function hud(clearance) {
                 : f.vy > 1
                   ? 'Climbing'
                   : 'Wingsuit'
-      : run.exploring
-        ? 'Explore'
-        : starts[run.index].name,
+      : run.mode === 'flop'
+        ? 'Belly flop'
+        : run.exploring
+          ? 'Explore'
+          : starts[run.index].name,
   )
   setText($('spd'), fmt(Math.abs(run.speed) * 3.6))
   setText($('alt'), fmt(h))
@@ -833,9 +873,11 @@ function hud(clearance) {
   document.querySelector('.glide').hidden = !air || f.time < 1
   const hint = $('hint')
   ride = air ? null : liftNearby()
-  const message = !air
+  const message = run.mode === 'flop'
+    ? ''
+    : !air
     ? ride
-      ? (touch ? 'Tap ' : padState.connected ? 'A' : 'Space') + (touch ? 'Ride' : '') + ' to ' + ride.label
+      ? (touch ? 'Tap Ride' : padState.connected ? 'X' : 'E') + ' to ' + ride.label
       : run.ready
       ? touch
         ? 'Tap Jump'
@@ -845,8 +887,8 @@ function hud(clearance) {
           ? 'Ride the lift, or find an edge to jump from'
           : ''
         : touch
-          ? 'Push the stick up to reach the edge'
-          : 'Walk to the cliff edge'
+          ? 'Push the stick all the way to sprint'
+          : 'Run to the cliff edge'
     : danger
       ? touch
         ? 'Tap Deploy to open your parachute'
@@ -897,8 +939,8 @@ function hud(clearance) {
     open && !stuntsAvailable ? 'Canopy opening' : !danger && f?.stunt ? '' : displayedHint,
   )
   hint.classList.toggle('urgent', !!danger)
-  $('jump').hidden = open || (run.exploring && !run.ready && !ride)
-  $('jump').classList.toggle('wait', !air && !run.ready && !ride)
+  $('jump').hidden = open || run.mode === 'flop'
+  $('ride').hidden = !ride
   const state = ride
     ? 'lift'
     : open
@@ -918,18 +960,19 @@ function hud(clearance) {
           ['S', open ? 'Flare' : 'Pull up'],
         ]
       : [
-          ['W S', 'Walk'],
-          ['A D', 'Turn'],
-          ['Shift', 'Run'],
+          ['W A S D', 'Move'],
+          ['Shift', 'Sprint'],
         ]
     if (stuntsAvailable) items.push(['Shift', 'Stunt'])
-    if (state === 'exploring') items.push(['R', 'Return'])
-    else if (!open) items.push(['Space', ride ? 'Ride' : air ? 'Deploy' : 'Jump'])
+    if (!open) items.push(['Space', air ? 'Deploy' : 'Jump'])
+    if (ride) items.push(['E', 'Ride'])
+    else if (state === 'exploring') items.push(['R', 'Return'])
     if (gamepad) {
       items.length = 0
       items.push(['L', air ? 'Fly' : 'Move'], ['R', 'Look'], ['Y', 'View'])
-      if (!air || stuntsAvailable) items.push(['LB', air ? 'Stunt' : 'Run'])
-      if (!open) items.push(['A', ride ? 'Ride' : air ? 'Deploy' : 'Jump'])
+      if (stuntsAvailable) items.push(['LB', 'Stunt'])
+      if (!open) items.push(['A', air ? 'Deploy' : 'Jump'])
+      if (ride) items.push(['X', 'Ride'])
     }
     $('help').innerHTML = items
       .map(
@@ -946,7 +989,7 @@ function hud(clearance) {
     $('jump')
       .querySelector('use')
       .setAttribute('href', air ? '#chute' : '#wings')
-    $('jump').querySelector('strong').textContent = ride ? 'Ride' : air ? 'Deploy' : 'Jump'
+    $('jump').querySelector('strong').textContent = air ? 'Deploy' : 'Jump'
   }
   // In the air the marker shows the landing field, on foot the nearest lift.
   const label = $('course'),
@@ -970,7 +1013,13 @@ function hud(clearance) {
 }
 // Camera easing that carries over from one frame to the next.
 function follow(dt) {
-  look.update(dt)
+  look.update(dt, !!mouse)
+  kick *= Math.exp(-dt * 7)
+  // Uneven ground moves the boots, not the camera.
+  const level = run.y - (run.mode === 'flop' ? 0.62 : 0)
+  if (run.f || Math.abs(level - eyeLevel) > 1.2) eyeLevel = run.y
+  else eyeLevel = mix(eyeLevel, level, 1 - Math.exp(-dt * 9))
+  hurry = mix(hurry, run.f ? 0 : smooth(4.2, 7.4, run.speed), 1 - Math.exp(-dt * 4))
   zoom = mix(zoom, smooth(16, 104, run.speed), 1 - Math.exp(-3.1 * dt))
 }
 function render(dt, clearance = aboveLedges(run.x, run.y, run.z)) {
@@ -993,6 +1042,10 @@ function render(dt, clearance = aboveLedges(run.x, run.y, run.z)) {
     time: elapsed,
     dt,
     walk: run.walk,
+    pace: run.pace,
+    lean: run.yawRate,
+    flop: run.flop,
+    footing: f ? null : footing,
     exitTime: f?.time,
     cycle: run.cycle,
     trim: f?.trim,
@@ -1008,14 +1061,15 @@ function render(dt, clearance = aboveLedges(run.x, run.y, run.z)) {
   })
   follow(dt)
   const introSwing = home ? Math.sin(elapsed * 0.133) * 0.027 : 0
-  const yaw = run.yaw + look.yaw + introSwing - (home ? 0.18 * narrow : 0)
+  const yaw = run.rig + look.yaw + introSwing - (home ? 0.18 * narrow : 0)
   const dy = home
     ? -0.378 - 0.078 * narrow + Math.sin(elapsed * 0.17) * 0.012
     : (head ? -0.16 : -0.39) +
       pitch * (head ? 0.91 : 0.71 + 0.18 * smooth(0.2, 1.15, -pitch)) -
       0.105 * fly +
       look.pitch
-  camera.fov = home ? 66 + 9 * narrow : (head ? 79 : 63) + zoom * 19 + 14 * narrow
+  if (!f && !home) pos.y = eyeLevel
+  camera.fov = home ? 66 + 9 * narrow : (head ? 79 : 63) + zoom * 19 + 14 * narrow + 5 * hurry
   camera.updateProjectionMatrix()
   if (head && !home) {
     camera.position.copy(pos)
@@ -1055,9 +1109,10 @@ function render(dt, clearance = aboveLedges(run.x, run.y, run.z)) {
     camera.rotateX(force * (Math.sin(elapsed * 32) + 0.57 * Math.sin(elapsed * 65)))
     camera.rotateY(force * (Math.sin(elapsed * 25) + 0.4 * Math.sin(elapsed * 41)))
   }
+  if (kick > 0.01) camera.rotateX(kick * 0.05 * Math.sin(elapsed * 41))
   camera.updateMatrixWorld()
   if (mode === 'play') hud(clearance)
-  drawWorld(pos, elapsed)
+  drawWorld(pilot.root.position, elapsed)
 }
 let adapted = 0,
   adaptedAt = -9
@@ -1125,6 +1180,7 @@ function loop(now) {
     simulate(dt)
     clearance = aboveLedges(run.x, run.y, run.z)
     sound.update(impact?.speed ?? run.speed, run.f ? 0 : run.walk, mode === 'play', dt, {
+      cycle: run.mode === 'walk' ? run.cycle : null,
       roll: run.f?.roll || 0,
       loop: run.f?.loop || 0,
       tuck: run.f?.tuck || 0,
@@ -1195,6 +1251,7 @@ function testControls() {
     inverted: !!run.f?.inverted,
     canopy: run.f?.chute ?? 0,
     yaw: run.yaw,
+    look: look.yaw,
     bank: run.f?.bank ?? 0,
     ahead: run.f?.speed ?? 0,
     arches: run.threaded.length,

@@ -66,7 +66,6 @@ test('the detailed map joins the outer one without a step', () => {
 test('approach, ledge protection, jump and glide', () => {
   const r = new Run(world)
   assert.equal(r.ready, false)
-  assert.equal(r.action(), false)
   for (let i = 0; i < 960; i++) r.step(dt, { forward: 1 })
   assert.equal(r.mode, 'walk')
   assert.ok(r.ready && r.clearance < 0.01)
