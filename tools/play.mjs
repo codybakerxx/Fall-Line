@@ -80,8 +80,13 @@ const scenes = {
     assert.ok(Math.abs(swung.look) > 0.8, 'Dragging should swing the camera')
     await g.shot('looking round')
     assert.ok(Math.abs((await g.run(4)).look) < 0.05, 'The camera should come back')
+    // Look aside again and set off at once: he goes where the camera points.
+    const before = await g.look(230, 0).then(() => g.run(0.5))
     await stick(0, 1)
-    await g.run(1)
+    const after = await g.run(1)
+    const off = Math.cos(after.yaw - (before.yaw + before.look))
+    assert.ok(off > 0.98 && Math.abs(after.look) < 0.02, 'Forward should be where the camera looks')
+    await g.shot('off where he looked')
     await g.action()
     await stick(0, 0)
     await g.run(0.3)
@@ -162,6 +167,59 @@ const scenes = {
     }
     await g.shot('back at the top')
     for (let i = 1; i < 4; i++) assert.ok(heights[i] > heights[i - 1] + 300, 'The lift did not climb')
+  },
+  // Land short of the target, pack the parachute and walk on.
+  async landing(g) {
+    await g.takeoff()
+    await g.run(4)
+    await g.action()
+    await g.run(4)
+    await g.drop(294, -4570, 45)
+    await g.hold('KeyW')
+    const dive = await g.run(1.4)
+    assert.ok(dive.kmh > 75, 'A dive should gain speed')
+    await g.shot('canopy dive')
+    await g.release('KeyW')
+    await g.run(30, (s) => s.clearance < 2.6)
+    await g.hold('KeyS')
+    let s = await g.run(8, (s) => s.phase !== 'air')
+    await g.release('KeyS')
+    assert.equal(s.phase, 'landed', 'A flared landing should be on his feet: ' + s.reason)
+    await g.shot('touchdown')
+    await g.run(8, (s) => s.packed[0] > 0.6)
+    await g.shot('canopy falls')
+    await g.run(8, (s) => s.packed[1] > 0.45)
+    await g.shot('hauling in')
+    await g.run(8, (s) => s.packed[2] > 0.4)
+    await g.shot('into the pack')
+    s = await g.run(8, (s) => s.phase === 'walk')
+    assert.equal(s.phase, 'walk', 'He should walk on after packing')
+    await g.hold('KeyW')
+    assert.ok((await g.run(1.5)).kmh > 9, 'Walking should work after a landing')
+    await g.shot('walking on')
+    await g.release('KeyW')
+  },
+  // Straight in on the rings: the flight ends with points.
+  async target(g) {
+    await g.takeoff()
+    await g.run(4)
+    await g.action()
+    await g.run(4)
+    await g.drop(256, -4585, 25)
+    await g.run(1.2)
+    await g.shot('final approach')
+    await g.run(30, (s) => s.clearance < 2.2)
+    await g.hold('KeyS')
+    const s = await g.run(9, (s) => s.phase !== 'air')
+    await g.release('KeyS')
+    assert.ok(s.landing?.points > 0, 'Missed the target')
+    await g.shot('on the rings')
+    assert.equal((await g.run(9)).screen, 'result', 'A landing on the target ends the flight')
+    await g.shot('points')
+    await g.page.getByText('Explore on foot').click()
+    await g.run(3)
+    await g.shot('packing on the target')
+    assert.equal((await g.run(9, (s) => s.phase === 'walk')).phase, 'walk')
   },
   // Glide on without ever opening the canopy, then watch it back.
   async crash(g) {
@@ -375,6 +433,9 @@ function player(page, scene, shots) {
       await g.release('KeyW')
       assert.equal((await g.state()).phase, 'air')
     },
+    // Carry on with the same flight somewhere else, this high over the ground.
+    drop: (x, z, height) =>
+      page.evaluate(([x, z, h]) => fallLineTest.move({ x, z, y: fallLineTest.height(x, z) + h }), [x, z, height]),
     // Hand the stick to tools/ace.js. Waypoints are listed there.
     follow: (picks) =>
       page.evaluate(

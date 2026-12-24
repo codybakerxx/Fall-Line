@@ -16,14 +16,22 @@ const smooth = (x) => {
   const t = limit(x, 0, 1)
   return t * t * (3 - 2 * t)
 }
+// Fine control near the centre of the stick, everything still there at the rim.
+// The first few percent do nothing, so pushing forward does not veer off.
+const finesse = (x, soft) => {
+  const a = limit((Math.abs(x) - 0.06) / 0.94, 0, 1)
+  return Math.sign(x) * a * (1 - soft + soft * a * a)
+}
 const lag = (a, b, k, dt) => a + (b - a) * -Math.expm1(-k * dt)
 
 // Critically damped roll response. Retain angular momentum on a reversal,
-// even with digital controls. The suspended pilot reacts more slowly.
-function bankToward(f, target, dt) {
+// even with digital controls. A wing with air over it answers sooner: about a
+// second to full bank at a slow glide, two thirds of that in a fast dive.
+function bankToward(f, target, speed, dt) {
   // Let an existing bank unwind under the roll, otherwise a trick started
   // in a steep turn will visibly bank the other way for its first frames.
-  const omega = f.stunt && !f.opening ? 4.6 : 16 - 8 * f.chute
+  const wing = 3.9 + 1.9 * smooth((speed - 30) / 60)
+  const omega = f.stunt && !f.opening ? 4.6 : wing + (6 - wing) * f.chute
   const error = f.bank - target
   const v = f.bankRate + omega * error
   const decay = Math.exp(-omega * dt)
@@ -183,9 +191,10 @@ export function stepFlight(f, dt, { turn = 0, pitch = 0, deploy = false, stunt =
     f.command && f.command !== 'unarmed' ? (f.command === 'tornado' ? -1 : 0) : pitch * side
   const incidence = Math.min(limit(pitchCommand, -1, 1), 1 - 2 * spin)
   const p = (f.trim = lag(f.trim, incidence, 9 - 2 * canopy, dt))
-  const steer = !f.command || f.command === 'unarmed' ? side * limit(turn, -1, 1) : 0
+  const steer =
+    !f.command || f.command === 'unarmed' ? side * finesse(turn, 0.5 - 0.12 * canopy) : 0
   const bankLimit = MAX_BANK * f.spread + 0.96 * canopy + 0.19 * (1 - wings)
-  bankToward(f, steer * bankLimit, dt)
+  bankToward(f, steer * bankLimit, s, dt)
 
   // Fabric inflation and the pilot pulling the limbs in are separate motions.
   // Use this same closure for silhouette, pressure and the drag polar.
@@ -219,19 +228,24 @@ export function stepFlight(f, dt, { turn = 0, pitch = 0, deploy = false, stunt =
   const drag =
     DRAG * s * s * (1 - 0.59 * f.tuck + 0.95 * load + 0.75 * up * up + 0.18 * edge * edge) +
     0.025 * Math.max(0, normal - 10)
+  // The faster he goes, the wider the turn. Slow down to turn tightly.
+  const grip = Math.min(1.25, (60 / s) ** 1.2)
   const yawRate =
     (0.035 + 0.965 * authority) *
-    ((bank * (0.93 - 0.16 * f.tuck) + 0.43 * edge) * Math.min(1.2, 60 / s) + 0.98 * f.spiral)
+    ((bank * (0.66 - 0.1 * f.tuck) + 0.43 * edge) * grip + 0.98 * f.spiral)
 
-  // Short lines, fast trim and a diving turn. A flare converts the approach
-  // speed into a swoop. Overspeed drag on opening fades as the wing slows.
+  // Short lines, fast trim and a diving turn. Held forward the wing tips over
+  // until it is nearly flying at the ground. Pulling back turns that speed into
+  // a swoop along the slope or a climb. Overspeed drag on opening fades as the wing slows.
   const acro = (1 - Math.cos(f.loop) * Math.cos(f.roll)) * canopy * 0.5
-  const surplus = smooth((s - 7) / 8)
+  // From an ordinary glide a flare levels off and floats. Only the speed of a
+  // dive is enough to climb on.
+  const surplus = smooth((s - 8.5) / 13)
   const canopyTarget =
     -Math.atan(SINK / CANOPY_SPEED) -
-    0.49 * dive -
+    0.9 * dive -
     0.18 * load +
-    up * (1.28 * surplus - 0.06) -
+    up * (1.12 * surplus + 0.08) -
     0.56 * acro
   const canopyNormal = limit(
     (G * h) / s + (canopyTarget - gamma) * s * 3.8,
@@ -246,9 +260,10 @@ export function stepFlight(f, dt, { turn = 0, pitch = 0, deploy = false, stunt =
       CANOPY_DRAG *
         s *
         s *
-        (1 - 0.66 * dive + up * (1.9 - 2.58 * surplus) + 0.47 * load + 0.42 * acro),
+        (1 - 0.72 * dive + up * (1.9 - 2.72 * surplus) + 0.47 * load + 0.42 * acro),
   )
-  const canopyYaw = (1.48 * bank + 0.66 * edge) * smooth((s - 3) / 9)
+  const canopyYaw =
+    (1.36 * bank + 0.66 * edge) * smooth((s - 3) / 9) * Math.min(1, 17 / s) ** 0.45
 
   // Resolve the force perpendicular to the air velocity, then solve the
   // work balance for the next step's vertical displacement. Gravity is the
@@ -264,7 +279,7 @@ export function stepFlight(f, dt, { turn = 0, pitch = 0, deploy = false, stunt =
   f.yaw += (yawRate + (canopyYaw - yawRate) * blend) * dt
   f.pitch = lag(
     f.pitch,
-    f.flight * limit(path + 0.15 + p * 0.18, -1.41, 0.9) + canopy * (0.21 * p - 0.08 * load),
+    f.flight * limit(path + 0.15 + p * 0.18, -1.41, 0.9) + canopy * limit(0.12 * p + 0.72 * (path + 0.38) - 0.08 * load, -0.86, 0.62),
     8.5,
     dt,
   )

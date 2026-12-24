@@ -1128,3 +1128,52 @@ button:focus-visible {
 #veil.drawn {
   opacity: 1;
 }
+
+/* Where he touched down, next to what it was worth. */
+.score {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  margin: 2px 0 12px;
+}
+.score svg {
+  width: clamp(92px, 24vw, 124px);
+  height: auto;
+  aspect-ratio: 1;
+  flex: none;
+}
+.score .even {
+  fill: #eceae2;
+}
+.score .odd {
+  fill: #ff572d;
+}
+.score .spot {
+  fill: #0b1017;
+  stroke: #7cc8f7;
+  stroke-width: 1.1;
+}
+.score div {
+  display: grid;
+}
+.score strong {
+  font: 700 clamp(3rem, 12vw, 4.2rem) / 0.9 'Barlow Condensed';
+}
+.score span {
+  font-weight: 700;
+}
+.score small {
+  margin-top: 6px;
+  opacity: 0.75;
+}
+@media (max-height: 520px) {
+  .score {
+    margin-bottom: 6px;
+  }
+  .score svg {
+    width: 76px;
+  }
+  .score strong {
+    font-size: 2.6rem;
+  }
+}
