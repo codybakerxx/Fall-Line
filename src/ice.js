@@ -4,6 +4,15 @@ import { ICE } from './hollows.js'
 import { ICE_REACH, surfaceGLSL } from './ground.js'
 import { uniforms as air, glsl as airGLSL } from './air.js'
 
+// Year upon year of snow, pressed together: clear bands, cloudy bands, a line of dust.
+export const iceGLSL = /* glsl */ `
+vec3 iceAt(vec3 p,float dimple){
+  float bend=p.y+9.*(texture2D(drift,p.xz/190.).r-.5)+2.5*(texture2D(drift,p.xz/31.).b-.5);
+  float slow=texture2D(drift,vec2(bend/71.,.31)).g-.5,quick=texture2D(drift,vec2(bend/17.,.67)+p.xz/4000.).a-.5,cloud=texture2D(drift,p.xz/47.+p.y/61.).r-.5;
+  vec3 c=mix(vec3(.045,.235,.400),vec3(.330,.610,.740),clamp(.40+1.3*slow+1.0*quick+.55*cloud+(dimple-.5)*.22,0.,1.));
+  return mix(c,vec3(.10,.15,.18),.45*smoothstep(.20,.27,quick)*(.5+.5*smoothstep(0.,.2,slow)));
+}
+`
 // The walls inside the glacier: tunnels, crevasses, snow bridges. Baked by
 // tools/mountain/ice.py in tiles of 160 m at three levels, each corner with
 // its own share of sun, sky and light from the nearest opening.
@@ -29,41 +38,39 @@ export function addIce(scene, world, maps, shadows) {
     void main(){P=low+position*span;N=facing;D=day;gl_Position=projectionMatrix*viewMatrix*vec4(P,1.);}`,
     fragmentShader: `
     varying vec3 P,N;varying vec4 D;uniform sampler2D ground;
-    ${airGLSL}${surfaceGLSL}${shadows.glsl}
+    ${airGLSL}${surfaceGLSL}${iceGLSL}${shadows.glsl}
     void main(){
       vec3 n=normalize(N),flatN=n,v=normalize(cameraPosition-P);float dist=distance(P,cameraPosition),under=D.w*80.;
       if(dist>${ICE_REACH}.)discard;
       // Meltwater and wind leave the walls dimpled like beaten metal.
       vec3 w=pow(abs(n),vec3(4.));w/=w.x+w.y+w.z;float a=.5,b=.5;vec3 m=n;
-      wrapStone(7.,P/vec3(9.,6.,9.)+.31,w,m,.75,a);
+      wrapStone(7.,P/vec3(17.,12.,17.)+.31,w,m,.85,a);
       #if LEVEL>0
-      if(dist<130.){vec3 k=m;wrapStone(7.,P/2.6+.77,w,k,.55,b);m=normalize(mix(m,k,1.-smoothstep(50.,130.,dist)));}
+      if(dist<130.){vec3 k=m;wrapStone(7.,P/4.3+.77,w,k,.42,b);m=normalize(mix(m,k,1.-smoothstep(50.,130.,dist)));}
       #endif
       n=m;
-      // Year upon year of snow: clear bands, cloudy bands, a line of dust.
-      float bend=P.y+9.*(texture2D(drift,P.xz/190.).r-.5)+2.5*(texture2D(drift,P.xz/31.).b-.5);
-      float slow=texture2D(drift,vec2(bend/71.,.31)).g-.5,quick=texture2D(drift,vec2(bend/17.,.67)+P.xz/4000.).a-.5,cloud=texture2D(drift,P.xz/23.+P.y/19.).r-.5;
-      vec3 clear=vec3(.045,.235,.400),milk=vec3(.330,.610,.740);
-      vec3 ice=mix(clear,milk,clamp(.40+1.3*slow+1.0*quick+.55*cloud+(a-.5)*.5,0.,1.));
-      ice=mix(ice,vec3(.075,.085,.090),.55*smoothstep(.17,.25,quick)*smoothstep(0.,.2,slow+cloud*.5));
+      vec3 ice=iceAt(P,a);
       // The top few metres are still snow, and so is what blows in.
       float speck=texture2D(drift,P.xz/7.+P.y/5.).g-.5,firn=1.-smoothstep(1.5,8.,under+speck*7.);
       float laid=smoothstep(.55,.82,flatN.y+speck*.5)*smoothstep(.10,.42,max(D.y*1.4,D.z-.25)+speck*.35);
       float snow=max(firn,laid);
-      vec3 albedo=mix(ice,vec3(.58,.68,.78),snow);
+      vec3 albedo=ice,site=siteLight(P.xz);
       float shadow=ridgeShade(P,flatN,dist)*cloudShade(P);
-      float direct=D.x*D.x*max(dot(n,sunDir),0.)*shadow;
+      float sun=smoothstep(.25,.75,D.x)*site.x,direct=sun*max(dot(n,sunDir),0.)*shadow;
       // Light that has been through ice arrives blue. The nearer to the snow
       // above, or to an opening, the more of it there is.
       float through=exp(-under/13.),deep=D.z;
-      vec3 seep=vec3(.20,.62,1.)*(.10+.95*through+.80*deep*deep+.30*deep);
-      vec3 c=albedo*(sunColor*direct+skyColor*D.y*(.55+.45*n.y)*1.15+seep*(.42+.30*n.y+.35*a));
+      vec3 seep=mix(vec3(.13,.46,1.),vec3(.34,.86,1.08),clamp(1.4*deep+through,0.,1.))*(.40+.95*through+.90*deep*deep+.45*deep);
+      vec3 c=albedo*(sunColor*direct+skyColor*D.y*site.y*(.55+.45*n.y)*1.15+seep*(.52+.30*n.y+.22*(a-.5)));
       // The glow inside a wall, where it is thin or the sun is on the other side.
-      c+=(1.-snow)*ice*vec3(.35,.85,1.1)*(.26*D.x*(1.-max(dot(flatN,sunDir),0.))+.34*through*(.5+.5*deep)+.16*deep)*(.6+.8*b);
+      c+=(1.-snow)*ice*vec3(.35,.85,1.1)*(.26*sun*(1.-max(dot(flatN,sunDir),0.))+.34*through*(.5+.5*deep)+.22*deep+.10)*(.85+.3*b);
+      // Snow is snow, inside as well as out.
+      vec3 white=lit(vec3(.53,.57,.63),n,P,vec3(sun,D.y*site.y,0.),shadow/max(cloudShade(P),.01),.9,cameraPosition,.4)+vec3(.53,.57,.63)*seep*(1.-D.y)*(.6+.3*n.y)+vec3(.02,.05,.09)*D.y;
+      c=mix(c,white,snow);
       // A wet shine: the opening at the end of the tunnel lies on every dimple.
       float f=pow(1.-max(dot(n,v),0.),4.)*(1.-snow);
-      c+=f*(skyColor*D.y*.55+vec3(.16,.42,.62)*(.10+.75*deep));
-      c+=(1.-snow*.8)*sunColor*D.x*shadow*pow(max(dot(n,normalize(v+sunDir)),0.),90.)*.55;
+      c+=f*(skyColor*D.y*.55+vec3(.16,.42,.62)*(.20+.75*deep));
+      c+=(1.-snow*.8)*sunColor*sun*shadow*pow(max(dot(n,normalize(v+sunDir)),0.),90.)*.55;
       gl_FragColor=vec4(haze(c,P,cameraPosition),1.);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>

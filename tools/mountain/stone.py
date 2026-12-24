@@ -89,7 +89,23 @@ def cap(P, x0, y0, z0, r, h, seed, k=4.0):
     """A block of harder rock left on top: flat, squarish and worn."""
     x, y, z = (P - np.array([x0, y0, z0], np.float32)).T; w = 1 + .30 * value3(P, r * 1.5, seed + 80, 2); y = y + .12 * x
     return ((np.abs(x) / r) ** k + (np.abs(z) / (r * .84)) ** k + (np.abs(y) / h) ** 2.6 + 1e-6) ** (1 / k) * r * w * .8 - r * .8
-CORE = dict(needle=(0, 33, 7.6, 12.0, 2.9), keyhole=(1, 20, 8.8, 23.6, 3.4), honeycomb=(-34, 15, 15.2, 15.2, 3.6), tunnel=(0, 13, 13.8, 15.0, 3.4), rainbow=(0, 0, 44, 50, 4.4), seaarch=(9, 13, 13.2, 16.4, 3.6), delicate=(0, 0, 9.6, 20.5, 1.7), window=(-3, 17, 16.6, 13.6, 3.6), grand=(1, 14, 18.6, 23.4, 3.6), mid=(2.5, 9, 11.6, 14.6, 2.7), eye=(-2, 8.4, 7.9, 9.3, 2.2), gate=(0, 12, 15.4, 19.6, 3.4), twin=(-17.5, 11.5, 14.4, 18.4, 3.2))
+def turned(P, c, yaw, lx=0., lz=0.):
+    """The same points seen from a block that stands at c, turned and leaning."""
+    x, y, z = (P - np.array(c, np.float32)).T; a, b = np.cos(yaw), np.sin(yaw); x, z = a * x - b * z, b * x + a * z; return x - lx * y, y, z - lz * y
+def block(P, c, half, yaw=0., lx=0., lz=0., k=2.2):
+    x, y, z = turned(P, c, yaw, lx, lz); return smax(smax(np.abs(x) - half[0], np.abs(z) - half[2], k), np.abs(y) - half[1], k)
+def thaw(d, P, seed, rough=1.0):
+    """Ice: clean breaks, soft edges, layers of old snow and the dimples the wind leaves."""
+    y = P[:, 1] + 2.2 * value3(P, 24, seed + 20, 2); bed = value3(np.stack([y, y * 0 + seed, y * 0], 1).astype(np.float32), 2.6, seed + 21, 2); crack, step = joints(P + 3 * np.stack([value3(P, 18, seed + 22 + i, 2) for i in range(3)], 1), 10.5, 13.0, seed + 5)
+    return d + rough * (1.7 * value3(P, 17, seed + 25, 2) + .34 * bed + 1.0 * step + .5 * (1 - ss(0, .5, crack)) + .55 * np.abs(value3(P, 3.4, seed + 26, 1)) + .16 * np.abs(value3(P, 1.3, seed + 27, 1)))
+def drapery(P, seed=3):
+    """A waterfall that froze: pillars grown together, some of them down to the ground, some not."""
+    x, y, z = P.T; r = np.random.default_rng(seed); d = smax(np.abs(z + 7 - .06 * (y - 20)) - 4.5, y - 55 - 3 * value3(np.stack([x, x * 0, x * 0], 1).astype(np.float32), 12, 9, 2), 3); d = smax(d, np.abs(x) - 25 + .10 * np.maximum(y, 0), 5)
+    for i in range(15):
+        a = -23 + 3.3 * i + r.normal(0, .8); f = 1 - (a / 27) ** 2; hi = 54 * f ** .35; lo = r.uniform(8, 30) if r.random() < .42 else -12; w = r.uniform(1.7, 3.4); q = np.clip((y - lo) / max(hi - lo, 1), 0, 1); R = w * (.25 + .75 * q ** .5) if lo > 0 else w * (1 + 1.1 * np.exp(-(np.maximum(y, 0) / 7)))
+        e = np.sqrt((x - a - .6 * np.sin(y / 9 + i)) ** 2 + (z + 1.5 - r.uniform(0, 2.4) - 2.2 * (1 - np.clip(y / hi, 0, 1))) ** 2) - R; d = smin(d, smax(e, np.maximum(y - hi, lo - y), 1.5), 1.6)
+    return smin(d, (np.sqrt((x / 22) ** 2 + (np.minimum(y, 0) / 8) ** 2 + (np.maximum(y, 0) / 7) ** 2 + ((z + 1) / 9) ** 2) - 1) * 6, 3)
+CORE = dict(icearch=(0, 0, 24, 27, 3.8), icering=(0, 17, 14.6, 14.6, 3.2), needle=(0, 33, 7.6, 12.0, 2.9), keyhole=(1, 20, 8.8, 23.6, 3.4), honeycomb=(-34, 15, 15.2, 15.2, 3.6), tunnel=(0, 13, 13.8, 15.0, 3.4), rainbow=(0, 0, 44, 50, 4.4), seaarch=(9, 13, 13.2, 16.4, 3.6), delicate=(0, 0, 9.6, 20.5, 1.7), window=(-3, 17, 16.6, 13.6, 3.6), grand=(1, 14, 18.6, 23.4, 3.6), mid=(2.5, 9, 11.6, 14.6, 2.7), eye=(-2, 8.4, 7.9, 9.3, 2.2), gate=(0, 12, 15.4, 19.6, 3.4), twin=(-17.5, 11.5, 14.4, 18.4, 3.2))
 CORE2 = dict(twin=(17, 8.6, 9.6, 12.6, 2.6), honeycomb=(25, 18, 12.0, 11.4, 3.0))
 def buttress(P, x0, r, h, z0=0):
     x, y, z = P.T; return (np.sqrt((x - x0) ** 2 + (z - z0) ** 2) - r * np.clip(1.15 - y / h, .05, 1.8)) * .85
@@ -127,12 +143,21 @@ SHAPES = dict(
     seaarch=((-42, 42), (-20, 47), (-19, 19), .48, lambda P: smax(smin(slab(P, 66, 40, 23, 13, .03, 2, 15), buttress(P, -24, 14, 32, 1), 6), -hole(P, 9, 13, 11, 14, .04), 3)),
     fin=((-26, 26), (-12, 30), (-11, 11), .32, lambda P: smin(slab(P, 40, 22, 9, 2.4, .16, 6, 6), buttress(P, -11, 6, 15, 1), 4)),
 )
+SHAPES |= dict(
+    # The glacier's own: blocks where it breaks, arches and rings the sun has eaten out, frozen falls.
+    serac=((-17, 17), (-13, 40), (-15, 15), .34, lambda P: smin(smin(block(P, (0, 9, 0), (7.5, 24, 6.8), .3, .12, -.07), block(P, (8, 1, 4), (5.5, 13, 5.5), -.5, -.16, .1), 1.2), block(P, (-8.5, -2, -2), (4.5, 11, 6.5), .9, .10, .12), 1.2)),
+    seracs=((-43, 43), (-13, 36), (-19, 19), .44, lambda P: smin(smin(smin(smin(smin(block(P, (-31, 4, 1), (7.5, 17, 8), .25, .14, .05), block(P, (-15, 6, -4), (6.5, 22, 7), -.35, -.10, .12), 1.1), block(P, (0, 2, 4), (7, 15, 7.5), .7, .13, -.12), 1.1), block(P, (14, 7, -2), (6.4, 25, 7), .15, .05, .10), 1.1), block(P, (28, 1, 3), (8, 14, 8), -.6, -.15, -.05), 1.1), block(P, (-2, -9, 0), (38, 6, 12), .04), 2.5)),
+    icearch=((-42, 42), (-15, 42), (-16, 16), .44, lambda P: smin(smin(bow(P, 24, 27, 5.2, 10.5, .03), post(P, [(-15, 16), (0, 12), (8, 8), (15, 4), (20, .3)], -26, 0, .4, 21), 4), post(P, [(-15, 15), (0, 11), (6, 7.6), (12, 4), (16, .3)], 26, 1, .4, 22), 4)),
+    icering=((-31, 31), (-14, 46), (-14, 14), .38, lambda P: (lambda x, y, z: smax(smin(smax(np.abs(z - .05 * y) - (7.6 - .09 * np.maximum(y, 0)), np.sqrt((x / 1.06) ** 2 + (y - 17) ** 2) - 23, 4), smax(np.abs(z) - 9.5, np.abs(x) - 24 + .9 * np.maximum(y, 0), 4), 4), -hole(P, 0, 17, 11.8, 11.8, .10), 2.5))(*P.T)),
+    curtain=((-31, 31), (-12, 64), (-15, 13), .40, lambda P: drapery(P)),
+)
+ICES = ('serac', 'seracs', 'icearch', 'icering', 'curtain')
 RED = ('delicate', 'window', 'hoodoo', 'trio', 'balanced', 'blade', 'tower', 'needle', 'keyhole', 'honeycomb', 'tunnel', 'rainbow', 'seaarch')
 def sculpt(name):
     from skimage.measure import marching_cubes; from scipy.ndimage import gaussian_filter
     bx, by, bz, v, fn = SHAPES[name]; ax = [np.arange(a, b + v, v, dtype=np.float32) for a, b in (bx, by, bz)]; sh = tuple(len(a) for a in ax)
-    P = np.stack(np.meshgrid(*ax, indexing='ij'), -1).reshape(-1, 3); seed = 11 + ([n for n in SHAPES if n not in RED] + list(RED)).index(name) * 17
-    d = np.concatenate([(wind if name in RED else weather)(fn(p).astype(np.float32), p, seed, dict(eye=.8, delicate=.62, hoodoo=.55, trio=.5, balanced=.7).get(name, 1.0)) for p in np.array_split(P, max(1, len(P) // 700000))]).reshape(sh)
+    P = np.stack(np.meshgrid(*ax, indexing='ij'), -1).reshape(-1, 3); seed = 11 + ([n for n in SHAPES if n not in RED + ICES] + list(RED + ICES)).index(name) * 17
+    d = np.concatenate([(thaw if name in ICES else wind if name in RED else weather)(fn(p).astype(np.float32), p, seed, dict(eye=.8, delicate=.62, hoodoo=.55, trio=.5, balanced=.7).get(name, 1.0)) for p in np.array_split(P, max(1, len(P) // 700000))]).reshape(sh)
     if name in ('crag', 'ledge', 'face'): d[:, :2] = np.maximum(d[:, :2], .3)
     # Rock that would run past the block it is cut from rounds off just inside, never flat.
     X, Y, Z = (np.abs(q) for q in np.meshgrid(*ax, indexing='ij')); wall = np.minimum(bz[1] - Z, by[1] - np.meshgrid(*ax, indexing='ij')[1])
@@ -202,7 +227,7 @@ def pack():
         ao = np.zeros(len(V))
         for t in (.6, 1.4, 3.2, 6.5): p = ((V + nor * t) - o) / s; ao += np.clip(mc(d, p.T, order=1, mode='nearest') / t + .12, 0, 1)
         k = max(1, int(round(.95 / s))); lo = d[::k, ::k, ::k]; vol = np.clip(np.round(lo * 40), -127, 127)
-        tris = dict(grand=54000, twin=54000, mid=38000, eye=30000, gate=46000, bridge=40000, spire=13000, fin=13000, crag=9000, ledge=9000, face=10000, delicate=20000, window=44000, hoodoo=10000, trio=16000, balanced=11000, blade=20000, tower=13000, needle=14000, keyhole=26000, honeycomb=44000, tunnel=30000, rainbow=24000, seaarch=24000)[name]; add(name, V, F, nor, .30 + .70 * ao / 4, (tris, tris // 7, tris // 40), (vol, o, s * k))
+        tris = dict(grand=54000, twin=54000, mid=38000, eye=30000, gate=46000, bridge=40000, spire=13000, fin=13000, crag=9000, ledge=9000, face=10000, delicate=20000, window=44000, hoodoo=10000, trio=16000, balanced=11000, blade=20000, tower=13000, needle=14000, keyhole=26000, honeycomb=44000, tunnel=30000, rainbow=24000, seaarch=24000, serac=12000, seracs=26000, icearch=20000, icering=20000, curtain=26000)[name]; add(name, V, F, nor, .30 + .70 * ao / 4, (tris, tris // 7, tris // 40), (vol, o, s * k))
     for name, file, part, front, lv in SCANS:
         V, F = scan(file, part); c = np.array([(V[:, 0].min() + V[:, 0].max()) / 2, V[:, 1].min(), V[:, 2].min() if front else (V[:, 2].min() + V[:, 2].max()) / 2]); V = V - c; nor = vertex_normals(V, F)
         # A height field from the front, or from above, is enough to touch.
@@ -252,9 +277,9 @@ def pack():
         if n in CORE: x, z, a = fly(n, x, z, np.arctan2(x, z), sc, (0,)); stand(n, x, z, a, sc, 3)
         else: stand(n, x, z, a + turn - 1.5708, sc, 9)
     # --- Red Rim ---
-    home = len(out); can = np.load('/tmp/mt/canyons.npz'); P = {k: can[k + '_P'] for k in ('narrows', 'fern', 'slot', 'blue')}; tree = {k: cKDTree(v) for k, v in P.items()}
+    home = len(out); can = np.load('/tmp/mt/canyons.npz'); P = {k: can[k + '_P'] for k in ('narrows', 'fern', 'slot', 'blue')}; cold = np.load('/tmp/mt/winter.npz'); tree = {k: cKDTree(v) for k, v in P.items()}
     def edge(x, z): return min((lambda dk: dk[0] - can[k + '_w'][dk[1]])(t.query([x, z])) for k, t in tree.items())          # metres beyond the floor of the nearest canyon
-    for k, n, z, sc in red_river:
+    def over_river(k, n, z, sc):
         c = P[k]; i0 = int(np.argmin(np.abs(c[:, 1] - z)))
         def across(i): d = c[min(i + 14, len(c) - 1)] - c[max(i - 14, 0)]; d /= np.linalg.norm(d); a = np.arctan2(d[0], d[1]); return *c[i], a, np.cos(a), np.sin(a)
         def rims(i): x, z, a, co, si = across(i); return [max(ground(x + co * w * q * sc, z - si * w * q * sc) for w in (36, 43, 48)) - ground(x, z) for q in (-1, 1)]
@@ -267,6 +292,7 @@ def pack():
                 come = min(eye + d / 1.75 - max(ground(x - si * d + co * w, z - co * d - si * w) for w in (-7, 0, 7)) for d in (25, 50, 80, 115, 150, 185, 220)); go = min(eye - d / 3.0 - ground(x + si * d, z + co * d) for d in (12, 24, 36, 50, 70, 90)); return min(come, 16) + min(go, 12) - .05 * abs(i - i0)
             i = max(range(max(90, i0 - 110), min(len(c) - 50, i0 + 110), 3), key=room); x, z, a, co, si = across(i); print('  over %-8s %-9s %5.0f %5.0f  %4.1f' % (k, n, x, z, room(i) + .05 * abs(i - i0)))
             flip = 1 - 2 * (sum(q[0] == n for q in out) % 2); x0 = CORE[n][0] * flip * sc; stand(n, x - co * x0, z + si * x0, a, sc, 0, ground(x, z) - 3 * sc)
+    for q in red_river: over_river(*q)
     for n, x, z, a, sc in red_arches: x, z, a = fly(n, x, z, a, sc, (0, .3, .6), True); stand(n, x, z, a, sc, 3)
     for n, x, z, a, sc, y in red_sea: stand(n, x, z, a, sc, 0, y)
     rng = np.random.default_rng(8)
@@ -295,6 +321,56 @@ def pack():
     crowd(('hoodoo', 'hoodoo', 'trio'), 46, (2460, 3800, 60, 700), (.65, 1.4), (12, 900)); crowd(('tower',), 16, (3700, 4300, -1800, 100), (.6, 1.35), (14, 900), 6, 1.2); crowd(('tower',), 22, (2380, 5000, -3900, 0), (.5, 1.25), (14, 900), 6, 1.2)
     crowd(('tower', 'balanced', 'hoodoo'), 15, (2500, 4500, -3900, -400), (.30, .48), (-24, -4), 3, 1.3); crowd(('hoodoo', 'trio', 'balanced', 'hoodoo'), 64, (2380, 4900, -4050, 0), (.6, 1.7), (8, 900), 4, 1.1); crowd(('blade', 'fin'), 18, (2380, 4900, -3900, -200), (.7, 1.5), (16, 900), 7, 1.1)
     print('red rocks', len(out) - home, 'with a way through', sum(q[0] in CORE or q[0] == 'bridge' for q in out[home:]))
+    # --- North Icefall ---
+    home = len(out); P |= {k: cold[k + '_P'] for k in ('frost', 'spruce', 'melt')}; dug = np.load('/tmp/mt/ice.npz'); gap = dug['gap']; off, sheet, edge_, broken = cold['off'], cold['ice'], cold['edge'], cold['broken']; W3 = [(cKDTree(cold[k + '_P']), cold[k + '_w']) for k in ('frost', 'spruce', 'melt')]
+    cell_ = lambda a, x, z: float(a[int((z - Z0) / cell), int((x - X0) / cell)]); bank = lambda x, z: min((lambda dk: dk[0] - w[dk[1]])(t.query([x, z])) for t, w in W3)
+    def snow(x, z, r):
+        """Metres to the nearest opening in the ice, at least as far as r."""
+        i, j = int(x - ICE['x']), int(z - ICE['z']); q = int(r + 5)
+        return not (q < i < ICE['nx'] - q and q < j < ICE['nz'] - q) or gap[j - q:j + q:2, i - q:i + q:2].min() > 1.5
+    for q in frost_river: over_river(*q)
+    for n, x, z, a, sc in frost_arches: x, z, a = fly(n, x, z, a, sc, (0, .3, .6), True); stand(n, x, z, a, sc, 3)
+    way = [(q[1], q[3], q[4], q[5], CORE[q[0]][0] * q[7] if q[0] in CORE else 0) for q in out[home:]]
+    def open_(x, z, r):
+        """Is there room here, off the runs and out of the line through any arch?"""
+        if abs(cell_(off, x, z)) < 17 + r or np.hypot(x + 3420, z + 4340) < 150 + r or ground(x, z) < 6 or not snow(x, z, r) or any(np.hypot(x - a, z - b) < 30 + r for a, b, _ in cabins): return False
+        if abs(x - CHAIR[0][0]) < 16 + r and CHAIR[0][1] - 40 < z < CHAIR[1][1] + 40: return False
+        for q in out[home:]:
+            if np.hypot(x - q[1], z - q[3]) < half_w[q[0]] * q[5] * .8 + r + 2: return False
+        for a, b, yaw, sc, x0 in way:
+            dx, dz = x - a, z - b; u, v = dx * np.cos(yaw) - dz * np.sin(yaw), dx * np.sin(yaw) + dz * np.cos(yaw)
+            if abs(u - x0 * sc) < 22 + r and -230 < v < 120: return False
+        return True
+    rng = np.random.default_rng(18)
+    def strew(names, n, box, size, fits, sink=4, toward=None):
+        made = 0
+        for _ in range(n * 120):
+            if made == n: break
+            m = names[made % len(names)]; sc = float(np.round(rng.uniform(*size), 2)); x, z = rng.uniform(*box[:2]), rng.uniform(*box[2:]); r = half_w[m] * sc * .7
+            if not fits(x, z) or not open_(x, z, r): continue
+            i, j = int((x - X0) / cell), int((z - Z0) / cell); stand(m, x, z, float(np.arctan2(H[j, i - 2] - H[j, i + 2], H[j - 2, i] - H[j + 2, i]) + rng.normal(0, .35)), sc, sink); made += 1
+        print('  %-28s %d of %d' % ('/'.join(names), made, n))
+    fall = lambda x, z: cell_(broken, x, z) > .45 and cell_(edge_, x, z) < -14; calm = lambda x, z: cell_(sheet, x, z) > .9 and cell_(broken, x, z) < .3 and cell_(edge_, x, z) < -20
+    for a, b in ((-1160, -880), (-2350, -2040)): strew(('seracs', 'serac', 'serac'), 34, (-4200, -3560, a, b), (.42, .95), fall, 5)
+    strew(('serac',), 9, (-4150, -3600, -3080, 700), (.4, .8), calm, 5)
+    rocky = lambda x, z: cell_(sheet, x, z) < .05 and cell_(edge_, x, z) > 50 and bank(x, z) > 14 and frostland(x, z) > .95
+    strew(('spire', 'fin', 'spire', 'spire'), 40, (-5020, -4230, -3900, 500), (.5, 1.5), rocky, 5); strew(('fin', 'spire'), 14, (-3140, -2620, -3500, 100), (.45, 1.0), rocky, 5); strew(('blade', 'balanced'), 10, (-5000, -4250, -3700, 200), (.6, 1.2), rocky, 6)
+    # Frozen falls hang on the walls of the gorges: find a steep face, go down to its foot, stand one against it.
+    gz3, gx3 = np.gradient(cv2.GaussianBlur(H.astype(np.float32), (0, 0), 1.6), cell); hung = []
+    for k, most, step in (('frost', 40, 26), ('spruce', 16, 40), ('melt', 6, 30)):
+        c, w_, n0 = P[k], cold[k + '_w'], 0
+        for i in rng.permutation(np.arange(40, len(c) - 40, max(1, step // 5))):
+            if n0 >= most: break
+            d = c[i + 8] - c[i - 8]; d /= np.linalg.norm(d); side = rng.choice((-1, 1)); nx, nz = -d[1] * side, d[0] * side; foot = None
+            for s in np.arange(w_[i] - 4, w_[i] + 46, 2.5):          # out from the water until the wall begins
+                x, z = c[i, 0] + nx * s, c[i, 1] + nz * s
+                if ground(x + nx * 9, z + nz * 9) - ground(x, z) > 11: foot = s; break
+            if foot is None: continue
+            tall = max(ground(x + nx * e, z + nz * e) for e in (14, 20, 28)) - ground(x, z); sc = float(np.round(np.clip(tall / 50 * rng.uniform(.85, 1.1), .32, 1.25), 2))
+            if tall < 15 or any(np.hypot(x - a, z - b) < 34 * (sc + e) * .8 for a, b, e in hung) or any(np.hypot(x - q[0], z - q[1]) < 60 for q in way): continue
+            hung.append((x, z, sc)); n0 += 1; stand('curtain', x + nx * 5 * sc, z + nz * 5 * sc, float(np.arctan2(-nx, -nz)), sc, 0, ground(x, z) - 5 * sc)
+        print('  frozen falls in', k, n0)
+    print('winter', len(out) - home, 'with a way through', sum(q[0] in CORE or q[0] == 'bridge' for q in out[home:]))
     # Scanned crags dress the steep ground close to the route.
     rng = np.random.default_rng(3); gy, gx = np.gradient(H, cell); sl = np.hypot(gx, gy); D = np.load('/tmp/mt/maps.npz'); dp, dg = D['dp'], D['dg']; trail = D['trail']
     X, Z = np.meshgrid(X0 + (np.arange(N) + .5) * cell, Z0 + (np.arange(N) + .5) * cell); clad = []

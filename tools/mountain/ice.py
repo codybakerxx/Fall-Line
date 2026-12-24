@@ -11,7 +11,7 @@ every opening, which src/ground.js cuts out of the snow.
 import json, gzip, sys, numba as nb
 sys.path.insert(0, 'tools/mountain')
 from winter import *
-from layout import ICE, tunnels, mouths, DEEP, columns, slots
+from layout import ICE, tunnels, mouths, DEEP, columns, moulins, slots
 NX, NZ = ICE['nx'], ICE['nz']; LOW, HIGH = -78, 3; S = np.arange(LOW, HIGH + 1); OPEN = 255; SUN_ = np.array([.6545, .6595, -.3697]); SUN_ /= np.linalg.norm(SUN_)
 def survey(h, x, z):
     """The drawn surface between the 5 m samples: the same curve as cubic() in src/world.js."""
@@ -30,6 +30,8 @@ def plan():
             end, run = mouths[name]; to = L if end == 0 else L[-1] - L; last = 0.
             if name == 'tail': last = float(at(smooth_, c[-1:])[0] - at(top, c[-1:])[0]) + .2
             depth = last + (DEEP - last) * np.clip(to / run, 0, 1) ** .9
+            if name == 'tail':                                 # straight out through the front of the glacier
+                y = at(smooth_, c); i = int(np.searchsorted(-to, -run)); a, b = y[i] - DEEP, y[-1] - last; depth = np.where(to < run, y - (b + (a - b) * to / run), DEEP)
         b = patch(c, 60); d, k = cKDTree(c).query(np.stack([x[b].ravel(), z[b].ravel()], 1), workers=2); d, k = d.reshape(x[b].shape), k.reshape(x[b].shape); e = d - w[k] * (1 + .20 * n1[b] + .10 * n2[b]); q = np.exp(-np.clip(e, -40, 60) / 5.); near_[b] = -5 * np.log(np.exp(-near_[b] / 5) + q); sw[b] += q; W[b] += q * w[k]; H[b] += q * tall[k]; D[b] += q * depth[k]
         fl = gaussian_filter1d(at(smooth_, c) - depth, 6); g = -np.gradient(fl, 2)[8:-8]; log('%-7s %4d m, from %d to %d, slope %.2f (%.2f to %.2f)' % (name, L[-1], fl[0], fl[-1], (fl[0] - fl[-1]) / L[-1], g.min(), g.max()))
     W, H, D = np.where(sw > 1e-6, W / sw, 20), np.where(sw > 1e-6, H / sw, 25), np.where(sw > 1e-6, D / sw, DEEP); near_ = np.where(near_ > 40, 60, near_); floor_ = np.minimum(smooth_ - D - top + .3 * n1, 0) + 2.0 * np.clip((near_ + W) / W, 0, 1.1) ** 5 * ss(4, 14, D)
@@ -56,8 +58,10 @@ def plan():
         s += rng.uniform(26, 58) / (.45 + .9 * stress)
     near_col = np.full(x.shape, 60.)
     for a, b, r in columns: near_col = np.minimum(near_col, np.hypot(x - a, z - b) - r * (1 + .25 * n2))
+    shaft = np.full(x.shape, 60.)
+    for a, b, r in moulins: shaft = np.minimum(shaft, np.hypot(x - a, z - b) - r * (1 + .30 * n2 + .15 * n1))
     log(count, 'cracks,', round(min(widths), 1), 'to', round(max(widths), 1), 'm wide'); ice = survey(np.load(T + 'winter.npz')['ice'].astype(np.float64), x, z)
-    return dict(x=x, z=z, top=top, near=near_, W=W, H=H, floor=floor_, sky=sky_, cd=cd, ca=ca, cD=cD, cb=cb, col=near_col, ice=ice)
+    return dict(x=x, z=z, top=top, near=near_, W=W, H=H, floor=floor_, sky=sky_, cd=cd, ca=ca, cD=cD, cb=cb, col=near_col, shaft=shaft, ice=ice)
 @nb.njit(cache=True)
 def hash3(i, j, k):
     h = (i * 374761393 + j * 668265263 + k * 1274126177) & 0xffffffff; h = ((h ^ (h >> 13)) * 1274126177) & 0xffffffff; return ((h ^ (h >> 16)) & 0xffff) / 65535. - .5
@@ -69,7 +73,7 @@ def noise3(x, y, z):
             for c in range(2): s += hash3(i + a, j + b, k + c) * (u if a else 1 - u) * (v if b else 1 - v) * (w if c else 1 - w)
     return s
 @nb.njit(cache=True, parallel=True, fastmath=True)
-def hollow(X, Z, near, W, H, fl, sky, cd, ca, cD, cb, col, lo, n):
+def hollow(X, Z, near, W, H, fl, sky, cd, ca, cD, cb, col, shaft, lo, n):
     """Metres to the nearest wall, negative in the air, for every column of a patch."""
     J, I = near.shape; out = np.full((J, I, n), 8., np.float32)
     for j in nb.prange(J):
@@ -81,6 +85,7 @@ def hollow(X, Z, near, W, H, fl, sky, cd, ca, cD, cb, col, lo, n):
                 if e < 7:
                     q = 2.2 * noise3(x / 13, s / 9., z / 13) + 1.0 * noise3(x / 4.7, s / 3.9, z / 4.7); tall = H[j, i]; up = (s - fl[j, i] - .36 * tall) / (.64 * tall); up = max(up, 0.) * (1 - sky[j, i]); l = max(e + w, 0.) / w; r = min(w, .64 * tall); a = (np.sqrt(l * l + up * up) - 1) * r if up > 0 else e
                     a = max(a + q, r * 0 + (col[j, i] * -1 + 2.2 * (2 * (s - fl[j, i]) / tall - 1) ** 4) if col[j, i] < 12 else -99.); g = fl[j, i] - s; m = max(6 - abs(a - g), 0.) / 6; v = max(a, g) + m * m * 1.5 * (1 if g < 3 else 0)
+                    if shaft[j, i] < 7 and s > fl[j, i] + .55 * tall: c = shaft[j, i] - 1.6 * np.exp(min(s, 0.) / 2.5) + 1.2 * noise3(x / 5., s / 7., z / 5.); m = max(4 - abs(v - c), 0.) / 4; v = min(v, c) - m * m
                 if edge < 7:
                     d, a0, deep = cd[j, i], ca[j, i], cD[j, i]; t = min(max(-s / deep, 0.), 1.); wide = a0 * (1 - t ** 1.7) + .9 * min(a0, 1.5) * np.exp(min(s, 0.) / 1.3) + min(a0 * .5, 1.6) * noise3(x / 8., s / 10., z / 8.) * (1 - t); c = (d - wide) * .93
                     if -s > deep: c = max(d, -s - deep)
@@ -111,7 +116,7 @@ def carve_():
         for i0 in range(0, NX, Q):
             b = np.s_[j0:min(j0 + Q + 1, NZ), i0:min(i0 + Q + 1, NX)]
             if p['near'][b].min() > 7 and (p['cd'] - p['ca'])[b].min() > 7: continue
-            V = hollow(*[np.ascontiguousarray(p[k][b]) for k in ('x', 'z', 'near', 'W', 'H', 'floor', 'sky', 'cd', 'ca', 'cD', 'cb', 'col')], LOW, n); dig[b], roof[b] = feel(V, LOW)
+            V = hollow(*[np.ascontiguousarray(p[k][b]) for k in ('x', 'z', 'near', 'W', 'H', 'floor', 'sky', 'cd', 'ca', 'cD', 'cb', 'col', 'shaft')], LOW, n); dig[b], roof[b] = feel(V, LOW)
             # The opening in the snow: a hand's breadth inside the walls, and right up to where a ramp comes out.
             gap[b] = np.minimum(np.maximum(np.where(p['sky'][b] > .5, p['near'][b] + .45, 8), p['floor'][b] + .05), np.where(p['cb'][b] > 0, p['cd'][b] - p['ca'][b] - .15, V[..., -LOW] + .45)); t = V[1::2, 1::2, 1::2][:(min(j0 + Q, NZ) - j0) // 2, :(min(i0 + Q, NX) - i0) // 2]; small[j0 // 2:j0 // 2 + t.shape[0], i0 // 2:i0 // 2 + t.shape[1]] = np.round(t)
             V = V[..., :-LOW + 3]
@@ -142,7 +147,7 @@ def daylight(P, N_, small, topo, lo, sun, dirs):
                 v = small[j // 2, i // 2, min(k, K - 1)]
                 if v >= 0 and s < 0: break
                 t += max(1.2, -.8 * v)
-            if m == def_: out[a, 0] = free
+            if m == def_: out[a, 0] = 1. if P[a, 1] - topo[min(int(z), 2 * J - 1), min(int(x), 2 * I - 1)] > -3.2 and N_[a, 1] > .6 else free
             else: got += free * (face + .15)
         out[a, 1] = got / max(total, .001)
     return out
@@ -167,7 +172,12 @@ def pack():
     for level, (v, f) in enumerate(((v0, f0), (v1, f1), (v2, f2))):
         v = np.asarray(v, np.float64); f = np.asarray(f); _, k = tree.query(v, workers=2); n = nor[k].copy()
         for _ in range(1): n = n
-        d = daylight(v, n, small, top, LOW, SUN_, dirs); topv = pick(top, v[:, 0], v[:, 2]); s = v[:, 1] - topv; g = pick(lit, v[:, 0] / 2 - .25, v[:, 2] / 2 - .25)
+        # The edge of the sun is a third of a metre wide for every forty it has come: ask nine times and take the mean.
+        d = np.zeros((len(v), 2), np.float32); jit = np.random.default_rng(5).normal(0, .022, (8, 3)); jit[0] = 0
+        for u in jit: d += daylight(v, n, small, top, LOW, (SUN_ + u) / np.linalg.norm(SUN_ + u), dirs) / len(jit)
+        e_ = np.vstack([f[:, [0, 1]], f[:, [1, 2]], f[:, [2, 0]]]); w_ = np.bincount(e_.ravel(), minlength=len(v)) + 1.
+        for _ in range(2 if level == 0 else 1): d = np.stack([(d[:, q] + np.bincount(e_[:, 0], d[e_[:, 1], q], len(v)) + np.bincount(e_[:, 1], d[e_[:, 0], q], len(v))) / w_ for q in (0, 1)], 1)
+        topv = pick(top, v[:, 0], v[:, 2]); s = v[:, 1] - topv; g = pick(lit, v[:, 0] / 2 - .25, v[:, 2] / 2 - .25)
         q8 = lambda a: np.clip(np.round(a * 255), 0, 255).astype(np.uint8); rec = np.zeros(len(v), dtype=[('p', '<u2', 4), ('n', 'i1', 4), ('l', 'u1', 4)]); rec['p'][:, 0] = np.round(v[:, 0] / NX * 65535); rec['p'][:, 1] = np.round((v[:, 1] - Y0) / YS * 65535); rec['p'][:, 2] = np.round(v[:, 2] / NZ * 65535); rec['n'][:, :3] = np.round(n * 127); rec['l'] = np.stack([q8(d[:, 0]), q8(d[:, 1]), q8(g), q8(-s / 80)], 1)
         c = v[f].mean(1); key = (c[:, 2] // TILE).astype(int) * 100 + (c[:, 0] // TILE).astype(int)
         for t in np.unique(key):

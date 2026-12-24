@@ -264,7 +264,7 @@ def clear():
     import re
     S = json.load(open('public/world/stone.json'))['formations']; src = open('src/holes.js').read(); mid = {k: (float(a), float(b)) for k, a, b in re.findall(r"(\w+): \['.*?', (-?[\d.]+), (-?[\d.]+)\]", src)}; h = np.load(T + 'stage2.npz')['h']; t = np.load(T + 'trees.npy').astype(np.float64); top = at(h, t[:, 0], t[:, 1]) + t[:, 2]; gone = np.zeros(len(t), bool)
     for n, x, y, z, yaw, sc, _, flip in S:
-        if n not in mid or redland(x, z) < .5: continue
+        if n not in mid or max(redland(x, z), frostland(x, z)) < .5: continue
         dx, dz = t[:, 0] - x, t[:, 1] - z; near_ = np.hypot(dx, dz) < 300; u, v = dx * np.cos(yaw) - dz * np.sin(yaw) - mid[n][0] * sc * flip, dx * np.sin(yaw) + dz * np.cos(yaw); eye = y + mid[n][1] * sc
         gone |= near_ & (np.abs(u) < 13 + 6 * sc + .16 * t[:, 2]) & (v > -260) & (v < 110) & (top > np.where(v < 0, eye - v / 2.7, eye - v / 2.4) - 9)
     print('felled', gone.sum()); rng = np.random.default_rng(79); t = pack(t[~gone], T + 'trees.bin', rng); np.save(T + 'trees.npy', t); S_ = np.array(SUN) / np.linalg.norm(SUN); flat = np.hypot(S_[0], S_[2]); np.save(T + 'treeshade.npy', np.exp(-1.5 * shade(t[:, :4], cell, S_[0] / flat, S_[2] / flat, S_[1] / flat)) * .85 + .15)

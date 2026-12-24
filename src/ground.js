@@ -198,7 +198,7 @@ vec3 lit(vec3 albedo,vec3 n,vec3 p,vec3 site,float shadow,float occlusion,vec3 e
   vec3 sky=mix(bounce*(.5+.9*site.x),skyColor*1.12,.5+.5*n.y)*mix(site.y,1.,.38)*mix(occlusion,1.,.2);
   // Under the trees the sun comes down through the needles, warm and in spots.
   float spot=smoothstep(.50,.66,texture2D(drift,p.xz/11.+p.y*.013).r*.6+texture2D(drift,p.xz/4.3).g*.4);
-  vec3 dapple=sunColor*vec3(.215,.23,.13)*site.z*(1.-site.x)*(.55+1.5*spot*max(n.y,.25))*mix(occlusion,1.,.4);
+  vec3 dapple=sunColor*mix(vec3(.215,.23,.13),vec3(.13,.15,.17),frostland(p.xz))*site.z*(1.-site.x)*(.55+1.5*spot*max(n.y,.25))*mix(occlusion,1.,.4);
   vec3 c=albedo*(sunColor*l*s+sky+dapple);
   vec3 v=normalize(eye-p),h=normalize(v+sunDir);
   float g=mix(180.,9.,rough);
@@ -328,7 +328,7 @@ vec2 runSlope(vec2 p){vec2 g=vec2(runAt(p+vec2(2.,0.))-runAt(p-vec2(2.,0.)),runA
       vec4 mask=here?texture2D(cover,st):vec4(smoothstep(.62,1.05,length(s)),0.,0.,smoothstep(.40,.56,texture2D(farGround,st/5.+.4).g/max(texture2D(farGround,st/5.+.4).r,.01)));
       if(!here){
         float crown=texture2D(drift,P.xz/173.).a-.5,tip=texture2D(drift,P.xz/61.).b-.5,woods=smoothstep(.40,.60,site.z+(texture2D(drift,P.xz/710.).a-.5)*.7+crown*.5+tip*.35);
-        base=mix(base,vec3(.030,.043,.021)*(1.+1.5*crown+1.3*tip),woods);
+        base=mix(base,mix(vec3(.030,.043,.021),vec3(.21,.24,.27),white)*(1.+1.5*crown+1.3*tip),woods);
         n=normalize(n+vec3(texture2D(drift,P.xz/97.).a-.5,0.,texture2D(drift,P.zx/97.).b-.5)*1.5*woods);
         float crag=smoothstep(.80,1.08,length(s)),up=P.y+500.*(texture2D(drift,P.xz/5200.).g-.5);
         base=mix(base,red>.01?mix(vec3(.115,.112,.108),sandstone(P,normalize(vec3(-s.x,1.,-s.y))),red):vec3(.115,.112,.108)*(1.+.8*(texture2D(drift,P.xz/390.).a-.5)),crag*.85*(1.-woods));
@@ -353,7 +353,7 @@ vec2 runSlope(vec2 p){vec2 g=vec2(runAt(p+vec2(2.,0.))-runAt(p-vec2(2.,0.)),runA
         float width=clamp(fwidth(isle),.03,.2);
         scree=mix(scree,smoothstep(.5-width,.5+width,isle)*(1.-rock),smoothstep(0.,.3,rim));
         float bright=clamp(dot(base,vec3(.3,.59,.11))/.13,.6,1.5);
-        base=mix(base,mix(vec3(.112,.118,.046),vec3(.172,.163,.148),scree)*mix(1.,bright,.35),smoothstep(.1,.5,rim)*.85*(1.-rock)*(1.-snow)*(1.-wood)*(1.-red));
+        base=mix(base,mix(vec3(.112,.118,.046),vec3(.172,.163,.148),scree)*mix(1.,bright,.35),smoothstep(.1,.5,rim)*.85*(1.-rock)*(1.-snow)*(1.-wood)*(1.-red)*(1.-white));
       }
       // Blue ice where the wind keeps the glacier clean, frozen water on the walls.
       float blue=here&&white>.01?white*smoothstep(.5-hard,.5+hard,mask.a+grain*.45*fine)*(1.-rock)*(1.-scree):0.;
@@ -370,7 +370,11 @@ vec2 runSlope(vec2 p){vec2 g=vec2(runAt(p+vec2(2.,0.))-runAt(p-vec2(2.,0.)),runA
         tint=mix(tint,c,rock);n=normalize(mix(n,m,rock));
         // Grass holds on where a bed leaves a ledge, below the bare summits.
         float bed=P.y+(.34*P.x+.15*P.z)*(1.-red)+26.*(texture2D(drift,P.xz/610.).r-.5),shelf=smoothstep(.62,.95,sin(bed/6.7)*.5+.5+grain*.55)*smoothstep(.30,.55,flatN.y)*(1.-smoothstep(1650.,2100.,P.y)*(1.-red))*smoothstep(.40,.62,texture2D(drift,P.xz/137.).b);
-        shelf=mix(shelf,smoothstep(.45,.80,sin(bed/6.7)*.35+.4+grain*.6+flatN.y*.45+(n.y-flatN.y)*.8),white);
+        if(white>.01){
+          // Snow lies on ledges of every size, thick and thin, never in even rows.
+          float up=P.y+.22*P.x+.10*P.z,a=texture2D(drift,vec2(up/83.,.41)+P.xz/1900.).g-.5,b=texture2D(drift,vec2(up/23.,.83)+P.xz/700.).b-.5,c=texture2D(drift,P.xz/61.+P.y/97.).r-.5;
+          shelf=mix(shelf,smoothstep(.44,.74,.30+1.5*a+.9*b+1.1*c+grain*.5+flatN.y*.42+(n.y-flatN.y)*.8),white);
+        }
         base=mix(base,mix(vec3(.074,.092,.034)*(1.+grain),vec3(.60,.65,.72),white),shelf*rock*mix(mix(.85,.62,red),.96,white));tint=mix(tint,vec3(1.),shelf*rock*white*.8);n=normalize(mix(n,vec3(0.,1.,0.),shelf*rock*.35));ao=mix(ao,.52+.85*cavity,rock);rough=mix(rough,.72,rock);
       }
       if(blue>.01){
@@ -406,7 +410,7 @@ vec2 runSlope(vec2 p){vec2 g=vec2(runAt(p+vec2(2.,0.))-runAt(p-vec2(2.,0.)),runA
           float deep=1.;
           if(white>.01){
             // Fresh and soft: long wind-blown shapes instead of old summer dimples.
-            g=mix(g,vec3(1.)*(1.+.10*cup+.10*ridge),white);deep=mix(1.,.42,white);
+            float blown=texture2D(drift,mat2(.94,.34,-.34,.94)*P.xz*vec2(1.,.21)/57.).a-.5;g=mix(g,vec3(1.+.16*cup+.17*ridge+.26*blown)*mix(vec3(1.),vec3(.93,.97,1.03),smoothstep(0.,-.2,blown)),white);deep=mix(1.,.62,white);
             float off=here?runAt(P.xz):99.,on=white*(1.-smoothstep(13.3,14.3,abs(off)));
             if(on>.01){
               // Combed by the groomer, in passes five metres wide, and cut up by skis.
@@ -433,9 +437,10 @@ vec2 runSlope(vec2 p){vec2 g=vec2(runAt(p+vec2(2.,0.))-runAt(p-vec2(2.,0.)),runA
       if(here){
         float a=texture2D(drift,P.xz/47.).a-.5,b=texture2D(drift,P.xz/13.).b-.5,h=texture2D(drift,P.xz/260.).g-.5,open=max(turf,scree);
         vec3 dry=vec3(1.20,1.02,.80),lush=vec3(.78,.94,.78);
-        base*=mix(vec3(1.),mix(lush,dry,smoothstep(-.25,.25,a+h*.8+b*.4))*(1.+.42*b+.26*a),open*.85*(1.-red*(1.-turf)));base*=1.+red*(1.-turf)*(.20*b+.16*a);
+        base*=mix(vec3(1.),mix(lush,dry,smoothstep(-.25,.25,a+h*.8+b*.4))*(1.+.42*b+.26*a),open*.85*(1.-red*(1.-turf))*(1.-white));base*=1.+red*(1.-turf)*(.20*b+.16*a);
         base=mix(base,vec3(dot(base,vec3(.3,.59,.11))),turf*.14);
-        base=mix(base,min(base,vec3(.60,.63,.68)),snow);
+        base=mix(base,min(base,mix(vec3(.60,.63,.68),vec3(.53,.57,.63),white)),snow);
+        base=mix(base,vec3(dot(base,vec3(.33)))*vec3(.98,1.,1.03),scree*white*.85);
         base=mix(base,base*vec3(.80,.90,1.),blue*.5);
         float hang=smoothstep(.34,.52,length(s))*(1.-smoothstep(.80,1.0,length(s)));
         float path=abs(fract(P.y/2.1+4.2*(texture2D(drift,P.xz/113.).r-.5)+.9*b)-.5)*2.;
