@@ -71,7 +71,25 @@ def hole(P, cx, cy, rx, ry, flare=.10):
 def lintel(P, cx, cy, rx, ry, r):
     """A guaranteed band of sound rock around an opening, so frost cannot cut the arch."""
     x, y, z = P.T; a = np.arctan2(np.maximum(y - cy, -ry * .8) / ry, (x - cx) / rx); e = np.sqrt(((x - cx) - rx * np.cos(a)) ** 2 + ((y - cy) - ry * np.sin(a)) ** 2 + (z * .8) ** 2); return (e - r * (1 + .30 * value3(P, 9, 77, 2))) * .8
-CORE = dict(grand=(1, 14, 18.6, 23.4, 3.6), mid=(2.5, 9, 11.6, 14.6, 2.7), eye=(-2, 8.4, 7.9, 9.3, 2.2), gate=(0, 12, 15.4, 19.6, 3.4), twin=(-17.5, 11.5, 14.4, 18.4, 3.2))
+def wind(d, P, seed, rough=1.0):
+    """Sandstone: level beds, hard ones standing out, everything else blown round."""
+    y = P[:, 1] + 1.1 * value3(P, 21, seed + 30, 2); Y = np.stack([y, y * 0 + seed, y * 0], 1).astype(np.float32); bed = value3(Y, 4.6, seed + 31, 1) + .8 * value3(Y, 1.7, seed + 32, 2) + .35 * value3(Y, .7, seed + 33, 1)
+    crack, step = joints(P, 9.5, 11.0, seed + 5); d = d + rough * (1.5 * value3(P, 15, seed + 34, 2) + .75 * bed + .7 * step + .45 * (1 - ss(0, .35, crack)))
+    return d + rough * (.35 * value3(P, 3.1, seed + 35, 2) + .10 * value3(P, 1.0, seed + 36, 1))
+def bow(P, rx, ry, thick, foot, z_lean=0.):
+    """A free-standing arch: a bent bar that thickens towards its feet."""
+    x, y, z = P.T; z = z - z_lean * np.maximum(y, 0); a = np.arctan2(np.maximum(y, 0) / ry, x / rx)
+    for _ in range(3): c, q = np.cos(a), np.sin(a); a = np.clip(a + ((x - rx * c) * -rx * q + (y - ry * q) * ry * c) / (rx * rx * q * q + ry * ry * c * c + 1e-3) * .7, 0, np.pi)
+    k = 1 - np.sin(a); return np.sqrt((x - rx * np.cos(a)) ** 2 + (np.minimum(y - ry * np.sin(a), np.where(y < 0, 0, 1e9))) ** 2 + (z * 1.15) ** 2) - (thick + (foot - thick) * k ** 1.5)
+def post(P, prof, x0=0., z0=0., wob=.0, seed=1):
+    """A column with the outline (height, radius)."""
+    x, y, z = P.T; h = np.array(prof, float); q = value3(np.stack([y, y * 0 + seed, y * 0], 1).astype(np.float32), 9, seed + 70, 2) * wob
+    r = np.interp(y, h[:, 0], h[:, 1]); return np.maximum((np.sqrt((x - x0 - q) ** 2 + (z - z0 + q * .6) ** 2) - r) * .8, y - h[-1, 0])
+def cap(P, x0, y0, z0, r, h, seed, k=4.0):
+    """A block of harder rock left on top: flat, squarish and worn."""
+    x, y, z = (P - np.array([x0, y0, z0], np.float32)).T; w = 1 + .30 * value3(P, r * 1.5, seed + 80, 2); y = y + .12 * x
+    return ((np.abs(x) / r) ** k + (np.abs(z) / (r * .84)) ** k + (np.abs(y) / h) ** 2.6 + 1e-6) ** (1 / k) * r * w * .8 - r * .8
+CORE = dict(delicate=(0, 0, 9.6, 20.5, 1.7), window=(-3, 17, 16.6, 13.6, 3.6), grand=(1, 14, 18.6, 23.4, 3.6), mid=(2.5, 9, 11.6, 14.6, 2.7), eye=(-2, 8.4, 7.9, 9.3, 2.2), gate=(0, 12, 15.4, 19.6, 3.4), twin=(-17.5, 11.5, 14.4, 18.4, 3.2))
 CORE2 = dict(twin=(17, 8.6, 9.6, 12.6, 2.6))
 def buttress(P, x0, r, h, z0=0):
     x, y, z = P.T; return (np.sqrt((x - x0) ** 2 + (z - z0) ** 2) - r * np.clip(1.15 - y / h, .05, 1.8)) * .85
@@ -92,13 +110,21 @@ SHAPES = dict(
     crag=((-15, 15), (-11, 16), (-10, 10), .27, lambda P: keel(P, smin(slab(P, 19, 10.5, 11, 6, .10, 3, 7), buttress(P, -4, 5.4, 12.5, 1.5), 3), 11.5, 8)),
     ledge=((-20, 20), (-9, 14), (-10, 10), .29, lambda P: keel(P, smin(slab(P, 30, 6.2, 12, 7.5, .20, 2, 8), buttress(P, 7, 4.8, 8.5, 1), 3), 17, 6.5)),
     face=((-14, 14), (-13, 25), (-10, 10), .30, lambda P: keel(P, smin(slab(P, 17, 18.5, 11, 6.5, .06, 4, 9), buttress(P, 3.5, 5.4, 21.5, -1), 3), 10.5, 10)),
+    # Red Rim, worn by wind instead of frost.
+    delicate=((-19, 19), (-10, 27), (-11, 11), .30, lambda P: smin(smin(bow(P, 9.6, 20.5, 2.5, 4.6, .04), post(P, [(-12, 7.5), (0, 5.4), (4, 3.2), (8, .1), (9, .0)], -10.2, 0), 2.5), post(P, [(-12, 7.0), (0, 5.0), (3, 3.0), (6, .1), (7, .0)], 10.0, .5), 2.5)),
+    window=((-58, 58), (-14, 50), (-19, 19), .46, lambda P: smax(smin(smin(slab(P, 98, 43, 19, 9, .02, 1.2, 8), buttress(P, -38, 13, 34, 2), 7), buttress(P, 36, 14, 30, -2), 7), -hole(P, -3, 16.0, 14.8, 12.5, .05), 4)),
+    hoodoo=((-10, 10), (-9, 30), (-10, 10), .26, lambda P: smin(post(P, [(-9, 8.5), (0, 6.2), (4, 4.9), (5, 4.3), (10, 3.7), (11, 3.1), (16, 2.8), (19, 2.2), (21.4, 1.9), (22, 1.9)], 0, 0, .9, 3), cap(P, .3, 23.8, 0, 4.6, 2.5, 4), .8)),
+    trio=((-19, 19), (-9, 29), (-12, 12), .30, lambda P: smin(smin(smin(smin(post(P, [(-9, 8), (0, 6), (6, 3.8), (13, 2.8), (17.5, 2.0), (18.2, 2.0)], -7.5, -1, .8, 4), cap(P, -7.2, 20.2, -1, 4.2, 2.4, 5), .8), smin(post(P, [(-9, 7), (0, 5), (5, 3.4), (10, 2.4), (12.4, 2.1), (12.8, 2.1)], 3.4, 2.5, .7, 5), cap(P, 3.4, 14.5, 2.5, 3.7, 2.1, 6), .8), 2), smin(post(P, [(-9, 6.5), (0, 4.6), (4, 3.1), (7.4, 2.2), (8.6, 2.0), (9, 2.0)], 12, -1.5, .6, 6), cap(P, 12, 10.6, -1.5, 3.3, 2.0, 7), .8), 2), np.maximum(np.sqrt((P[:, 0] / 17) ** 2 + (P[:, 2] / 9.5) ** 2 + (np.minimum(P[:, 1] + 3, 0) / 9) ** 2 + (np.maximum(P[:, 1] + 3, 0) / 5) ** 2) - 1, -9) * 5, 2.5)),
+    balanced=((-14, 14), (-10, 34), (-13, 13), .30, lambda P: smin(post(P, [(-10, 12), (0, 9.2), (4, 7.2), (5, 6.2), (10, 4.8), (11, 4.2), (16, 3.1), (18.4, 2.4), (19.6, 2.2)], 0, 0, .6, 7), cap(P, .8, 25.2, 0, 8.2, 6.4, 8, 3.2), .9)),
+    blade=((-40, 40), (-12, 36), (-10, 10), .36, lambda P: slab(P, 66, 30, 11, 5.5, .02, 2.2, 12)),
     fin=((-26, 26), (-12, 30), (-11, 11), .32, lambda P: smin(slab(P, 40, 22, 9, 2.4, .16, 6, 6), buttress(P, -11, 6, 15, 1), 4)),
 )
+RED = ('delicate', 'window', 'hoodoo', 'trio', 'balanced', 'blade')
 def sculpt(name):
     from skimage.measure import marching_cubes; from scipy.ndimage import gaussian_filter
     bx, by, bz, v, fn = SHAPES[name]; ax = [np.arange(a, b + v, v, dtype=np.float32) for a, b in (bx, by, bz)]; sh = tuple(len(a) for a in ax)
-    P = np.stack(np.meshgrid(*ax, indexing='ij'), -1).reshape(-1, 3); seed = 11 + list(SHAPES).index(name) * 17
-    d = np.concatenate([weather(fn(p).astype(np.float32), p, seed, .8 if name == 'eye' else 1.0) for p in np.array_split(P, max(1, len(P) // 700000))]).reshape(sh)
+    P = np.stack(np.meshgrid(*ax, indexing='ij'), -1).reshape(-1, 3); seed = 11 + ([n for n in SHAPES if n not in RED] + list(RED)).index(name) * 17
+    d = np.concatenate([(wind if name in RED else weather)(fn(p).astype(np.float32), p, seed, dict(eye=.8, delicate=.62, hoodoo=.55, trio=.5, balanced=.7).get(name, 1.0)) for p in np.array_split(P, max(1, len(P) // 700000))]).reshape(sh)
     if name in ('crag', 'ledge', 'face'): d[:, :2] = np.maximum(d[:, :2], .3)
     # Rock that would run past the block it is cut from rounds off just inside, never flat.
     X, Y, Z = (np.abs(q) for q in np.meshgrid(*ax, indexing='ij')); wall = np.minimum(bz[1] - Z, by[1] - np.meshgrid(*ax, indexing='ij')[1])
@@ -168,7 +194,7 @@ def pack():
         ao = np.zeros(len(V))
         for t in (.6, 1.4, 3.2, 6.5): p = ((V + nor * t) - o) / s; ao += np.clip(mc(d, p.T, order=1, mode='nearest') / t + .12, 0, 1)
         k = max(1, int(round(.95 / s))); lo = d[::k, ::k, ::k]; vol = np.clip(np.round(lo * 40), -127, 127)
-        tris = dict(grand=54000, twin=54000, mid=38000, eye=30000, gate=46000, bridge=40000, spire=13000, fin=13000, crag=9000, ledge=9000, face=10000)[name]; add(name, V, F, nor, .30 + .70 * ao / 4, (tris, tris // 7, tris // 40), (vol, o, s * k))
+        tris = dict(grand=54000, twin=54000, mid=38000, eye=30000, gate=46000, bridge=40000, spire=13000, fin=13000, crag=9000, ledge=9000, face=10000, delicate=20000, window=44000, hoodoo=10000, trio=16000, balanced=11000, blade=20000)[name]; add(name, V, F, nor, .30 + .70 * ao / 4, (tris, tris // 7, tris // 40), (vol, o, s * k))
     for name, file, part, front, lv in SCANS:
         V, F = scan(file, part); c = np.array([(V[:, 0].min() + V[:, 0].max()) / 2, V[:, 1].min(), V[:, 2].min() if front else (V[:, 2].min() + V[:, 2].max()) / 2]); V = V - c; nor = vertex_normals(V, F)
         # A height field from the front, or from above, is enough to touch.
@@ -216,6 +242,23 @@ def pack():
         # Windows in the crest face the launch, so a brave line leads through them into the next valley.
         if n in CORE: x, z, a = fly(n, x, z, np.arctan2(x, z), sc, (0,)); stand(n, x, z, a, sc, 3)
         else: stand(n, x, z, a + turn - 1.5708, sc, 9)
+    # --- Red Rim ---
+    river = curve([(a, b, 0) for a, b, _ in json.load(open('public/world/places.json'))['river']], 2.0); home = len(out)
+    for n, x, z, a, sc in red_arches: x, z, a = fly(n, x, z, a, sc, (0, .25)); stand(n, x, z, a, sc, 3)
+    for n, z, sc, sink in red_river:
+        i = int(np.argmin(np.abs(river[:, 1] - z))); d = river[i + 12, :2] - river[i - 12, :2]; d /= np.linalg.norm(d); a = np.arctan2(d[0], d[1]); x, z = river[i, :2]; c, s = np.cos(a), np.sin(a)
+        if n == 'bridge': rim = np.mean([sorted(ground(x + c * w * k * sc, z - s * w * k * sc) for w in (38, 46, 54))[1] for k in (-1, 1)]); print('  bridge deck', rim - ground(x, z), 'm over the river'); stand(n, x, z, a, sc, 0, rim - 3)
+        else: flip = 1 - 2 * (sum(q[0] == n for q in out) % 2); x0 = CORE[n][0] * flip * sc; stand(n, x - c * x0, z + s * x0, a, sc, 0, ground(x, z) - sink)
+    for n, x, z, a, sc, sink in red_rocks: stand(n, x, z, a, sc, sink)
+    # The Choir: hoodoos by the dozen on the ledges under the headwall.
+    rng = np.random.default_rng(8); made = 0
+    while made < 34:
+        x, z = rng.uniform(2480, 3760), rng.uniform(-60, 640)
+        if min((x - q[1]) ** 2 + (z - q[3]) ** 2 for q in out) < 34 ** 2 or np.hypot(river[:, 0] - x, river[:, 1] - z).min() < 40: continue
+        g = [ground(x + a, z + b) for a, b in ((-9, 0), (9, 0), (0, -9), (0, 9))]
+        if max(g) - min(g) > 13: continue
+        stand(('hoodoo', 'hoodoo', 'trio')[made % 3], x, z, rng.uniform(0, 6.28), float(np.round(rng.uniform(.65, 1.35), 2)), 4); made += 1
+    print('red rocks', len(out) - home)
     # Scanned crags dress the steep ground close to the route.
     rng = np.random.default_rng(3); gy, gx = np.gradient(H, cell); sl = np.hypot(gx, gy); D = np.load('/tmp/mt/maps.npz'); dp, dg = D['dp'], D['dg']; trail = D['trail']
     X, Z = np.meshgrid(X0 + (np.arange(N) + .5) * cell, Z0 + (np.arange(N) + .5) * cell); clad = []

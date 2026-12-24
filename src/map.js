@@ -2,7 +2,7 @@ import * as T from 'three'
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js'
 import { SPAN, X0, Z0, clamp } from './world.js'
 import { surveyGLSL } from './ground.js'
-import { uniforms as air } from './air.js'
+import { redGLSL, uniforms as air } from './air.js'
 
 // A map of the mountain, drawn from the survey itself: ground colour, relief
 // lit from the north-west as maps are, contour lines, water. North (-z) is up.
@@ -38,7 +38,7 @@ export class MountainMap {
           pin: { value: new T.Vector4() },
         },
         vertexShader: 'void main(){gl_Position=vec4(position.xy,0.,1.);}',
-        fragmentShader: `${surveyGLSL}
+        fragmentShader: `${surveyGLSL}${redGLSL}
           uniform sampler2D ground,farGround,cover,slopes,farSlopes;uniform vec4 view,pin;uniform vec2 size;
           float line(float h,float every,float wide){float v=h/every,w=fwidth(v);return (1.-smoothstep(wide*.5*w,(wide*.5+1.)*w,abs(fract(v-.5)-.5)))*(1.-smoothstep(.22,.5,w));}
           void main(){
@@ -55,10 +55,10 @@ export class MountainMap {
             vec3 n=normalize(vec3(-s.x,1.,-s.y));
             float sun=dot(n,normalize(vec3(-.66,.72,-.66)));
             float l=dot(c,vec3(.3,.6,.1));
-            c=mix(vec3(l),c,1.35)*1.9;
+            float red=redland(p);c=mix(vec3(l),c,mix(1.35,1.15,red))*mix(1.9,1.35,red);
             c=mix(c,vec3(.13,.26,.10)*(.8+1.4*l),wood*.55);
-            c=mix(c,vec3(.52,.49,.45),smoothstep(.75,1.9,steep)*.6);
-            c=mix(c,vec3(.80,.82,.84),smoothstep(1300.,3000.,h)*.32);
+            c=mix(c,mix(vec3(.52,.49,.45),vec3(.50,.20,.10),red),smoothstep(.75,1.9,steep)*.6);
+            c=mix(c,vec3(.80,.82,.84),smoothstep(1300.,3000.,h)*.32*(1.-red));
             c*=.20+1.05*smoothstep(-.35,1.,sun)+.22*smoothstep(.75,1.,sun);
             if(view.z>2.){
               // The big shapes, from further apart, so that ridges read as ridges.
@@ -225,7 +225,7 @@ export class MountainMap {
     this.ruler ??= this.el.querySelector('#ruler')
     this.lines.setAttribute('viewBox', [x0, z0, w * this.scale, h * this.scale].map((v) => v.toFixed(1)).join(' '))
     this.el.classList.toggle('close', this.span < 2600)
-    this.el.classList.toggle('wide', this.span > 6200)
+    this.el.classList.toggle('wide', this.span > 7400)
     const long = [50, 100, 200, 500, 1000, 2000].find((m) => m / this.scale > 56) ?? 2000
     this.ruler.firstElementChild.style.width = long / this.scale + 'px'
     this.ruler.lastElementChild.textContent = long < 1000 ? long + ' m' : long / 1000 + ' km'

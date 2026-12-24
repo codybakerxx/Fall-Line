@@ -20,7 +20,8 @@ The other three starts are ready in the menu: **Ridge hut**, **Lift station** an
 - **Land on your feet.** Pull back just before the ground for a smooth landing. He runs it off, hauls in the canopy, packs it and walks on. Come in too fast, or turning hard, and it is a crash.
 - **Hit the target.** The rings by the village pay 100, 80, 60, 40, 20 and 10 points from the middle out. He packs the parachute, then the points come up.
 - **Walk around.** After landing, explore the village and the shore.
-- **Start anywhere.** Open the map from the title screen, the pause menu, the button at the top or with M. Drag, pinch or scroll to zoom from the whole mountain down to single houses. Tap to put down a pin, then stand there or drop in from 300, 800 or 2,000 m above it. Ten marked starts cover cliffs, places on foot and a jump from a plane.
+- **Fly the red country.** East of the ridge the mountain turns to sandstone: a rim half a kilometre sheer, a river canyon with falls and turquoise pools, buttes, hoodoos, slender arches and a slot canyon. It has its own landing target on a river bar and its own checkpoint run.
+- **Start anywhere.** Open the map from the title screen, the pause menu, the button at the top or with M. Drag, pinch or scroll to zoom from the whole mountain down to single houses. Tap to put down a pin, then stand there or drop in from 300, 800 or 2,000 m above it. Seventeen marked starts cover cliffs, places on foot and jumps from a plane.
 - **Go into the houses.** Every home in the valley and the hut on the ridge has a front door. Tap it, or press the button. Downstairs a fire is burning, upstairs a door leads out to a balcony that looks up at the mountain, and no two households care about the same things.
 - **Ride the gondola.** Walk up the ramp of a station and into an open cabin, or press the button. Look out of the windows, get off at any platform, skip ahead, or jump out halfway.
 
@@ -84,8 +85,15 @@ On a keyboard, press **V** from pause or results. Use **Space** to play or pause
 | West wall | 1,791 m | 350 m straight off the ridge |
 | Forest edge | 1,385 m | Out over the trees |
 | Last cliff | 726 m | A short flight to the village |
-| East wall | 1,816 m | Over the valley to the east |
+| East wall | 1,816 m | Looks out over the red country |
 | Cloud drop | 4,500 m | Out of a plane above the summit |
+| Red Rim | 1,950 m | The rim of the canyon country, 500 m sheer |
+| Canyon edge | 1,000 m | Off the bench and down to the river |
+| Butte top | 1,081 m | A quick jump from a table of rock |
+| River bar | 528 m | On foot by the water, next to the second landing target |
+| Mesa flats | 806 m | On foot between the buttes |
+| The Choir | 1,141 m | On foot among the hoodoos below the rim |
+| Red sky | 3,450 m | Out of a plane above the rim |
 
 The place, its names, the flight model and the landing field are inventions. **Never use this game to train for a real jump or plan a route.**
 

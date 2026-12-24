@@ -76,7 +76,7 @@ export function readStone(bytes, table) {
   }
   // Formations with a way through. A pilot threads one by crossing its
   // middle plane with rock overhead and rock on both sides.
-  const holes = { grand: 'Great arch', twin: 'Twin arch', mid: 'Arch', eye: 'Needle\u2019s eye', gate: 'The Gate', bridge: 'Rock bridge' }
+  const holes = { grand: 'Great arch', twin: 'Twin arch', mid: 'Arch', eye: 'Needle\u2019s eye', gate: 'The Gate', bridge: 'Rock bridge', window: 'Rock window', delicate: 'Slender arch' }
   const arches = all.filter((o) => holes[o.shape.name]).map((o) => ((o.label = holes[o.shape.name]), o))
   const a = new T.Vector3(),
     b = new T.Vector3()

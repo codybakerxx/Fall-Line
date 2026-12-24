@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js'
 import { targetGLSL } from './target.js'
-import { SPAN, X0, Z0, CELLS, FAR_CELLS, MICRO, MICRO_CELL, micro, field } from './world.js'
+import { SPAN, X0, Z0, CELLS, FAR_CELLS, MICRO, MICRO_CELL, micro } from './world.js'
 import { uniforms as air, glsl as airGLSL } from './air.js'
 
 // Continuous level of detail. A quadtree of one shared grid is drawn in a
@@ -357,7 +357,7 @@ export function addGround(scene, renderer, world, maps, shadows) {
         if(sand>.01){
           // Wind ripples in the drifts, a crust of grit and pebbles between them.
           vec2 q=mat2(.61,.79,-.79,.61)*P.xz;float drifted=smoothstep(.42,.62,texture2D(drift,P.xz/83.).g+.3*(texture2D(drift,P.xz/19.).a-.5));
-          vec3 g=mix(tone(6.,P.xz/5.3)*mix(vec3(1.),tone(4.,q/19.),.55),mix(vec3(1.),tone(7.,q/6.),.6),drifted);g=mix(vec3(1.),g,.72);
+          vec3 g=mix(tone(6.,P.xz/5.3)*mix(vec3(1.),tone(4.,q/19.),.55),mix(vec3(1.),tone(7.,q/6.),.6),drifted);g=mix(vec3(1.),mix(vec3(dot(g,vec3(.3,.59,.11))),g,.28)*vec3(1.05,.99,.95),.62);
           float t=1.-smoothstep(260.,900.,dist);g*=mix(1.,clamp(1.+1.1*(dot(tone(4.,q/41.),vec3(.33))-1.),.55,1.5),t*.8);
           float wave=sin(dot(q,vec2(5.3,.9))+5.*texture2D(drift,q/7.).r+3.*texture2D(drift,q/1.9).g)*drifted*(1.-smoothstep(14.,45.,dist));
           c+=sand*g*(1.+.10*wave);b+=sand*(mix(bump(6.,P.xz/5.3),bump(7.,q/6.)*.5,drifted)*.9+vec3(.16*wave,0.,0.));}
@@ -392,7 +392,7 @@ export function addGround(scene, renderer, world, maps, shadows) {
         vec3 b=bump(6.,P.xz/2.6);n=normalize(mix(n,normalize(flatN+vec3(b.x,0.,b.y)*.8),f));
       }
       // The landing target is chalked onto the grass.
-      if(here&&dist<3200.){float e=max(fwidth(length(P.xz-vec2(${field.x}.,${field.z}.))),.04)+.10*abs(grain);
+      if(here&&dist<3200.){float e=max(fwidth(length(toField(P.xz))),.04)+.10*abs(grain);
         vec4 mark=target(P.xz,e);float worn=mark.a*(.80+.20*smoothstep(-.25,.1,grain));
         base=mix(base,mark.rgb,worn);turf*=1.-worn;}
       vec3 albedo=base*tint;

@@ -1,4 +1,4 @@
-import { field, starts } from './world.js'
+import { goalOf, starts } from './world.js'
 
 // Picking a place on the map: where he can stand near it, which way he faces.
 const { hypot, sin, cos, atan2, PI } = Math
@@ -10,6 +10,7 @@ export function downhill(world, x, z, e = 30) {
   const h = (a, b) => Math.max(0, world.height(a, b)),
     gx = h(x + e, z) - h(x - e, z),
     gz = h(x, z + e) - h(x, z - e)
+  const field = goalOf({ x, z })
   return hypot(gx, gz) < 0.4 ? atan2(field.x - x, z - field.z) : atan2(-gx, gz)
 }
 // The nearest dry, open, fairly level ground, or null. `level` finds floors

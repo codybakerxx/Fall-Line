@@ -390,6 +390,39 @@ const scenes = {
     await g.shot('dropping in')
     assert.equal(s.phase, 'air')
   },
+  // Off Red Rim, down the canyon and over the falls, then a walk by the river.
+  async canyon(g) {
+    await g.page.goto(g.url.replace(/site=\d+/, 'site=10'))
+    await g.page.waitForFunction(() => window.fallLineTest, null, { timeout: 180000 })
+    await g.takeoff()
+    await g.run(3)
+    await g.shot('off the rim')
+    await g.follow([[3130, 350, 330], [3010, -60, 290], [2830, -450, 215], [2716, -905, 100], [2790, -1100, 110], [2850, -1220, 90], [2900, -1390, 90], [2985, -1700, 60], [2885, -1905, 60]])
+    await g.fly(16)
+    await g.shot('under the rim')
+    await g.fly(33)
+    await g.shot('into the canyon')
+    let s = await g.fly(90, (s) => s.z < -1270)
+    await g.shot('over the falls')
+    assert.equal(s.phase, 'air', s.reason)
+    await g.action()
+    s = await g.run(5)
+    await g.shot('canopy')
+    const to = async (x, z, tx, tz, label) => {
+      await g.page.evaluate(([x, z, tx, tz]) => {
+        const yaw = Math.atan2(tx - x, z - tz)
+        fallLineTest.race ?? 0
+        fallLineTest.move({ x, z, y: fallLineTest.height(x, z) + 0.96, yaw, rig: yaw, speed: 0, mode: 'walk', f: null, touch: null, exploring: true, roaming: true })
+      }, [x, z, tx, tz])
+      await g.run(0.3)
+      await g.shot(label)
+    }
+    await to(2905, -1800, 2885, -1905, 'river bar')
+    await to(2764, -2446, 2742, -2300, 'the pools')
+    await to(3480, -2260, 3610, -1985, 'mesa flats')
+    await to(3110, -3207, 3300, -3125, 'slot canyon')
+    await to(3015, 327, 3300, 300, 'the choir')
+  },
   // Land short of the target, pack the parachute and walk on.
   async landing(g) {
     await g.takeoff()

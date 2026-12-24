@@ -21,7 +21,14 @@ export const SUN = [0.6545, 0.6595, -0.3697]
 // anywhere on the ground, `air` ones that many metres above it. The first is
 // the main exit. Links and saved distances count on the order, so new ones go
 // at the end.
-export const field = { x: 255, z: -4640, level: 13 }
+// Landing fields: by the village, and on a river bar in the red country.
+export const fields = [
+  { x: 255, z: -4640, level: 13, name: 'Landing target' },
+  { x: 2885, z: -1905, level: 523.5, name: 'River bar target' },
+]
+export const field = fields[0]
+// Which one a start leads to.
+export const goalOf = (start) => fields[start.goal ?? (redland(start.x, start.z) > 0.5 ? 1 : 0)]
 export const starts = [
   { name: 'Storegg', route: 'Summit cliff · 5 km run to the fjord', x: 0, z: 13, yaw: 0, altitude: 2400 },
   { name: 'Ridge hut', route: 'On foot · alpine meadows', x: -238, z: -1026, yaw: -0.5, foot: true },
@@ -31,12 +38,18 @@ export const starts = [
   { name: 'West wall', route: 'Straight off the ridge, 350 m sheer', x: -817.1, z: -1538.2, yaw: 4.974, altitude: 1791 },
   { name: 'Forest edge', route: 'Out over the trees', x: -965.8, z: -2551.3, yaw: 4.974, altitude: 1385 },
   { name: 'Last cliff', route: 'Short and quick, close to the village', x: -569.2, z: -3783.2, yaw: 5.498, altitude: 726 },
-  { name: 'East wall', route: 'Over the quiet valley to the east', x: 1130.7, z: -1010.3, yaw: 0.524, altitude: 1816 },
+  { name: 'East wall', route: 'Looks out over the red country', x: 1130.7, z: -1010.3, yaw: 0.524, altitude: 1816 },
   { name: 'Cloud drop', route: 'Out of a plane, 1,800 m over the summit', x: 0, z: 500, yaw: 0, air: 1800 },
+  { name: 'Red Rim', route: 'Half a kilometre sheer, then the canyon', x: 3168, z: 991.3, yaw: 0.262, altitude: 1950 },
+  { name: 'Canyon edge', route: 'Off the bench and down to the river', x: 3222.8, z: -1295.2, yaw: 5.76, altitude: 1000 },
+  { name: 'Butte top', route: 'A quick one. Open early', x: 3578.6, z: -2035.5, yaw: 5.76, altitude: 1081, short: true },
+  { name: 'River bar', route: 'By the water, under the canyon walls', x: 2905, z: -1800, yaw: -0.2, foot: true },
+  { name: 'Mesa flats', route: 'Desert floor between the buttes', x: 3480, z: -2260, yaw: 0.7, foot: true },
+  { name: 'The Choir', route: 'A crowd of hoodoos below the rim', x: 3015, z: 327, yaw: 2.6, foot: true },
+  { name: 'Red sky', route: 'Out of a plane, 1,500 m over the rim', x: 3130, z: 1250, yaw: 0, air: 1500 },
 ]
 // The other faces of the same mountain. Not built yet.
 export const sections = [
-  { name: 'Red Rim', place: 'Arizona-style canyon country' },
   { name: 'Fourteener', place: 'Colorado high Rockies' },
   { name: 'North Icefall', place: 'Glacier and seracs' },
 ]

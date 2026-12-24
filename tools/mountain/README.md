@@ -12,7 +12,9 @@ The mountain is baked once on a computer and shipped as files in `public/world/`
 | Places | `python3 tools/mountain/places.py` | Lift, trails with jumps, houses, stream |
 | Lift | `node tools/mountain/lift.mjs`, after Plants and Pack | Places the gondola's towers so that cabins clear the ground and the trees |
 | Plants | `python3 tools/mountain/plants.py` | 306,000 trees and 7,800 boulders |
+| Red Rim | `python3 tools/mountain/redrock.py all` | Turns the east side into canyon country: shape, ground, light, trees, river. Changes nothing west of `redland()`. Run Rock again afterwards |
 | Pack | `python3 tools/mountain/pack.py` | Writes the maps above into `public/world/` |
+| Houses | `node tools/mountain/homes.mjs --write` | Moves houses off ground too steep to walk up to |
 | Surfaces | `python3 tools/mountain/textures.py` | Close-up textures and the sky |
 | Trees | `python3 tools/mountain/branches.py`, then `foliage.py -- boughs`, `-- trees` and `-- pack` | Tree photographs from 64 directions and the close models |
 
