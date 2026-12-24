@@ -143,25 +143,26 @@ function ocotillo(b) {
   }
 }
 // A rounded bush: leaves over a dome of twigs, with or without flowers.
-function mound(b, seed, leaf, flower, wide, tall, n = 190) {
+function mound(b, seed, leaf, flower, wide, tall, n) {
   const r = rng(seed)
   for (let i = 0; i < n; i++) {
     const a = i * 2.39996,
       k = (i + 0.5) / n,
       up = Math.asin(1 - k * 0.98),
-      q = 0.72 + 0.34 * r(),
+      // Most leaves are outside, but the inside is not hollow.
+      q = i % 4 ? 0.76 + 0.3 * r() : 0.3 + 0.4 * r(),
       p = [cos(a) * cos(up) * wide * q, 0.04 + sin(up) * tall * q, sin(a) * cos(up) * wide * q],
       c = a + (r() - 0.5) * 2,
-      l = 0.085 * (0.7 + 0.6 * r()) * (1 + wide) * sqrt(190 / n),
+      l = 0.062 * (0.7 + 0.6 * r()) * (1 + wide) * sqrt(300 / n),
       w = l * 0.42,
       e = [p[0] + cos(c) * l * 0.8, p[1] + l * (0.2 + 0.6 * r()), p[2] + sin(c) * l * 0.8],
       m = p.map((v, j) => (v + e[j]) / 2),
       f = [p, [m[0] - sin(c) * w, m[1], m[2] + cos(c) * w], e, [m[0] + sin(c) * w, m[1], m[2] - cos(c) * w]]
     b.face(f, leaf, CLOTH)
     b.face([...f].reverse(), leaf, CLOTH)
-    if (flower && i % 3 === 0 && k < 0.8) bloom(b, e[0] * 1.04, e[1] + 0.03, e[2] * 1.04, (0.045 + 0.03 * wide) * sqrt(190 / n), flower)
+    if (flower && i % 3 === 0 && k < 0.8) bloom(b, e[0] * 1.04, e[1] + 0.03, e[2] * 1.04, (0.03 + 0.022 * wide) * sqrt(300 / n), flower)
   }
-  for (let i = 0; i < 5; i++) b.tube([0, -0.05, 0], [wide * 0.6 * cos(i * 1.3), tall * 0.6, wide * 0.6 * sin(i * 1.3)], 0.02, 0.01, wood[1], CLOTH, 4)
+  for (let i = 0; i < 5; i++) b.tube([0, -0.05, 0], [wide * 0.4 * cos(i * 1.3), tall * 0.5, wide * 0.4 * sin(i * 1.3)], 0.016, 0.006, wood[1], CLOTH, 4)
 }
 function fern(b, seed) {
   const r = rng(seed)
@@ -190,15 +191,15 @@ function fern(b, seed) {
 function spikes(b, color, seed) {
   const r = rng(seed)
   blades(b, 9, 0.3, 0.02, [0.3, 1.2], hex(0x6a8440), seed)
-  for (let i = 0; i < 8; i++) {
+  for (let i = 0; i < 12; i++) {
     const a = i * 2.39996,
-      out = 0.05 + 0.17 * sqrt(i / 8),
-      h = 0.34 + 0.24 * r(),
+      out = 0.05 + 0.24 * sqrt(i / 12),
+      h = 0.3 + 0.24 * r(),
       x = cos(a) * out,
       z = sin(a) * out
     b.tube([x * 0.5, 0, z * 0.5], [x, h, z], 0.006, 0.004, hex(0x6a8440), CLOTH, 3)
-    b.tube([x, h - 0.19, z], [x, h - 0.08, z], 0.022, 0.026, color, CLOTH, 5)
-    b.tube([x, h - 0.08, z], [x * 1.02, h + 0.05, z * 1.02], 0.026, 0.004, color, CLOTH, 5)
+    b.tube([x, h - 0.2, z], [x, h - 0.1, z], 0.013, 0.018, color, CLOTH, 5)
+    b.tube([x, h - 0.1, z], [x * 1.02, h + 0.06, z * 1.02], 0.018, 0.003, color, CLOTH, 5)
   }
 }
 export const kinds = [
@@ -286,15 +287,15 @@ export const kinds = [
   {
     // Brittlebush: a low silver mound covered in daisies.
     name: 'brittle', dry: true, step: 5.2, share: 0.34, reach: [48, 64, 82, 105], size: [0.6, 1.5], clump: 0.8, steep: 1.15,
-    builds: [0xe8b52c, 0xd8542e].map((c, k) => (b) => mound(b, 31 + k, hex(0x8f9a78), hex(c), 0.4, 0.34, 110)),
+    builds: [0xe8b52c, 0xd8542e].map((c, k) => (b) => mound(b, 31 + k, hex(0x8f9a78), hex(c), 0.4, 0.34, 130)),
   },
   {
     // Shoulder high, dark leaves, some of it in flower.
     name: 'thicket', wet: true, far: 34, step: 5.6, share: 0.5, reach: [80, 110, 140, 180], size: [0.7, 2.2], clump: 0.6, steep: 1.2,
-    builds: [[0x4c6a2c], [0x3f5c2a, 0xe9dfe6], [0x46622c, 0xc9466f]].map(([leaf, c], k) => (b, fine) => mound(b, 57 + k, hex(leaf), c && hex(c), 0.85, 0.95, fine ? 190 : 48)),
+    builds: [[0x4c6a2c], [0x3f5c2a, 0xe9dfe6], [0x46622c, 0xc9466f]].map(([leaf, c], k) => (b, fine) => mound(b, 57 + k, hex(leaf), c && hex(c), 0.85, 0.95, fine ? 320 : 60)),
   },
   { name: 'fern', wet: true, step: 2.7, share: 0.5, reach: [32, 44, 58, 74], size: [0.7, 1.7], clump: 0.6, steep: 1.2, builds: [5, 9].map((seed) => (b) => fern(b, seed)) },
-  { name: 'flowers', wet: true, step: 3.1, share: 0.42, reach: [34, 46, 60, 78], size: [0.7, 1.4], clump: 0.85, steep: 1.1, builds: [0x6a55b8, 0xd6452c, 0xe9c23a].map((c, k) => (b) => spikes(b, hex(c), 71 + k)) },
+  { name: 'flowers', wet: true, step: 3.1, share: 0.42, reach: [34, 46, 60, 78], size: [0.7, 1.4], clump: 0.85, steep: 1.1, builds: [0x6a5aa8, 0xb8472f, 0xd2b04a].map((c, k) => (b) => spikes(b, hex(c), 71 + k)) },
   { name: 'grass', dry: true, step: 2.6, share: 0.46, reach: [30, 42, 55, 70], size: [0.5, 1.2], clump: 0.5, steep: 1.2, builds: [(b) => blades(b, 16, 0.5, 0.012, [0.7, 1.4], straw, 12), (b) => blades(b, 12, 0.42, 0.013, [0.5, 1.3], hex(0xa9935a), 23)] },
 ]
 // Four numbers for a square, the same every time.

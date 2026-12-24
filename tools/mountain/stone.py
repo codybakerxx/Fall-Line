@@ -214,7 +214,8 @@ def pack():
     def along(c, t, side): i = int(np.clip(t, 0, .999) * (len(c) - 1)); d = c[min(i + 6, len(c) - 1), :2] - c[max(i - 6, 0), :2]; d /= np.linalg.norm(d); return c[i, 0] - d[1] * side, c[i, 1] + d[0] * side, np.arctan2(d[0], d[1])
     def stand(name, x, z, yaw, sc, sink, level=None):
         half = next(m for m in meta if m['name'] == name)['half']; c, s = np.cos(yaw), np.sin(yaw); w = half[0] * sc * .55; hs = [ground(x + c * w * k, z - s * w * k) for k in (-1, 0, 1)]
-        y = (min(hs) * .5 + hs[1] * .5) - sink * sc if level is None else level; out.append([name, round(x, 2), round(y, 2), round(z, 2), round(float(yaw), 4), sc, 0, 1 - 2 * (sum(q[0] == name for q in out) % 2)])      # every other one is mirrored
+        y = (min(hs) * .5 + hs[1] * .5) - sink * sc if level is None else level          # a tunnel falls the way he flies
+        out.append([name, round(x, 2), round(y, 2), round(z, 2), round(float(yaw), 4), sc, .34 if name == 'tunnel' else 0, 1 - 2 * (sum(q[0] == name for q in out) % 2)])      # every other one is mirrored
     def taken(x, z):
         """Leave air around the hut, the stations and the ropes of the lift."""
         if any(np.hypot(x - pads[k][0], z - pads[k][1]) < 105 for k in ('top', 'mid', 'hut')): return True
@@ -310,16 +311,7 @@ def pack():
         sc = min(sc, 1.05 + max(0, sc - 1.05) * .22)            # enlarged further, a crack turns into a doorway
         lean = -float(np.clip(1.57 - np.arctan(sl[a, b]), 0, .75)) * .8; m = next(q for q in meta if q['name'] == n); hgt = m['half'][1] * sc; back = m['half'][2] * sc * .34; x, z = x - np.sin(yaw) * back, z - np.cos(yaw) * back
         clad.append([n, round(float(x), 2), round(ground(x, z) - hgt * .42, 2), round(float(z), 2), round(float(yaw), 3), round(sc, 3), round(lean, 3)])
-    home = len(clad)
-    # The red walls, with more of it along the canyons, where he flies close.
-    want = np.clip((sl - 1.15) / .7, 0, 1) * (redland(X, Z) > .9) * (H > 14) * (X < 5060) * (Z < 1700); j, i = np.where(rng.random(want.shape) < want * .055)
-    for a, b in zip(j, i):
-        x, z = X[a, b], Z[a, b]; e = edge(x, z)
-        if e < 3 or rng.random() > (1 if e < 60 else .30) or not free(x, z, 9): continue
-        if any((x - q[1]) ** 2 + (z - q[3]) ** 2 < (8 + 5 * q[5]) ** 2 for q in clad[home:]): continue
-        yaw = np.arctan2(-gx[a, b], -gy[a, b]) + rng.normal(0, .3); n = ('crag', 'ledge', 'face')[rng.choice(3, p=[.34, .46, .20])]; sc = float(np.exp(rng.normal(.18, .32)) * dict(crag=.85, ledge=.95, face=.85)[n]); lean = -float(np.clip(1.57 - np.arctan(sl[a, b]), 0, .75)) * .8; m = next(q for q in meta if q['name'] == n); back = m['half'][2] * sc * .42; x, z = x - np.sin(yaw) * back, z - np.cos(yaw) * back
-        clad.append([n, round(float(x), 2), round(ground(x, z) - m['half'][1] * sc * .42, 2), round(float(z), 2), round(float(yaw), 3), round(sc, 3), round(lean, 3)])
-    print('formations', len(out), 'crags', len(clad), 'of them red', len(clad) - home)
+    print('formations', len(out), 'crags', len(clad))
     open('public/world/stone.bin', 'wb').write(gzip.compress(b''.join(blob), 9, mtime=0)); json.dump(dict(shapes=meta, formations=out, crags=clad), open('public/world/stone.json', 'w'), separators=(',', ':')); print(os.path.getsize('public/world/stone.bin') // 1024, 'KB', os.path.getsize('public/world/stone.json') // 1024, 'KB')
 if __name__ == '__main__':
     a = sys.argv[sys.argv.index('--') + 1:]

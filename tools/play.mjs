@@ -8,7 +8,7 @@ import { pathToFileURL } from 'node:url'
 import { parseArgs } from 'node:util'
 import { chromium } from 'playwright-core'
 import { build, preview } from 'vite'
-import { LINE, land, route, steer } from './ace.js'
+import { LINE, NARROWS, land, route, steer } from './ace.js'
 
 const sizes = {
   desktop: { viewport: { width: 960, height: 540 } },
@@ -397,16 +397,20 @@ const scenes = {
     await g.takeoff()
     await g.run(3)
     await g.shot('off the rim')
-    await g.follow([[3130, 350, 330], [3010, -60, 290], [2830, -450, 215], [2716, -905, 100], [2790, -1100, 110], [2850, -1220, 90], [2900, -1390, 90], [2985, -1700, 60], [2885, -1905, 60]])
-    await g.fly(16)
-    await g.shot('under the rim')
-    await g.fly(33)
-    await g.shot('into the canyon')
-    let s = await g.fly(90, (s) => s.z < -1270)
-    await g.shot('over the falls')
+    await g.follow(NARROWS)
+    for (const [t, label] of [[18, 'under the rim'], [31, 'into the narrows'], [44, 'under the bridge'], [57, 'the bend']]) {
+      await g.fly(t)
+      await g.shot(label)
+    }
+    let s = await g.fly(95, (s) => s.z < -2560)
+    await g.shot('honeycomb')
+    s = await g.fly(110, (s) => s.z < -3380)
+    await g.shot('out of the tunnel')
     assert.equal(s.phase, 'air', s.reason)
+    assert.ok(s.arches >= 5, 'arches: ' + s.arches)
+    s = await g.fly(125, (s) => s.z < -3700)
     await g.action()
-    s = await g.run(5)
+    await g.run(4)
     await g.shot('canopy')
     const to = async (x, z, tx, tz, label) => {
       await g.page.evaluate(([x, z, tx, tz]) => {
@@ -416,11 +420,10 @@ const scenes = {
       await g.run(0.3)
       await g.shot(label)
     }
-    await to(2905, -1800, 2885, -1905, 'river bar')
-    await to(2764, -2446, 2742, -2300, 'the pools')
-    await to(3480, -2260, 3610, -1985, 'mesa flats')
-    await to(3110, -3207, 3300, -3125, 'side canyon')
-    await to(3600, 280, 3500, 280, 'the choir')
+    await to(3150, -4250, 3420, -4500, 'red beach')
+    await to(2709, -1664, 2709, -1764, 'fern canyon')
+    await to(3265, -1752, 3265, -1852, 'the fins')
+    await to(3572, 438, 3572, 338, 'the choir')
   },
   // Land short of the target, pack the parachute and walk on.
   async landing(g) {

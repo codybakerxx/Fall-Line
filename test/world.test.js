@@ -46,6 +46,22 @@ test('the mountain starts with a cliff and runs downhill to the fjord', () => {
   assert.ok(world.height(0, -5380) < -20, 'deep water')
 })
 
+test('Red Rim is steeper than he can glide, nearly everywhere and all the way down', () => {
+  const top = world.height(3124, 1124)
+  assert.ok(top > 2700 && (top - world.height(3190, -4320)) / 5444 > 0.48)
+  let flat = 0,
+    n = 0
+  for (let x = 2500; x < 4900; x += 40)
+    for (let z = -4000; z < 700; z += 40) {
+      // The fall over 120 m, so a ledge or a pool does not count.
+      const gx = world.height(x + 60, z) - world.height(x - 60, z),
+        gz = world.height(x, z + 60) - world.height(x, z - 60)
+      n++
+      if (Math.hypot(gx, gz) / 120 < 0.2) flat++
+    }
+  assert.ok(flat / n < 0.1, 'flat: ' + flat / n)
+})
+
 test('the detailed map joins the outer one without a step', () => {
   for (const k of [0.07, 0.31, 0.5, 0.77, 0.94])
     for (const [x, z, ux, uz] of [
@@ -128,13 +144,17 @@ test('every start stands on solid, open ground', async () => {
 })
 
 test('the stream only ever flows downhill and leaves the cliff as a waterfall', () => {
-  const { p, falls } = planStream(places.stream, world)
-  assert.ok(p.every(Number.isFinite))
-  let last = Infinity
-  // Seven points across; the fourth is midstream.
-  for (let i = 0; i < p.length; i += 21) {
-    assert.ok(p[i + 10] < last + 0.8, 'water runs uphill')
-    last = Math.min(last, p[i + 10])
-  }
-  assert.ok(falls.some((f) => f.top - f.to > 40), 'no high fall')
+  const all = [places.stream, places.river, ...places.creeks].map((course) => {
+    const { p, falls } = planStream(course, world)
+    assert.ok(p.every(Number.isFinite))
+    let last = Infinity
+    // Seven points across; the fourth is midstream.
+    for (let i = 0; i < p.length; i += 21) {
+      assert.ok(p[i + 10] < last + 0.8, 'water runs uphill')
+      last = Math.min(last, p[i + 10])
+    }
+    return falls
+  })
+  assert.ok(all[0].some((f) => f.top - f.to > 40), 'no high fall')
+  assert.ok(all.slice(1).flat().length > 100, 'the red country is full of falls')
 })

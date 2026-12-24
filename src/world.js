@@ -41,14 +41,16 @@ export const starts = [
   { name: 'East wall', route: 'Looks out over the red country', x: 1130.7, z: -1010.3, yaw: 0.524, altitude: 1816 },
   { name: 'Cloud drop', route: 'Out of a plane, 1,800 m over the summit', x: 0, z: 500, yaw: 0, air: 1800 },
   { name: 'Red Rim', route: 'The highest cliff of all, 6 km down to the beach', x: 3124, z: 1124, yaw: 0.17, altitude: 2765 },
-  { name: 'Canyon edge', route: 'Off the wall into the narrows', x: 3324, z: -1270, yaw: -0.6, altitude: 1315 },
-  { name: 'Last wall', route: 'A quick one, straight down to the beach', x: 3224, z: -3614, yaw: -0.27, altitude: 477 },
+  { name: 'Canyon edge', route: 'Off the wall into the narrows', x: 3403, z: -476, yaw: -0.5, altitude: 1803 },
+  { name: 'Last wall', route: 'A quick one, straight down to the beach', x: 3326, z: -3820, yaw: -0.45, altitude: 384, short: true },
   { name: 'Red beach', route: 'On foot · sand, sea arches and the river mouth', x: 3150, z: -4250, yaw: 0, foot: true },
-  { name: 'Fern canyon', route: 'On foot · between the walls, by the falls', x: 2532, z: -1000, yaw: 0, foot: true },
-  { name: 'The Choir', route: 'On foot · a crowd of hoodoos below the rim', x: 3380, z: 420, yaw: -1.2, foot: true },
+  { name: 'Fern canyon', route: 'On foot · by the river, a tunnel ahead', x: 2709, z: -1664, yaw: 0, foot: true },
+  { name: 'The Choir', route: 'On foot · firs, flowers and hoodoos below the rim', x: 3572, z: 438, yaw: 0, foot: true },
   { name: 'Red sky', route: 'Out of a plane, 1,500 m over the rim', x: 3130, z: 1250, yaw: 0, air: 1500 },
-  { name: 'The Needles', route: 'Down through the towers', x: 3828, z: -804, yaw: -0.27, altitude: 1684 },
-  { name: 'The Fins', route: 'On foot · long walls a wingspan or two apart', x: 3300, z: -2000, yaw: 0, foot: true },
+  { name: 'The Needles', route: 'Down through the towers', x: 4120, z: -332, yaw: 0, altitude: 1870 },
+  { name: 'The Fins', route: 'On foot · long walls a wingspan or two apart', x: 3265, z: -1752, yaw: 0, foot: true },
+  { name: 'Blue Fork', route: 'On foot · the wide canyon and its falls', x: 4284, z: -2075, yaw: 0.79, foot: true },
+  { name: 'Red wall', route: 'The west face, 700 m down to the green side', x: 2440, z: 104, yaw: -1, altitude: 1988 },
 ]
 // The other faces of the same mountain. Not built yet.
 export const sections = [
