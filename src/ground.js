@@ -105,12 +105,44 @@ vec3 stone(vec3 p,inout vec3 n,float dist,out float cavity){
   if(dist<420.){float f=1.-smoothstep(180.,420.,dist);vec3 k=m;float q;
     vec3 e=wrapStone(1.,p/5.1,w,k,.95,q);
     c*=mix(vec3(1.),e,f*.85);m=normalize(mix(m,k,f));cavity=mix(cavity,q,f*.5);}
-  #if LEVEL>1
   // Within reach of a hand: grit and hairline cracks.
-  if(dist<75.){float f=1.-smoothstep(28.,75.,dist);vec3 k=m;float q;
+  #if LEVEL>1
+  const float hand=75.;
+  #else
+  const float hand=30.;
+  #endif
+  if(dist<hand){float f=1.-smoothstep(hand*.37,hand,dist);vec3 k=m;float q;
     vec3 e=wrapStone(0.,p/1.55+.53,w,k,.8,q);
     c*=mix(vec3(1.),clamp(e,vec3(.45),vec3(1.6)),f*.7);m=normalize(mix(m,k,f*.8));cavity=mix(cavity,q,f*.3);}
-  #endif
+  n=m;return c;
+}
+// Project a layer from the nearest two of eight headings, or from above. No
+// face is ever more than a little off square to it, so nothing smears.
+vec3 roundStone(float layer,vec3 p,vec4 way,float top,inout vec3 n,float strength,out float cavity){
+  vec3 c=vec3(0.),d=vec3(0.),b,q,px=dFdx(p),py=dFdy(p);float h=0.,side=1.-top;
+  for(int i=0;i<2;i++){
+    float k=way.x+float(i),w=side*(i==0?1.-way.y:way.y);if(w<.02)continue;
+    float a=k*.78539816;vec2 t=vec2(-sin(a),cos(a)),u=vec2(dot(p.xz,t)+k*.37,p.y+k*.19);
+    // The heading jumps between pixels, so the footprint is given by hand.
+    vec2 gx=vec2(dot(px.xz,t),px.y),gy=vec2(dot(py.xz,t),py.y);
+    q=textureGrad(detail,vec3(u,layer),gx,gy).rgb;c+=w*q*q*4.;
+    q=textureGrad(relief,vec3(u,layer),gx,gy).rgb;b=vec3(q.xy*2.-1.,q.z);d+=w*vec3(t.x*b.x,b.y,t.y*b.x);h+=w*b.z;
+  }
+  if(top>.02){c+=top*tone(layer,p.xz);b=bump(layer,p.xz);d+=top*vec3(b.x,0.,b.y);h+=top*b.z;}
+  n=normalize(n+d*strength);cavity=h;return c;
+}
+// A cliff face: one photograph at its true size instead of many at once.
+vec3 cliffStone(vec3 p,vec3 wall,inout vec3 n,float dist,out float cavity){
+  float q=mod(atan(n.z,n.x)/.78539816,8.);vec4 way=vec4(floor(q),smoothstep(.32,.68,fract(q)),0.,0.);
+  float top=smoothstep(.62,.80,abs(n.y));
+  float t=smoothstep(.40,.60,texture2D(drift,vec2(dot(p.xz,vec2(.8,.6)),p.y)/61.).g+.25*(texture2D(drift,vec2(dot(p.xz,vec2(.8,.6)),p.y)/13.).a-.5));
+  float a=.5,b=.5;vec3 m=n,k=n,c=vec3(0.);
+  if(t<.99)c+=(1.-t)*roundStone(0.,p/12.6+.17,way,top,m,.62,a);
+  if(t>.01)c+=t*roundStone(1.,p/9.3+.41,way,top,k,.8,b);
+  m=normalize(mix(m,k,t));cavity=mix(a,b,t);
+  if(dist<46.){float f=1.-smoothstep(15.,46.,dist),g;vec3 e=roundStone(1.,p/2.35+.7,way,top,m,.55*f,g);
+    c*=mix(vec3(1.),clamp(e,vec3(.55),vec3(1.5)),f*.6);cavity=mix(cavity,g,f*.3);}
+  c*=.80+.42*texture2D(drift,vec2(dot(p.xz,vec2(.8,-.6)),p.y)/27.).b;
   n=m;return c;
 }
 // Tilted beds of pale and dark limestone, iron stains and seepage. Ground and
@@ -129,7 +161,10 @@ vec3 lit(vec3 albedo,vec3 n,vec3 p,vec3 site,float shadow,float occlusion,vec3 e
   float s=site.x*shadow*cloudShade(p);
   float l=max(dot(n,sunDir),0.);
   vec3 sky=mix(bounce*(.5+.9*site.x),skyColor*1.12,.5+.5*n.y)*mix(site.y,1.,.38)*mix(occlusion,1.,.2);
-  vec3 c=albedo*(sunColor*l*s+sky);
+  // Under the trees the sun comes down through the needles, warm and in spots.
+  float spot=smoothstep(.50,.66,texture2D(drift,p.xz/11.+p.y*.013).r*.6+texture2D(drift,p.xz/4.3).g*.4);
+  vec3 dapple=sunColor*vec3(.215,.23,.13)*site.z*(1.-site.x)*(.55+1.5*spot*max(n.y,.25))*mix(occlusion,1.,.4);
+  vec3 c=albedo*(sunColor*l*s+sky+dapple);
   vec3 v=normalize(eye-p),h=normalize(v+sunDir);
   float g=mix(180.,9.,rough);
   c+=sunColor*s*l*pow(max(dot(n,h),0.),g)*(g+8.)*.0009*(1.-rough*.75);
@@ -181,7 +216,7 @@ export function addGround(scene, renderer, world, maps, shadows) {
     uniforms,
     defines: { GRID: grid, LEVEL: quality },
     vertexShader:
-      `attribute vec4 node;varying vec3 P;${surveyGLSL}
+      `attribute vec4 node;varying vec3 P,G;${surveyGLSL}
     void main(){
       vec2 g=position.xy,q=node.xy+g*node.z/float(GRID);float d,k;
       // Slide onto the next coarser grid, and the one after. On a sheer cliff a
@@ -196,13 +231,17 @@ export function addGround(scene, renderer, world, maps, shadows) {
       }
       // Hummocks sink away before the coarser tiles that do not have them.
       float y=groundAt(q,false);
-      if(node.w<1.5){d=distance(cameraPosition,vec3(q.x,y,q.y));y=mix(groundAt(q,true),y,clamp((d/(2.*${reach}.)-.60)/.34,0.,1.));}
+      G=vec3(0.);
+      if(node.w<1.5){
+        // The lie of the drawn surface itself, finer than the slope map.
+        const vec2 e=vec2(.8,0.);G=normalize(vec3(groundAt(q-e,true)-groundAt(q+e,true),1.6,groundAt(q-e.yx,true)-groundAt(q+e.yx,true)));
+        d=distance(cameraPosition,vec3(q.x,y,q.y));y=mix(groundAt(q,true),y,clamp((d/(2.*${reach}.)-.60)/.34,0.,1.));}
       if(y<-1.)y-=30.;
       P=vec3(q.x,y,q.y);
       gl_Position=projectionMatrix*viewMatrix*vec4(P,1.);
     }`,
     fragmentShader:
-      'varying vec3 P;uniform sampler2D ground,farGround,cover,ways;' +
+      'varying vec3 P,G;uniform sampler2D ground,farGround,cover,ways;' +
       airGLSL +
       surfaceGLSL +
       targetGLSL +
@@ -215,8 +254,10 @@ export function addGround(scene, renderer, world, maps, shadows) {
       vec2 s=slopeAt(P.xz);
       // On a sheer wall five metres of survey span fifty of rock. Its ribs would
       // read as bark, so let the photographed stone shape the face instead.
+      float hand=here&&dot(G,G)>.3?1.-smoothstep(45.,120.,dist):0.;
+      if(hand>0.)s=mix(s,-G.xz/max(G.y,.03),hand);
       float sheer=smoothstep(1.3,2.8,length(s));
-      if(here&&sheer>0.)s=mix(s,textureLod(slopes,st,3.2).xy*1.08,sheer*.85);
+      if(here&&sheer>0.)s=mix(s,textureLod(slopes,st,3.2).xy*1.08,sheer*.85*(1.-hand));
       if(!here){
         // The outer map is coarse. Borrow gullies from the finer survey.
         vec2 q=abs(fract(P.xz/11200.+.13)*2.-1.)*.62+.30;
@@ -260,6 +301,9 @@ export function addGround(scene, renderer, world, maps, shadows) {
       base*=1.+.75*wood*(1.-smoothstep(120.,420.,dist));
       if(rock>.01){
         vec3 m=n;vec3 c=stone(P,m,dist,cavity);
+        // A sheer face reads like the rock that src/walls.js hangs on it up close.
+        float face=sheer*(1.-smoothstep(190.,340.,dist))*(here?1.:0.);
+        if(face>.01){vec3 k=flatN;float q;vec3 e=cliffStone(P,flatN,k,dist,q);c=mix(c,e,face);m=normalize(mix(m,k,face));cavity=mix(cavity,q,face);}
         // Seen from above, a photograph smears down a wall. Read the beds there.
         base=mix(base,mix(textureLod(ground,st,3.).rgb*.35+strata(P,flatN)*.65,strata(P,flatN),smoothstep(.75,.5,flatN.y)),rock*smoothstep(.93,.78,flatN.y)*(here?1.:0.));
         tint=mix(tint,c,rock);n=normalize(mix(n,m,rock));

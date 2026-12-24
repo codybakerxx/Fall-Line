@@ -15,6 +15,7 @@ import { addGround, surveyMaps } from './ground.js'
 import { addWater } from './water.js'
 import { addForest } from './forest.js'
 import { addCrags } from './crags.js'
+import { addWalls } from './walls.js'
 import { addResort } from './resort.js'
 import { createSplash } from './splash.js'
 import { addStream } from './stream.js'
@@ -1476,13 +1477,14 @@ function drawWorld(point, time, speed = impact ? 0 : run.speed) {
   const lift = smooth(40, 400, point.y - floor(point.x, point.z))
   sunlight.intensity = 3.3 * mix(light, 1, lift)
   // Eyes open up under the trees and in the gorge, and close again slowly.
-  const want = 0.66 * mix(1.55, 1, Math.max(light, smooth(18, 90, point.y - floor(point.x, point.z))))
+  const want = 0.66 * mix(1.95, 1, Math.max(light, smooth(18, 90, point.y - floor(point.x, point.z))))
   adapted = Math.abs(time - adaptedAt) > 0.5 || !adapted ? want : mix(adapted, want, 1 - Math.exp(-Math.abs(time - adaptedAt) * 1.8))
   adaptedAt = time
   renderer.toneMappingExposure = adapted
   ground.update(camera)
   dome(camera)
-  for (const s of sights) s.update?.(camera, time, point)
+  // The test build has no frames to spread the work over.
+  for (const s of sights) s.update?.(camera, time, point, held)
   lights(mode === 'replay' || mode === 'home' ? null : course, time)
   debris(tape, mode === 'replay' ? time - tape.start : tape.duration)
   pilot.lod(camera.position.distanceTo(pilot.root.position))
@@ -1778,6 +1780,7 @@ async function start() {
   await next()
   $('progress').textContent = 'Planting the forest'
   sights.push(await addCrags(scene, world, maps, shadows, read))
+  sights.push(addWalls(scene, world, shadows, sights[0], tier))
   sights.push((resort = await addResort(scene, world, maps, shadows, read)))
   addStream(scene, world, resort.places.stream)
   sights.push(addTurf(scene, world, maps, shadows))

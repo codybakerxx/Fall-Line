@@ -112,7 +112,7 @@ export function addTurf(scene, world, maps, shadows) {
         void main(){
           vec3 v=normalize(cameraPosition-P);float s=sun*cloudShade(P)*ridgeShade(P,vec3(0.,1.,0.),distance(P,cameraPosition));
           float l=max(dot(normalize(N),sunDir),0.),back=pow(max(dot(-v,sunDir),0.),3.);
-          vec3 c=C*(sunColor*s*(l+back*tip*.9)+skyColor*(.35+.65*site.x)*(.55+.45*tip));
+          vec3 c=C*(sunColor*s*(l+back*tip*.9)+skyColor*(.35+.65*site.x)*(.55+.45*tip)+sunColor*vec3(.21,.23,.13)*site.y*(1.-sun)*.9);
           gl_FragColor=vec4(haze(c,P,cameraPosition),1.);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
