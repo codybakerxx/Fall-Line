@@ -53,7 +53,7 @@ export const courses = [
       [-3745, -710, 13, -0.13, 9, 'The right fork', true],
       [-3865, -1165, 13, -0.4, 8.5, 'The bend', true],
       [-3950, -1560, 14, 0.08, 9, 'Blue hall', true],
-      [-3862, -1850, 13, 0.41, 8.5, 'Left again', true],
+      [-3862, -1850, 13, 0.41, 8.5, 'Right again', true],
       [-3880, -2450, 12, -0.09, 8.5, 'The long tail', true],
       [-3823, -2945, 13, 0.25, 9, 'Daylight', true],
       85,
