@@ -21,7 +21,8 @@ The other three starts are ready in the menu: **Ridge hut**, **Lift station** an
 - **Hit the target.** The rings by the village pay 100, 80, 60, 40, 20 and 10 points from the middle out. He packs the parachute, then the points come up.
 - **Walk around.** After landing, explore the village and the shore.
 - **Fly the red country.** East of the ridge a second face falls 2,765 metres to its own beach, steeper than he can glide nearly everywhere. Four narrow canyons run down it with rivers and more than a hundred waterfalls. Between them stand towers, fins and hoodoos to steer round, tall fir woods, cactus slopes and 59 rocks with a hole, from an eye 12 metres across to an arch of 70. It has its own landing target and two checkpoint runs.
-- **Start anywhere.** Open the map from the title screen, the pause menu, the button at the top or with M. Drag, pinch or scroll to zoom from the whole mountain down to single houses. Tap to put down a pin, then stand there or drop in from 300, 800 or 2,000 m above it. Seventeen marked starts cover cliffs, places on foot and jumps from a plane.
+- **Fly the winter side.** West of the ridge the mountain is under snow. A glacier falls 1,850 metres in the middle, with 5.8 km of ice tunnels inside it that split and meet again, crevasses from two metres wide to twenty, two icefalls and arches of blue ice. To the west a gorge full of frozen waterfalls runs between black rock. To the east lie white forest, three groomed ski runs, a chairlift and skiers. It ends at a snow field by the fjord with its own landing target, and has two checkpoint runs, one of them under the ice from end to end.
+- **Start anywhere.** Open the map from the title screen, the pause menu, the button at the top or with M. Drag, pinch or scroll to zoom from the whole mountain down to single houses. Tap to put down a pin, then stand there or drop in from 300, 800 or 2,000 m above it. Thirty-four marked starts cover cliffs, places on foot and jumps from a plane.
 - **Go into the houses.** Every home in the valley and the hut on the ridge has a front door. Tap it, or press the button. Downstairs a fire is burning, upstairs a door leads out to a balcony that looks up at the mountain, and no two households care about the same things.
 - **Ride the gondola.** Walk up the ramp of a station and into an open cabin, or press the button. Look out of the windows, get off at any platform, skip ahead, or jump out halfway.
 
@@ -98,6 +99,19 @@ On a keyboard, press **V** from pause or results. Use **Space** to play or pause
 | The Fins | 1,007 m | On foot between long walls, a wingspan or two apart |
 | Red wall | 1,988 m | The west face, 700 m down to the green side |
 | Blue Fork | 952 m | On foot in the wide canyon with its falls |
+| North Icefall | 2,757 m | The crest over the glacier, with the tunnel ahead |
+| Frost gorge | 2,800 m | Down between frozen falls and black rock |
+| Fir ridge | 2,791 m | Over the ski runs and the white forest |
+| Middle wall | 1,473 m | Half way down, next to the lower icefall |
+| Frost step | 646 m | A quick one, down to the bay |
+| Cold wall | 1,495 m | Out of the snow, down to the green side |
+| Glacier | 2,100 m | On foot on blue ice, where the tunnel starts |
+| Blue hall | 1,237 m | On foot deep in the ice, where the tunnels meet |
+| Ski lift | 557 m | On foot among chairs, skiers and cabins |
+| White forest | 1,238 m | On foot, firs under deep snow |
+| Frozen falls | 1,044 m | On foot at the bottom of the frost gorge |
+| Snow field | 6 m | On foot by the third landing target |
+| White sky | 4,200 m | Out of a plane above the crest |
 
 The place, its names, the flight model and the landing field are inventions. **Never use this game to train for a real jump or plan a route.**
 

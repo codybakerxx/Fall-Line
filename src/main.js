@@ -80,7 +80,9 @@ let replayFrom,
   debris,
   lost = false
 const player = playback(tape, sound, closeReplay)
-const floor = (x, z) => run.floor(x, z)
+// Under the ice there are two grounds, one over the other. It is the one he is on
+// that counts, in a replay as well.
+const floor = (x, z, y = mode === 'replay' ? pilot.root.position.y : run.y) => run.floor(x, z, y)
 // Everything placed on the mountain answers the same questions.
 const sights = []
 const blocked = (x, y, z) => sights.some((s) => s.collide?.(x, y, z))
@@ -1750,13 +1752,13 @@ function drawWorld(point, time, speed = impact ? 0 : run.speed) {
   const eye = camera.position,
     hall = resort?.homes.inside(point.x, point.y, point.z),
     looking = resort?.homes.inside(eye.x, eye.y, eye.z),
-    near = clamp(Math.min(eye.distanceTo(point) * 0.22, (eye.y - floor(eye.x, eye.z)) * 0.4, looking || hall ? 0.1 : 9), 0.1, 1.4)
+    near = clamp(Math.min(eye.distanceTo(point) * 0.22, (eye.y - floor(eye.x, eye.z, eye.y)) * 0.4, looking || hall ? 0.1 : 9), 0.1, 1.4)
   if (Math.abs(near - camera.near) > 0.02) {
     camera.near = near
     camera.updateProjectionMatrix()
   }
   const light = probe((point.x - X0) / SPAN, (point.z - Z0) / SPAN)
-  const lift = smooth(40, 400, point.y - floor(point.x, point.z))
+  const lift = smooth(40, 400, point.y - floor(point.x, point.z, point.y))
   indoors = held ? +!!hall : mix(indoors, +!!hall, 1 - Math.exp(-Math.abs(time - adaptedAt) * 4))
   if (indoors < 0.002) indoors = 0
   // Down in the ice it is dim and blue.
@@ -1768,7 +1770,7 @@ function drawWorld(point, time, speed = impact ? 0 : run.speed) {
   hearth.intensity = 7 * indoors
   if (hall) hearth.position.set(...hall.glow(point.y))
   // Eyes open up under the trees and in the gorge, and close again slowly.
-  const want = looking ? 1.15 : mix(0.66 * mix(1.95, 1, Math.max(light, smooth(18, 90, point.y - floor(point.x, point.z)))), 1.3, ice.shade(eye.x, eye.y, eye.z))
+  const want = looking ? 1.15 : mix(0.66 * mix(1.95, 1, Math.max(light, smooth(18, 90, point.y - floor(point.x, point.z, point.y)))), 1.3, ice.shade(eye.x, eye.y, eye.z))
   adapted = Math.abs(time - adaptedAt) > 0.5 || !adapted ? want : mix(adapted, want, 1 - Math.exp(-Math.abs(time - adaptedAt) * 1.8))
   adaptedAt = time
   renderer.toneMappingExposure = adapted

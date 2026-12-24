@@ -7,6 +7,7 @@ rock, couloirs and a gorge of ice on its west side.
 Works on what redrock.py left in /tmp/mt and changes only the ground west of
 `frostland()` in layout.py:
     python3 tools/mountain/winter.py shape | paint | plant | all
+`winter.py base` takes a fresh copy of what redrock.py left. Run it once after redrock.py.
 """
 import os, shutil
 from redrock import *
@@ -14,7 +15,7 @@ import json, gzip
 from layout import frostland, glacier, glacier_fall, pistes, BAY, RUNS, CHAIR, cabins
 for f in ('stage2.npz', 'maps.npz', 'ground.npy', 'fargound.npy', 'farwoods.npy', 'trees.npy', 'rocks.npy', 'treeshade.npy'):
     k = T + 'summer_' + f
-    if not os.path.exists(k): shutil.copy(T + f, k)          # what the other scripts made, untouched
+    if not os.path.exists(k) or sys.argv[1:] == ['base']: shutil.copy(T + f, k)          # what the other scripts made, untouched
 
 # Two rivers under the snow: the gorge of ice in the west, a creek through the
 # forest in the east, and the melt that comes out of the glacier's mouth.
