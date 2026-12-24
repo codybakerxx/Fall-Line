@@ -45,7 +45,7 @@ export const starts = [
   { name: 'Butte top', route: 'A quick one. Open early', x: 3578.6, z: -2035.5, yaw: 5.76, altitude: 1081, short: true },
   { name: 'River bar', route: 'By the water, under the canyon walls', x: 2905, z: -1800, yaw: -0.2, foot: true },
   { name: 'Mesa flats', route: 'Desert floor between the buttes', x: 3480, z: -2260, yaw: 0.7, foot: true },
-  { name: 'The Choir', route: 'A crowd of hoodoos below the rim', x: 3015, z: 327, yaw: 2.6, foot: true },
+  { name: 'The Choir', route: 'A crowd of hoodoos below the rim', x: 3600, z: 280, yaw: -1.57, foot: true },
   { name: 'Red sky', route: 'Out of a plane, 1,500 m over the rim', x: 3130, z: 1250, yaw: 0, air: 1500 },
 ]
 // The other faces of the same mountain. Not built yet.

@@ -24,7 +24,7 @@ npm run play -- --help
 | `gondola` | Up the ramp, into a cabin, out of the window, and up to the top station |
 | `house` | Up the steps, a tap on the door, living room, kitchen, upstairs and out on the balcony |
 | `map` | The whole map, a pin, zooming in, standing there, dropping in from above |
-| `canyon` | Off Red Rim, down the canyon and over the falls, then on foot by the river, the mesas and the slot |
+| `canyon` | Off Red Rim, down the canyon and over the falls, then on foot by the river, the mesas and the side canyon |
 | `landing` | A steep canopy dive, a flared landing beside the target, packing the parachute and walking on |
 | `target` | A landing on the rings, packing up and then the points |
 | `crash` | Hard landing with the canopy packed, tumble, results and replay |

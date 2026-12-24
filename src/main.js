@@ -377,7 +377,7 @@ function drawChart() {
   for (const o of sights[0].arches) chart.mark(node('arch', icon('ring')), o.x, o.z, 4200)
   for (const f of fields) chart.mark(node('goal', icon('ring') + '<b>Landing target</b>'), f.x, f.z)
   for (const [name, x, z] of resort.lift.stations.map((t, i) => [['Top station', '', 'Valley station'][i], t.x, t.z]).filter((q) => q[0])) chart.mark(node('name', name), x, z, 3000)
-  for (const [name, x, z] of [['The gorge', 300, -3250], ['Fjord', 700, -5500], ['Bike trails', -150, -2150], ['Red Rim', 3450, 1080], ['Mesa flats', 4150, -2750], ['The Choir', 3150, 60], ['The canyon', 2700, -2900]]) chart.mark(node('area', name), x, z, 7000)
+  for (const [name, x, z] of [['The gorge', 300, -3250], ['Fjord', 700, -5500], ['Bike trails', -150, -2150], ['Red Rim', 3450, 1080], ['Mesa flats', 4150, -2750], ['The Choir', 3420, 120], ['The canyon', 2700, -2900]]) chart.mark(node('area', name), x, z, 7000)
   starts.forEach((s) => {
     const b = node('start ' + (s.air ? 'air' : s.foot ? 'foot' : 'cliff'), icon(s.air ? 'chute' : s.foot ? 'boot' : 'wings') + '<b>' + s.name + '</b>', 'button')
     b.onclick = () => chosen(s)
@@ -1690,9 +1690,9 @@ function render(dt, clearance = aboveLedges(run.x, run.y, run.z)) {
       // Close in at once when something is in the way, ease out again after.
       boom = dt && afoot ? Math.min(room, mix(boom, room, 1 - Math.exp(-dt * 5))) : room
       if (boom < room) camera.position.lerp(target, 1 - boom / room)
-      // With his back to a wall indoors, look out of his eyes instead of at
-      // the weave of his suit.
-      tight = indoors > 0.3 && afoot && boom < (tight ? 1.4 : 0.95)
+      // With his back to a wall, look out of his eyes instead of at the weave
+      // of his suit.
+      tight = afoot && !t && boom < (tight ? 1.4 : 0.95)
       if (tight) {
         camera.position.copy(pos)
         camera.position.y += 0.68

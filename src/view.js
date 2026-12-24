@@ -69,7 +69,11 @@ export function chase(camera, pivot, yaw, pitch, range, floor, rockContact) {
     const x = pivot.x + d * ray.x,
       y = pivot.y + d * ray.y,
       z = pivot.z + d * ray.z
-    return y < floor(x, z) + 0.19 || rockContact?.(x, y, z)
+    // The corners of the picture need room too, most of all beside a wall.
+    const g = floor(x, z)
+    if (y < g + 0.19) return true
+    if (y < g + 6 && y < Math.max(floor(x + 0.8, z), floor(x - 0.8, z), floor(x, z + 0.8), floor(x, z - 0.8)) + 0.16) return true
+    return rockContact?.(x, y, z)
   }
   let r = range
   for (let i = 1; i <= 12; i++) {

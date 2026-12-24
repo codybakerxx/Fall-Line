@@ -78,10 +78,11 @@ def country(x, z, old, scale):
         block = top - 3 * np.clip(r0 / 30 + 1, 0, 1) + 2.0 * n2[far_] - np.clip(r0 / 9, 0, 1) * tall * share
         ledge = np.where((r0 > -6) & (r0 < 3), -.16 * tall, 0)      # one bed gives way first
         h[far_] = np.maximum(h[far_], np.where(r0 < 9, np.maximum(block + ledge * (r0 > -4), apron), apron))
-    # The slot: a crack a few steps wide.
+    # A side canyon, a dozen steps wide at the bottom, that he can walk up from
+    # the river to the flats.
     if scale < 10:
-        S = curve([(a, b, 0) for a, b in SLOT], 2.0); ds, ks = cKDTree(S[:, :2]).query(np.stack([x.ravel(), z.ravel()], 1), workers=2, distance_upper_bound=60); ds = np.minimum(ds, 60).reshape(x.shape); t = np.minimum(ks, len(S) - 1).reshape(x.shape) / len(S)
-        floor_ = 742 + (296 - 742) * ss(.02, 1, t) ** 1.0; w = 4.2 + 3.4 * ss(-.2, .4, n3) + 5 * ss(.9, 1, t); h = np.minimum(h, np.maximum(floor_, bed + 1.5) + np.maximum(ds - w, 0) * 10 + 9999 * (ds > 58))
+        S = curve([(a, b, 0) for a, b in SLOT], 2.0); ds, ks = cKDTree(S[:, :2]).query(np.stack([x.ravel(), z.ravel()], 1), workers=2, distance_upper_bound=150); ds = np.minimum(ds, 150).reshape(x.shape); t = np.minimum(ks, len(S) - 1).reshape(x.shape) / len(S)
+        floor_ = 742 + (296 - 742) * ss(.02, 1, t); w = 7.5 + 3 * ss(-.2, .4, n3) + 5 * ss(.9, 1, t); up = np.maximum(ds - w, 0); h = np.minimum(h, np.maximum(floor_, bed + 1.5) + up * (3.4 + 1.5 * n2) + 14 * ss(4, 9, up) * (.5 + n3) + 9999 * (ds > 146))
     # A level field of sand on the bar.
     b = np.hypot(x - BAR[0], z - BAR[1]); hb = float(nearest(np.array([[BAR[0]]]), np.array([[BAR[1]]]))[1][0, 0]) + 3.2; k = (1 - ss(BAR[2], BAR[2] + 55, b)) * ss(8, 22, d); h = h + (hb - h) * k
     # The river's own bed.

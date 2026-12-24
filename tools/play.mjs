@@ -411,7 +411,6 @@ const scenes = {
     const to = async (x, z, tx, tz, label) => {
       await g.page.evaluate(([x, z, tx, tz]) => {
         const yaw = Math.atan2(tx - x, z - tz)
-        fallLineTest.race ?? 0
         fallLineTest.move({ x, z, y: fallLineTest.height(x, z) + 0.96, yaw, rig: yaw, speed: 0, mode: 'walk', f: null, touch: null, exploring: true, roaming: true })
       }, [x, z, tx, tz])
       await g.run(0.3)
@@ -420,8 +419,8 @@ const scenes = {
     await to(2905, -1800, 2885, -1905, 'river bar')
     await to(2764, -2446, 2742, -2300, 'the pools')
     await to(3480, -2260, 3610, -1985, 'mesa flats')
-    await to(3110, -3207, 3300, -3125, 'slot canyon')
-    await to(3015, 327, 3300, 300, 'the choir')
+    await to(3110, -3207, 3300, -3125, 'side canyon')
+    await to(3600, 280, 3500, 280, 'the choir')
   },
   // Land short of the target, pack the parachute and walk on.
   async landing(g) {
