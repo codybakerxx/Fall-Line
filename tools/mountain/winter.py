@@ -12,7 +12,7 @@ Works on what redrock.py left in /tmp/mt and changes only the ground west of
 import os, shutil
 from redrock import *
 import json, gzip
-from layout import giants, frostland, glacier, glacier_fall, winter_fall, ribs, tunnels, mouths, slots, pistes, BAY, RUNS, CHAIR, cabins
+from layout import giants, field_ice, frostland, glacier, glacier_fall, winter_fall, ribs, tunnels, mouths, slots, pistes, BAY, RUNS, CHAIR, cabins
 for f in ('stage2.npz', 'maps.npz', 'ground.npy', 'fargound.npy', 'farwoods.npy', 'trees.npy', 'rocks.npy', 'treeshade.npy'):
     k = T + 'summer_' + f
     if not os.path.exists(k) or sys.argv[1:] == ['base']: shutil.copy(T + f, k)          # what the other scripts made, untouched
@@ -66,16 +66,16 @@ def hills(x, z, rib, C):
     """Snow hills in staggered rows: a long back to climb, a steep face to drop off. None on the ski runs, over the crevasses or where a tunnel comes out."""
     out = np.zeros(x.shape); rng = np.random.default_rng(52); keep = [(cKDTree(along([(a, b, 0) for a, b in p[3]])[0]), p[2] + 34) for p in pistes] + [(cKDTree(along([q[:2] + (0,) for q in P])[0]), 40) for P in slots] + [(cKDTree(c['P']), 46) for c in C]
     for name, (end, run) in mouths.items(): c, L, _ = along(tunnels[name]); keep.append((cKDTree(c[(L if end == 0 else L[-1] - L) < run * .9]), 62))
-    keep.append((cKDTree(along([(-3888, 460, 0), (-3888, 270, 0)])[0]), 45)); (ax, az), (bx, bz) = CHAIR; keep.append((cKDTree(along([(ax, az, 0), (bx, bz, 0)])[0]), 16)); keep.append((cKDTree([q[:2] for q in cabins]), 30)); keep.append((cKDTree([(q[1], q[2] + e) for q in giants if q[0] == 'wave' for e in (-60, 0, 60, 120, 180)]), 70)); made = []; g, _, (gw,) = along(glacier); G = cKDTree(g)
+    keep.append((cKDTree(along([(-3888, 460, 0), (-3888, 270, 0)])[0]), 45)); (ax, az), (bx, bz) = CHAIR; keep.append((cKDTree(along([(ax, az, 0), (bx, bz, 0)])[0]), 16)); keep.append((cKDTree([q[:2] for q in cabins]), 30)); keep.append((cKDTree([(q[1], q[2] + e) for q in giants + field_ice if q[0] == 'wave' for e in (-60, 0, 60, 120, 180)]), 70)); made = []; g, _, (gw,) = along(glacier); G = cKDTree(g)
     row = 0
     for zz in np.arange(760, -4060, -112.):
         for xx in np.arange(-4960 + (row % 2) * 88, -2620, 176.):
-            a, b = xx + rng.uniform(-26, 26), zz + rng.uniform(-22, 22); r = rng.uniform(58, 118) * (1 if a > -4250 else .8); room = min(t.query((a, b))[0] - m for t, m in keep); room = min(room, np.hypot(a - BAY[0], b - BAY[1]) - BAY[2] - 40)
+            a, b = xx + rng.uniform(-26, 26), zz + rng.uniform(-22, 22); r = rng.uniform(58, 118) * (1 if a > -4250 else .8); tall, turn = rng.uniform(.36, .62), rng.uniform(-.5, .5); room = min(t.query((a, b))[0] - m for t, m in keep); room = min(room, np.hypot(a - BAY[0], b - BAY[1]) - BAY[2] - 40)
             j, i = int((b - z[0, 0]) / cell), int((a - x[0, 0]) / cell)
             if not (2 < j < z.shape[0] - 2 and 2 < i < x.shape[1] - 2) or frostland(a, b) < .9 or rib[j, i] > 14: continue
             r = min(r, room + r * .15)
             if r < 40: continue
-            dg, kg = G.query((a, b)); on = dg < gw[kg] and -3130 < b < 985; made.append((a, b, r, r * rng.uniform(.36, .62) * (1 if on else .8), rng.uniform(-.5, .5)))
+            dg, kg = G.query((a, b)); on = dg < gw[kg] and -3130 < b < 985; made.append((a, b, r, r * tall * (1 if on else 1.1 if b > -500 else .8), turn))
         row += 1
     for a, b, r, tall, turn in made:
         j0, j1, i0, i1 = [int(np.clip(v / cell, 0, s)) for v, s in ((b - 1.5 * r - z[0, 0], z.shape[0]), (b + 1.5 * r - z[0, 0], z.shape[0]), (a - 1.5 * r - x[0, 0], x.shape[1]), (a + 1.5 * r - x[0, 0], x.shape[1]))]; q = np.s_[j0:j1, i0:i1]; u, v = x[q] - a, z[q] - b; c, s = np.cos(turn), np.sin(turn); u, v = c * u - s * v, s * u + c * v
@@ -127,7 +127,10 @@ def shape():
         rec, order, f = flow_order(H); stream_power(H, rec, order, 2 * cell, np.ascontiguousarray(K), .46, 1., np.full_like(H, -400.)); H += (guide - gaussian_filter(H, 20)) * .14 * (K > 0); talus(H, lim, .10, 1, 2 * cell)
     worn = cv2.resize(H - H1, (N, N), interpolation=cv2.INTER_CUBIC)[box]; worn = np.where(worn < 0, -190 * np.tanh(-worn / 190), worn); m = m + worn * ss(-4450, -4000, z) * (1 - ice); log('weather', worn.min(), worn.max())
     r = strata(m, x, z, cell, (.26 * ss(-4150, -4400, x) + .22 * ss(-2980, -2760, x)) * ss(-.05, .30, fbm(x, z, 330, 3, .5, 665))); r = r + (ss(900, 700, wz) * 3.2 * fbm(x, z, 44, 3, .5, 662)) * (1 - ice) * (.35 + .65 * ss(-4100, -4400, x)); TW = horns(C); r = blocks(r, x, z, TW); r = r + (m - r) * ice
-    rib = spine(x, z); dome, count = hills(x, z, rib, C); n9 = fbm(x, z, 40, 4, .55, 675); r = r + rib * (1 + .10 * n9) + 5 * n9 * ss(4, 30, rib) + dome; ice = ice * (1 - ss(5, 14, rib)); log('ridges', len(ribs), 'up to', rib.max(), 'hills', count, 'up to', dome.max()); r, off = ski_runs(r, x, z); r, d, bed = carve(r, x, z, C); log('gorges', r.min(), r.max(), len(TW))
+    rib = spine(x, z); dome, count = hills(x, z, rib, C); n9 = fbm(x, z, 40, 4, .55, 675); r = r + rib * (1 + .10 * n9) + 5 * n9 * ss(4, 30, rib) + dome; ice = ice * (1 - ss(5, 14, rib)); log('ridges', len(ribs), 'up to', rib.max(), 'hills', count, 'up to', dome.max())
+    for n, a, b, _, _ in field_ice:                             # an even slope to run at the wave, and out of it
+        if n == 'wave': k = (1 - ss(62, 112, np.abs(x - a))) * ss(-250, -170, z - b) * (1 - ss(190, 270, z - b)); r = r + (gaussian_filter(r, 13) - r) * k
+    r, off = ski_runs(r, x, z); r, d, bed = carve(r, x, z, C); log('gorges', r.min(), r.max(), len(TW))
     b = np.hypot(x - BAY[0], z - BAY[1]) + 26 * fbm(x, z, 130, 3, .5, 664) * ss(100, 180, np.hypot(x - BAY[0], z - BAY[1])); far_ = np.maximum(b - BAY[2], 0); spit = 6 - .042 * far_ - .00016 * far_ ** 2; wash = ss(9, 24, d); r = np.where(b < 420, np.maximum(r, np.minimum(spit, 6) * wash - 3 * (1 - wash)), r); r = r + (6 - r) * (1 - ss(BAY[2], BAY[2] + 70, b)) * wash
     r = gaussian_filter(r, .62)
     for a, b_, size in [(a, b_, 9) for a, b_, _ in cabins] + [(*CHAIR[0], 12), (*CHAIR[1], 9)]:          # level ground for every house and for both ends of the lift

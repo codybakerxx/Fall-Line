@@ -64,7 +64,7 @@ export const courses = [
     note: 'Down the top of the glacier: horns, ridges, two frozen waves, two cathedrals',
     start: starts.findIndex((s) => s.name === 'North Icefall'),
     goal: 2,
-    gates: [[-3940, 800, 92, -0.3, 22, 'Between the horns'], 87, [-4045, -560, 45, 0.05, 16, 'Past the comb'], 98, [-3945, -1640, 72, 0, 20, 'The narrow lane'], 91, 92, 93],
+    gates: [[-3940, 800, 92, -0.3, 22, 'Between the horns'], 87, [-4045, -560, 62, 0.05, 18, 'Past the comb'], 90, [-3945, -1640, 72, 0, 20, 'The narrow lane'], 91, 92, 93],
   },
 ]
 // Where a gate hangs and how wide it may be: as wide as the rock lets it.

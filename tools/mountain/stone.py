@@ -287,11 +287,11 @@ def pack():
             ax, az, bx, bz = *pads[a][:2], *pads[b][:2]; t = np.clip(((x - ax) * (bx - ax) + (z - az) * (bz - az)) / ((bx - ax) ** 2 + (bz - az) ** 2), 0, 1)
             if np.hypot(x - ax - (bx - ax) * t, z - az - (bz - az) * t) < 62: return True
         return False
-    def fly(n, x, z, a, sc, turns=(0, .5, 1), red=False):
+    def fly(n, x, z, a, sc, turns=(0, .5, 1), red=False, reach=120):
         """Move an arch a little so a pilot can dive in from above and pull out below."""
         x0, y0, rx, ry, _ = CORE[n]; x0 *= 1 - 2 * (sum(q[0] == n for q in out) % 2); best = (-1e9,); G2 = cv2.GaussianBlur(H.astype(np.float32), (0, 0), 6); gz2, gx2 = np.gradient(G2, cell)
-        for ox in range(-120, 121, 8):
-            for oz in range(-120, 121, 8):
+        for ox in range(-reach, reach + 1, 8):
+            for oz in range(-reach, reach + 1, 8):
                 X, Z = x + ox, z + oz; i, j = int((X - X0) / cell), int((Z - Z0) / cell); down = np.arctan2(-gx2[j, i], -gz2[j, i])
                 if any((X - q[1]) ** 2 + (Z - q[3]) ** 2 < 75 ** 2 for q in out) or taken(X, Z): continue
                 for mix_ in turns:
@@ -373,13 +373,15 @@ def pack():
         i, j = int(x - ICE['x']), int(z - ICE['z']); q = int(r + 4); need = 7 + sc * (dict(spikes=33, sail=26, serac=21, seracs=22, cathedral=25, lattice=24, icearch=19, icering=18).get(m, 20))
         return q < i < ICE['nx'] - q and q < j < ICE['nz'] - q and cover[j - q:j + q:2, i - q:i + q:2].min() < need
     for q in frost_river: over_river(*q)
-    for n, x, z, a, sc in giants:
-        if n != 'wave': x, z, a = fly(n, x, z, a, sc, (0, .3), True)
+    def raise_(n, x, z, a, sc):
+        if n != 'wave': x, z, a = fly(n, x, z, a, sc, (0, .3), True, 56)
         else:                                              # on the most even stretch nearby, with a clear run at it from above
             def even(q): g = np.array([ground(q[0] + e, q[1] + w * sc) for e in (-14, 0, 14) for w in (-60, -30, 0, 30, 60, 110, 160)]).reshape(3, 7); t = np.polyfit((-60, -30, 0, 30, 60), g[1, :5], 1); return np.abs(g[:, :5] - np.polyval(t, (-60, -30, 0, 30, 60))).max() + 45 * max(t[0] - .72, 0) + .5 * max((g[:, 5:] - np.polyval(t, (110, 160))).max() - 8, 0) + .012 * np.hypot(q[0] - x, q[1] - z)
             x, z = min(((x + i, z + j) for i in range(-20, 21, 5) for j in range(-90, 91, 6)), key=even); print('  wave at', x, z, round(even((x, z)), 1))
         stand(n, x, z, a, sc, 4)
+    for q in giants: raise_(*q)
     for n, x, z, a, sc in frost_arches: x, z, a = fly(n, x, z, a, sc, (0, .3, .6), True); stand(n, x, z, a, sc, 3)
+    for q in field_ice: raise_(*q)
     print('  through a roof:', [(q[0], q[1], q[3]) for q in out[home:] if deep(q[0], q[1], q[3], half_w[q[0]] * q[5], q[5])])
     way = [(q[1], q[3], q[4], q[5], CORE[q[0]][0] * q[7] if q[0] in CORE else 0) for q in out[home:]]
     def open_(x, z, r):
@@ -390,7 +392,7 @@ def pack():
             if np.hypot(x - q[1], z - q[3]) < half_w[q[0]] * q[5] * .8 + r + 2: return False
         for a, b, yaw, sc, x0 in way:
             dx, dz = x - a, z - b; u, v = dx * np.cos(yaw) - dz * np.sin(yaw), dx * np.sin(yaw) + dz * np.cos(yaw)
-            if abs(u - x0 * sc) < 22 + r and -230 < v < 120: return False
+            if abs(u - x0 * sc) < 22 + r and -230 < v < 230: return False
         return True
     rng = np.random.default_rng(18)
     def strew(names, n, box, size, fits, sink=4, toward=None):
@@ -405,6 +407,8 @@ def pack():
     for a, b in ((-1160, -880), (-2350, -2040)): strew(('spikes', 'seracs', 'serac', 'seracs', 'serac'), 40, (-4200, -3560, a, b), (.55, 1.45), fall, 6)
     strew(('spikes', 'sail', 'serac'), 34, (-4150, -3600, -3080, 860), (.55, 1.2), calm, 6)
     rocky = lambda x, z: cell_(sheet, x, z) < .05 and cell_(edge_, x, z) > 50 and cell_(cold['rib'], x, z) < 12 and bank(x, z) > 14 and frostland(x, z) > .95
+    field = lambda x, z: cell_(sheet, x, z) < .05 and cell_(edge_, x, z) > 30 and cell_(cold['rib'], x, z) < 6 and bank(x, z) > 16
+    strew(('spikes', 'sail', 'serac', 'spire'), 26, (-3500, -2900, -480, 800), (.5, 1.1), field, 6)
     strew(('spire', 'fin', 'spire', 'spire'), 40, (-5020, -4230, -3900, 500), (.5, 1.5), rocky, 5); strew(('fin', 'spire'), 14, (-3140, -2620, -3500, 100), (.45, 1.0), rocky, 5); strew(('blade', 'balanced'), 10, (-5000, -4250, -3700, 200), (.6, 1.2), rocky, 6)
     # Frozen falls hang on the walls of the gorges: find a steep face, go down to its foot, stand one against it.
     gz3, gx3 = np.gradient(cv2.GaussianBlur(H.astype(np.float32), (0, 0), 1.6), cell); hung = []

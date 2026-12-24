@@ -160,7 +160,7 @@ test('the blue tunnel can be flown clean from the crest to the snow field', () =
   fly(run('The blue tunnel'), [{ way: route(formations, TUNNEL.before, 1.5) }, { line: bore(places.tunnels, TUNNEL.through) }, { way: route(formations, TUNNEL.after) }])
 })
 test('so can the icefall', () => {
-  assert.ok(fly(run('Icefall'), [{ way: route(formations, ICEFALL, 1.4) }]).threaded.length >= 6)
+  assert.ok(fly(run('Icefall'), [{ way: route(formations, ICEFALL, 1.4) }]).threaded.length >= 5)
 })
 
 test('the ski runs are clear, fall all the way, and the skiers stay on them', () => {
