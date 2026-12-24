@@ -191,11 +191,17 @@ export async function addCrags(scene, world, maps, shadows, read) {
     }`
   const fragment = `
     varying vec3 P,N;varying float cave,foot,rise;uniform sampler2D ground;
+    #ifdef WALL
+    varying vec3 S;
+    #endif
     ${airGLSL}${surfaceGLSL}${shadows.glsl}
     void main(){
       vec3 n=normalize(N),flatN=n;float dist=distance(P,cameraPosition),cavity=.5;
-      vec3 grain=stone(P,n,dist,cavity);
-      vec3 base=strata(P,n);
+      #ifdef WALL
+      vec3 grain=cliffStone(P,normalize(S),n,dist,cavity),base=strata(P,normalize(S));
+      #else
+      vec3 grain=stone(P,n,dist,cavity),base=strata(P,n);
+      #endif
       vec3 albedo=base*grain;
       // Turf and moss settle where soil can lie.
       vec2 st=(P.xz-NEAR0)/SPAN;vec3 soil=textureLod(ground,st,2.5).rgb;
@@ -252,6 +258,7 @@ export async function addCrags(scene, world, maps, shadows, read) {
   return {
     ...stone,
     uniforms,
+    fragment,
     update(camera) {
       m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
       frustum.setFromProjectionMatrix(m)

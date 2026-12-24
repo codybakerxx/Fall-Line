@@ -134,7 +134,7 @@ vec3 foliage(vec3 albedo,vec3 n,vec3 p,float open,float occlusion,float shadow,f
   float back=pow(max(dot(-v,sunDir),0.),4.)*.85+max(-l,0.)*.18;
   // Light scatters inside a crown, so its shaded side is never black.
   vec3 c=albedo*sunColor*s*(front*(.16+1.05*occlusion)+back*thin*vec3(1.15,1.2,.55)*occlusion+.10*(.3+.7*occlusion));
-  c+=albedo*mix(bounce*1.5,skyColor*1.25,.5+.5*n.y)*(.22+.9*occlusion)*1.45;
+  c+=albedo*mix(bounce*1.5,skyColor*1.25,.5+.5*n.y)*(.26+.9*occlusion)*1.85;
   c+=vec3(.045,.05,.052)*s*pow(max(dot(n,normalize(v+sunDir)),0.),14.)*occlusion;
   return haze(c,p,cameraPosition);
 }
@@ -256,7 +256,7 @@ export async function addForest(scene, world, maps, shadows, read) {
       #endif
       n=normalize(turn(n,info.z));
       vec3 site=siteLight(P.xz);
-      float deep=mix(1.,.34+.66*smoothstep(-.35,.75,info.w),site.z*.8);
+      float deep=mix(1.,.56+.44*smoothstep(-.35,.75,info.w),site.z*.8);
       gl_FragColor=vec4(foliage(col,n,P,info.x,ao*deep,1.,fract(floor(info.y)/255.),.8),al);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
@@ -320,7 +320,7 @@ export async function addForest(scene, world, maps, shadows, read) {
       n=normalize(n+face*.35);
       vec3 col=texture2D(boughColor,st).rgb;
       vec3 site=siteLight(P.xz);
-      float deep=mix(1.,.34+.66*smoothstep(-.35,.75,info.z),site.z*.8);
+      float deep=mix(1.,.56+.44*smoothstep(-.35,.75,info.z),site.z*.8);
       float shadow=ridgeShade(P,n,d);
       gl_FragColor=vec4(foliage(col,n,P,info.x,open*deep,shadow,fract(floor(info.y)/255.),1.),al);
       #include <tonemapping_fragment>
