@@ -21,7 +21,7 @@ Call `launch(speed)` with horizontal takeoff speed in metres per second. The jum
 
 ## Tuning
 
-Neutral trim is 60 m/s with a glide ratio of 2.65. A critically damped bank response keeps angular velocity through a reversal. Full wingsuit deflection commands a 70.5° bank. Banking steepens the glide and costs speed. Pulling back partly offsets the sink during a turn. The last stride fades over 0.44 s and initial inflation finishes 1.3 s after push-off. Pulling the arms and legs in reduces the base drag term by up to 59% and available lift by up to 82%. The renderer, flight solver and replay share the same tuck.
+Neutral trim is 60 m/s with a glide ratio of 2.65. The stick has a small dead centre and a soft middle: half a push turns about a third as fast as a full one. A critically damped bank response takes 0.7 s to full lean in a fast dive and 1 s in a slow glide, and keeps angular velocity through a reversal. Full wingsuit deflection commands a 70.5° bank. The turn widens with speed: 37° a second at 60 m/s, 24° at 90 m/s, 44° at 38 m/s. Banking steepens the glide and costs speed. Pulling back partly offsets the sink during a turn. The last stride fades over 0.44 s and initial inflation finishes 1.3 s after push-off. Pulling the arms and legs in reduces the base drag term by up to 59% and available lift by up to 82%. The renderer, flight solver and replay share the same tuck.
 
 Pitch commands a flight path angle. The normal acceleration needed to approach that angle is bounded by speed, wing area, bank, roll and input. A diminishing airspeed reserve changes a climb into a descent if back is held. Heading changes rotate the horizontal velocity. Drag is dissipative throughout. After choosing the next angle, the solver computes the airspeed that balances gravity with the vertical displacement of this step.
 
@@ -35,7 +35,13 @@ Consequently the squared speed divided by two plus gravitational potential per k
 
 ## Canopy
 
-Deployment latches on the first request. Inflation blends over 1.8 s and opening drag sheds excess airspeed. With hands up the canopy settles at 14 m/s forward and 5.6 m/s down. A dive pitches it into a steeper, faster trim. A flare converts the remaining approach speed to lift and then slows the pilot. Braking indefinitely ends in descent.
+Deployment latches on the first request. Inflation blends over 1.8 s and opening drag sheds excess airspeed. With hands up the canopy settles at 14 m/s forward and 5.6 m/s down. Held forward, the wing tips over until the flight path is 73° down and the speed passes 140 km/h after five seconds. A full pull then climbs about 40 m, a gentle one skims level for three seconds. From an ordinary glide the same pull only levels off and floats, which is the landing flare. Braking indefinitely ends in descent.
+
+## Landing
+
+`src/run.js` measures how fast the pilot meets the ground at right angles to it, whatever way it slopes. Below 6.9 m/s, under 18 m/s along the ground, not banked past 41° and not in a trick, he lands on his feet (`landed`). That includes a full glide without a flare. A sink under 3.4 m/s and less than 12 m/s along the ground counts as smooth. Anything else is a crash.
+
+He runs off the speed while the canopy falls in front of him, hauls it in hand over hand and packs it. `run.touch` holds those three stages (`fall`, `pull`, `stow`), and `src/gait.js` and `src/canopy.js` both pose from it. The first footfall on the rings in `src/target.js` sets the score, and the flight ends there.
 
 Use Shift, either bumper or **Stunt** with a direction. Center the stick or release the modifier to rearm. Holding a sprint through launch still means dive. Holding the tornado input through deployment cannot trigger a second trick.
 

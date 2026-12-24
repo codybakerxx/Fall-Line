@@ -191,8 +191,14 @@ export class Run {
       } else if (this.y <= surface + feet) {
         this.contactY = this.y
         this.y = surface + feet
-        const px = (this.floor(this.x + 0.9, this.z) - this.floor(this.x - 0.9, this.z)) / 1.8,
-          pz = (this.floor(this.x, this.z + 0.9) - this.floor(this.x, this.z - 0.9)) / 1.8,
+        // The lean of the ground he is on, not of a drop that starts beside it.
+        const lean = (dx, dz) => {
+          const a = this.floor(this.x + dx, this.z + dz) - surface,
+            b = surface - this.floor(this.x - dx, this.z - dz)
+          return (Math.abs(a) < Math.abs(b) ? a : b) / 0.9
+        }
+        const px = lean(0.9, 0),
+          pz = lean(0, 0.9),
           slope = Math.hypot(px, pz)
         // How hard he meets the ground, whatever way it leans. Legs can take a
         // full glide without a flare. A dive or a steep turn is too much, and

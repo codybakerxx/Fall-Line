@@ -15,19 +15,42 @@ function cruise() {
   return f
 }
 
-test('Full bank builds progressively, steers aggressively and dissipates energy', () => {
+test('Full bank builds progressively, still carves hard and dissipates energy', () => {
   const f = cruise()
   advance(f, dt, { turn: 1 })
-  assert.ok(f.bank > 0 && f.bank < 0.012)
+  assert.ok(f.bank > 0 && f.bank < 0.002)
+  // Nothing snaps: a quarter of a second in, he is only leaning into it.
   advance(f, 0.25 - dt, { turn: 1 })
-  assert.ok(f.bank > Math.PI / 3)
-  advance(f, 2.75, { turn: 1 })
-  assert.ok(f.yaw > 0.8 * Math.PI && airspeed(f) < 57)
+  assert.ok(f.bank > 0.3 && f.bank < 0.65)
+  advance(f, 0.75, { turn: 1 })
+  assert.ok(f.bank > 1.1)
+  advance(f, 2, { turn: 1 })
+  assert.ok(f.yaw > 0.45 * Math.PI && f.yaw < 0.65 * Math.PI && airspeed(f) < 58)
   const bank = f.bank
   advance(f, dt, { turn: -1 })
   assert.ok(f.bank > bank - 0.03)
-  advance(f, 0.4, { turn: -1 })
+  advance(f, 1.1, { turn: -1 })
   assert.ok(f.bank < -1)
+})
+
+test('The stick is fine near its centre, and speed widens the turn', () => {
+  const rate = (f, turn) => {
+    const g = { ...f }
+    advance(g, 2, { turn })
+    const yaw = g.yaw
+    advance(g, 0.1, { turn })
+    return (g.yaw - yaw) / 0.1
+  }
+  const f = cruise()
+  const [tiny, quarter, half, full] = [0.05, 0.25, 0.5, 1].map((x) => rate(f, x))
+  assert.equal(tiny, 0, 'a thumb resting off centre flies straight')
+  assert.ok(quarter < full * 0.18 && half < full * 0.42 && full > 0.55 && full < 0.75)
+  const fast = { ...f },
+    slow = { ...f }
+  advance(fast, 5, { pitch: -1 })
+  advance(slow, 3.2, { pitch: 1 })
+  assert.ok(airspeed(fast) > 85 && airspeed(slow) < 42)
+  assert.ok(rate(fast, 1) < full * 0.78 && rate(slow, 1) > full * 1.08)
 })
 
 test('Body incidence follows the dive and the subsequent flare trades that speed for altitude', () => {
@@ -62,7 +85,7 @@ test('A running jump carries stride, momentum and steering through inflation', (
     stride = r.walk
     if (i === 24) {
       assert.ok(r.walk > 0.45 && r.walk < 0.6)
-      assert.ok(r.yaw > 0 && r.f.bank > 0.1 && r.f.trim < -0.7)
+      assert.ok(r.yaw > 0 && r.f.bank > 0.015 && r.f.trim < -0.7)
     }
   }
   assert.equal(r.mode, 'air')
@@ -144,7 +167,7 @@ test('Sprint held from launch leaves flight controls live and cannot accidentall
   for (let i = 0; i < 350; i++) r.step(dt, { forward: 1, run: true, stunt: true, turn: 0.4 })
   assert.equal(r.f.stunt, '')
   assert.equal(r.f.roll, 0)
-  assert.ok(r.f.trim < -0.9 && r.f.bank > 0.4)
+  assert.ok(r.f.trim < -0.9 && r.f.bank > 0.2)
   r.step(dt)
   r.step(dt, { forward: 1, stunt: true })
   assert.equal(r.f.stunt, 'tornado')

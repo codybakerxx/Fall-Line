@@ -149,6 +149,9 @@ const scenes = {
     s = await g.fly(200)
     assert.equal(s.phase, 'landed', s.reason)
     await g.shot('landed')
+    s = await g.run(9, (s) => s.screen === 'result')
+    assert.ok(s.landing.points > 0, 'Missed the rings by ' + s.landing.miss)
+    await g.shot('points')
   },
   // On foot from the village: ride both sections of the lift, then climb.
   async roam(g) {
