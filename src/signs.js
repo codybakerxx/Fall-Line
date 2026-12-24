@@ -28,31 +28,33 @@ const notices = [
   ['down', 'DOWN  \u25bc', '#2c5d8f', ink],
 ]
 export const cells = {}
-let row = 0,
-  used = 0
+// Two kinds of row fill the sheet from the top: tall ones for notices and half
+// as tall for the names of houses, from the bottom up.
+const rows = { [ROW]: { y: ROW, used: 0 }, [ROW / 2]: { y: 0, used: 0 } }
 const plan = []
 // Rough width of condensed capitals, in row heights.
 const lengthOf = (text) => 0.5 + [...text].reduce((w, c) => w + (c === ' ' ? 0.2 : '\u2191\u2192\u2190\u25b2\u25bc'.includes(c) ? 0.62 : 'MW'.includes(c) ? 0.52 : 'I1'.includes(c) ? 0.24 : 0.39), 0)
-function room(wide) {
-  if (used + wide * ROW > WIDTH) {
-    row++
-    used = 0
-  }
-  const x = used
-  used += Math.ceil(wide * ROW)
-  return x
-}
-export let HEIGHT = 1024
-export function notice(name, text, ground = timber, color = ink) {
+export const HEIGHT = 2048
+rows[ROW / 2].y = HEIGHT - ROW / 2
+export function notice(name, text, ground = timber, color = ink, tall = ROW) {
   if (cells[name]) return cells[name]
   const wide = lengthOf(text),
-    x = room(wide),
-    y = (row + 1) * ROW
-  plan.push({ x, y, w: wide * ROW, text, ground, color })
-  if (y + ROW > HEIGHT) throw Error('The sign sheet is full')
+    r = rows[tall],
+    w = wide * tall
+  if (r.used + w > WIDTH) {
+    r.y += tall === ROW ? ROW : -tall
+    r.used = 0
+  }
+  if (rows[ROW].y + ROW > rows[ROW / 2].y) throw Error('The sign sheet is full')
+  const x = r.used,
+    y = r.y
+  r.used += Math.ceil(w)
+  plan.push({ x, y, w, h: tall, text, ground, color })
   // A hair inside the cell, so a neighbour never bleeds in.
-  return (cells[name] = { wide, at: [(x + 2) / WIDTH, (y + 2) / HEIGHT, (x + wide * ROW - 2) / WIDTH, (y + ROW - 2) / HEIGHT] })
+  return (cells[name] = { wide, at: [(x + 2) / WIDTH, (y + 2) / HEIGHT, (x + w - 2) / WIDTH, (y + tall - 2) / HEIGHT] })
 }
+// The small kind.
+export const plaque = (name, text, ground, color) => notice(name, text, ground, color, ROW / 2)
 for (const n of notices) notice(...n)
 // Digits fill the first row, each 0.55 of a row wide. The shader finds them.
 export const DIGIT = { step: 0.55 * ROW, u: (0.55 * ROW) / WIDTH, v: ROW / HEIGHT }
@@ -71,17 +73,18 @@ export async function paintSigns() {
   g.fillStyle = '#fff'
   g.font = '700 ' + ROW * 1.06 + 'px ' + face
   for (let i = 0; i < 10; i++) g.fillText(String(i), (i + 0.5) * DIGIT.step, ROW * 0.55)
-  for (const { x, y, w, text, ground, color } of plan) {
+  for (const { x, y, w, h, text, ground, color } of plan) {
+    const k = h / ROW
     g.fillStyle = ground
-    g.fillRect(x, y, w, ROW)
+    g.fillRect(x, y, w, h)
     g.strokeStyle = color
     g.globalAlpha = 0.55
-    g.lineWidth = 4
-    g.strokeRect(x + 7, y + 7, w - 14, ROW - 14)
+    g.lineWidth = 4 * k
+    g.strokeRect(x + 7 * k, y + 7 * k, w - 14 * k, h - 14 * k)
     g.globalAlpha = 1
     g.fillStyle = color
-    g.font = '700 ' + ROW * 0.68 + 'px ' + face
-    g.fillText(text, x + w / 2, y + ROW * 0.545, w - 30)
+    g.font = '700 ' + h * 0.68 + 'px ' + face
+    g.fillText(text, x + w / 2, y + h * 0.545, w - 30 * k)
   }
   return c
 }

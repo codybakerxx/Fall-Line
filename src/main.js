@@ -81,8 +81,10 @@ const sights = []
 const blocked = (x, y, z) => sights.some((s) => s.collide?.(x, y, z))
 const rockContact = (x, y, z) => sights.some((s) => s.solid?.(x, y, z))
 // On foot the camera also stays out of houses, porches and lift stations.
-const walls = (x, y, z) => rockContact(x, y, z) || !!resort?.collide(x, y, z)
-let boom = 0
+const walls = (x, y, z) => rockContact(x, y, z) || !!resort?.collide(x, y, z, true)
+let boom = 0,
+  // In somebody's house: 0 outside, 1 when he is well in.
+  indoors = 0
 const aboveLedges = (x, y, z) =>
   Math.max(
     0,
@@ -96,7 +98,7 @@ let resort,
   // The checkpoint run he is on, if any, and the lights that show it.
   course = null,
   lights = null
-let run, renderer, camera, scene, pilot, world, ground, dome, sunlight, skylight, probe
+let run, renderer, camera, scene, pilot, world, ground, dome, sunlight, skylight, hearth, probe
 let impact = null,
   Impact = null,
   thudAt = 0,
@@ -618,18 +620,32 @@ function within() {
     return { label: 'Skip to ' + ahead(car).name, act: () => curtain(() => skipTo(ahead(car))) }
   }
   if (run.mode !== 'walk') return null
+  const door = resort?.homes.door(run.x, run.y, run.z)
+  if (door) return { label: door.want ? 'Close door' : 'Open door', hint: '', act: () => swing(door) }
   const stop = resort?.stop(run.x, run.z)
   if (!stop) return null
   const [u] = resort.sideOf(stop.k, run.x, run.z),
     up = stop.k === 2 ? true : stop.k === 0 ? false : u > 0
   return {
     label: 'Ride ' + (up ? 'up' : 'down'),
+    hint: 'Walk into an open cabin, or ',
     act: () =>
       curtain(() => {
         const car = resort.cabins.next(stop.k, stop.k === 1 ? up : undefined)
         if (car) boardCabin(car)
       }),
   }
+}
+function swing(door) {
+  const way = resort.homes.use(door, run.x, run.z)
+  if (way) sound.event(way > 0 ? 'open' : 'shut')
+}
+// A short tap on the picture opens the door under the finger.
+function tapDoor(e) {
+  if (mode !== 'play' || impact || !run.onFoot || !resort) return
+  const box = canvas.getBoundingClientRect(),
+    door = resort.homes.tapped(((e.clientX - box.left) / box.width) * 2 - 1, 1 - ((e.clientY - box.top) / box.height) * 2, camera, run.x, run.y, run.z)
+  if (door) swing(door)
 }
 // The next platform a cabin comes to, and how long until its doors are open.
 const hallNames = ['the top', 'the middle station', 'the valley']
@@ -833,6 +849,9 @@ function controls() {
         trick.classList.remove('held')
       }
   let lastTap = 0,
+    pressed = 0,
+    downX,
+    downY,
     tapX,
     tapY
   canvas.onpointerdown = (e) => {
@@ -843,9 +862,9 @@ function controls() {
       Math.hypot(e.clientX - tapX, e.clientY - tapY) < 20
     )
       look.center()
-    lastTap = e.timeStamp
-    tapX = e.clientX
-    tapY = e.clientY
+    lastTap = pressed = e.timeStamp
+    tapX = downX = e.clientX
+    tapY = downY = e.clientY
     canvas.setPointerCapture(e.pointerId)
     if (mouse) {
       // A second finger on the picture: pinch.
@@ -872,6 +891,9 @@ function controls() {
     else look.drag(dx, dy)
     mouse.x = e.clientX
     mouse.y = e.clientY
+  }
+  canvas.onpointerup = (e) => {
+    if (!pinch && e.pointerId === mouse?.id && e.timeStamp - pressed < 320 && Math.hypot(e.clientX - downX, e.clientY - downY) < 12) tapDoor(e)
   }
   canvas.onlostpointercapture = (e) => {
     if (e.pointerId === mouse?.id) mouse = pinch
@@ -1217,7 +1239,7 @@ function hud(clearance) {
         : ''
     : !air
     ? use
-      ? 'Walk into an open cabin, or ' + (touch ? 'tap ' + use.label : padState.connected ? 'press X' : 'press E')
+      ? use.hint && use.hint + (touch ? 'tap ' + use.label : padState.connected ? 'press X' : 'press E')
       : run.ready
       ? touch
         ? 'Tap Jump, or flip off the edge'
@@ -1521,7 +1543,7 @@ function render(dt, clearance = aboveLedges(run.x, run.y, run.z)) {
       // From outside the cabin when he rides, clear of its walls.
       const riding = run.mode === 'ride',
         afoot = run.mode !== 'air' && !riding,
-        room = chase(camera, target, yaw, dy, dist * look.range + (riding ? 3.6 : 0), floor, afoot ? walls : rockContact)
+        room = chase(camera, target, yaw, dy, dist * (1 - 0.36 * indoors) * look.range + (riding ? 3.6 : 0), floor, afoot ? walls : rockContact)
       // Close in at once when something is in the way, ease out again after.
       boom = dt && afoot ? Math.min(room, mix(boom, room, 1 - Math.exp(-dt * 5))) : room
       if (boom < room) camera.position.lerp(target, 1 - boom / room)
@@ -1563,16 +1585,23 @@ function drawWorld(point, time, speed = impact ? 0 : run.speed) {
   // Kilometres of haze and a glove in front of the lens share one depth
   // buffer, so the near plane moves out whenever nothing is close to it.
   const eye = camera.position,
-    near = clamp(Math.min(eye.distanceTo(point) * 0.22, (eye.y - floor(eye.x, eye.z)) * 0.4), 0.1, 1.4)
+    hall = resort?.homes.inside(point.x, point.y, point.z),
+    looking = resort?.homes.inside(eye.x, eye.y, eye.z),
+    near = clamp(Math.min(eye.distanceTo(point) * 0.22, (eye.y - floor(eye.x, eye.z)) * 0.4, looking || hall ? 0.1 : 9), 0.1, 1.4)
   if (Math.abs(near - camera.near) > 0.02) {
     camera.near = near
     camera.updateProjectionMatrix()
   }
   const light = probe((point.x - X0) / SPAN, (point.z - Z0) / SPAN)
   const lift = smooth(40, 400, point.y - floor(point.x, point.z))
-  sunlight.intensity = 3.3 * mix(light, 1, lift)
+  indoors = held ? +!!hall : mix(indoors, +!!hall, 1 - Math.exp(-Math.abs(time - adaptedAt) * 4))
+  if (indoors < 0.002) indoors = 0
+  sunlight.intensity = 3.3 * mix(light, 1, lift) * (1 - 0.94 * indoors)
+  // The fire and the lamps on him.
+  hearth.intensity = 7 * indoors
+  if (hall) hearth.position.set(...hall.glow(point.y))
   // Eyes open up under the trees and in the gorge, and close again slowly.
-  const want = 0.66 * mix(1.95, 1, Math.max(light, smooth(18, 90, point.y - floor(point.x, point.z))))
+  const want = looking ? 1.15 : 0.66 * mix(1.95, 1, Math.max(light, smooth(18, 90, point.y - floor(point.x, point.z))))
   adapted = Math.abs(time - adaptedAt) > 0.5 || !adapted ? want : mix(adapted, want, 1 - Math.exp(-Math.abs(time - adaptedAt) * 1.8))
   adaptedAt = time
   renderer.toneMappingExposure = adapted
@@ -1637,8 +1666,11 @@ function loop(now) {
       chute: air?.chute || 0,
       spread: air?.spread || 0,
       near: clearance,
+      indoors,
       underwater: !!impact && impact.center.y < 0,
     })
+    // Logs crackle as often as he is close to them.
+    if (indoors > 0.5 && !impact && Math.random() < dt * 9 * resort.homes.warmth(run.x, run.y, run.z)) sound.event('crack', 0.35 + resort.homes.warmth(run.x, run.y, run.z))
     if (raw < 10) {
       fps += raw
       frames++
@@ -1706,6 +1738,7 @@ function testControls() {
     ahead: run.f?.speed ?? 0,
     arches: run.threaded.length,
     use: use?.label ?? null,
+    house: resort?.homes.inside(run.x, run.y, run.z)?.i ?? null,
     ride: run.car ? { cabin: run.car.i + 1, stop: run.car.stop, door: run.car.door, height: run.y - floor(run.x, run.z) } : null,
     gates: course ? { next: course.i, made: course.made, points: course.points } : null,
     impact: impact ? impact.time : null,
@@ -1728,6 +1761,7 @@ function testControls() {
     scene,
     cycle: () => run.cycle,
     cabins: () => resort.cabins.all.map(({ i, x, z, floor, door, stop, yaw }) => ({ i, x, z, floor, door, stop, yaw })),
+    homes: () => resort.homes.homes.map(({ i, x, z, yaw, top, m, hw, hd, A, B, e, rise, doorZ, theme, side, name, roof }) => ({ i, x, z, yaw, top, m, hw, hd, A, B, e, rise, doorZ, theme, side, name, roof })),
     stations: () => resort.lift.stations.map(({ x, z, ground, yaw }) => ({ x, z, ground, yaw })),
     height: (x, z) => world.height(x, z),
     // What one frame costs: draw calls and triangles over every pass.
@@ -1845,7 +1879,9 @@ async function start() {
   skylight = new T.HemisphereLight(0xcfe2ff, 0x8f8668, tier ? 1.1 : 2.1)
   sunlight = new T.DirectionalLight(0xffe9cc, 3.3)
   sunlight.position.copy(sun)
-  scene.add(skylight, sunlight)
+  // Follows him from house to house and is out everywhere else.
+  hearth = new T.PointLight(0xffb070, 0, 12, 1.4)
+  scene.add(skylight, sunlight, hearth)
   const loading = Promise.all([createPilot(tier), loadOutfit(tier)])
   mist = createSplash(tier < 2)
   scene.add(mist)

@@ -2,8 +2,18 @@ import * as T from 'three'
 import { uniforms as air, glsl as airGLSL } from './air.js'
 import { surfaceGLSL } from './ground.js'
 import { GLASS, PLAIN } from './build.js'
+import { PANE } from './house.js'
 import { DIGIT, paintSigns } from './signs.js'
 
+// A builder's faces, or the arrays a worker made of them, on the GPU.
+export function meshOf(b) {
+  const g = new T.BufferGeometry(),
+    { index, ...rest } = b.arrays?.() ?? b
+  for (const k in rest) g.setAttribute(k, new T.BufferAttribute(rest[k], 3))
+  g.setIndex(new T.BufferAttribute(index, 1))
+  g.computeBoundingSphere()
+  return g
+}
 // What everything built wears: scanned boards, logs, slate and rubble, paint,
 // steel, glass, cloth, lamps and lettering. One shader in a few versions.
 //   moving  many copies of one thing, each with its own place and tilt
@@ -25,6 +35,8 @@ export async function makeSkins(scene, world, maps, shadows) {
     farSlopes: { value: null },
     sky: { value: maps.sky },
     signs: { value: signs },
+    // Houses with a furnished room behind their windows.
+    live: { value: new T.Vector3(-1, -1, -1) },
   }
   const vertexShader = `
     attribute vec3 paint,skin;varying vec3 P,N,C;varying vec3 S;varying float number;
@@ -40,7 +52,7 @@ export async function makeSkins(scene, world, maps, shadows) {
       P=v;N=n;C=paint;S=skin;gl_Position=projectionMatrix*viewMatrix*vec4(P,1.);
     }`
   const fragmentShader = `
-    varying vec3 P,N,C;varying vec3 S;varying float number;uniform sampler2D sky,signs;
+    varying vec3 P,N,C;varying vec3 S;varying float number;uniform sampler2D sky,signs;uniform vec3 live;
     ${airGLSL}${surfaceGLSL}${shadows.glsl}
     #ifdef INDOOR
     uniform vec4 lampAt[${LAMPS}];uniform vec3 lampTint[${LAMPS}];uniform vec4 paneAt[${PANES}];uniform vec3 paneFace[${PANES}];uniform float flicker;
@@ -49,7 +61,7 @@ export async function makeSkins(scene, world, maps, shadows) {
     // Light on a surface: the open air, or a room.
     vec3 shine(vec3 albedo,vec3 n,vec3 site,float shadow,float occlusion,float rough){
       #ifdef INDOOR
-      vec3 v=normalize(cameraPosition-P),sum=vec3(.30,.27,.235)*(.72+.28*n.y);
+      vec3 v=normalize(cameraPosition-P),sum=vec3(.44,.39,.335)*(.74+.26*n.y);
       for(int i=0;i<${LAMPS};i++){
         if(lampAt[i].w<=0.)continue;
         vec3 l=lampAt[i].xyz-P;float d=length(l);l/=max(d,.01);
@@ -104,6 +116,7 @@ export async function makeSkins(scene, world, maps, shadows) {
         }else c=shine(texture2D(signs,S.xy).rgb,n,site,shadow,1.,.6);
       }else if(layer==43.)c=C*2.4;
       else if(layer>${GLASS - 0.5}&&layer<42.5){
+        if(S.y<${PANE + 0.5}&&any(lessThan(abs(live-S.x),vec3(.3))))discard;
         bool glass=layer<${GLASS + 0.5},coat=layer>41.5;
         vec3 r=reflect(-v,n);float f=glass?.13+.87*pow(1.-max(dot(n,v),0.),4.):coat?.045+.8*pow(1.-max(dot(n,v),0.),5.):.22;
         if(glass){r=normalize(r+vec3(0.,(texture2D(drift,P.xz*.11+P.y*.07).a-.5)*.05,0.));}
@@ -142,7 +155,8 @@ export async function makeSkins(scene, world, maps, shadows) {
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
     }`
-  const cast = 'void main(){gl_FragColor=vec4(1.);}'
+  // Sun comes in at the windows of the houses.
+  const cast = `varying vec3 S;void main(){if(S.y<${PANE + 0.5})discard;gl_FragColor=vec4(1.);}`
   function skin({ moving = false, indoor = null, clear = false, cut = '' } = {}) {
     const defines = { LEVEL: world.quality }
     if (moving) defines.MOVING = 1
@@ -166,7 +180,7 @@ export async function makeSkins(scene, world, maps, shadows) {
   // Many copies of one builder. Fill `spot` with x, y, z and heading, and
   // `tilt` with pitch, lean and the number painted on it.
   function fleet(builder, count, { clear = false, shadow = true } = {}) {
-    const g = new T.InstancedBufferGeometry().copy(builder.geometry()),
+    const g = new T.InstancedBufferGeometry().copy(meshOf(builder)),
       spot = new T.InstancedBufferAttribute(new Float32Array(count * 4), 4),
       tilt = new T.InstancedBufferAttribute(new Float32Array(count * 3), 3)
     spot.setUsage(T.DynamicDrawUsage)

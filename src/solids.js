@@ -3,7 +3,9 @@
 //
 // Solid: { x, z, y, top, w, d, cos, sin } with half sizes w and d along its own
 // axes. Floor: { x, z, y, w, d, cos, sin, rise } where `rise` is metres of
-// height per metre along its own z, for stairs and ramps.
+// height per metre along its own z, for stairs and ramps. A solid that is
+// `open` lets him through, a `soft` one is furniture, and one with a `ridge` is
+// a pitched roof.
 const CELL = 12
 const key = (i, j) => i * 65536 + j
 
@@ -31,14 +33,22 @@ export class Solids {
     this.put(this.floors, o)
     return o
   }
-  hit(x, y, z) {
+  // `eye` looks over furniture, as a camera may.
+  hit(x, y, z, eye = false) {
     const near = this.boxes.get(key(Math.floor(x / CELL), Math.floor(z / CELL)))
     if (!near) return null
     for (const o of near) {
-      if (y > o.top || y < o.y || o.open) continue
+      if (y > o.top || y < o.y || o.open || (eye && o.soft)) continue
       const dx = x - o.x,
         dz = z - o.z
-      if (Math.abs(dx * o.cos - dz * o.sin) < o.w && Math.abs(dx * o.sin + dz * o.cos) < o.d) return o
+      const u = Math.abs(dx * o.cos - dz * o.sin)
+      if (u > o.w || Math.abs(dx * o.sin + dz * o.cos) > o.d) continue
+      if (o.ridge) {
+        // Only the two slopes of a roof, half a metre thick.
+        const y0 = o.ridge.e + o.ridge.rise * (1 - u / o.ridge.hw)
+        if (y < y0 - 0.04 || y > y0 + 0.5) continue
+      }
+      return o
     }
     return null
   }
@@ -46,7 +56,7 @@ export class Solids {
   under(x, y, z) {
     let top = -1
     for (const o of this.boxes.get(key(Math.floor(x / CELL), Math.floor(z / CELL))) ?? []) {
-      if (o.top > y || o.top <= top || o.open) continue
+      if (o.top > y || o.top <= top || o.open || o.ridge) continue
       const dx = x - o.x,
         dz = z - o.z
       if (Math.abs(dx * o.cos - dz * o.sin) < o.w && Math.abs(dx * o.sin + dz * o.cos) < o.d) top = o.top

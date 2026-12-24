@@ -1,113 +1,15 @@
 import * as T from 'three'
 import { rng, clamp } from './world.js'
 import { uniforms as air, glsl as airGLSL } from './air.js'
-import { makeSkins } from './skins.js'
+import { makeSkins, meshOf } from './skins.js'
 import { Solids } from './solids.js'
 import { GAUGE, Lift, bullwheel, cabinParts, mirrored, passengers, station, tower } from './gondola.js'
 import { Builder, BOARDS, LOGS, SLATE, RUBBLE, DIRT, PLAIN, GLASS, STEEL, hex, wood, painted, steel, dark, stoneTone, slate, dirt, white } from './build.js'
+import { addHomes, planHomes } from './homes.js'
 import { addYards, bigBarn, boathouse, car, COATS, sheep } from './village.js'
 
 // Timber village, mountain hut, gondola lift and bike trails. Everything is
 // modelled here and wears scanned boards, slate and rubble.
-function windowAt(b, x, y, z, w, h, side) {
-  // A pane set back in a pale frame, with shutters. side: 1 faces +Z, -1 faces -Z
-  const f = (px, pz) => [x + px * side, 0, z + pz * side]
-  const put = (px, py, pz, ww, hh, dd, c, l) => {
-    const [ax, , az] = f(px, pz)
-    b.box(ax, y + py, az, ww, hh, dd, c, l, 1.2)
-  }
-  const a = f(-w / 2, 0.02),
-    c = f(w / 2, 0.02)
-  b.face([[a[0], y, a[2]], [c[0], y, c[2]], [c[0], y + h, c[2]], [a[0], y + h, a[2]]], dark, GLASS, 1)
-  for (const e of [-1, 1]) put((e * (w + 0.1)) / 2, -0.06, 0.05, 0.11, h + 0.12, 0.12, white, PLAIN)
-  put(0, -0.1, 0.07, w + 0.36, 0.1, 0.2, white, PLAIN)
-  put(0, h, 0.05, w + 0.2, 0.1, 0.12, white, PLAIN)
-  put(0, 0, 0.04, 0.05, h, 0.05, white, PLAIN)
-}
-function chalet(b, x, y, z, yaw, seed, land, solids) {
-  const r = rng(seed * 7919 + 13)
-  const w = 7.5 + r() * 4.5,
-    d = 8.5 + r() * 5,
-    base = 2.3 + r() * 0.5,
-    h = 2.5 + r() * 2.4,
-    rise = w * (0.24 + r() * 0.1)
-  let low = y
-  for (const [u, v] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
-    const c = Math.cos(yaw),
-      s = Math.sin(yaw)
-    low = Math.min(low, land(x + (u * w * c) / 2 + (v * d * s) / 2, z - (u * w * s) / 2 + (v * d * c) / 2))
-  }
-  const top = y + 0.35
-  b.frame(x, top, z, yaw)
-  const tone = r() < 0.72 ? wood[Math.floor(r() * 5)] : painted[Math.floor(r() * 5)],
-    boards = r() < 0.5 ? LOGS : BOARDS
-  const plaster = r() < 0.6
-  b.box(0, low - top - 1, 0, w - 0.3, base + top - low + 1, d - 0.3, plaster ? white : stoneTone, plaster ? PLAIN : RUBBLE, 2.6)
-  b.box(0, base, 0, w, h, d, tone, boards, 2.2)
-  // Gables.
-  const e = base + h,
-    hw = w / 2,
-    hd = d / 2
-  b.face([[-hw, e, hd], [hw, e, hd], [0, e + rise, hd]], tone, BOARDS, 2.2)
-  b.face([[hw, e, -hd], [-hw, e, -hd], [0, e + rise, -hd]], tone, BOARDS, 2.2)
-  // Roof with deep eaves and a visible edge.
-  const o = 1.15,
-    oz = 1.35,
-    k = rise / hw,
-    ey = e - o * k,
-    th = 0.24,
-    roof = r() < 0.25 ? hex(0x6d4a38) : slate
-  for (const s of [-1, 1]) {
-    const E = [s * (hw + o), ey + th],
-      R = [0, e + rise + th]
-    const quad = [[E[0], E[1], hd + oz], [E[0], E[1], -hd - oz], [R[0], R[1], -hd - oz], [R[0], R[1], hd + oz]]
-    b.face(s > 0 ? quad : [quad[1], quad[0], quad[3], quad[2]], roof, SLATE, 3.2)
-    const under = quad.map(([a, c, f]) => [a, c - th, f])
-    b.face(s > 0 ? [under[1], under[0], under[3], under[2]] : under, wood[1], BOARDS, 2)
-    b.face(s > 0 ? [[E[0], ey, -hd - oz], [E[0], ey, hd + oz], [E[0], E[1], hd + oz], [E[0], E[1], -hd - oz]].reverse() : [[E[0], ey, hd + oz], [E[0], ey, -hd - oz], [E[0], E[1], -hd - oz], [E[0], E[1], hd + oz]].reverse(), wood[3], BOARDS, 2)
-    for (const f of [-1, 1]) {
-      const zf = f * (hd + oz)
-      const strip = [[E[0], ey, zf], [0, e + rise, zf], [0, R[1], zf], [E[0], E[1], zf]]
-      b.face(s * f > 0 ? strip : [...strip].reverse(), wood[3], BOARDS, 2)
-    }
-  }
-  // Windows on the gable ends and a balcony facing downhill.
-  for (const f of [-1, 1]) {
-    const cols = w > 9.5 ? 3 : 2
-    for (let i = 0; i < cols; i++) {
-      const px = (i - (cols - 1) / 2) * (w / cols)
-      windowAt(b, px, 0.95, f * (hd - 0.15), 1.0, 1.05, f)
-      windowAt(b, px, base + 0.8, f * hd, 1.05, 1.2, f)
-    }
-    if (h > 3.6) windowAt(b, 0, base + 3.0, f * hd, 0.95, 1.0, f)
-  }
-  // Along the eaves: windows upstairs, and a door with its step below.
-  for (const f of [-1, 1]) {
-    const turn = (q) => q.map(([u, v, d]) => [f * (hw + d), v, -f * u])
-    const pane = (u, v, ww, hh, wall) => {
-      const o = wall ? 0 : -0.15
-      b.face(turn([[u - ww / 2, v, o + 0.02], [u + ww / 2, v, o + 0.02], [u + ww / 2, v + hh, o + 0.02], [u - ww / 2, v + hh, o + 0.02]]), dark, GLASS)
-      for (const [x0, y0, w0, h0] of [[u - ww / 2 - 0.05, v - 0.05, 0.1, hh + 0.1], [u + ww / 2 - 0.05, v - 0.05, 0.1, hh + 0.1], [u - ww / 2 - 0.1, v - 0.1, ww + 0.2, 0.1], [u - ww / 2 - 0.05, v + hh, ww + 0.1, 0.09], [u - 0.025, v, 0.05, hh]])
-        b.box(f * (hw + o + 0.05), y0, -f * (x0 + w0 / 2), 0.1, h0, w0, white, PLAIN, 1)
-    }
-    const rooms = d > 11 ? 3 : 2
-    for (let i = 0; i < rooms; i++) pane((i - (rooms - 1) / 2) * (d / rooms), base + 0.85, 1.05, 1.15, true)
-    if (f > 0) {
-      const u = -d * 0.2
-      b.box(hw - 0.12, 0, -u, 0.12, 2.1, 1.05, tone, BOARDS, 1.1)
-      b.box(hw + 0.45, -0.4, -u, 1.1, 0.42, 1.7, stoneTone, RUBBLE, 1.4)
-      pane(d * 0.22, 0.9, 1.0, 1.0, false)
-      // Firewood under the eave.
-      if (r() < 0.6) for (let q = 0; q < 5; q++) for (let j = 0; j < 9; j++) b.tube([hw - 0.12, 0.13 + q * 0.21, -d * 0.02 - j * 0.23 + 1], [hw + 0.42, 0.13 + q * 0.21, -d * 0.02 - j * 0.23 + 1], 0.105, 0.105, wood[(q * 3 + j) % 5], BOARDS, 6)
-    } else pane(0, 0.9, 1.0, 1.0, false)
-  }
-  const bz = hd + 0.62
-  b.box(0, base - 0.12, bz, w + 0.3, 0.14, 1.25, wood[2], BOARDS, 1.6)
-  b.box(0, base + 0.95, bz + 0.58, w + 0.3, 0.1, 0.1, wood[1], BOARDS, 1.6)
-  for (let i = 0; i <= Math.floor(w / 0.42); i++) b.box(-w / 2 + i * 0.42, base, bz + 0.58, 0.12, 0.95, 0.05, wood[2], BOARDS, 1.6)
-  b.box(hw * 0.35, e + rise * 0.35, -hd * 0.4, 0.75, rise + 0.9, 0.75, stoneTone, RUBBLE, 1.6)
-  solids.push({ x, z, y: low - 1, top: top + e + rise * 0.55, w: hw + 0.4, d: hd + 0.4, cos: Math.cos(yaw), sin: Math.sin(yaw) })
-}
 function barn(b, x, y, z, yaw, seed, land, solids) {
   const r = rng(seed * 31 + 7),
     w = 5 + r() * 1.8,
@@ -172,17 +74,18 @@ export function planResort(places, world) {
   let k = fresh(),
     n = 0
   for (const [kind, x, z, yaw, seed] of places.buildings) {
+    if (kind === 'house') continue
     if (++n % 9 === 0) k = fresh()
     const y = land(x, z)
     if (kind === 'church') church(k, x, y, z, yaw, solids)
-    else ({ barn, lave: bigBarn, naust: boathouse }[kind] ?? chalet)(k, x, y, z, yaw, seed, land, solids)
+    else ({ barn, lave: bigBarn, naust: boathouse })[kind](k, x, y, z, yaw, seed, land, solids)
   }
   const parked = addYards(fresh, places, world, solids)
-  // Mountain hut: a big chalet, a terrace and a flagpole.
+  const village = planHomes(places, land, built, halls, chunks)
+  // A terrace and a flagpole for the mountain hut.
   k = fresh()
   const [hx, hz] = places.hut,
     hy = land(hx, hz)
-  chalet(k, hx, hy, hz, 0.35, 77, land, solids)
   k.frame(hx, hy, hz, 0.35)
   k.box(0, -1.2, 10.5, 13, 1.5, 7, wood[2], BOARDS, 1.8)
   for (let i = -2; i <= 2; i++) {
@@ -347,7 +250,7 @@ export function planResort(places, world) {
     hull(x + 34 + i * 9, z - 62 - i * 22, 1 + i * 1.7, 6.5, 2.3, paint[(i + 1) % 4], 1)
   })
   for (const o of solids) built.add(o)
-  return { chunks, halls, clear, solids, built, towers, lift, jumps, parked }
+  return { chunks, halls, clear, solids, built, towers, lift, jumps, parked, village }
 }
 
 // A mountain biker, standing on the pedals. Facing +Z, tyres at y = 0.
@@ -448,7 +351,7 @@ export async function addResort(scene, world, maps, shadows, read) {
   const parts = plan.chunks
     .filter((c) => c.i.length)
     .map((c) => {
-      const mesh = new T.Mesh(c.geometry(), skins.still)
+      const mesh = new T.Mesh(meshOf(c), skins.still)
       mesh.matrixAutoUpdate = false
       mesh.userData.range = c.range ?? 4200
       scene.add(mesh)
@@ -456,7 +359,7 @@ export async function addResort(scene, world, maps, shadows, read) {
       return mesh
     })
   const panes = plan.clear.map((c) => {
-    const mesh = new T.Mesh(c.geometry(), skins.skin({ clear: true }))
+    const mesh = new T.Mesh(meshOf(c), skins.skin({ clear: true }))
     mesh.matrixAutoUpdate = false
     mesh.renderOrder = 8
     mesh.userData.range = 700
@@ -464,7 +367,8 @@ export async function addResort(scene, world, maps, shadows, read) {
     return mesh
   })
   parts.push(...panes)
-  const cabins = addCabins(lift, fleet)
+  const cabins = addCabins(lift, fleet),
+    homes = addHomes(scene, plan.village, skins, plan.built)
   const riders = planRiders(places, plan.jumps, world),
     shirts = [hex(0xd8432a), hex(0x2c6fb5), hex(0xe0b021), hex(0x2f8f5a)]
   const bikes = shirts.map((c, k) => {
@@ -550,6 +454,7 @@ export async function addResort(scene, world, maps, shadows, read) {
   scene.add(ropes)
   function move(time) {
     cabins.move(time)
+    homes.move(time)
     for (const { mine, spot, tilt } of bikes) {
       mine.forEach((r, i) => {
         const p = r.at(time)
@@ -568,6 +473,7 @@ export async function addResort(scene, world, maps, shadows, read) {
     skins,
     lift,
     cabins,
+    homes,
     built: plan.built,
     // Across and along, in the frame of a station.
     sideOf(k, x, z) {
@@ -581,11 +487,12 @@ export async function addResort(scene, world, maps, shadows, read) {
     nearest: (x, z) => stops.reduce((a, b) => (Math.hypot(b.x - x, b.z - z) < Math.hypot(a.x - x, a.z - z) ? b : a)),
     stop: (x, z) => stops.find((s) => Math.hypot(s.x - x, s.z - z) < 24),
     move,
-    update(camera, time) {
+    update(camera, time, point, held) {
       const c = scene.userData.size
       if (c) size.value.copy(c)
       move(time)
       cabins.look(camera)
+      homes.update(camera, time, point, held)
       for (const m of parts) m.visible = m.geometry.boundingSphere.center.distanceTo(camera.position) < m.userData.range + m.geometry.boundingSphere.radius
     },
   }
@@ -724,8 +631,8 @@ export function touch({ built, towers, lift }, cabins = null) {
         }
     }
   }
-  function collide(x, y, z) {
-    if (built.hit(x, y, z)) return true
+  function collide(x, y, z, eye = false) {
+    if (built.hit(x, y, z, eye)) return true
     for (const t of towers) if (y < t.top && y > t.y && (x - t.x) ** 2 + (z - t.z) ** 2 < t.r * t.r) return true
     if (cabins?.hit(x, y, z)) return true
     for (const q of spans.get(Math.floor(x / G) * 4096 + Math.floor(z / G)) ?? []) {
@@ -741,13 +648,21 @@ export function touch({ built, towers, lift }, cabins = null) {
   }
   return {
     collide,
-    solid: (x, y, z) => !!built.hit(x, y, z),
+    solid: (x, y, z) => !!built.hit(x, y, z, true),
     floor: (x, y, z) => built.under(x, y, z),
     level: (x, z, feet) => built.level(x, z, feet),
     getColliders(x, y, z, radius = 40) {
       const near = (o, r) => Math.hypot(o.x - x, o.z - z) < radius + r
       return [
-        ...built.near(x, z, radius).filter((o) => !o.open).map((o) => ({ x: o.x, y: (o.y + o.top) / 2, z: o.z, hx: o.w, hy: (o.top - o.y) / 2, hz: o.d, yaw: Math.atan2(o.sin, o.cos) })),
+        ...built.near(x, z, radius).filter((o) => !o.open).flatMap((o) => {
+          const yaw = Math.atan2(o.sin, o.cos)
+          if (!o.ridge) return { x: o.x, y: (o.y + o.top) / 2, z: o.z, hx: o.w, hy: (o.top - o.y) / 2, hz: o.d, yaw }
+          // Two slabs leaning on each other.
+          const { e, rise, hw } = o.ridge,
+            lean = Math.atan(rise / hw),
+            u = o.w / 2
+          return [-1, 1].map((s) => ({ x: o.x + s * u * o.cos, y: e + rise * (1 - u / hw) + 0.14, z: o.z - s * u * o.sin, hx: u / Math.cos(lean), hy: 0.13, hz: o.d, yaw, roll: -s * lean }))
+        }),
         ...towers.filter((t) => near(t, 2)).map((t) => ({ x: t.x, y: (t.y + t.top) / 2, z: t.z, r: 0.6, hy: (t.top - t.y) / 2, shape: 'cylinder' })),
       ]
     },
