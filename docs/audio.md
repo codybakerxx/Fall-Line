@@ -4,7 +4,7 @@ All sounds are synthesized locally with Web Audio. The game ships without sample
 
 ## How it responds
 
-- The boot sounds alternate with the walking cadence. A soft heel contact, outsole flex and scattered grit vary in pitch, weight and timing. The jump adds the last push and the sound of the sleeves taking air.
+- A boot sounds each time an animated boot lands, at any speed. A soft heel contact, outsole flex and scattered grit vary in pitch, weight and timing. The jump adds the last push and the sound of the sleeves taking air.
 - A low central wind layer and two independent side streams rise with airspeed. Bank and proximity to the ground affect the streams. Two high shelves soften the sustained hiss. The fabric edges flutter at different rates. Pulling the suit fully in reduces the flutter gain by 62% while the wind continues to rise.
 - The stunt sweep uses the sine of the unwrapped roll and loop angles for stereo position and angular speed for intensity. It moves to the opposite ear on a mirrored roll. The sweep dies away when the pilot holds an inverted glide. The sweep also follows an open canopy through each flip. Replay uses the recorded pose.
 - The parachute opens in stages. A splash muffles the mix while the pilot is submerged. A compressor and a soft output ceiling protect headroom when several impacts overlap. Mute and pause fade down the master and cancel pending effects.

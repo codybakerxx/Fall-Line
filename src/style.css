@@ -544,10 +544,6 @@ kbd {
   width: 35px;
   height: 23px;
 }
-#jump.wait {
-  background: #222e3988;
-  border: 1px solid #ffffff7a;
-}
 .touchDevice .touch {
   display: block;
 }
@@ -945,7 +941,8 @@ kbd {
     max-height: calc(100dvh - 28px);
   }
 }
-#stunt {
+#stunt,
+#ride {
   position: absolute;
   pointer-events: auto;
   touch-action: none;
@@ -963,7 +960,8 @@ kbd {
   color: white;
 }
 @media (max-height: 520px) {
-  #stunt {
+  #stunt,
+  #ride {
     bottom: calc(var(--bottom) + 90px);
     width: 60px;
     height: 60px;

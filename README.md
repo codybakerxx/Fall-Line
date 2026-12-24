@@ -6,7 +6,7 @@
 
 ## First flight
 
-Choose **Storegg** and press **Start flight**. Walk forward until the jump prompt appears, then jump. Hold forward for a few seconds to tuck and build speed, then let go and glide. The mountain keeps falling away in front of you, so steer for whatever looks fun: arches, dips, the trees along the gully, the gondola. Watch the clearance readout and open the parachute when the game suggests it, or earlier if you want to steer in to the rings by the village.
+Choose **Storegg** and press **Start flight**. Run forward until the jump prompt appears, then jump. Hold forward for a few seconds to tuck and build speed, then let go and glide. The mountain keeps falling away in front of you, so steer for whatever looks fun: arches, dips, the trees along the gully, the gondola. Watch the clearance readout and open the parachute when the game suggests it, or earlier if you want to steer in to the rings by the village.
 
 The other three starts are ready in the menu: **Ridge hut**, **Lift station** and **Fjord village**. Three more sides of the mountain are shown as locked placeholders for later.
 
@@ -23,11 +23,12 @@ Use a mouse, a standard-layout gamepad or the touch controls. When using a contr
 
 | Action | PC | Gamepad | Touch |
 | --- | --- | --- | --- |
-| Walk and turn | W/S and A/D, or arrows | Left stick | Left stick |
-| Run | Hold Shift | Hold either bumper | Full stick walks |
+| Walk any way you push | W A S D or arrows | Left stick | Left stick |
+| Sprint | Hold Shift | Push the stick all the way | Push the stick all the way |
 | Look around | Drag the scene | Right stick | Swipe the scene |
 | Center the view | F or double-click | Press right stick | Double-tap the scene |
-| Jump, then deploy | Space | A | Jump, then Deploy |
+| Jump (anywhere), then deploy | Space | A | Jump, then Deploy |
+| Ride the lift | E | X | Ride |
 | Bank | A/D | Left stick sideways | Stick sideways |
 | Tuck or pull up | W/S | Left stick up/down | Stick up/down |
 | Roll in suit or canopy | Shift + A/D | Bumper + left/right | Stunt + left/right |
@@ -40,7 +41,7 @@ Use a mouse, a standard-layout gamepad or the touch controls. When using a contr
 | Pause | P or Esc | Start | Pause button |
 | Restart | R | Pause, then Restart | Pause, then Restart |
 
-The camera keeps its angle through push-off and deployment. On the ground the camera retracts near solid terrain. Turning the view leaves steering under your control. Use the D-pad, A and B to navigate menus.
+Look around whenever you like, on foot or in the air. It never changes where you are going, and a moment after you let go the view drifts back behind the pilot. Jumping where there is no drop ends in a belly flop. He gets up again. On the ground the camera retracts near solid terrain. Turning the view leaves steering under your control. Use the D-pad, A and B to navigate menus.
 
 Give the wings 1.3 seconds to inflate. Hold the modifier and push one direction. Center the stick or release the modifier before starting another roll. A running exit with forward held goes into a dive. Release and press the modifier again for the tornado. Both steering and pitch reverse in inverted flight. A canopy maneuver needs a fresh input after inflation. The chase camera keeps the horizon readable while the helmet camera rolls with the pilot.
 
@@ -75,7 +76,7 @@ The place, its names, the flight model and the landing field are inventions. **N
 
 ## Run locally
 
-Use Node.js 24 (see `.node-version`), npm and a WebGL 2 browser. All runtime assets are included. Blender and Python are only needed to rebuild the pilot or the mountain.
+Use Node.js 24 (see `.node-version`), npm and a WebGL 2 browser. All runtime assets are included. Python is only needed to rebuild the pilot or the mountain.
 
 ```sh
 npm ci

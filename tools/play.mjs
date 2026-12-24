@@ -55,6 +55,44 @@ const scenes = {
     await g.pause()
     await g.shot('paused')
   },
+  // Stroll, sprint, turn, look around, then jump with nowhere to fall.
+  async foot(g) {
+    // The landing field by the village is the levellest ground there is.
+    await g.page.goto(g.url.replace(/site=\d/, 'site=3'))
+    await g.page.waitForFunction(() => window.fallLineTest, null, { timeout: 180000 })
+    await g.launchpad()
+    const stick = (x, y) => g.page.evaluate(([x, y]) => fallLineTest.stick(x, y), [x, y])
+    await stick(0, 0.5)
+    const stroll = await g.run(1.5)
+    await g.shot('stroll')
+    await stick(0, 1)
+    const sprint = await g.run(1.6)
+    await g.shot('sprint')
+    assert.ok(sprint.kmh > stroll.kmh * 2.5, 'A full push should sprint')
+    await stick(0.8, 0.6)
+    const turned = await g.run(0.6)
+    assert.ok(turned.yaw > sprint.yaw + 0.5, 'The stick should turn the pilot')
+    await g.shot('turning')
+    await stick(0, 0)
+    await g.run(0.8)
+    await g.look(230, 20)
+    const swung = await g.run(0.5)
+    assert.ok(Math.abs(swung.look) > 0.8, 'Dragging should swing the camera')
+    await g.shot('looking round')
+    assert.ok(Math.abs((await g.run(4)).look) < 0.05, 'The camera should come back')
+    await stick(0, 1)
+    await g.run(1)
+    await g.action()
+    await stick(0, 0)
+    await g.run(0.3)
+    await g.shot('leap')
+    let s = await g.run(4, (s) => s.phase === 'flop')
+    assert.equal(s.phase, 'flop', 'A jump on level ground should be a belly flop')
+    await g.run(0.25)
+    await g.shot('belly flop')
+    s = await g.run(8, (s) => s.phase === 'walk')
+    assert.equal(s.phase, 'walk', 'Never got up again')
+  },
   async glide(g) {
     await g.takeoff()
     await g.run(0.55)
@@ -118,7 +156,7 @@ const scenes = {
     for (const stop of ['middle station', 'top station', 'Storegg']) {
       await g.run(0.2)
       await g.shot('lift to ' + stop)
-      await g.action()
+      await (g.touch ? g.click('#ride') : g.press('KeyE'))
       await g.page.waitForTimeout(80)
       heights.push((await g.state()).y)
     }
@@ -271,6 +309,7 @@ function player(page, scene, shots) {
   const g = {
     page,
     url,
+    touch,
     state: () => call('state'),
     // Runs game time without drawing. `until` runs in the page, so it can
     // only use the state it is given.
@@ -299,6 +338,28 @@ function player(page, scene, shots) {
     async still(label) {
       await page.evaluate(() => new Promise(requestAnimationFrame))
       return save(label, await g.state())
+    },
+    // Drag the view with a finger or the mouse.
+    async look(dx, dy) {
+      const { width, height } = sizes[opt.size].viewport
+      const from = [width * 0.5 - dx / 2, height * 0.42 - dy / 2]
+      if (!touch) {
+        await page.mouse.move(...from)
+        await page.mouse.down()
+        await page.mouse.move(from[0] + dx, from[1] + dy, { steps: 6 })
+        await page.mouse.up()
+        return
+      }
+      const cdp = await page.context().newCDPSession(page)
+      const send = (type, k) =>
+        cdp.send('Input.dispatchTouchEvent', {
+          type,
+          touchPoints: k === null ? [] : [{ x: from[0] + dx * k, y: from[1] + dy * k, id: 7 }],
+        })
+      await send('touchStart', 0)
+      for (let k = 1; k <= 6; k++) await send('touchMove', k / 6)
+      await send('touchEnd', null)
+      await cdp.detach()
     },
     pause: () => g.click('#menu'),
     async launchpad() {

@@ -27,7 +27,9 @@ for (const source of ['assets', 'world', 'crags', 'forest', 'resort']) {
   const code = await readFile(fileURLToPath(new URL('../src/' + source + '.js', import.meta.url)), 'utf8')
   for (const [, name] of code.matchAll(/'([\w-]+\.(?:webp|bin|json))'/g)) required.push('world/' + name)
 }
-assert.ok(required.length > 25, 'The list of world files looks too short')
+const outfit = await readFile(fileURLToPath(new URL('../src/outfit.js', import.meta.url)), 'utf8')
+for (const [, name] of outfit.matchAll(/'([\w-]+\.webp)'/g)) required.push('pilot/' + name)
+assert.ok(required.length > 35, 'The list of world files looks too short')
 for (const name of required) assert.ok(files.has(name), 'Missing production file: ' + name)
 for (const name of ['pilot.glb', 'pilot-hi.glb']) {
   const glb = await readFile(join(root, name))

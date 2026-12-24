@@ -12,22 +12,34 @@ export function canopyFocus(point, f) {
 
 // Accumulate angles instead of reconstructing them from a lookAt vector.
 // This preserves the camera's right vector across zenith and nadir.
+// Let go, and after a moment the view drifts back behind the pilot.
 export class Orbit {
-  constructor() {
+  constructor(patience = 1.7) {
+    this.patience = patience
     this.reset()
   }
   reset() {
-    this.yaw = this.pitch = this.x = this.y = 0
+    this.yaw = this.pitch = this.x = this.y = this.quiet = 0
   }
   drag(dx, dy) {
     this.x += dx
     this.y -= dy
+    if (dx || dy) this.quiet = 0
   }
   center() {
     this.x = Math.round(this.yaw / (2 * Math.PI)) * 2 * Math.PI
     this.y = Math.round(this.pitch / (2 * Math.PI)) * 2 * Math.PI
   }
-  update(dt) {
+  update(dt, holding = false) {
+    this.quiet = holding ? 0 : this.quiet + dt
+    const back = this.quiet - this.patience
+    if (back > 0) {
+      // Take the short way round, starting gently.
+      const ease = -Math.expm1(-3.4 * Math.min(1, back / 0.7) * dt)
+      const turn = 2 * Math.PI
+      this.x += (Math.round(this.x / turn) * turn - this.x) * ease
+      this.y += (Math.round(this.y / turn) * turn - this.y) * ease
+    }
     const alpha = -Math.expm1(-32 * dt)
     this.yaw += (this.x - this.yaw) * alpha
     this.pitch += (this.y - this.pitch) * alpha

@@ -5,7 +5,7 @@ const vary = (amount = 0.1) => 1 + (Math.random() * 2 - 1) * amount
 
 export class Sound {
   enabled = true
-  step = 0
+  step = null
   foot = 1
 
   // Called inside a user gesture, including the sound button on iOS.
@@ -178,7 +178,7 @@ export class Sound {
     const s = Math.min(1.5, strength) * vary(0.06)
     const pitch = vary()
     if (kind === 'jump') {
-      this.step = 0
+      this.step = null
       this.boot(s)
       // Loading the trailing foot, then drawing the sleeves into the airflow.
       this.burst(0.32 * s, 0.39, 1130 * pitch, 172, 0.035, -0.12, false, 0.049)
@@ -205,6 +205,12 @@ export class Sound {
       this.burst(0.73 * s, 0.32, 665 * pitch, 135)
       this.burst(0.105 * s, 0.23, 125 * pitch, 46, 0, 0, true)
       this.burst(0.14 * s, 0.44, 2450 * pitch, 430, 0.02, Math.random() - 0.5)
+    } else if (kind === 'flop') {
+      // Flat on the chest: one dull slap, air leaving the lungs, then a skid.
+      this.burst(0.82 * s, 0.26, 520 * pitch, 92, 0, 0, false, 0.008)
+      this.burst(0.2 * s, 0.3, 96 * pitch, 38, 0, 0, true, 0.008)
+      this.burst(0.2 * s, 0.42, 940 * pitch, 240, 0.05, 0.1, false, 0.05)
+      this.burst(0.17 * s, 0.85, 2600 * pitch, 380, 0.08, -0.15, false, 0.12)
     } else if (kind === 'splash') {
       this.burst(0.79 * s, 0.88, 1480 * pitch, 150, 0, 0, false, 0.038)
       for (const side of [-1, 1]) {
@@ -229,6 +235,7 @@ export class Sound {
       roll = 0,
       loop = 0,
       tuck = 0,
+      cycle = null,
     } = {},
   ) {
     const c = this.ctx
@@ -239,7 +246,7 @@ export class Sound {
       this.on = on
       this.master.gain.setTargetAtTime(on ? 1 : 0, t, on ? 0.046 : 0.015)
       if (!on) {
-        this.step = 0
+        this.step = null
         // Don't let an old deployment or splash play after seeking or restarting.
         for (const src of this.hits) src.stop(t + 0.085)
         this.hits.clear()
@@ -286,12 +293,10 @@ export class Sound {
       )
     }
 
-    // Half of the animated stride at 10.5 radians/sec, alternating boots.
-    if (Math.abs(speed) > 6 || spread || chute) return
-    this.step += dt * 10.5 * unit(walk * 1.5)
-    if (this.step >= Math.PI) {
-      this.step %= Math.PI
-      this.boot(walk)
-    }
+    // A boot lands every half stride, exactly when the animated foot does.
+    const step = cycle === null ? null : Math.floor(cycle * 2)
+    if (step !== null && this.step !== null && step !== this.step && walk > 0.05)
+      this.boot(walk * (0.72 + 0.5 * unit(Math.abs(speed) / 7.6)))
+    this.step = step
   }
 }

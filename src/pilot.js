@@ -1,76 +1,11 @@
 import { makeCanopy } from './canopy.js'
 import * as T from 'three'
-import { uvFor } from './surfaces.js'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+import { blank, blend, flopped, onFoot } from './gait.js'
 
 const { sin, cos, PI, max, min, abs } = Math
 const mix = (a, b, k) => a + (b - a) * k
 const vec = (x, y, z) => new T.Vector3(x, y, z)
-
-// Dye, reinforcement tape and lockstitching share the rib coordinates of
-// the deforming surface, including the coarser mesh used on phones.
-function nylon(tail, detail) {
-  const w = detail ? 768 : 192,
-    h = detail ? 1024 : 256
-  const data = new Uint8ClampedArray(w * h * 4)
-  const cobalt = [24, 117, 232],
-    marine = [16, 66, 148],
-    binding = [11, 27, 47],
-    piping = [76, 199, 255],
-    ice = [222, 243, 255]
-  const ribs = tail ? 12 : 8
-  for (let y = 0; y < h; y++) {
-    const v = (y + 0.5) / h
-    const taper = 0.055 + 0.2 * v * v + 0.16 * (1 - v) ** 6
-    for (let x = 0; x < w; x++) {
-      const u = (x + 0.5) / w
-      const edge = tail ? 2 * min(u, 1 - u) : 1 - u
-      const seam = min(edge, 1 - v)
-      const cell = abs(u * ribs - Math.round(u * ribs))
-      let color = cobalt
-      if (edge < taper || v > 0.951) color = marine
-      if (seam < 0.026 || edge < 0.055) color = binding
-      if (edge > taper + 0.012 && edge < taper + 0.027 && v < 0.946) color = piping
-      if (v > 0.947 && v < 0.953) color = piping
-      if (tail) {
-        // Repeat the container's split-wing embroidery on the tail.
-        const d = abs(u - 0.5)
-        const a = v - 0.565 + 1.12 * d - 2.7 * d * d
-        if (d > 0.009 && a > 0 && a < 0.036 - 0.249 * d) color = ice
-        if (d > 0.021 && a > 0.052 && a < 0.077 - 0.23 * d) color = piping
-      } else {
-        const flash = edge - taper - 0.062 - 0.13 * v
-        if (flash > 0 && flash < 0.043 * (1 - v) && v < 0.63) color = ice
-      }
-      const stitch =
-        detail &&
-        ((abs(cell - 0.038) < 0.008 && y % 7 < 4) ||
-          (abs(seam - 0.016) < 0.0015 && (x + y) % 8 < 4))
-      const reinforcement = x % 11 === 0 || y % 13 === 0 ? 0.933 : 1
-      const crease = sin(92 * v + sin(u * 33) * 2.5 + 12 * u) * (0.019 + 0.02 * edge)
-      const weave = (0.98 + 0.026 * cos(x * PI) * cos(y * PI) + crease) * reinforcement
-      const offset = 4 * (y * w + x)
-      const l = weave * (1 - 0.25 * max(0, 1 - 29 * cell)) * (0.8 + 0.2 * sin(PI * v))
-      const thread = stitch ? 0.42 : 0
-      for (let c = 0; c < 3; c++) data[offset + c] = mix(color[c] * l, ice[c], thread)
-      data[offset + 3] = 255
-    }
-  }
-  const tex = new T.DataTexture(new Uint8Array(data.buffer), w, h)
-  tex.colorSpace = T.SRGBColorSpace
-  tex.magFilter = T.LinearFilter
-  tex.minFilter = T.LinearMipmapLinearFilter
-  tex.generateMipmaps = true
-  tex.anisotropy = detail ? 4 : 1
-  tex.needsUpdate = true
-  return new T.MeshStandardMaterial({
-    name: 'Ram-air ripstop',
-    map: tex,
-    vertexColors: true,
-    roughness: 0.53,
-    metalness: 0.015,
-  })
-}
 
 function makeWing(parent, sign, material, detail) {
   const near = wingGrid(sign, detail)
@@ -153,7 +88,8 @@ function wingGrid(sign, detail) {
     cosEdge = new Float32Array(cols + 1)
   const indices = [],
     color = [],
-    uv = []
+    uv = [],
+    art = []
   const bulge = [],
     seam = []
   for (let i = 0; i <= cols; i++) {
@@ -179,6 +115,11 @@ function wingGrid(sign, detail) {
         const value = (0.82 + 0.18 * bulge[i]) * (face === 1 ? 0.75 : 1)
         color.push(value, value, value)
         uv.push(i / cols, j / rows)
+        // The artwork: left, right and leg wing side by side, the back of the
+        // suit in the upper row and the belly side below.
+        const pad = 0.004,
+          cell = sign < 0 ? 0 : sign > 0 ? 1 : 2
+        art.push((cell + pad + (1 - 2 * pad) * (i / cols)) / 3, (face + pad + (1 - 2 * pad) * (j / rows)) / 2)
         if (i < cols && j < rows) {
           if ((face === 0) === sign >= 0) indices.push(a, b, b + 1, a, b + 1, a + 1)
           else indices.push(a, b + 1, b, a, a + 1, b + 1)
@@ -189,6 +130,7 @@ function wingGrid(sign, detail) {
   geo.setIndex(indices)
   geo.setAttribute('color', new T.Float32BufferAttribute(color, 3))
   geo.setAttribute('uv', new T.Float32BufferAttribute(uv, 2))
+  geo.setAttribute('uv1', new T.Float32BufferAttribute(art, 2))
   const inner = vec(),
     outer = vec(),
     hem = vec(),
@@ -207,11 +149,14 @@ function wingGrid(sign, detail) {
     const deploy = max(0, 1 - chute * 2)
     // As the suit loses pressure, gather the hem up the thigh. If an arm
     // swings overhead, take up more cloth before it can stretch taut.
+    const stowed = (1 - full) * (1 - collapse)
     let gather = 0
     if (!tail) {
+      // On foot the arm wing is taken up to the hip, out of the way.
+      gather = 0.9 * stowed
       if (collapse > 0) {
         const reach = side.cuff.distanceTo(side.knee)
-        gather = collapse * min(0.92, 0.5 + max(0, reach - 1.05))
+        gather = max(gather, collapse * min(0.92, 0.5 + max(0, reach - 1.05)))
       }
       legEdge(hem, side, 1 - gather)
       hem.x += sign * 0.015
@@ -229,8 +174,8 @@ function wingGrid(sign, detail) {
       const v = j / rows
       const round = sin(PI * v)
       if (tail) {
-        legEdge(inner, sides[0], v * (0.71 + 0.29 * full))
-        legEdge(outer, sides[1], v * (0.71 + 0.29 * full))
+        legEdge(inner, sides[0], v * (0.24 + 0.76 * full))
+        legEdge(outer, sides[1], v * (0.24 + 0.76 * full))
       } else {
         // Ease through the hip junction. A sharp corner here produces a
         // visible kink in every seam, even far away from the hip.
@@ -314,36 +259,39 @@ function anchor(out, joint, parent, y = 0) {
   }
 }
 
-export async function createPilot(tier = 0) {
-  const loader = new GLTFLoader()
-  const detail = tier >= 2
-  const [base, high] = await Promise.all([
-    loader.loadAsync('./pilot.glb'),
-    detail ? loader.loadAsync('./pilot-hi.glb') : null,
-  ])
-  const scene = (high || base).scene
-  const swaps = []
-  if (high)
-    scene.traverse((node) => {
-      if (!node.isMesh) return
-      const far = base.scene.getObjectByName(node.name)
-      uvFor(far.geometry, 4)
-      swaps.push([node, node.geometry, far.geometry])
+// Joint matrices are normally built in world space, and five kilometres from
+// the origin that rounds them to half a millimetre. Build them in the frame of
+// the pilot instead, where they stay exact.
+function steady(mesh) {
+  const { skeleton } = mesh,
+    inverse = new T.Matrix4(),
+    m = new T.Matrix4()
+  mesh.bindMode = T.DetachedBindMode
+  mesh.bindMatrix.identity()
+  mesh.bindMatrixInverse.identity()
+  mesh.frustumCulled = false
+  skeleton.update = () => {
+    inverse.copy(mesh.matrixWorld).invert()
+    skeleton.bones.forEach((bone, i) => {
+      m.multiplyMatrices(inverse, bone.matrixWorld).multiply(skeleton.boneInverses[i])
+      m.toArray(skeleton.boneMatrices, i * 16)
     })
-  let close = true
-  function lod(distance) {
-    if (!detail || (close ? distance < 9 : distance > 7.9)) return
-    close = !close
-    for (const [mesh, near, far] of swaps) mesh.geometry = close ? near : far
-    for (const panel of panels) panel(close, cloth)
+    if (skeleton.boneTexture) skeleton.boneTexture.needsUpdate = true
   }
+}
+
+export async function createPilot(tier = 0) {
+  const detail = tier >= 2
+  const { scene } = await new GLTFLoader().loadAsync(tier ? './pilot-hi.glb' : './pilot.glb')
   const root = new T.Group()
   root.name = 'Pilot'
   root.add(scene)
+  const joint = (name) => scene.getObjectByName(name)
+  const suit = joint('Suit')
+  steady(suit)
   scene.traverse((o) => {
     if (o.isMesh) o.castShadow = o.receiveShadow = true
   })
-  const joint = (name) => scene.getObjectByName(name)
   const pelvis = joint('Pelvis'),
     torso = joint('Torso'),
     head = joint('Helmet')
@@ -369,25 +317,34 @@ export async function createPilot(tier = 0) {
   const bones = [pelvis, torso, head]
   for (const { upper, fore, hand, thigh, calf, boot } of sides) {
     bones.push(upper, fore, hand, thigh, calf, boot)
+    upper.rotation.order = fore.rotation.order = thigh.rotation.order = 'ZXY'
   }
   const joints = Object.fromEntries(bones.map((bone) => [bone.name, bone]))
-  const rest = bones.map((bone) => ({
-    position: bone.position.clone(),
-    rotation: bone.rotation.clone(),
-    scale: bone.scale.clone(),
-  }))
-  const sleeve = nylon(false, detail)
-  const panels = [
-    makeWing(pelvis, -1, sleeve, detail),
-    makeWing(pelvis, 1, sleeve, detail),
-    makeWing(pelvis, 0, nylon(true, detail), detail),
-  ]
+  const rest = bones.map((bone) => ({ position: bone.position.clone(), scale: bone.scale.clone() }))
+  const ripstop = new T.MeshStandardMaterial({ name: 'Ram-air ripstop', color: 0x10141a, vertexColors: true, roughness: 0.6 })
+  const panels = [-1, 1, 0].map((sign) => makeWing(pelvis, sign, ripstop, detail))
   const canopy = makeCanopy(root, detail)
+  const wings = pelvis.children.filter((m) => m.name.endsWith('wing'))
   const gravity = vec()
   const cloth = { sides, gravity }
   const orientation = new T.Quaternion()
   let phase = 0
   let ragdoll = false
+  let close = true
+  // Only the cloth has a coarser version: its cost is on the processor.
+  function lod(distance) {
+    if (!detail || (close ? distance < 9 : distance > 7.9)) return
+    close = !close
+    for (const panel of panels) panel(close, cloth)
+  }
+  // Put on the printed materials from src/outfit.js.
+  function wear(look) {
+    suit.material = look.suit
+    joint('Shell').material = look.shell
+    joint('Visor').material = look.visor
+    for (const wing of wings) wing.material = look.wings
+    canopy.wear(look)
+  }
 
   function bindCloth(time, spread, chute, collapse = 0, airspeed = 44, tuck = 0) {
     for (const side of sides) {
@@ -407,7 +364,7 @@ export async function createPilot(tier = 0) {
     // Impacts record joint rotations alone. Derive pressure loss from
     // the captured arm span so a tucked crash never reopens the wings.
     const reach = sides[1].cuff.x - sides[0].cuff.x
-    cloth.tuck = ragdoll ? min(1, max(0, (1.58 - reach) / 1.06)) : tuck
+    cloth.tuck = ragdoll ? min(1, max(0, (1.52 - reach) / 1.06)) : tuck
     for (const panel of panels) panel(close, cloth)
   }
 
@@ -418,66 +375,26 @@ export async function createPilot(tier = 0) {
     pelvis.getWorldQuaternion(orientation)
     gravity.set(0, -1, 0).applyQuaternion(orientation.invert())
     bindCloth(time, 1 - t, 0, t * t * (3 - 2 * t))
-    canopy(0, 0, time, sides)
+    canopy.update(0, 0, time, sides)
   }
 
-  function update({
-    time = 0,
-    dt = 0,
-    cycle,
-    exitTime = 0,
-    trim = 0,
-    tuck = max(0, -trim),
-    walk = 0,
-    flight = 0,
-    spread = 0,
-    bank = 0,
-    chute = 0,
-    crashed = false,
-    stuntRate = 0,
-    loop = 0,
-    airspeed = 44,
-  } = {}) {
-    if (ragdoll) {
-      ragdoll = false
-      phase = 0
-      bones.forEach((bone, i) => {
-        bone.position.copy(rest[i].position)
-        bone.rotation.copy(rest[i].rotation)
-        bone.scale.copy(rest[i].scale)
-      })
-    }
-    const feet = 1 - min(1, flight + chute)
-    const stride = walk * feet
-    const breath = sin(time * 2.1)
-    phase = cycle ?? phase + dt * 10.5 * min(1, walk * 1.5)
-    const push = sin(PI * min(1, exitTime / 0.68)) ** 2
-    const twist = max(-1, min(1, stuntRate * 0.13)) * spread
-    const dive = min(1, max(0, tuck)) * flight
+  const pose = blank(),
+    ground = blank()
+  // The pose in the air: arch, wings, dive, and hanging under the canopy.
+  function aloft(o, { time, trim, dive, flight, spread, bank, chute, twist, reach = 0 }) {
     const pull = max(0, trim) * flight
-    const swing = sin(phase)
-    pelvis.position.y = (0.014 * cos(phase * 2) - 0.017) * stride
-    pelvis.rotation.set(
-      -flight * PI * 0.5 + 0.058 * chute - 0.162 * push,
-      -0.113 * swing * stride,
-      0.037 * cos(phase) * stride,
-      'XYZ',
-    )
-    torso.rotation.set(
-      0.106 * flight + 0.095 * pull - 0.066 * dive - 0.111 * stride - 0.038 * feet + 0.008 * breath,
-      0.211 * swing * stride + 0.054 * bank * flight + 0.086 * twist,
-      0.038 * bank * flight,
-    )
-    head.rotation.set(
-      0.842 * flight + 0.2 * push + 0.115 * pull - 0.12 * dive + 0.063 * feet + 0.02 * breath,
-      -0.255 * bank - 0.097 * swing * stride + feet * 0.08 * sin(0.6 * time),
-      0.043 * bank,
-    )
-    pack.scale.z = 1 - 0.42 * chute
-    for (const side of sides) {
-      const { sign: s, upper, fore, hand, thigh, calf, boot } = side
-      const step = swing * s * stride
-      const lift = max(0, s * cos(phase)) * stride
+    const breath = sin(time * 2.1)
+    o.drop = o.sway = 0
+    o.pelvis[0] = -flight * PI * 0.5 + 0.058 * chute
+    o.pelvis[1] = o.pelvis[2] = 0
+    o.torso[0] = 0.106 * flight + 0.095 * pull - 0.066 * dive + 0.008 * breath
+    o.torso[1] = 0.054 * bank * flight + 0.086 * twist
+    o.torso[2] = 0.038 * bank * flight
+    o.head[0] = 0.842 * flight + 0.115 * pull - 0.12 * dive + 0.02 * breath
+    o.head[1] = -0.255 * bank
+    o.head[2] = 0.043 * bank
+    for (let i = 0; i < 2; i++) {
+      const s = i * 2 - 1
       const steer = (bank + twist * 0.75) * s
       const fold = flight * (1 - spread)
       // Sweep the elbows back before bringing the gloves close to the
@@ -493,59 +410,98 @@ export async function createPilot(tier = 0) {
       // lifts the inside knee and lets the outside boot lead slightly.
       const seat = 0.41 + 0.26 * trim + 0.065 * steer + 0.027 * sin(2.5 * time + 0.56 * s)
       const knee = 0.61 - 0.23 * trim + 0.17 * steer + 0.045 * sin(2.5 * time + 0.56 * s - 0.8)
-      thigh.rotation.set(
-        0.45 * step +
-          push * (0.22 + 0.34 * s) +
-          0.34 * lift +
-          0.21 * fold +
-          seat * chute +
-          0.041 * feet,
-        -0.058 * s,
-        s * (0.052 + split * spread + 0.056 * chute),
-        'ZXY',
-      )
-      calf.rotation.x =
-        -0.088 * feet -
-        0.73 * lift -
-        (0.18 - 0.12 * dive) * flight -
-        0.31 * fold -
-        push * (0.34 + 0.18 * s) -
-        knee * chute +
-        0.049 * steer * flight
-      boot.rotation.set(
-        -0.94 * flight + 0.217 * lift - 0.23 * step + 0.05 * feet + 0.13 * trim * chute,
-        -s * (0.11 + 0.073 * spread),
-        0,
-      )
-      upper.rotation.set(
-        -0.32 * step -
-          0.3 * push -
-          0.16 * pull +
-          0.029 * dive -
-          0.11 * feet -
-          0.115 * spread * steer -
-          0.14 * chute,
-        s * 0.077,
-        s *
-          (0.166 +
-            0.017 * breath +
-            sweep * spread +
-            0.52 * push +
-            0.45 * fold +
-            1.758 * chute),
-        'ZXY',
-      )
-      fore.rotation.set(
-        0.255 * feet + 0.11 * abs(step) + 0.16 * fold + (0.023 - 0.081 * dive) * spread,
-        s * 0.063,
-        s * (1.41 * chute - (0.038 + 0.294 * dive) * spread + 0.06 * steer * chute),
-        'ZXY',
-      )
-      hand.rotation.set(0.063, s * 0.18, -0.159 * s * spread)
+      o.thigh[i][0] = 0.21 * fold + seat * chute
+      o.thigh[i][1] = -0.058 * s
+      o.thigh[i][2] = s * (0.052 + split * spread + 0.056 * chute)
+      o.calf[i] = -(0.18 - 0.12 * dive) * flight - 0.31 * fold - knee * chute + 0.049 * steer * flight
+      o.boot[i][0] = -1.24 * flight + 0.13 * trim * chute
+      o.boot[i][1] = -s * (0.11 - 0.05 * spread)
+      o.boot[i][2] = 0
+      o.upper[i][0] = -0.16 * pull + 0.029 * dive - 0.115 * spread * steer - 0.14 * chute
+      o.upper[i][1] = s * 0.077
+      o.upper[i][2] = s * (0.166 + 1.2 * reach * (1 - spread) + 0.017 * breath + sweep * spread + 0.45 * fold + 1.758 * chute)
+      o.fore[i][0] = 0.16 * fold + (0.023 - 0.081 * dive) * spread
+      o.fore[i][1] = s * 0.063
+      o.fore[i][2] = s * (1.41 * chute - (0.038 + 0.294 * dive) * spread + 0.06 * steer * chute)
+      o.hand[i][0] = 0.063
+      o.hand[i][1] = s * 0.18
+      o.hand[i][2] = -0.159 * s * spread
+    }
+    return o
+  }
+
+  function update({
+    time = 0,
+    dt = 0,
+    cycle,
+    pace = 0,
+    lean = 0,
+    footing = null,
+    flop = null,
+    hop = false,
+    exitTime = 0,
+    trim = 0,
+    tuck = max(0, -trim),
+    walk = 0,
+    flight = 0,
+    spread = 0,
+    bank = 0,
+    chute = 0,
+    crashed = false,
+    stuntRate = 0,
+    loop = 0,
+    airspeed = 44,
+  } = {}) {
+    if (ragdoll) {
+      ragdoll = false
+      bones.forEach((bone, i) => {
+        bone.position.copy(rest[i].position)
+        bone.rotation.set(0, 0, 0)
+        bone.scale.copy(rest[i].scale)
+      })
+    }
+    const feet = 1 - min(1, flight + chute)
+    phase = cycle ?? phase + dt * pace
+    const push = sin(PI * min(1, exitTime / 0.68)) ** 2
+    const twist = max(-1, min(1, stuntRate * 0.13)) * spread
+    const dive = min(1, max(0, tuck)) * flight
+    // With no air below, the arms fly out for the landing.
+    const flail = (t) => min(1, max(0, (t - 0.12) / 0.4)) * min(1, max(0, (1.7 - t) / 0.6))
+    aloft(pose, { time, trim, dive, flight, spread, bank, chute, twist, reach: hop ? flail(exitTime) : 0 })
+    if (feet > 0 && !flop)
+      blend(pose, onFoot(ground, { cycle: phase, pace, walk, lean, time, ground: footing }), feet)
+    if (flop) {
+      // Carry the pose of the leap into the slap over a few frames.
+      const slope = footing ? Math.atan((footing(0.45, 0) - footing(-0.45, 0)) / 0.9) : 0
+      flopped(ground, flop, { time, slope, speed: airspeed })
+      aloft(pose, { time, trim: 0, dive: 0, flight: flop.flight, spread: flop.spread, bank: 0, chute: 0, twist: 0, reach: flail(flop.time) })
+      const settle = min(1, flop.age / 0.16)
+      pose.drop = flop.drop - 0.96
+      pose.pelvis[0] += flop.pitch
+      blend(pose, ground, settle * settle * (3 - 2 * settle))
+      spread = flop.spread * max(0, 1 - flop.age / 0.55)
+    }
+    // Loading the back leg and driving both arms up into the leap.
+    const leap = flop ? 0 : push
+    pelvis.position.set(pose.sway, pose.drop, 0)
+    pelvis.rotation.set(pose.pelvis[0] - 0.162 * leap, pose.pelvis[1], pose.pelvis[2], 'XYZ')
+    torso.rotation.set(...pose.torso)
+    head.rotation.set(pose.head[0] + 0.2 * leap, pose.head[1], pose.head[2])
+    pack.scale.z = 1 - 0.42 * chute
+    for (let i = 0; i < 2; i++) {
+      const { sign: s, upper, fore, hand, thigh, calf, boot } = sides[i]
+      const [a, b, c] = pose.thigh[i]
+      thigh.rotation.set(a + leap * (0.22 + 0.34 * s), b, c)
+      calf.rotation.set(pose.calf[i] - leap * (0.34 + 0.18 * s), 0, 0)
+      boot.rotation.set(...pose.boot[i])
+      const [x, y, z] = pose.upper[i]
+      upper.rotation.set(x - 0.3 * leap, y, z + s * 0.52 * leap)
+      fore.rotation.set(...pose.fore[i])
+      hand.rotation.set(...pose.hand[i])
     }
     bindCloth(time, spread, chute, 0, airspeed, dive)
-    canopy(crashed ? 0 : chute, bank, time, sides, trim, airspeed, stuntRate, loop)
+    canopy.update(crashed ? 0 : chute, bank, time, sides, trim, airspeed, stuntRate, loop)
   }
   update()
-  return { root, update, joints, refreshCloth, lod }
+  return { root, update, joints, refreshCloth, lod, wear }
 }

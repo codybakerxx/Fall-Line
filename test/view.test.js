@@ -18,7 +18,7 @@ test('two orbits in each axis, continuous orientation through both poles', () =>
     }
   }
 })
-test('stick, touch and mouse accumulate, drift is filtered, release holds view', () => {
+test('stick, touch and mouse accumulate and drift is filtered', () => {
   const o = new Orbit(),
     p = new Pad()
   const pad = {
@@ -36,8 +36,8 @@ test('stick, touch and mouse accumulate, drift is filtered, release holds view',
     o.update(1 / 60)
   }
   o.drag(3, 9)
-  o.update(1)
-  o.update(5)
+  o.update(1, true)
+  o.update(5, true)
   assert.ok(Math.abs(o.yaw - 13.8) < 0.001)
   assert.equal(o.pitch, -9)
   p.read(null)

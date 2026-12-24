@@ -111,13 +111,15 @@ test('Stride timing alternates feet and stops with the push off, even if walk is
     boot(force)
     sides.push(Math.sign(sound.foot))
   }
+  let cycle = 0
   for (let i = 0; i < 60; i++) {
     c.currentTime += 1 / 60
-    sound.update(3.3, 1, true, 1 / 60)
+    cycle += 1.6 / 60
+    sound.update(3.3, 1, true, 1 / 60, { cycle })
   }
   assert.deepEqual(sides, [-1, 1, -1])
   sound.event('jump')
-  sound.update(8, 1, true, 0.35)
+  sound.update(8, 1, true, 0.35, { cycle: null })
   assert.deepEqual(sides, [-1, 1, -1, 1])
   assert.ok([...sound.hits].every((s) => s.stopTime > s.startTime))
 })

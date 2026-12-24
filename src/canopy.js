@@ -1,9 +1,11 @@
 import * as T from 'three'
 
-const { sin, cos, PI, max, abs } = Math
+const { sin, cos, PI, max, min, abs } = Math
 const { smoothstep, clamp } = T.MathUtils
 const vec = () => new T.Vector3()
 const cells = 9
+// Layer for things that only cast a shadow. src/shadow.js looks at it.
+export const SHADOW_ONLY = 5
 
 // Nine cells, with one unloaded rib between each pair of line-bearing ribs.
 // The same indexed surface drives the line anchors and the rendered canopy.
@@ -13,12 +15,14 @@ function airfoil(detail) {
     nz = detail ? 40 : 20
   const base = [],
     uv = [],
+    art = [],
     rgb = [],
     index = []
   const shapes = [[], [], [], []]
-  const colors = [0x121d36, 0x0e62cf, 0xfaede2, 0x35ccff, 0xfa5919, 0x172947].map(
-    (n) => new T.Color(n),
-  )
+  // The print carries the colour. Vertex colours add the shade between ribs,
+  // and tint the linings, which sample a white strip at the foot of the print.
+  const inside = new T.Color(0x0a0d12),
+    tip = new T.Color(0x5cb6ee)
   const offset = (nx + 1) * (nz + 1)
   const point = (rib, row) => offset + rib * strips + row * (nx + 1)
 
@@ -46,14 +50,9 @@ function airfoil(detail) {
           rib * (0.043 * t ** 7 - 0.038 * (1 - t) ** 7)
         base.push(x, y, z)
         uv.push(4 * x, -4 * z)
-        const stripe = q > 0.35 && q <= 0.5
-        let tone = q < 0.3 || q > 0.925 || a >= 7 / 9 ? 0 : 1
-        if (stripe) tone = a < 7 / 9 ? 2 : 4
-        else if (q > 0.5 && q <= 0.575) tone = 3
-        if (j === nz || (i % strips === 0 && !j)) tone = 4
-        const color = colors[tone]
-        const shade = (0.81 + 0.19 * rib) * (0.96 + 0.04 * cos(46 * t + u * 3))
-        rgb.push(color.r * shade, color.g * shade, color.b * shade)
+        art.push(0.5 + 0.498 * u, face > 0 ? 0.002 + 0.476 * t : 0.482 + 0.476 * t)
+        const shade = (0.72 + 0.28 * rib) * (0.97 + 0.03 * cos(46 * t + u * 3))
+        rgb.push(shade, shade, shade)
 
         // Left/right brake displacements roll the aft third down. The two
         // quadrature shapes form a travelling pressure wave on the free hem.
@@ -78,11 +77,11 @@ function airfoil(detail) {
     }
   }
 
-  function lining(v, tone) {
-    const p = 3 * v,
-      c = colors[tone]
+  function lining(v, c) {
+    const p = 3 * v
     base.push(base[p], base[p + 1], base[p + 2])
     uv.push(4 * base[p + 2], 4 * base[p + 1])
+    art.push(0.5, 0.985)
     rgb.push(c.r, c.g, c.b)
     for (const shape of shapes) shape.push(shape[p], shape[p + 1], shape[p + 2])
   }
@@ -91,7 +90,7 @@ function airfoil(detail) {
   for (let i = 0; i <= nx; i += strips / 2) {
     for (let j = 0; j <= nz; j++) {
       const k = base.length / 3
-      const tone = i === 0 || i === nx ? (j < nz * 0.12 ? 4 : 1) : 5
+      const tone = i === 0 || i === nx ? tip : inside
       const v = i + j * (nx + 1)
       lining(v, tone)
       // The two skins share one point at the trailing edge.
@@ -110,8 +109,8 @@ function airfoil(detail) {
   for (let i = 0; i <= nx; i++) {
     const k = base.length / 3
     const v = i + (nx + 1) * Math.round(nz * 0.15)
-    lining(v, 0)
-    lining(v + offset, 0)
+    lining(v, inside)
+    lining(v + offset, inside)
     if (i < nx) index.push(k, k + 1, k + 2, k + 2, k + 1, k + 3)
   }
 
@@ -123,6 +122,7 @@ function airfoil(detail) {
   geo.setAttribute('position', attr(base))
   geo.setAttribute('color', attr(rgb))
   geo.setAttribute('uv', new T.Float32BufferAttribute(uv, 2))
+  geo.setAttribute('uv1', new T.Float32BufferAttribute(art, 2))
   geo.computeVertexNormals()
   geo.morphTargetsRelative = true
   geo.morphAttributes.position = shapes.map(attr)
@@ -139,6 +139,7 @@ function airfoil(detail) {
     geo,
     new T.MeshStandardMaterial({
       vertexColors: true,
+      color: 0x151b24,
       name: 'Canopy ripstop',
       roughness: 0.59,
       side: T.DoubleSide,
@@ -150,16 +151,143 @@ function airfoil(detail) {
   const pins = Array.from({ length: cells + 1 }, (_, i) =>
     [0.1, 0.35, 0.6, 0.8, 1].map((t) => point(i, Math.round(t * nz))),
   )
+  pins.crown = Math.round(nx / 2) + Math.round(nz * 0.4) * (nx + 1)
   return { wing, pins }
 }
 
 // Transform suit anchors to pilot-local coordinates even kilometres from spawn.
-function anchor(out, joint, parent, y = 0) {
-  out.set(0, y, 0)
+function anchor(out, joint, parent) {
   while (joint !== parent) {
     out.applyQuaternion(joint.quaternion).add(joint.position)
     joint = joint.parent
   }
+  return out
+}
+
+// Lines are a millimetre thick. Each is a ribbon that faces the camera, never
+// thinner than a pixel, and fades instead of breaking up into dots.
+function cords(count) {
+  const ends = new T.InstancedInterleavedBuffer(new Float32Array(count * 6), 6, 1).setUsage(T.DynamicDrawUsage)
+  const geo = new T.InstancedBufferGeometry()
+  geo.instanceCount = count
+  geo.setAttribute('position', new T.Float32BufferAttribute([-1, 0, 0, 1, 0, 0, -1, 1, 0, 1, 1, 0], 3))
+  geo.setIndex([0, 1, 2, 2, 1, 3])
+  geo.setAttribute('a', new T.InterleavedBufferAttribute(ends, 3, 0))
+  geo.setAttribute('b', new T.InterleavedBufferAttribute(ends, 3, 3))
+  const tint = new T.InstancedBufferAttribute(new Float32Array(count * 4), 4)
+  geo.setAttribute('tint', tint)
+  const uniforms = {
+    screen: { value: new T.Vector2(1280, 720) },
+    lit: { value: new T.Color(1, 1, 1) },
+  }
+  const material = new T.ShaderMaterial({
+    name: 'Cord',
+    uniforms,
+    transparent: true,
+    depthWrite: false,
+    side: T.DoubleSide,
+    vertexShader: `attribute vec3 a,b;attribute vec4 tint;uniform vec2 screen;varying vec4 c;varying float across,wide;
+    void main(){
+      vec4 A=projectionMatrix*modelViewMatrix*vec4(a,1.),B=projectionMatrix*modelViewMatrix*vec4(b,1.);
+      // A cord that passes behind the eye would flip over. Cut it at the lens.
+      if(A.w<.05)A=mix(B,A,(B.w-.05)/max(B.w-A.w,1e-4));
+      if(B.w<.05)B=mix(A,B,(A.w-.05)/max(A.w-B.w,1e-4));
+      vec4 p=mix(A,B,position.y);
+      vec2 d=(B.xy/B.w-A.xy/A.w)*screen;d/=max(length(d),1e-4);
+      float real=tint.a*projectionMatrix[1][1]*screen.y*.5/p.w;
+      wide=max(real,1.15);
+      p.xy+=vec2(-d.y,d.x)*position.x*(wide*.5+.75)*2./screen*p.w;
+      across=position.x*(wide*.5+.75);
+      c=vec4(tint.rgb,clamp(real/1.15,.34,1.));gl_Position=p;}`,
+    fragmentShader: `varying vec4 c;varying float across,wide;uniform vec3 lit;
+    void main(){
+      float edge=clamp(wide*.5+.5-abs(across),0.,1.);
+      // Braid catches the light along its middle.
+      float round=1.-.45*pow(abs(across)/(wide*.5+.5),2.);
+      gl_FragColor=vec4(c.rgb*lit*round,c.a*edge);
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
+    }`,
+  })
+  const mesh = new T.Mesh(geo, material)
+  mesh.name = 'Cords'
+  mesh.frustumCulled = false
+  mesh.renderOrder = 3
+  mesh.onBeforeRender = (renderer) => {
+    const target = renderer.getRenderTarget()
+    if (target) uniforms.screen.value.set(target.width, target.height)
+    else renderer.getDrawingBufferSize(uniforms.screen.value)
+  }
+  return { mesh, ends, tint, uniforms }
+}
+
+// The slider: a rectangle of cloth with a grommet for each group of lines.
+function makeSlider(detail) {
+  const nx = detail ? 14 : 8,
+    nz = detail ? 10 : 6
+  const geo = new T.BufferGeometry()
+  const at = new T.BufferAttribute(new Float32Array((nx + 1) * (nz + 1) * 3), 3).setUsage(T.DynamicDrawUsage)
+  geo.setAttribute('position', at)
+  const rgb = [],
+    index = []
+  const dark = new T.Color(0x0c1016),
+    ice = new T.Color(0x6cc3f5)
+  for (let j = 0; j <= nz; j++)
+    for (let i = 0; i <= nx; i++) {
+      const rim = min(i, nx - i, j, nz - j) === 0,
+        c = rim ? ice : dark
+      rgb.push(c.r, c.g, c.b)
+      const k = j * (nx + 1) + i
+      if (i < nx && j < nz) index.push(k, k + nx + 1, k + 1, k + 1, k + nx + 1, k + nx + 2)
+    }
+  geo.setIndex(index)
+  geo.setAttribute('color', new T.Float32BufferAttribute(rgb, 3))
+  const mesh = new T.Mesh(geo, new T.MeshStandardMaterial({ name: 'Slider', vertexColors: true, roughness: 0.6, side: T.DoubleSide }))
+  mesh.name = 'Slider'
+  mesh.frustumCulled = false
+  mesh.castShadow = true
+  const p = vec(),
+    q = vec()
+  // corners: left front, left rear, right front, right rear
+  function drape(corners, up, fill, time) {
+    let k = 0
+    for (let j = 0; j <= nz; j++)
+      for (let i = 0; i <= nx; i++) {
+        const u = i / nx,
+          v = j / nz
+        p.lerpVectors(corners[0], corners[1], v)
+        q.lerpVectors(corners[2], corners[3], v)
+        p.lerp(q, u)
+        const belly = 16 * u * (1 - u) * v * (1 - v)
+        p.addScaledVector(up, fill * (0.075 * belly ** 0.7 + 0.008 * belly * sin(time * 31 + u * 9 + v * 7)))
+        at.setXYZ(k++, p.x, p.y, p.z)
+      }
+    at.needsUpdate = true
+    geo.computeVertexNormals()
+  }
+  return { mesh, drape }
+}
+
+// The little parachute that pulls the big one out. It stays on its bridle.
+function makeDrogue(detail) {
+  const geo = new T.SphereGeometry(0.31, detail ? 32 : 16, detail ? 10 : 6, 0, PI * 2, 0, PI * 0.47)
+  const rgb = [],
+    n = geo.attributes.position
+  const dark = new T.Color(0x0c1016),
+    ice = new T.Color(0x6cc3f5)
+  for (let i = 0; i < n.count; i++) {
+    const a = Math.atan2(n.getZ(i), n.getX(i)),
+      gore = 1 + 0.035 * Math.abs(cos(a * 4))
+    n.setXYZ(i, n.getX(i) * gore, n.getY(i) * 0.72, n.getZ(i) * gore)
+    const c = n.getY(i) < 0.055 || n.getY(i) > 0.19 ? ice : dark
+    rgb.push(c.r, c.g, c.b)
+  }
+  geo.computeVertexNormals()
+  geo.setAttribute('color', new T.Float32BufferAttribute(rgb, 3))
+  const mesh = new T.Mesh(geo, new T.MeshStandardMaterial({ name: 'Pilot chute', vertexColors: true, roughness: 0.6, side: T.DoubleSide }))
+  mesh.name = 'Pilot chute'
+  mesh.frustumCulled = false
+  return mesh
 }
 
 export function makeCanopy(root, detail) {
@@ -169,61 +297,86 @@ export function makeCanopy(root, detail) {
   const { wing, pins } = airfoil(detail)
   rig.add(wing)
 
-  // Two risers and a toggle grip on each side, batched in one draw call.
+  // Per side: front and rear riser, toggle, keeper tape, and a steel link on
+  // top of each riser. All of it is one draw call.
+  const each = 7
   const webbing = new T.InstancedMesh(
     new T.BoxGeometry(),
-    new T.MeshStandardMaterial({ name: 'Harness nylon', roughness: 0.72 }),
-    6,
+    new T.MeshStandardMaterial({ name: 'Harness nylon', roughness: 0.66 }),
+    2 * each,
   )
   webbing.name = 'Risers and brake toggles'
   webbing.instanceMatrix.setUsage(T.DynamicDrawUsage)
   webbing.frustumCulled = false
-  const strap = new T.Color(0x212634),
-    handle = new T.Color(0xfa4f12)
-  for (let i = 0; i < 6; i++) webbing.setColorAt(i, i % 3 === 2 ? handle : strap)
+  const tones = [0x15191f, 0x15191f, 0x6cc3f5, 0x9aa4ad, 0x9aa4ad, 0x6cc3f5, 0x6cc3f5].map((n) => new T.Color(n))
+  for (let i = 0; i < 2 * each; i++) webbing.setColorAt(i, tones[i % each])
   rig.add(webbing)
   const part = new T.Object3D(),
-    up = new T.Vector3(0, 1, 0),
+    basis = new T.Matrix4(),
+    side = vec(),
+    face = vec(),
     direction = vec()
-  function strapBetween(id, a, b, width, depth) {
+  function strapBetween(id, a, b, width, depth, facing) {
     direction.subVectors(b, a)
+    const long = direction.length()
+    direction.divideScalar(long || 1)
+    // Keep the flat of the webbing towards the back instead of letting it spin.
+    face.copy(facing).addScaledVector(direction, -facing.dot(direction)).normalize()
+    side.crossVectors(direction, face)
     part.position.lerpVectors(a, b, 0.5)
-    part.scale.set(width, direction.length(), depth)
-    part.quaternion.setFromUnitVectors(up, direction.normalize())
+    part.scale.set(width, long, depth)
+    part.quaternion.setFromRotationMatrix(basis.makeBasis(side, direction, face))
     part.updateMatrix()
     webbing.setMatrixAt(id, part.matrix)
   }
 
   // At each loaded rib, two pairs of upper lines cascade into two lowers.
   // On each side, five trailing-edge lines cascade into a single brake.
-  const n = (cells + 1) * (2 * 3 + 1) + 2
-  const buf = new T.BufferAttribute(new Float32Array(n * 6), 3).setUsage(T.DynamicDrawUsage)
+  const n = (cells + 1) * (2 * 3 + 1) + 2 + 1
+  const cord = cords(n)
+  const buf = cord.ends
+  rig.add(cord.mesh)
+  // The same ends as plain segments, which only the shadow pass draws.
   const lines = new T.LineSegments(
-    new T.BufferGeometry().setAttribute('position', buf),
-    new T.LineBasicMaterial({ color: 0x272c38, opacity: 0.66, transparent: true, depthWrite: false }),
+    new T.BufferGeometry().setAttribute('position', new T.BufferAttribute(buf.array, 3).setUsage(T.DynamicDrawUsage)),
+    new T.LineBasicMaterial({ name: 'Line shadow' }),
   )
   lines.name = 'Suspension lines'
   lines.frustumCulled = false
+  lines.layers.set(SHADOW_ONLY)
   rig.add(lines)
+  const slider = makeSlider(detail),
+    drogue = makeDrogue(detail)
+  rig.add(slider.mesh, drogue)
+
+  const pale = new T.Color(0xbfd3df),
+    slate = new T.Color(0x39424c),
+    blue = new T.Color(0x6cc3f5)
   let next = 0
-  function connect(a, b) {
-    buf.setXYZ(next++, a.x, a.y, a.z)
-    buf.setXYZ(next++, b.x, b.y, b.z)
+  function connect(a, b, color, width = 0.0021) {
+    const o = next * 6
+    a.toArray(buf.array, o)
+    b.toArray(buf.array, o + 3)
+    cord.tint.setXYZW(next++, color.r, color.g, color.b, width)
   }
 
-  const shoulder = vec(),
+  const root0 = vec(),
     glove = vec(),
     a = vec(),
     b = vec(),
     fork = vec(),
-    riser = vec()
+    top = vec(),
+    back = vec().set(0, 0, 1),
+    mean = vec()
   const brake = vec(),
     brakeCenter = vec()
+  const risers = [0, 1, 2, 3].map(vec),
+    corners = [0, 1, 2, 3].map(vec)
   function pin(out, rib, row) {
-    wing.getVertexPosition(pins[rib][row], out).applyMatrix4(wing.matrix)
+    return wing.getVertexPosition(pins[rib][row], out).applyMatrix4(wing.matrix)
   }
 
-  return (chute, bank, time, sides, trim = 0, airspeed = 0, stuntRate = 0, loop = 0) => {
+  function update(chute, bank, time, sides, trim = 0, airspeed = 0, stuntRate = 0, loop = 0) {
     rig.visible = chute > 0.012
     if (!rig.visible) return
     // Steer with one toggle on a barrel roll, with both on a pitch loop.
@@ -267,40 +420,84 @@ export function makeCanopy(root, detail) {
       fore.rotation.x += grip * (0.39 + 0.45 * input - fore.rotation.x)
       hand.rotation.z -= s * 0.26 * input * grip
     }
+    // Slammed against the sail at first, the slider rides down the lines.
+    const slide = smoothstep(chute, 0.42, 0.985)
+    mean.set(0, 0, 0)
     for (let i = 0; i < 2; i++) {
-      const { sign: s, upper, hand } = sides[i]
-      anchor(shoulder, upper, root)
-      shoulder.x -= s * 0.044
-      anchor(glove, hand, root, -0.078)
+      const { sign: s, upper, hand } = sides[i],
+        id = i * each
       const end = i ? cells : 0
       for (let row = 0; row < 2; row++) {
+        // From the shoulder strap of the harness, front and rear.
+        root0.set(s * 0.098, 0.468, row ? 0.05 : 0.008)
+        anchor(root0, upper.parent, root)
         pin(a, end - 2 * s, 2 * row)
-        riser.lerpVectors(shoulder, a, 0.104)
-        strapBetween(3 * i + row, shoulder, riser, 0.031, 0.009)
+        const riser = risers[2 * i + row].lerpVectors(root0, a, 0.105)
+        riser.x -= s * 0.035 * open
+        strapBetween(id + row, root0, riser, 0.027, 0.0055, back)
+        top.subVectors(riser, root0).normalize()
+        b.copy(riser).addScaledVector(top, 0.03)
+        strapBetween(id + 3 + row, riser, b, 0.021, 0.0075, back)
+        // Light blue keepers part way up the front risers hold the toggles.
+        if (!row) {
+          a.lerpVectors(root0, riser, 0.74)
+          b.lerpVectors(root0, riser, 0.83)
+          strapBetween(id + 5, a, b, 0.0285, 0.0085, back)
+        } else {
+          a.lerpVectors(root0, riser, 0.93)
+          strapBetween(id + 6, a, riser, 0.0285, 0.0085, back)
+        }
+        const corner = corners[2 * i + row].copy(riser)
         for (let j = 0; j < 5; j++) {
           pin(a, end - j * s, 2 * row)
           pin(b, end - j * s, 2 * row + 1)
-          fork.lerpVectors(a, b, 0.5).lerp(riser, 0.32)
-          connect(a, fork)
-          connect(b, fork)
-          connect(fork, riser)
+          fork.lerpVectors(a, b, 0.5)
+          if (j === 2) corner.lerp(fork, 0.045 + 0.9 * (1 - slide))
+          fork.lerp(riser, 0.32)
+          connect(a, fork, row ? slate : pale, 0.0018)
+          connect(b, fork, row ? slate : pale, 0.0018)
+          connect(fork, riser, row ? slate : pale)
         }
+        mean.addScaledVector(riser, 0.25)
       }
       // The toggle moves from its stowed position to the palm as the canopy
       // opens. The brake fan follows the hem, including the travelling wave.
-      glove.lerp(riser, 1 - grip)
-      a.copy(glove).x -= 0.068
-      b.copy(glove).x += 0.068
-      strapBetween(3 * i + 2, a, b, 0.023, 0.022)
+      const rear = risers[2 * i + 1]
+      anchor(glove.set(0, -0.078, 0), hand, root)
+      glove.lerp(rear, 1 - grip)
+      a.copy(glove).x -= 0.062
+      b.copy(glove).x += 0.062
+      strapBetween(id + 2, a, b, 0.021, 0.019, back)
       pin(brakeCenter, end - 2 * s, 4)
       brake.lerpVectors(glove, brakeCenter, 0.46)
-      connect(glove, brake)
+      connect(glove, brake, blue)
       for (let j = 0; j < 5; j++) {
         pin(a, end - j * s, 4)
-        connect(brake, a)
+        connect(brake, a, blue, 0.0018)
       }
     }
-    buf.needsUpdate = true
+    // Cloth between the four groups of lines, bellied by the airflow.
+    top.lerpVectors(pin(a, 4, 1), pin(b, 5, 1), 0.5).sub(mean).normalize()
+    slider.drape(corners, top, 0.4 + 0.6 * rush, time)
+    // The bridle leaves the middle of the top skin.
+    wing.getVertexPosition(pins.crown, a).applyMatrix4(wing.matrix).addScaledVector(top, 0.01)
+    const trail = 0.55 + 0.45 * rush
+    drogue.position
+      .copy(a)
+      .addScaledVector(top, 0.9 - 1.4 * trail * open)
+      .add(b.set(0.05 * sin(time * 2.7), 0, 0.7 + 1.15 * trail * open))
+    b.copy(drogue.position).sub(a).normalize()
+    drogue.quaternion.setFromUnitVectors(fork.set(0, 1, 0), b)
+    drogue.scale.setScalar((0.94 + 0.05 * sin(time * 17)) * (1 - 0.5 * open))
+    connect(a, drogue.position, slate, 0.006)
+    buf.needsUpdate = cord.tint.needsUpdate = true
+    lines.geometry.attributes.position.needsUpdate = true
     webbing.instanceMatrix.needsUpdate = true
   }
+  function wear(look) {
+    wing.material = look.canopy
+    webbing.material = look.webbing
+    if (look.lit) cord.uniforms.lit = look.lit
+  }
+  return { update, wear }
 }
