@@ -24,7 +24,7 @@ test('every cliff start is a short run from an edge he can fly from', () => {
     assert.ok(Math.hypot(r.x - s.x, r.z - s.z) < 18, s.name + ' is far from the edge')
     assert.ok(Math.abs(r.y - s.altitude) < 14, s.name + ' is at ' + r.y)
     r.action()
-    for (let i = 0; i < 10 * 120 && r.mode === 'air'; i++) r.step(1 / 120, {})
+    for (let i = 0; i < (s.short ? 6 : 10) * 120 && r.mode === 'air'; i++) r.step(1 / 120, {})
     assert.equal(r.mode, 'air', s.name + ': ' + r.reason)
     assert.ok(r.clearance > 40, s.name + ' leaves no room')
   }

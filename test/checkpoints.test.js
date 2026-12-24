@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Run } from '../src/run.js'
 import { Course, courses, hang } from '../src/checkpoints.js'
-import { field } from '../src/world.js'
+import { fields } from '../src/world.js'
 import { LINE, land, route, steer } from '../tools/ace.js'
 import { formations, scenery, world } from './mountain.js'
 
@@ -10,15 +10,17 @@ const { stone, blocked } = await scenery(2)
 const gatesOf = (def) => def.gates.map((g) => hang(g, stone.arches, stone.solid, world.height))
 const dt = 1 / 120
 
-function fly(def, picks) {
+function fly(def, picks, ready = (r) => r.y < 230 && r.clearance < 165) {
+  const field = fields[def.goal ?? 0]
   const r = new Run(world, blocked, stone.thread),
     c = new Course(def, gatesOf(def)),
     way = route(formations, picks),
     memory = {}
+  r.reset(def.start)
   for (let i = 0; i < 900 && !r.ready; i++) r.step(dt, { forward: 1 })
   r.action()
   for (let i = 0; i < 26000 && r.mode === 'air'; i++) {
-    if (r.f.time > 8 && r.y < 230 && r.clearance < 165) r.action()
+    if (r.f.time > 8 && !r.f.opening && ready(r)) r.action()
     const s = { x: r.x, y: r.y, z: r.z, yaw: r.yaw, bank: r.f.bank, ahead: r.f.speed, climb: r.f.vy, clearance: r.clearance }
     const [turn, forward] = r.f.opening ? land(s, field) : steer(s, way, world.height, memory)
     const from = [r.x, r.y, r.z]
@@ -56,6 +58,17 @@ test('the gorge can be flown too', () => {
   const { r, c } = fly(courses[1], [0, 1, [230, -1500, 34], [157, -1764, 24], [95, -2100, 30], [70, -2400, 34], 8, 9, [372, -3697, 34], [470, -3860, 34], [534, -4024, 34], [400, -4300, 120], [255, -4640, 120]])
   assert.equal(c.made, courses[1].gates.length, JSON.stringify([c.marks, r.x, r.y, r.z]))
   assert.equal(r.mode, 'landed', r.reason)
+})
+
+test('Red Rim runs down the canyon to the target on the river bar', () => {
+  const { r, c } = fly(
+    courses[2],
+    [[3130, 350, 330], [3010, -60, 290], [2830, -450, 215], [2716, -905, 100], [2790, -1100, 110], [2850, -1220, 90], [2900, -1390, 90], [2985, -1700, 60], [2885, -1905, 60]],
+    (r) => r.z < -1270 && r.clearance < 150,
+  )
+  assert.equal(c.made, courses[2].gates.length, JSON.stringify(c.marks))
+  assert.equal(r.mode, 'landed', r.reason)
+  assert.ok(c.goal().x > 2000 && Math.hypot(r.x - fields[1].x, r.z - fields[1].z) < 90)
 })
 
 test('a ring he flew past is lost, a later one still counts, and backwards does not', () => {

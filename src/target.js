@@ -1,4 +1,4 @@
-import { field } from './world.js'
+import { fields } from './world.js'
 
 // The landing target. Radius in metres and points, from the middle out. The
 // paint on the grass and the score both come from this one table.
@@ -11,7 +11,8 @@ export const rings = [
   [26, 10],
 ]
 export function score(x, z) {
-  const miss = Math.hypot(x - field.x, z - field.z),
+  const field = fields.reduce((a, b) => (Math.hypot(b.x - x, b.z - z) < Math.hypot(a.x - x, a.z - z) ? b : a)),
+    miss = Math.hypot(x - field.x, z - field.z),
     ring = rings.findIndex(([r]) => miss <= r)
   return { miss, ring, points: ring < 0 ? 0 : rings[ring][1], x: x - field.x, z: z - field.z }
 }
@@ -19,8 +20,9 @@ export function score(x, z) {
 const num = (x) => x.toFixed(2)
 // vec4: colour, and how much of it covers the grass. `e` blurs the edges.
 export const targetGLSL = `
+vec2 toField(vec2 p){vec2 a=p-vec2(${num(fields[0].x)},${num(fields[0].z)}),b=p-vec2(${num(fields[1].x)},${num(fields[1].z)});return dot(a,a)<dot(b,b)?a:b;}
 vec4 target(vec2 p,float e){
-  p-=vec2(${num(field.x)},${num(field.z)});float r=length(p);
+  p=toField(p);float r=length(p);
   if(r>${num(rings.at(-1)[0] + 1)})return vec4(0.);
   vec4 c=vec4(0.);
   ${rings

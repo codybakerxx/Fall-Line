@@ -15,11 +15,19 @@ export const uniforms = {
   horizon: { value: null },
   airTime: { value: 0 },
 }
+// 1 in the canyon country, 0 on the green side. See redland() in world.js.
+export const redGLSL = /* glsl */ `
+float redland(vec2 p){
+  float e=2070.+120.*sin(p.y/610.+.8)+55.*sin(p.y/233.);
+  return smoothstep(-130.,130.,p.x-e)*smoothstep(-5000.,-4760.,p.y)*(1.-smoothstep(2500.,3600.,p.y+.25*(p.x-5000.)))*(1.-smoothstep(8200.,9800.,p.x+300.*sin(p.y/900.)));
+}
+`
 export const glsl = /* glsl */ `
 uniform vec3 sunDir,sunColor,skyColor,bounce;
 uniform sampler2D lightMap,farLight,drift,horizon;
 uniform float airTime;
 const vec2 NEAR0=vec2(${X0}.,${Z0}.); const float SPAN=${SPAN}.;
+${redGLSL}
 bool isNear(vec2 p){vec2 q=(p-NEAR0)/SPAN;return min(q.x,q.y)>0.&&max(q.x,q.y)<1.;}
 // x direct sun past the ridges and the canopy, y open sky, z woodland
 vec3 siteLight(vec2 p){

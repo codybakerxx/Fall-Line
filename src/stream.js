@@ -83,7 +83,8 @@ export function planStream(points, world) {
   }
   return { p, skin, lie, index, falls }
 }
-export function addStream(scene, world, points) {
+// `tint` is the colour of deep water: the red country's is full of lime.
+export function addStream(scene, world, points, tint = [0.012, 0.044, 0.042]) {
   const plan = planStream(points, world),
     g = new T.BufferGeometry()
   g.setAttribute('position', new T.Float32BufferAttribute(plan.p, 3))
@@ -124,7 +125,7 @@ export function addStream(scene, world, points) {
         float w0=texture2D(drift,P.xz/2.1-normalize(N.xz+1e-4)*airTime*.10).b-.5,w1=texture2D(drift,P.zx/.9+normalize(N.zx+1e-4)*airTime*.16).a-.5;
         vec3 m=normalize(n+vec3(w0,0.,w1)*(1.-fall)*.9),r=reflect(-v,m);r.y=abs(r.y);
         F=.02+.98*pow(1.-max(dot(m,v),0.),5.);
-        vec3 body=vec3(.012,.044,.042)*light,white=vec3(.70,.75,.77)*light*mix(.34+.30*a,.42+.42*veil,fall);
+        vec3 body=vec3(${tint.map((v) => v.toFixed(3)).join(',')})*light,white=vec3(.70,.75,.77)*light*mix(.34+.30*a,.42+.42*veil,fall);
         // Banks and trees shade a low reflection; only the steep part sees blue.
         vec3 mirror=mix(vec3(.030,.052,.034)*light,mix(horizonColor(r)*.55,skyColor*vec3(.55,.80,1.05),smoothstep(.1,.6,r.y)),smoothstep(.10,.42,r.y+(w0+w1)*.45));
         vec3 col=mix(body+mirror*min(F,.55)*mix(.45,1.,site.y),white,foam);

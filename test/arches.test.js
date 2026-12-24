@@ -49,13 +49,15 @@ function thread(o, back, slope, lift) {
 }
 
 test('every hole in the rock can be flown through and out the other side', () => {
-  assert.equal(stone.arches.length, 13)
+  assert.equal(stone.arches.length, 20)
+  const shut = []
   for (const o of stone.arches) {
     let why = 'not tried'
     for (const back of [260, 200, 150])
       for (const slope of [1.6, 2, 2.4, 1.3]) for (const lift of [0, 3, -2]) if (why) why = thread(o, back, slope, lift)
-    assert.equal(why, '', `${o.label} at ${Math.round(o.x)}, ${Math.round(o.z)}: ${why}`)
+    if (why) shut.push(`${stone.arches.indexOf(o)} ${o.label} at ${Math.round(o.x)}, ${Math.round(o.z)}: ${why}`)
   }
+  assert.deepEqual(shut, [])
 })
 
 test('a flight only counts an arch once, and never for passing over or beside it', () => {
