@@ -1,6 +1,6 @@
 // Metres, Y up. Launch looks north along -Z. The mountain is baked by
 // tools/mountain into public/world: 2048 x 2048 heights at 5 m, inside a
-// 51 km square of distant ranges at 50 m.
+// 51 km square of distant ranges at 25 m.
 export const clamp = (x, l = 0, h = 1) => Math.max(l, Math.min(h, x))
 export const mix = (a, b, t) => a + t * (b - a)
 export function smooth(a, b, x) {

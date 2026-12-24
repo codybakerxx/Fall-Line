@@ -176,12 +176,20 @@ export function addGround(scene, renderer, world, maps, shadows) {
     vertexShader:
       `attribute vec4 node;varying vec3 P;${surveyGLSL}
     void main(){
-      vec2 g=position.xy;float step=node.z/float(GRID);
-      vec2 q=node.xy+g*step;
-      float d=distance(cameraPosition,vec3(q.x,groundAt(q,false),q.y));
-      float k=clamp((d/(${reach}.*exp2(node.w))-.60)/.34,0.,1.);
-      g-=mod(g,2.)*k;q=node.xy+g*step;
-      float y=groundAt(q,node.w<1.5);
+      vec2 g=position.xy,q=node.xy+g*node.z/float(GRID);float d,k;
+      // Slide onto the next coarser grid, and the one after. On a sheer cliff a
+      // tile can border one two or three steps coarser; its vertices must land on
+      // the very same points, so each step measures from where the last one ended.
+      for(int i=0;i<3;i++){
+        d=distance(cameraPosition,vec3(q.x,groundAt(q,false),q.y));
+        k=clamp((d/(${reach}.*exp2(node.w+float(i)))-.60)/.34,0.,1.);
+        if(k<=0.)break;
+        g-=mod(g,exp2(float(i+1)))*k;q=node.xy+g*node.z/float(GRID);
+        if(k<1.)break;
+      }
+      // Hummocks sink away before the coarser tiles that do not have them.
+      float y=groundAt(q,false);
+      if(node.w<1.5){d=distance(cameraPosition,vec3(q.x,y,q.y));y=mix(groundAt(q,true),y,clamp((d/(2.*${reach}.)-.60)/.34,0.,1.));}
       if(y<-1.)y-=30.;
       P=vec3(q.x,y,q.y);
       gl_Position=projectionMatrix*viewMatrix*vec4(P,1.);
