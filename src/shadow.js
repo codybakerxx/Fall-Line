@@ -32,7 +32,7 @@ export function pilotShadow(renderer, pilot, world) {
   function draw() {
     const root = pilot.root,
       p = root.position
-    const altitude = p.y - world.height(p.x, p.z)
+    const altitude = p.y - (world.surface ?? world.height)(p.x, p.z, p.y)
     uniforms.shadowStrength.value = 1 - smooth(14, 24, altitude)
     if (!uniforms.shadowStrength.value) return
     // Frame the complete canopy and suspension lines when deployed.

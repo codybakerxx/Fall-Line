@@ -1,6 +1,8 @@
 // Metres, Y up. Launch looks north along -Z. The mountain is baked by
 // tools/mountain into public/world: 2048 x 2048 heights at 5 m, inside a
 // 51 km square of distant ranges at 25 m.
+import { ICE, readHollows } from './hollows.js'
+
 export const clamp = (x, l = 0, h = 1) => Math.max(l, Math.min(h, x))
 export const mix = (a, b, t) => a + t * (b - a)
 export function smooth(a, b, x) {
@@ -67,6 +69,17 @@ export function redland(x, z) {
     smooth(-5000, -4760, z) *
     (1 - smooth(2500, 3600, z + 0.25 * (x - 5000))) *
     (1 - smooth(8200, 9800, x + 300 * Math.sin(z / 900)))
+  )
+}
+
+// North Icefall, the winter country in the west, in the same way.
+export function frostland(x, z) {
+  const edge = 2440 + 110 * Math.sin(z / 540 + 0.3) + 45 * Math.sin(z / 210)
+  return (
+    smooth(-130, 130, -x - edge) *
+    smooth(-5000, -4760, z) *
+    (1 - smooth(2500, 3600, z - 0.25 * (x + 5000))) *
+    (1 - smooth(8200, 9800, -x + 300 * Math.sin(z / 900)))
   )
 }
 
@@ -148,16 +161,19 @@ function cubic(h, n, x, z) {
 }
 
 export async function openWorld(read, quality = 2) {
-  const [near, far] = await Promise.all(
-    [
+  const [near, far, hollows] = await Promise.all([
+    ...[
       ['near.bin', CELLS, 0.08],
       ['far.bin', FAR_CELLS, 0.4],
     ].map(async ([name, n, step]) => decodeHeights(await gunzip(await read(name)), n, step)),
-  )
+    Promise.all([read('ice.bin').then(gunzip), read('ice.json')]).then(([b, t]) => ({ bytes: b, table: JSON.parse(new TextDecoder().decode(t)) })),
+  ])
+  Object.assign(hollows, readHollows(hollows.bytes, hollows.table))
   const cell = SPAN / CELLS,
     farCell = (5 * SPAN) / FAR_CELLS
   const inside = (x, z) => x > X0 && z > Z0 && x < X0 + SPAN && z < Z0 + SPAN
-  function height(x, z) {
+  // The mountain as it lies there, with every hollow in the ice filled in.
+  function top(x, z) {
     const rim = SPAN / 2 - Math.max(Math.abs(x - X0 - SPAN / 2), Math.abs(z - Z0 - SPAN / 2))
     if (rim >= 80) return cubic(near, CELLS, (x - X0) / cell - 0.5, (z - Z0) / cell - 0.5) + hummock(x, z)
     const outer = cubic(far, FAR_CELLS, (x - X0 + 2 * SPAN) / farCell - 0.5, (z - Z0 + 2 * SPAN) / farCell - 0.5)
@@ -165,5 +181,22 @@ export async function openWorld(read, quality = 2) {
     const inner = cubic(near, CELLS, (x - X0) / cell - 0.5, (z - Z0) / cell - 0.5) + hummock(x, z)
     return mix(outer, inner, smooth(0, 80, rim))
   }
-  return { near, far, height, inside, starts, quality, low: quality < 2, shade: () => 1 }
+  // The ground under anybody who is at height y. Beneath the roof of a tunnel
+  // that is the floor of the tunnel, above it the snow on top.
+  function surface(x, z, y = Infinity) {
+    const t = top(x, z)
+    if (x < ICE.x || x > ICE.x + ICE.nx || z < ICE.z || z > ICE.z + ICE.nz) return t
+    const d = hollows.depth(x, z)
+    return d && (y < t - 1.4 || !hollows.roofed(x, z)) ? t - d - hummock(x, z) : t
+  }
+  const height = (x, z) => surface(x, z)
+  // Ice between the hollow and the sky, and the walls to either side of it.
+  function buried(x, y, z) {
+    if (x < ICE.x || x > ICE.x + ICE.nx || z < ICE.z || z > ICE.z + ICE.nz || !hollows.near(x, z)) return false
+    const t = top(x, z)
+    if (y > t - 0.9) return false
+    const d = hollows.depth(x, z)
+    return y < t - d - 1 || (d > 0 && y > t - d + hollows.room(x, z))
+  }
+  return { near, far, height, top, surface, buried, hollows, inside, starts, quality, low: quality < 2, shade: () => 1 }
 }

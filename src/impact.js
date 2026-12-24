@@ -192,7 +192,8 @@ export class Impact {
     // Only obstacles use the path offset. A water entry is already clear of
     // terrain and the water force is continuous through the surface.
     const rewind = onSurface ? new V() : velocity.clone().normalize().multiplyScalar(-1.12)
-    const ground = groundMesh(w, run.world, origin)
+    const land = { height: (x, z) => (run.world.surface ?? run.world.height)(x, z, run.y) }
+    const ground = groundMesh(w, land, origin)
     for (const source of scenery) {
       for (const proxy of source.getColliders(origin.x, origin.y, origin.z, 33)) {
         if (proxy.shape === 'trimesh') {
@@ -278,8 +279,8 @@ export class Impact {
       this.parts.push({ node, body, parent, limits, inertia, mass, name })
       byName[name] = body
     }
-    if (onSurface && run.world.height(origin.x, origin.z) > 0) {
-      placeOnSurface(ground, run.world, origin, this.parts)
+    if (onSurface && land.height(origin.x, origin.z) > 0) {
+      placeOnSurface(ground, land, origin, this.parts)
       w.propagateModifiedBodyPositionsToColliders()
     }
     this.pelvis = byName.Pelvis

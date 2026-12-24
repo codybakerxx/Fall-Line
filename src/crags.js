@@ -177,7 +177,6 @@ export async function addCrags(scene, world, maps, shadows, read) {
     relief: { value: maps.relief },
     ground: { value: maps.ground },
     slopes: { value: null },
-    farSlopes: { value: null },
   }
   const vertex = `
     attribute vec4 place,pose;attribute vec3 facing;attribute float cavityAt;
@@ -207,11 +206,17 @@ export async function addCrags(scene, world, maps, shadows, read) {
       vec2 st=(P.xz-NEAR0)/SPAN;vec3 soil=textureLod(ground,st,2.5).rgb;
       float speck=texture2D(drift,P.xz/7.).g-.5+(texture2D(drift,P.xz/1.7).a-.5)*.7;
       float k=smoothstep(.55,.95,mix(flatN.y,n.y,.6)+(cavity-.5)*.45+speck*.65);
-      float red=redAt(P.xz),green=step(soil.r,soil.g)*k*(1.-smoothstep(1700.,2100.,P.y))*(1.-red);
+      float red=redAt(P.xz),green=step(soil.r,soil.g)*k*(1.-smoothstep(1700.,2100.,P.y))*(1.-red)*(1.-step(.3,frostland(P.xz)));
       albedo=mix(albedo,mix(soil,vec3(.085,.098,.040),.5)*tone(2.,P.xz/3.1),green*.8);
       // Soil, turf and rubble bank up against the foot of the rock.
       float bank=1.-smoothstep(.2,2.6,rise+speck*2.6);albedo=mix(albedo,soil*mix(vec3(1.),tone(4.,P.xz/6.),.6),bank*.85);n=normalize(mix(n,normalize(n+vec3(0.,.8,0.)),bank*.6));
       albedo=mix(albedo,vec3(.8,.83,.88),k*(1.-red)*smoothstep(2080.,2260.,P.y+90.*(texture2D(drift,P.xz/70.).r-.5)));
+      float white=frostAt(P.xz);
+      if(white>.01){
+        // Snow on every ledge, rime on the faces that look into the wind.
+        float lie=smoothstep(.38,.62,mix(flatN.y,n.y,.55)+(cavity-.5)*.30+speck*.40),rime=smoothstep(.55,.95,dot(n,normalize(vec3(-.7,.25,.6)))+(texture2D(drift,P.xz/9.+P.y/7.).a-.5)*1.1)*.5;
+        albedo=mix(albedo,vec3(.62,.67,.74),white*max(max(lie,rime),bank));n=normalize(mix(n,normalize(flatN+vec3(0.,.6,0.)),white*lie*.6));
+      }
       vec3 site=siteLight(P.xz);
       // Tall stone stands clear of the canopy that shades the survey.
       site.x=max(site.x,smoothstep(6.,16.,foot)*step(.5,texture2D(lightMap,st+sunDir.xz*.0012).x+smoothstep(14.,26.,foot)));

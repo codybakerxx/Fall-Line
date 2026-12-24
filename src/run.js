@@ -28,6 +28,7 @@ export const strideLength = curve([
 export class Run {
   constructor(world, blocked = () => false, thread = () => null) {
     this.world = world
+    this.ground = world.surface ?? world.height
     this.blocked = blocked
     this.thread = thread
     // Floors, stairs and platforms: the highest one under (x, z) that is not
@@ -127,12 +128,13 @@ export class Run {
     this.reason = ''
     this.probe()
   }
-  floor(x, z) {
-    return Math.max(0, this.world.height(x, z))
+  // The ground as he meets it: in a tunnel its floor, over one the snow.
+  floor(x, z, y = this.y) {
+    return Math.max(0, this.ground(x, z, y))
   }
   // What he would stand on there, if his boots are no higher than `feet`.
   under(x, z, feet) {
-    return Math.max(this.floor(x, z), this.deck(x, z, feet))
+    return Math.max(this.floor(x, z, feet), this.deck(x, z, feet))
   }
   // Walking, or in the middle of a jump or a roll.
   get onFoot() {
@@ -379,10 +381,12 @@ export class Run {
       this.spring = f.spring *= Math.exp(-dt * 3.4)
       this.lift *= Math.exp(-dt * 8)
       this.nudge *= Math.exp(-dt * 8)
-      const h = this.world.height(this.x, this.z)
+      const h = this.ground(this.x, this.z, this.y)
       const surface = this.under(this.x, this.z, this.y - 0.25)
       const feet = 0.96 - 0.58 * f.flight
       if (this.blocked(this.x, this.y, this.z)) {
+        // Out of a wall of ice, or there would be nothing to fall on.
+        if (this.world.buried?.(this.x, this.y, this.z)) [this.x, this.y, this.z] = from
         // A jump into a wall just drops you at the foot of it.
         if (this.gentle(0)) {
           this.x = from[0]

@@ -22,12 +22,21 @@ float redland(vec2 p){
   return smoothstep(-130.,130.,p.x-e)*smoothstep(-5000.,-4760.,p.y)*(1.-smoothstep(2500.,3600.,p.y+.25*(p.x-5000.)))*(1.-smoothstep(8200.,9800.,p.x+300.*sin(p.y/900.)));
 }
 `
+// The same for the winter country. See frostland() in world.js.
+export const frostGLSL = /* glsl */ `
+float frostland(vec2 p){
+  float e=2440.+110.*sin(p.y/540.+.3)+45.*sin(p.y/210.);
+  return smoothstep(-130.,130.,-p.x-e)*smoothstep(-5000.,-4760.,p.y)*(1.-smoothstep(2500.,3600.,p.y-.25*(p.x+5000.)))*(1.-smoothstep(8200.,9800.,-p.x+300.*sin(p.y/900.)));
+}
+`
 export const glsl = /* glsl */ `
 uniform vec3 sunDir,sunColor,skyColor,bounce;
 uniform sampler2D lightMap,farLight,drift,horizon;
 uniform float airTime;
 const vec2 NEAR0=vec2(${X0}.,${Z0}.); const float SPAN=${SPAN}.;
-${redGLSL}
+${redGLSL}${frostGLSL}
+// How wintry it is here, with a frayed edge.
+float frostAt(vec2 p){float f=frostland(p);return f<=.01?0.:f>=.99?1.:smoothstep(.30,.62,f+(texture2D(drift,p/520.).g-.5)*.6+(texture2D(drift,p/71.).a-.5)*.36);}
 bool isNear(vec2 p){vec2 q=(p-NEAR0)/SPAN;return min(q.x,q.y)>0.&&max(q.x,q.y)<1.;}
 // x direct sun past the ridges and the canopy, y open sky, z woodland
 vec3 siteLight(vec2 p){

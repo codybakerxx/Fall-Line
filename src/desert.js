@@ -357,7 +357,7 @@ export function addDesert(scene, world, maps, shadows, points) {
     lush = (x, z) => cover((x - X0) / SPAN, (z - Z0) / SPAN),
     river = riverside(points),
     level = world.quality,
-    uniforms = { ...air, ...shadows.uniforms, detail: { value: maps.detail }, relief: { value: maps.relief }, slopes: { value: null }, farSlopes: { value: null } },
+    uniforms = { ...air, ...shadows.uniforms, detail: { value: maps.detail }, relief: { value: maps.relief }, slopes: { value: null } },
     vertexShader = `attribute vec3 paint;attribute vec4 spot;attribute vec2 more;varying vec3 P,N,C;varying float up;
       void main(){float c=cos(spot.w),s=sin(spot.w);vec3 v=position*more.x;v=vec3(c*v.x+s*v.z,v.y,-s*v.x+c*v.z);N=vec3(c*normal.x+s*normal.z,normal.y,-s*normal.x+c*normal.z);
       P=v+spot.xyz;C=paint*more.y;up=position.y;gl_Position=projectionMatrix*viewMatrix*vec4(P,1.);}`,

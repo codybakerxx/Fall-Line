@@ -19,6 +19,7 @@ import { addWater } from './water.js'
 import { addForest } from './forest.js'
 import { addCrags } from './crags.js'
 import { addWalls } from './walls.js'
+import { addIce } from './ice.js'
 import { addResort } from './resort.js'
 import { createSplash } from './splash.js'
 import { addStream, waterside } from './stream.js'
@@ -99,6 +100,7 @@ const next = () => new Promise((done) => requestAnimationFrame(done))
 const keys = new Set()
 let atlas,
   resort,
+  ice,
   arches = 0,
   // The checkpoint run he is on, if any, and the lights that show it.
   course = null,
@@ -1750,12 +1752,16 @@ function drawWorld(point, time, speed = impact ? 0 : run.speed) {
   const lift = smooth(40, 400, point.y - floor(point.x, point.z))
   indoors = held ? +!!hall : mix(indoors, +!!hall, 1 - Math.exp(-Math.abs(time - adaptedAt) * 4))
   if (indoors < 0.002) indoors = 0
-  sunlight.intensity = 3.3 * mix(light, 1, lift) * (1 - 0.94 * indoors)
+  // Down in the ice it is dim and blue.
+  const deep = ice.shade(point.x, point.y, point.z)
+  sunlight.intensity = 3.3 * mix(light, 1, lift) * (1 - 0.94 * indoors) * (1 - Math.min(1, deep * 1.3))
+  skylight.color.setRGB(mix(0.62, 0.22, deep), mix(0.76, 0.56, deep), 1)
+  skylight.intensity = (tier ? 1.1 : 2.1) * (1 - 0.45 * deep)
   // The fire and the lamps on him.
   hearth.intensity = 7 * indoors
   if (hall) hearth.position.set(...hall.glow(point.y))
   // Eyes open up under the trees and in the gorge, and close again slowly.
-  const want = looking ? 1.15 : 0.66 * mix(1.95, 1, Math.max(light, smooth(18, 90, point.y - floor(point.x, point.z))))
+  const want = looking ? 1.15 : mix(0.66 * mix(1.95, 1, Math.max(light, smooth(18, 90, point.y - floor(point.x, point.z)))), 1.3, ice.shade(eye.x, eye.y, eye.z))
   adapted = Math.abs(time - adaptedAt) > 0.5 || !adapted ? want : mix(adapted, want, 1 - Math.exp(-Math.abs(time - adaptedAt) * 1.8))
   adaptedAt = time
   renderer.toneMappingExposure = adapted
@@ -1929,6 +1935,8 @@ function testControls() {
     },
     stations: () => resort.lift.stations.map(({ x, z, ground, yaw }) => ({ x, z, ground, yaw })),
     height: (x, z) => world.height(x, z),
+    // The floor of a tunnel, where there is one.
+    floorIn: (x, z) => world.surface(x, z, -Infinity),
     // What one frame costs: draw calls and triangles over every pass.
     cost() {
       renderer.info.autoReset = false
@@ -2085,10 +2093,12 @@ async function start() {
   $('progress').textContent = 'Planting the forest'
   sights.push(await addCrags(scene, world, maps, shadows, read))
   sights.push(addWalls(scene, world, shadows, sights[0], tier))
+  sights.push((ice = addIce(scene, world, maps, shadows)))
   sights.push((resort = await addResort(scene, world, maps, shadows, read)))
   const brooks = [addStream(scene, world, resort.places.stream)]
   const red = [resort.places.river, ...resort.places.creeks]
   brooks.push(addStream(scene, world, red, [0.02, 0.105, 0.1]))
+  brooks.push(addStream(scene, world, resort.places.melt, [0.03, 0.13, 0.17]))
   hearWater = waterside(brooks)
   sights.push(addTurf(scene, world, maps, shadows))
   sights.push(addDesert(scene, world, maps, shadows, red.flat()))
