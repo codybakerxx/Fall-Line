@@ -12,7 +12,7 @@ import json, gzip, sys, numba as nb
 sys.path.insert(0, 'tools/mountain')
 from winter import *
 from layout import ICE, tunnels, mouths, DEEP, columns, moulins, slots
-NX, NZ = ICE['nx'], ICE['nz']; LOW, HIGH = -84, 3; S = np.arange(LOW, HIGH + 1); OPEN = 255; SUN_ = np.array([.6545, .6595, -.3697]); SUN_ /= np.linalg.norm(SUN_)
+NX, NZ = ICE['nx'], ICE['nz']; LOW, HIGH = -250, 3; S = np.arange(LOW, HIGH + 1); OPEN = 255; SUN_ = np.array([.6545, .6595, -.3697]); SUN_ /= np.linalg.norm(SUN_)
 def survey(h, x, z):
     """The drawn surface between the 5 m samples: the same curve as cubic() in src/world.js."""
     u, v = (x - X0) / cell - .5, (z - Z0) / cell - .5; i, j = np.floor(u).astype(int), np.floor(v).astype(int); u, v = u - i, v - j; W = lambda t: (t * (-.5 + t * (1 - .5 * t)), 1 + t * t * (1.5 * t - 2.5), t * (.5 + t * (2 - 1.5 * t)), t * t * (.5 * t - .5))
@@ -22,7 +22,8 @@ def patch(c, r):
     i0, j0 = np.floor(c.min(0) - r - (ICE['x'], ICE['z'])).astype(int); i1, j1 = np.ceil(c.max(0) + r - (ICE['x'], ICE['z'])).astype(int); return np.s_[max(j0, 0):min(j1, NZ), max(i0, 0):min(i1, NX)]
 def plan():
     """Everything that can be said from above: where each hollow runs, how wide, how deep."""
-    h = np.load(T + 'stage2.npz')['h'].astype(np.float64); x, z = np.meshgrid(ICE['x'] + np.arange(NX) + .5, ICE['z'] + np.arange(NZ) + .5); top = survey(h, x, z); smooth_ = survey(gaussian_filter(h, 7), x, z); n1, n2 = fbm(x, z, 46, 3, .55, 701), fbm(x, z, 17, 3, .55, 702)
+    h = np.load(T + 'stage2.npz')['h'].astype(np.float64); x, z = np.meshgrid(ICE['x'] + np.arange(NX) + .5, ICE['z'] + np.arange(NZ) + .5); top = survey(h, x, z); smooth_ = survey(gaussian_filter(np.load(T + 'winter.npz')['lay'].astype(np.float64), (19, 8)), x, z); over = np.maximum(survey((h - np.load(T + 'winter.npz')['lay']).astype(np.float64), x, z), 0)          # the tunnels follow the bed of the glacier, whatever stands on it
+    n1, n2 = fbm(x, z, 46, 3, .55, 701), fbm(x, z, 17, 3, .55, 702)
     near_ = np.full(x.shape, 60.); sw = np.full(x.shape, 1e-9); W, H, D = np.zeros(x.shape), np.zeros(x.shape), np.zeros(x.shape)
     for name, P in tunnels.items():
         c, L, (w, tall) = along(P); depth = np.full(len(c), float(DEEP))
@@ -59,7 +60,8 @@ def plan():
     near_col = np.full(x.shape, 60.)
     for a, b, r in columns: near_col = np.minimum(near_col, np.hypot(x - a, z - b) - r * (1 + .25 * n2))
     shaft = np.full(x.shape, 60.)
-    for a, b, r in moulins: shaft = np.minimum(shaft, np.hypot(x - a, z - b) - r * (1 + .30 * n2 + .15 * n1))
+    for a, b, r in moulins:
+        if over[int(b - ICE['z']), int(a - ICE['x'])] < 16: shaft = np.minimum(shaft, np.hypot(x - a, z - b) - r * (1 + .30 * n2 + .15 * n1))
     log(count, 'cracks,', round(min(widths), 1), 'to', round(max(widths), 1), 'm wide'); ice = survey(np.load(T + 'winter.npz')['ice'].astype(np.float64), x, z)
     return dict(x=x, z=z, top=top, near=near_, W=W, H=H, floor=floor_, sky=sky_, cd=cd, ca=ca, cD=cD, cb=cb, col=near_col, shaft=shaft, ice=ice)
 @nb.njit(cache=True)

@@ -41,6 +41,26 @@ test('under the roof of a tunnel he stands on its floor, over it on the snow', (
   assert.ok(!world.buried(0, world.top(0, -400) - 5, -400))
 })
 
+test('it falls steeper than he can glide all the way, and the glacier is never plain', () => {
+  // The best he can do is about 2.65 metres forward for one down.
+  for (const x of [-3900, -3350])
+    for (let z = 1050; z > -3900; z -= 550) assert.ok((world.top(x, z) - world.top(x, z - 550)) / 550 > 0.38, 'too flat at ' + [x, z])
+  assert.ok((world.top(-3870, 1050) - world.top(-3870, -3050)) / 4100 > 0.62)
+  // Take away the general slope: what is left has to go up and down.
+  let plain = 0,
+    all = 0
+  for (let z = 800; z > -2950; z -= 60)
+    for (let x = -4080; x <= -3660; x += 60) {
+      const ring = Array.from({ length: 12 }, (_, i) => [Math.cos((i / 12) * 6.283), Math.sin((i / 12) * 6.283)]),
+        [a, b] = [120, -120].map((d) => world.top(x, z + d)),
+        [c, d] = [120, -120].map((e) => world.top(x + e, z)),
+        rough = ring.map(([u, v]) => world.top(x + 120 * u, z + 120 * v) - (a + b + c + d) / 4 - (u * (c - d) + v * (a - b)) / 2)
+      all++
+      if (Math.max(...rough) - Math.min(...rough) < 9) plain++
+    }
+  assert.ok(plain / all < 0.25, 'plain in ' + plain + ' of ' + all)
+})
+
 test('crevasses come in every width, from a wingspan and a bit to twenty metres', () => {
   const wide = []
   for (let z = ICE.z + 40; z < 700; z += 9)
@@ -62,7 +82,8 @@ function tunnel(names, speed) {
     yaw = Math.atan2(line[2][0] - x, z - line[2][1]),
     r = new Run(world, blocked, stone.thread),
     memory = {}
-  Object.assign(r, { x: x - Math.sin(yaw) * 60, y: floor + 42, z: z + Math.cos(yaw) * 60, yaw, mode: 'air' })
+  Object.assign(r, { x: x - Math.sin(yaw) * 60, z: z + Math.cos(yaw) * 60, yaw, mode: 'air' })
+  r.y = Math.max(floor + 42, world.height(r.x, r.z) + 14)
   r.f = Object.assign(launch(speed), { yaw, time: 5, flight: 1, spread: 1, vy: -speed / 2.3 })
   for (let i = 0; i < 90 * 120 && r.mode === 'air' && (memory.i ?? 0) < line.length - 1; i++) {
     const [turn, forward] = burrow(stick(r), line, memory, places.columns)
@@ -136,10 +157,10 @@ function fly(def, legs) {
 }
 const run = (name) => courses.find((c) => c.name === name)
 test('the blue tunnel can be flown clean from the crest to the snow field', () => {
-  fly(run('The blue tunnel'), [{ way: route(formations, TUNNEL.before) }, { line: bore(places.tunnels, TUNNEL.through) }, { way: route(formations, TUNNEL.after) }])
+  fly(run('The blue tunnel'), [{ way: route(formations, TUNNEL.before, 1.5) }, { line: bore(places.tunnels, TUNNEL.through) }, { way: route(formations, TUNNEL.after) }])
 })
 test('so can the icefall', () => {
-  assert.ok(fly(run('Icefall'), [{ way: route(formations, ICEFALL) }]).threaded.length >= 6)
+  assert.ok(fly(run('Icefall'), [{ way: route(formations, ICEFALL, 1.4) }]).threaded.length >= 6)
 })
 
 test('the ski runs are clear, fall all the way, and the skiers stay on them', () => {

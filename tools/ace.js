@@ -5,18 +5,18 @@ import { holes } from '../src/holes.js'
 export const CENTRES = Object.fromEntries(Object.entries(holes).map(([k, [, x, y]]) => [k, [x, y]]))
 
 // formations: the table in stone.json. picks: arch numbers, or [x, z, height
-// above ground] for a free waypoint.
-export function route(formations, picks) {
+// above ground] for a free waypoint. steep: how steeply he may dive.
+export function route(formations, picks, steep = 1.1) {
   const arches = formations.filter((f) => CENTRES[f[0]])
   return picks.flatMap((q) => {
-    if (Array.isArray(q)) return [{ at: [q[0], q[1]], low: q[2] ?? 34 }]
+    if (Array.isArray(q)) return [{ at: [q[0], q[1]], low: q[2] ?? 34, steep }]
     const [name, x, y, z, yaw, k, , flip = 1] = arches[q],
       cx = CENTRES[name][0] * flip,
       cy = CENTRES[name][1],
       dx = Math.sin(yaw),
       dz = Math.cos(yaw)
     const c = [x + Math.cos(yaw) * cx * k, y + cy * k, z - Math.sin(yaw) * cx * k]
-    return [{ at: [c[0] - dx * 170, c[2] - dz * 170], low: 30, gate: true }, { at: [c[0], c[2]], y: c[1], dir: [dx, dz], hole: true }]
+    return [{ at: [c[0] - dx * 170, c[2] - dz * 170], low: 30, gate: true, steep }, { at: [c[0], c[2]], y: c[1], dir: [dx, dz], hole: true, steep }]
   })
 }
 // s: x, y, z, yaw, bank, ahead (forward speed), climb. Returns the stick.
@@ -52,7 +52,7 @@ export function steer(s, way, height, memory) {
     uz = -Math.cos(s.yaw)
   const cushion = w.hole ? 3 : w.low,
     D = Math.max(4, Math.hypot(w.at[0] - s.x, w.at[1] - s.z))
-  let slope = 1.1
+  let slope = w.steep ?? 1.1
   for (const d of [20, 40, 65, 95, 135, 185]) if (!w.hole || d < D) slope = Math.min(slope, (s.y - height(s.x + ux * d, s.z + uz * d) - cushion) / d)
   if (w.hole) slope = Math.min(slope, (s.y - w.y) / D)
   return [turn, Math.max(-1, Math.min(1, (now + slope) * 4.5))]
@@ -78,7 +78,7 @@ export const BLUE = [[4160, -520, 90], [4400, -760, 90], 34, [4215, -1420, 45], 
 // Through the ice: the tunnels in the order they are flown, joined to one line
 // of [x, z, floor, half width, height]. Then the stick that keeps him on it.
 export const bore = (tunnels, names) => names.flatMap((n, i) => tunnels[n].slice(i ? 1 : 0))
-export function burrow(s, line, memory, columns = [], high = 0.46) {
+export function burrow(s, line, memory, columns = [], high = 0.38) {
   let i = memory.i ?? 0
   const far = (k) => Math.hypot(line[k][0] - s.x, line[k][1] - s.z)
   while (i < line.length - 1 && far(i + 1) < far(i) + 1) i++
@@ -110,8 +110,8 @@ export function burrow(s, line, memory, columns = [], high = 0.46) {
     e = Math.atan2(ax - s.x, s.z - az) - s.yaw,
     off = Math.atan2(Math.sin(e), Math.cos(e)),
     want = (s.y - b[2] - b[4] * high) / Math.max(12, Math.hypot(b[0] - s.x, b[1] - s.z))
-  return [Math.max(-1, Math.min(1, off * 4.4 - s.bank * 1.1)), Math.max(-1, Math.min(1, (s.climb / Math.max(5, s.ahead) + want) * 4.5))]
+  return [Math.max(-1, Math.min(1, off * 4.4 - s.bank * 1.1)), Math.max(-1, Math.min(1, (s.climb / Math.max(5, s.ahead) + want) * 8))]
 }
 // Under the glacier: the way in, the tunnels, the gorge below its mouth.
-export const ICEFALL = [87, [-3960, 180, 60], 88, [-3950, -800, 45], 90, [-3960, -1750, 45], [-3990, -2150, 60], 92, 94, [-3860, -3230, 45], 112, [-3700, -3900, 150], [-3420, -4340, 190]]
-export const TUNNEL = { before: [86], through: ['throat', 'east', 'cross', 'trunk', 'right', 'tail'], after: [[-3760, -3250, 26], [-3705, -3440, 26], 85, [-3690, -3860, 140], [-3420, -4340, 190]] }
+export const ICEFALL = [[-3930, 830, 70], [-4040, 650, 50], 87, [-4085, 200, 40], [-4070, -120, 45], [-4045, -560, 40], [-4010, -820, 45], [-3930, -1080, 60], 98, [-3932, -1480, 40], [-3935, -1640, 36], [-3960, -1850, 45], 91, [-3900, -2230, 60], 92, [-3870, -2780, 45], [-3860, -3130, 60], [-3872, -3500, 60], 93, [-3700, -4090, 110], [-3420, -4340, 170]]
+export const TUNNEL = { before: [86, [-3888, 480, 30]], through: ['throat', 'east', 'cross', 'trunk', 'right', 'tail'], after: [[-3760, -3250, 26], [-3705, -3440, 26], 85, [-3690, -3860, 140], [-3420, -4340, 190]] }

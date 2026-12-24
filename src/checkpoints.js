@@ -44,16 +44,16 @@ export const courses = [
   },
   {
     name: 'The blue tunnel',
-    note: 'Under the glacier from end to end, 3 km, then the frozen bay',
+    note: 'Through the ice cathedral and under the glacier from end to end',
     start: starts.findIndex((s) => s.name === 'North Icefall'),
     goal: 2,
     gates: [
       86,
-      [-3862, -40, 16, 0.09, 10, 'Into the ice', true],
-      [-3745, -710, 13, -0.13, 9, 'The right fork', true],
-      [-3865, -1165, 13, -0.4, 8.5, 'The bend', true],
-      [-3950, -1560, 14, 0.08, 9, 'Blue hall', true],
-      [-3862, -1850, 13, 0.41, 8.5, 'Right again', true],
+      [-3862, -40, 15, 0.09, 10, 'Into the ice', true],
+      [-3745, -679, 12, -0.13, 9, 'The right fork', true],
+      [-3865, -1167, 12, -0.4, 8.5, 'The bend', true],
+      [-3950, -1540, 13, 0.08, 9, 'Blue hall', true],
+      [-3862, -1850, 12, 0.41, 8.5, 'Right again', true],
       [-3880, -2450, 12, -0.09, 8.5, 'The long tail', true],
       [-3823, -2945, 13, 0.25, 9, 'Daylight', true],
       85,
@@ -61,10 +61,10 @@ export const courses = [
   },
   {
     name: 'Icefall',
-    note: 'Down the glacier, over both icefalls and through six rings of ice',
+    note: 'Down the top of the glacier: horns, ridges, two frozen waves, two cathedrals',
     start: starts.findIndex((s) => s.name === 'North Icefall'),
     goal: 2,
-    gates: [87, 88, 90, 92, 94, 112],
+    gates: [[-3940, 800, 92, -0.3, 22, 'Between the horns'], 87, [-4045, -560, 45, 0.05, 16, 'Past the comb'], 98, [-3945, -1640, 72, 0, 20, 'The narrow lane'], 91, 92, 93],
   },
 ]
 // Where a gate hangs and how wide it may be: as wide as the rock lets it.

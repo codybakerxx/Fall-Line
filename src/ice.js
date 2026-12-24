@@ -9,7 +9,7 @@ export const iceGLSL = /* glsl */ `
 vec3 iceAt(vec3 p,float dimple){
   float bend=p.y+9.*(texture2D(drift,p.xz/190.).r-.5)+2.5*(texture2D(drift,p.xz/31.).b-.5);
   float slow=texture2D(drift,vec2(bend/71.,.31)).g-.5,quick=texture2D(drift,vec2(bend/17.,.67)+p.xz/4000.).a-.5,cloud=texture2D(drift,p.xz/47.+p.y/61.).r-.5;
-  vec3 c=mix(vec3(.045,.235,.400),vec3(.330,.610,.740),clamp(.40+1.3*slow+1.0*quick+.55*cloud+(dimple-.5)*.22,0.,1.));
+  vec3 c=mix(vec3(.045,.235,.400),vec3(.330,.610,.740),clamp(.40+1.3*slow+.72*quick+.65*cloud+(dimple-.5)*.22,0.,1.));
   return mix(c,vec3(.10,.15,.18),.45*smoothstep(.20,.27,quick)*(.5+.5*smoothstep(0.,.2,slow)));
 }
 `

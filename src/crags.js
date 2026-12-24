@@ -249,7 +249,7 @@ export async function addCrags(scene, world, maps, shadows, read) {
     }`
   const depth = `void main(){gl_FragColor=vec4(1.);}`
   const groups = [],
-    icy = new Set(['serac', 'seracs', 'icearch', 'icering', 'curtain'])
+    icy = new Set(['serac', 'seracs', 'icearch', 'icering', 'curtain', 'cathedral', 'wave', 'lattice', 'sail', 'spikes'])
   for (const shape of stone.shapes.values()) {
     const items = stone.all.filter((o) => o.shape === shape)
     const own = { ...uniforms, halfSize: { value: new T.Vector3(...shape.half) } }

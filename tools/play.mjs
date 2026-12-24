@@ -432,9 +432,10 @@ const scenes = {
     await g.takeoff()
     await g.run(3)
     await g.shot('off the crest')
-    await g.follow(TUNNEL.before)
-    let s = await g.fly(40, (s) => s.z < 470)
-    await g.shot('ice arch')
+    await g.follow(TUNNEL.before, true, 1.5)
+    let s = await g.fly(40, (s) => s.z < 860)
+    await g.shot('the cathedral')
+    s = await g.fly(40, (s) => s.z < 500)
     await g.bore(TUNNEL.through)
     for (const [z, label] of [[175, 'the way in'], [-260, 'the fork'], [-690, 'blue light'], [-1470, 'the hall'], [-2040, 'round the column'], [-3005, 'the way out']]) {
       s = await g.fly(200, `(s) => s.z < ${z}`)
@@ -743,7 +744,7 @@ function player(page, scene, shots) {
     drop: (x, z, height) =>
       page.evaluate(([x, z, h]) => fallLineTest.move({ x, z, y: fallLineTest.height(x, z) + h }), [x, z, height]),
     // Hand the stick to tools/ace.js. Waypoints are listed there.
-    follow: (picks, white = false) =>
+    follow: (picks, white = false, steep) =>
       page.evaluate(
         ([way, field, steer, land]) => {
           const fly = (0, eval)('(' + steer + ')'),
@@ -757,7 +758,7 @@ function player(page, scene, shots) {
             return s.airtime >= window.stopAt || window.stopIf(s)
           }
         },
-        [route(formations, picks), white ? { x: -3420, z: -4340 } : field, steer.toString(), land.toString()],
+        [route(formations, picks, steep), white ? { x: -3420, z: -4340 } : field, steer.toString(), land.toString()],
       ),
     // The same through the tunnels, named in the order he takes them.
     bore: (names) =>
