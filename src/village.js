@@ -160,7 +160,8 @@ export function car(b, color) {
     if (!j) return [0, -1, 0]
     if (j === J - 1) v[0] = -Math.abs(v[0] || 1), (v[1] = 0)
     const n = [v[1] * u[2] - v[2] * u[1], v[2] * u[0] - v[0] * u[2], v[0] * u[1] - v[1] * u[0]],
-      L = Math.hypot(...n) || 1
+      L = Math.hypot(...n)
+    if (L < 1e-7) return [0, 1, 0]
     return [(s * n[0]) / L, n[1] / L, n[2] / L]
   }
   for (let i = 0; i < Z.length - 1; i++)
@@ -185,6 +186,8 @@ export function car(b, color) {
   for (const [i, f] of [[0, -1], [Z.length - 1, 1]]) {
     const half = S[i].map(([x, y]) => [x, y, Z[i]]),
       q = [...half, ...half.slice(1, -1).reverse().map(([x, y, z]) => [-x, y, z])]
+    // Start at a corner: the face reads its direction from the first point.
+    q.push(...q.splice(0, 5))
     b.face(f > 0 ? q : q.reverse(), f > 0 ? dark : color, f > 0 ? PLAIN : STEEL)
   }
   const disc = (x, z, r, tone, layer, from = -9) => {

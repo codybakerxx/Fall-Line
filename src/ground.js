@@ -291,7 +291,10 @@ export function addGround(scene, renderer, world, maps, shadows) {
       }
       if(here&&dist<900.){
         // Trails and the farm road keep a hard edge at any distance.
-        vec3 way=texture2D(ways,st).rgb;float d=length(way.rg*24.-12.05),e=.10+fwidth(d);
+        vec3 way=texture2D(ways,st).rgb;vec2 to=way.rg*24.-12.05;float d=length(to),e=.10+fwidth(d);
+        // Halfway between two paths the offset flips sign and passes zero. A real
+        // one never changes faster than the ground under it.
+        float rate=(length(dFdx(to))+length(dFdy(to)))/(length(dFdx(P.xz))+length(dFdy(P.xz))+1e-5);d+=30.*smoothstep(1.5,2.4,rate);
         float r=d+grain*.5;d+=grain*1.1;float v=step(.5,way.b),t=(1.-smoothstep(1.45-e,1.75+e,d))*(1.-v);v*=1.-smoothstep(2.3-e,2.6+e,r);
         float m=max(t,v),f=(1.-smoothstep(500.,900.,dist))*m;
         vec3 c=mix(vec3(.172,.122,.078),vec3(.205,.194,.172),v)*(.78+.35*smoothstep(.3,1.2,abs(d)))*tone(6.,P.xz/2.6);

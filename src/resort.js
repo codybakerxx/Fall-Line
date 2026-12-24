@@ -528,7 +528,7 @@ export async function addResort(scene, world, maps, shadows, read) {
       ${airGLSL}${surfaceGLSL}${shadows.glsl}
       vec3 mirror(vec3 r){float e=degrees(asin(clamp(r.y,-1.,1.)));vec3 c=textureLod(sky,vec2(atan(r.z,r.x)/6.2831853+.5,pow(clamp((e+3.)/93.,0.,1.),.625)),3.).rgb;return mix(vec3(.05,.07,.05)*3.,mix(horizonColor(r),c*c*4.,smoothstep(-.6,7.5,e)),smoothstep(-.12,.06,r.y));}
       void main(){
-        vec3 n=normalize(N),v=normalize(cameraPosition-P);float dist=distance(P,cameraPosition);
+        vec3 n=normalize(N+vec3(0.,1e-5,0.)),v=normalize(cameraPosition-P);float dist=distance(P,cameraPosition);
         float layer=floor(S.z+.5);vec3 site=siteLight(P.xz);float shadow=ridgeShade(P,n,dist);
         vec3 c;
         if(layer>${GLASS - 0.5}){
@@ -544,7 +544,7 @@ export async function addResort(scene, world, maps, shadows, read) {
           vec3 d=vec3(b.x,0.,b.y)*keep;
           // The bump follows the face through screen derivatives of its uv.
           vec3 dx=dFdx(P),dy=dFdy(P);vec2 ux=dFdx(S.xy),uy=dFdy(S.xy);
-          vec3 tu=normalize(dx*uy.y-dy*ux.y+n*1e-5),tv=normalize(cross(n,tu));
+          vec3 tu=dx*uy.y-dy*ux.y,tv;tu=dot(tu,tu)>1e-16?normalize(tu):normalize(vec3(n.y,-n.x,1e-3));tv=cross(n,tu);tv=dot(tv,tv)>1e-10?normalize(tv):vec3(0.);
           n=normalize(n+(tu*b.x+tv*b.y)*.8*keep);
           float under=.62+.38*smoothstep(-.9,.2,n.y);
           c=lit(C*mix(vec3(1.),t,keep),n,P,site,shadow,under*(.6+.6*b.z),cameraPosition,.92);
