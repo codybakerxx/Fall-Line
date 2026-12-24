@@ -174,8 +174,8 @@ function wingGrid(sign, detail) {
       const v = j / rows
       const round = sin(PI * v)
       if (tail) {
-        legEdge(inner, sides[0], v * (0.34 + 0.66 * full))
-        legEdge(outer, sides[1], v * (0.34 + 0.66 * full))
+        legEdge(inner, sides[0], v * (0.24 + 0.76 * full))
+        legEdge(outer, sides[1], v * (0.24 + 0.76 * full))
       } else {
         // Ease through the hip junction. A sharp corner here produces a
         // visible kink in every seam, even far away from the hip.
@@ -414,7 +414,7 @@ export async function createPilot(tier = 0) {
       o.thigh[i][1] = -0.058 * s
       o.thigh[i][2] = s * (0.052 + split * spread + 0.056 * chute)
       o.calf[i] = -(0.18 - 0.12 * dive) * flight - 0.31 * fold - knee * chute + 0.049 * steer * flight
-      o.boot[i][0] = -1.08 * flight + 0.13 * trim * chute
+      o.boot[i][0] = -1.24 * flight + 0.13 * trim * chute
       o.boot[i][1] = -s * (0.11 - 0.05 * spread)
       o.boot[i][2] = 0
       o.upper[i][0] = -0.16 * pull + 0.029 * dive - 0.115 * spread * steer - 0.14 * chute

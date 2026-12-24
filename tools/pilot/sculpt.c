@@ -372,7 +372,7 @@ static S body(V p, int fine) {
     float e = 0;
     if (fine) {
       float lace = ss(.016f, .013f, fabsf(l.u - .001f)) * ss(-.120f, -.108f, z) * ss(.180f, .170f, h) * (z < -.01f);
-      e += .0014f * lace * ss(-.2f, .5f, sinf((h * .8f - z) * 2 * PI / .0155f + (l.u > 0 ? 1.2f : -1.2f) * l.u / .013f));
+      e += .0017f * lace;
       e -= .0013f * expf(-powf((h - .070f - .30f * (z + .02f)) / .0014f, 2)) * (z > -.10f);
       e += .0020f * ss(.0062f, .0045f, fabsf(h - .176f));
       e += .0014f * ss(.034f, .030f, h) * ss(-.13f, -.15f, z);
@@ -415,7 +415,7 @@ static S helmet(V p, int fine) {
   V m = v(fabsf(p.x), p.y, p.z);
   float d = shellOnly(p), out = visorMask(p), base = d;
   // The visor sits in a shallow recess, framed by a gasket.
-  d += .0040f * ss(.0012f, -.0012f, out);
+  if (fine) d += .0040f * ss(.0012f, -.0012f, out);
   // Open underneath for the neck.
   d = smax(d, -ellipsoid(p, v(0, .000f, .018f), v(.071f, .062f, .086f)), .008f);
   d = smax(d, .010f + .10f * fmaxf(p.z, 0) - p.y, .010f);
@@ -468,7 +468,7 @@ static float text(float x, float y) { // 0..1 across the word, 0..1 down
 }
 static float terrain(V p) {
   V q = mul(p, 2.7f);
-  return noise(add(q, v(3.1f, 7.7f, 1.3f))) + .45f * noise(add(mul(q, 2.1f), v(9, 2, 5))) + .18f * noise(add(mul(q, 4.3f), v(1, 8, 3)));
+  return noise(add(q, v(5.3f, 2.2f, 8.1f))) + .45f * noise(add(mul(q, 2.1f), v(9, 2, 5))) + .18f * noise(add(mul(q, 4.3f), v(1, 8, 3)));
 }
 // Contour lines of constant width, whatever the slope. Every fifth is bold.
 static float contour(V p, float wide) {
@@ -476,8 +476,8 @@ static float contour(V p, float wide) {
   float h = terrain(p);
   V g = v((terrain(v(p.x + e, p.y, p.z)) - h) / e, (terrain(v(p.x, p.y + e, p.z)) - h) / e, (terrain(v(p.x, p.y, p.z + e)) - h) / e);
   float slope = len(g), k = roundf(h / gap), d = fabsf(h - k * gap) / fmaxf(slope, .6f);
-  float w = ((int)k % 5 == 0 ? 1.7f : 1.f) * wide;
-  return ss(w + .0005f, w - .0003f, d) * ss(1.1f, 2.4f, slope);
+  float w = ((int)k % 5 == 0 ? 1.5f : 1.f) * wide;
+  return ss(w + .0005f, w - .0003f, d) * ss(1.6f, 3.1f, slope);
 }
 static V lerp(V a, V b, float t) { return add(a, mul(sub(b, a), t)); }
 typedef struct { V c; float rough, metal; } P;
@@ -520,6 +520,7 @@ static P paint(V p, V n, int part, S s) {
       }
       float side = ss(.010f, .014f, fabsf(p.z - .012f)) < .5f && m.x > .08f;
       if (side) { stretch = 1; line = 0; }
+      line *= ss(.500f, .455f, p.y + (p.z < 0 ? -.05f : 0));
       if (p.y > .5435f || (p.z < 0 && p.x < -.006f && p.x > -.082f && fabsf(p.y - .381f) < .015f)) line = 0;
       trim = fmaxf(trim, ss(.0040f, .0032f, fabsf(p.y - .548f)));
     }
@@ -592,7 +593,8 @@ static P paint(V p, V n, int part, S s) {
     o.c = lerp(black, coal, .5f); o.rough = .60f;
     if (h < .070f + .30f * (z + .02f) && z > -.10f) { o.c = coal; o.rough = .48f; }
     float lace = ss(.016f, .013f, fabsf(l.u - .001f)) * (z > -.115f && z < -.01f && h < .176f);
-    o.c = lerp(o.c, lerp(black, mul(ice, .30f), ss(.0002f, .0010f, s.h)), lace);
+    o.c = lerp(o.c, coal, lace);
+    o.c = lerp(o.c, ice, ss(.0011f, .0006f, fabsf(fabsf(l.u - .001f) - .0140f)) * (z > -.112f && z < -.01f && h < .172f));
     o.c = lerp(o.c, ice, ss(.0024f, .0018f, fabsf(h - .176f)));
     float side = fabsf(z - .035f + .55f * (h - .06f)) - .0060f; // a slash on the heel
     if (fabsf(l.u) > .02f) o.c = lerp(o.c, ice, ss(.0005f, -.0005f, side) * (h > .034f && h < .098f));
@@ -601,7 +603,7 @@ static P paint(V p, V n, int part, S s) {
   case SOLE: {
     L l = leg(m); float h = .934f - l.t;
     o.c = mul(coal, .8f); o.rough = .85f;
-    if (n.x * (p.x < 0 ? -SL : SL) - n.y * CL < .5f) o.c = lerp(o.c, ice, ss(.0005f, -.0005f, fabsf(h - .0165f - .003f * ss(-.03f, .05f, l.w)) - .0028f) * (h > .009f));
+    if (n.x * (p.x < 0 ? -SL : SL) - n.y * CL < .5f) o.c = lerp(o.c, ice, ss(-.176f, -.160f, l.w) * ss(.0005f, -.0005f, fabsf(h - .0165f - .003f * ss(-.03f, .05f, l.w)) - .0028f) * (h > .009f));
     break;
   }
   case SHELL: {
@@ -688,6 +690,8 @@ void weights(const float *pp, int n, float *out) {
     float A = ss(-.030f, .034f, fmaxf(dt, 0) - fmaxf(da, 0) + .45f * a.t - .010f) * (p.y > .05f || a.t > .3f);
     float G = ss(-.045f, .055f, fmaxf(dt, 0) - fmaxf(dl, 0) + .55f * (l.t - .045f)) * (p.y < .12f);
     if (a.t > .25f && da < dl) { A = 1; G = 0; } // hands hang beside the hips
+    // Between the legs neither thigh may pull on the other.
+    G *= mixf(ss(-.004f, .046f, m.x), 1, ss(.17f, .32f, l.t));
     S s = body(p, 0);
     float pack = s.m == PACK || (s.m == GRAB && p.z > .05f) ? 1 : 0;
     if (pack) { A = G = 0; }

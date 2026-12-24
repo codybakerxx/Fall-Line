@@ -3,7 +3,7 @@
 This is the Three.js wingsuit game. Start with [README.md](README.md) and [the architecture notes](docs/development.md). The Cloudflare deployment is described in [docs/cloudflare.md](docs/cloudflare.md).
 
 - Start from current `main`. When collaborating, use a short branch such as `codex/flight` or `claude/terrain` for each independent change. Check open pull requests for work on the same files and preserve other contributors' edits.
-- Keep generated pilot models and their Blender scripts together. Check animation, collision and replay whenever flight state changes. Use [docs/playtest.md](docs/playtest.md) for device checks.
+- Keep the pilot's models and prints together with the scripts that make them ([tools/pilot](tools/pilot/README.md)). Check animation, collision and replay whenever flight state changes. Use [docs/playtest.md](docs/playtest.md) for device checks.
 - Run `npm ci` in a fresh checkout, then `npm run check:cloudflare`. Report the checks run, any remaining limitations and the preview link if one is available.
 - Run `npm run play` after a change that players can see or feel, and look at the pictures in `shots/`. It plays the real game without a graphics card. Pick scenes and options in [docs/playtest.md](docs/playtest.md#play-it-automatically). Say in the pull request which scenes you ran, and leave feel, sound and frame rate for Cody to judge.
 - Once Workers Builds is connected, pushes to `main` publish the game. Use previews for review. Keep API tokens out of the repository, browser assets and pull request discussions.

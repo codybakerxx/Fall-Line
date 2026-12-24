@@ -1327,6 +1327,11 @@ function testControls() {
 function skyReflections(renderer, map) {
   const room = new T.Scene()
   addSky(room, map)
+  // Without ground under it, everything glossy would look lit from below.
+  const land = new T.Mesh(new T.CircleGeometry(60, 48), new T.MeshBasicMaterial({ color: 0x9a9c98, fog: false }))
+  land.rotation.x = -Math.PI / 2
+  land.position.y = -0.8
+  room.add(land)
   const maker = new T.PMREMGenerator(renderer)
   const { texture } = maker.fromScene(room, 0, 0.1, 100)
   maker.dispose()

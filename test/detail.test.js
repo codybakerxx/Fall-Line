@@ -3,8 +3,8 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { createPilot } from '../src/pilot.js'
-import { dress } from '../src/surfaces.js'
-import { Scene, Vector3 } from 'three'
+import { tailor } from '../src/outfit.js'
+import { Texture, Vector3 } from 'three'
 import { preparePhysics, Impact } from '../src/impact.js'
 import { world } from './mountain.js'
 function count(root) {
@@ -21,23 +21,31 @@ test('high pilot rig, full texture sets, motion, live LOD and impact', async (t)
   })
   const pilot = await createPilot(2),
     low = await createPilot()
-  const scene = new Scene()
-  scene.add(pilot.root)
-  dress(scene, 2)
   const total = count(pilot.root)
   console.log('Pilot with canopy + membranes', total, 'vs', count(low.root))
   assert.ok(total >= 3 * count(low.root))
   for (const [name, node] of Object.entries(pilot.joints)) {
     assert.ok(node.position.distanceTo(low.joints[name].position) < 1e-5)
   }
+  // Every printed or baked surface gets its own maps, laid out in the right set.
+  const maps = Object.fromEntries(
+    ['suit', 'suitN', 'suitS', 'wings', 'canopy'].map((name) => [name, new Texture()]),
+  )
+  maps.wings.channel = maps.canopy.channel = 1
+  const look = tailor(maps, { survey: {}, ground: null, farGround: null }, null, null, 2)
+  pilot.wear(look)
+  const worn = new Set()
+  pilot.root.traverse((m) => m.isMesh && worn.add(m.material))
+  for (const name of ['suit', 'shell', 'visor', 'wings', 'canopy', 'webbing']) assert.ok(worn.has(look[name]), name)
+  for (const name of ['suit', 'shell']) {
+    const m = look[name]
+    assert.ok(m.isMeshPhysicalMaterial && m.map && m.normalMap && m.roughnessMap && m.metalnessMap && m.aoMap)
+  }
   pilot.root.traverse((m) => {
-    if (!m.isMesh) return
-    const a = m.material
-    assert.ok(
-      a.isMeshPhysicalMaterial && a.map && a.normalMap && a.roughnessMap && a.metalnessMap && a.aoMap,
-      m.name,
-    )
-    assert.ok(m.geometry.attributes.uv)
+    if (m.isMesh && m.material.map?.channel === 1) {
+      const { uv1 } = m.geometry.attributes
+      assert.ok(uv1.array.every((x) => x >= 0 && x <= 1), m.name)
+    }
   })
   pilot.update({ flight: 1, spread: 1, bank: 0.34, airspeed: 40 })
   // The open pressure cells must stay finite under asymmetric load.

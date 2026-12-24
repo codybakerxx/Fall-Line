@@ -484,11 +484,11 @@ export function makeCanopy(root, detail) {
     const trail = 0.55 + 0.45 * rush
     drogue.position
       .copy(a)
-      .addScaledVector(top, 0.9 - 0.6 * trail * open)
+      .addScaledVector(top, 0.9 - 1.4 * trail * open)
       .add(b.set(0.05 * sin(time * 2.7), 0, 0.7 + 1.15 * trail * open))
     b.copy(drogue.position).sub(a).normalize()
     drogue.quaternion.setFromUnitVectors(fork.set(0, 1, 0), b)
-    drogue.scale.setScalar((0.94 + 0.05 * sin(time * 17)) * (1 - 0.25 * open))
+    drogue.scale.setScalar((0.94 + 0.05 * sin(time * 17)) * (1 - 0.5 * open))
     connect(a, drogue.position, slate, 0.006)
     buf.needsUpdate = cord.tint.needsUpdate = true
     lines.geometry.attributes.position.needsUpdate = true

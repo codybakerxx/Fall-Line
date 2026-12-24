@@ -131,7 +131,7 @@ def visor_mesh(across, up):
         az = (i / across * 2 - 1) * 1.36
         L.visorEdge(f(az), ctypes.byref(lo), ctypes.byref(hi))
         for j in range(up + 1):
-            L.visor(f(az), f(lo.value + (hi.value - lo.value) * j / up), f(-.0006), ptr(o))
+            L.visor(f(az), f(lo.value + (hi.value - lo.value) * j / up), f(.0011), ptr(o))
             p.append(o[:3].copy()); n.append(o[3:].copy()); uv.append((i / across, j / up))
     t = []
     for i in range(across):

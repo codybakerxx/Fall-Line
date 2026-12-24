@@ -23,7 +23,7 @@ function thin(material, amount) {
       '#include <lights_fragment_end>',
       `#include <lights_fragment_end>
       #if NUM_DIR_LIGHTS > 0
-      reflectedLight.directDiffuse+=diffuseColor.rgb*directionalLights[0].color*max(dot(-normal,directionalLights[0].direction),0.)*${amount.toFixed(3)};
+      reflectedLight.directDiffuse+=diffuseColor.rgb*vec3(.86,1.,1.24)*directionalLights[0].color*max(dot(-normal,directionalLights[0].direction),0.)*${amount.toFixed(3)};
       #endif`,
     )
   }
@@ -167,13 +167,15 @@ export function tailor(prints, maps, sky, reflections, tier) {
       ...sheen,
       ...cloth(6, 10),
     }),
-    0.05,
+    0.08,
   )
   const canopy = thin(
     new Lit({
       name: 'Canopy ripstop',
       map: prints.canopy,
       vertexColors: true,
+      // Grass and rock light it from below. Lean against that yellow.
+      color: new T.Color(0.96, 0.92, 1.22),
       roughness: 0.46,
       side: T.DoubleSide,
       envMap: reflections,
@@ -181,7 +183,7 @@ export function tailor(prints, maps, sky, reflections, tier) {
       ...sheen,
       ...cloth(2, 2),
     }),
-    0.13,
+    0.26,
   )
   const webbing = new Lit({ name: 'Harness nylon', roughness: 0.62, envMap: reflections, envMapIntensity: 0.6, ...cloth(1, 4) })
   return {

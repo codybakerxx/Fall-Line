@@ -2,7 +2,7 @@
 
 ## Play it automatically
 
-`npm run play` builds a private copy of the game with test controls, plays it in a headless browser and saves pictures to `shots/`. Open `shots/sheet.png` for all of them on one page and `shots/shots.json` for the speed, height and flight state behind each picture. It needs no graphics card. Flights are simulated without drawing, so all nine scenes take a few minutes on two CPU cores on Low and longer on High. The command fails if the page logs an error or a scene does not end as expected.
+`npm run play` builds a private copy of the game with test controls, plays it in a headless browser and saves pictures to `shots/`. Open `shots/sheet.png` for all of them on one page and `shots/shots.json` for the speed, height and flight state behind each picture. It needs no graphics card. Flights are simulated without drawing, so all ten scenes take a few minutes on two CPU cores on Low and longer on High. The command fails if the page logs an error or a scene does not end as expected.
 
 ```sh
 npm run play
@@ -15,6 +15,7 @@ npm run play -- --help
 | --- | --- |
 | `menus` | Title, launch sites and graphics settings |
 | `walk` | Start, the jump prompt at the edge and the pause menu |
+| `foot` | Stroll, sprint, turn, look around, then a belly flop on level ground and getting up |
 | `glide` | The leap, a settled glide and the helmet view |
 | `stunts` | Tucked dive, climb and barrel roll |
 | `line` | An automatic pilot flies the arches from the cliff to a landing at the village |
@@ -43,8 +44,8 @@ The test controls live in `testControls` in `src/main.js` and exist only in buil
 
 ## Play a test run
 
-1. Start at Storegg. Drag horizontally, then vertically through a pole. The pilot keeps facing the cliff. The view holds after release. Double-tap the scene, press F or click the right stick to return behind the pilot. Repeat in helmet view and in the air.
-2. Walk or run forward. Jump at the prompt without releasing the stick. The last stride continues into the leap. Watch the shoulder spread, knee drive, padded cells and subtle ripples. Release steering for an unpowered glide.
+1. Start at Storegg. Drag horizontally, then vertically through a pole. The pilot keeps facing the cliff. Let go: after about two seconds the view drifts back behind him. Double-tap the scene, press F or click the right stick to return at once. Repeat while running, in helmet view and in the air.
+2. Push the stick a little, half way and all the way: stroll, jog, sprint. Run circles and turn on the spot. Watch the boots: they should not slide. Jump away from the edge for a belly flop and wait for him to get up. Then run to the edge. Jump at the prompt without releasing the stick. The last stride continues into the leap. Watch the shoulder spread, knee drive, padded cells and subtle ripples. Release steering for an unpowered glide.
 3. Let speed settle. Hold a turn and check that the bank builds, the heading tightens and the speed drops. Hold forward for three or four seconds. Look for hands beside the hips and feet together, then pull back and bank. The membrane should reopen. Watch the positive climb rate fade and check the recorded climb on the results screen. Watch the speed, clearance, camera angle and widening field of view. The wind builds and softens with airspeed.
 4. With fully spread wings, hold Shift, either bumper or **Stunt** and steer left, then release. Repeat to the right. Each roll should end on the original side. Use the same modifier with back to invert. Check both axes reverse. Release and repeat to recover. Hold modifier and forward to spiral down. Release to finish the roll.
 5. Open the canopy during a maneuver to check that the line tension brings the pilot upright. In a separate run, hit a slope mid-roll, watch the tumble and scrub the impact in slow motion. Confirm that seeking across the impact restores the pose, wing shape and spin.
