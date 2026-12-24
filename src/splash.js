@@ -4,7 +4,7 @@ import { uniforms as air, glsl as airGLSL } from './air.js'
 // Water thrown up by a landing: a torn sheet that rises and collapses, strings
 // of droplets that stretch along their path, and a spreading ring of foam.
 // Everything follows from its age, so replays match.
-const LIGHT = `vec3 wet(float white){vec3 s=siteLight(P.xz);return mix(vec3(.10,.17,.18),vec3(.80,.84,.86),white)*(sunColor*.42*s.x*cloudShade(P)+skyColor*(.4+.6*s.y));}`
+const LIGHT = `vec3 wet(float white){vec3 s=siteLight(P.xz);return mix(vec3(.10,.17,.18),vec3(.74,.79,.81),white)*(sunColor*.26*s.x*cloudShade(P)+skyColor*(.4+.6*s.y));}`
 const END = `gl_FragColor=vec4(haze(c,P,cameraPosition),a);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>`
@@ -30,21 +30,21 @@ export function createSplash(low) {
       float body=(1.-smoothstep(.30,.92,r+(m-.5)*.5))*smoothstep(.15,.95,web)*(1.-.5*r);
       float crest=(exp(-pow((r-.86+(n-.5)*.10+(k-.5)*.03)/.018,2.))+.5*exp(-pow((r-.62+(m-.5)*.12)/.016,2.)))*smoothstep(.42,.62,m*.6+k*.4);
       float a=clamp(body*.8+crest*.42*(1.-smoothstep(.3,1.6,age)),0.,.88)*(1.-smoothstep(1.2,4.2,age))*smoothstep(0.,.08,age);if(a<.004)discard;
-      vec3 c=wet(.9);${END}}`,
+      vec3 c=wet(.75);${END}}`,
   )
   const crown = add(
-    new T.PlaneGeometry(1, 1, low ? 40 : 72, low ? 6 : 10),
+    new T.PlaneGeometry(1, 1, low ? 90 : 160, low ? 5 : 8),
     5,
     `varying vec3 P;varying vec2 q;uniform float age;uniform sampler2D drift;
     void main(){float u=uv.x*6.2831853,h=uv.y,t=age;q=vec2(uv.x,h);
-      float jag=.62+.5*texture2D(drift,vec2(cos(u),sin(u))*.31+.5).a+.22*sin(u*7.+1.)+.16*sin(u*17.);
+      float jag=.50+.55*texture2D(drift,vec2(cos(u),sin(u))*.31+.5).a+.10*sin(u*5.+1.)+.12*sin(u*13.+2.)+.14*sin(u*29.)+.10*sin(u*47.+.6);
       float top=max(0.,(5.6*t-5.6*t*t))*jag,r=.35+1.9*sqrt(t)+h*(.25+1.2*t)*jag;
       vec3 v=vec3(cos(u)*r,h*top-.04,sin(u)*r);vec4 w=modelMatrix*vec4(v,1.);P=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}`,
     `varying vec3 P;varying vec2 q;uniform float age;${airGLSL}${LIGHT}
     void main(){float n=texture2D(drift,vec2(q.x*3.,q.y*.32-age*.55)).a,m=texture2D(drift,vec2(q.x*9.,q.y*.9-age*.9)).b;
-      float tear=n*.6+m*.55-.20-q.y*.36-age*.42;
-      float a=smoothstep(.02,.20,tear)*(.35+.5*m)*smoothstep(0.,.16,q.y)*(1.-smoothstep(.55,1.,age))*smoothstep(.4,1.4,distance(P,cameraPosition));if(a<.004)discard;
-      vec3 c=wet(.35+.6*smoothstep(.3,.75,m+q.y*.3));${END}}`,
+      float k=texture2D(drift,vec2(q.x*31.,q.y*1.1-age*1.6)).a,tear=n*.45+m*.45+k*.35-.24-q.y*.50-age*.40;
+      float a=smoothstep(.02,.26,tear)*(.10+.62*k)*smoothstep(0.,.2,q.y)*(1.-smoothstep(.55,1.,age))*smoothstep(.4,1.4,distance(P,cameraPosition));if(a<.004)discard;
+      vec3 c=wet(.18+.62*smoothstep(.35,.85,k*.7+q.y*.45))*.8;${END}}`,
   )
   // Each droplet is a sliver drawn out along its own velocity.
   const count = low ? 420 : 1100,
@@ -76,7 +76,7 @@ export function createSplash(low) {
       fade=step(0.,p.y)*(1.-smoothstep(1.1,2.1,t))*(.5+.5*seed.w)*size/wide*smoothstep(.5,1.6,d);
       P=w.xyz;q=position.xy;gl_Position=projectionMatrix*viewMatrix*w;if(fade<.01)gl_Position=vec4(2.,2.,2.,1.);}`,
     `varying vec3 P;varying vec2 q;varying float fade;${airGLSL}${LIGHT}
-    void main(){float a=fade*(1.-smoothstep(.25,1.,length(q)));if(a<.01)discard;vec3 c=wet(.95)*1.1;${END}}`,
+    void main(){float a=fade*(1.-smoothstep(.25,1.,length(q)));if(a<.01)discard;vec3 c=wet(.95);${END}}`,
   )
   root.visible = false
   root.userData.animate = (t) => {

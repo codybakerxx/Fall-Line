@@ -533,8 +533,10 @@ export async function addResort(scene, world, maps, shadows, read) {
         vec3 c;
         if(layer>${GLASS - 0.5}){
           bool glass=layer<${GLASS + 0.5};
-          vec3 r=reflect(-v,n);float f=glass?.06+.94*pow(1.-max(dot(n,v),0.),5.):.22;
-          vec3 base=glass?C*.35:C*(.86+.2*texture2D(drift,S.xy*.7).b);
+          vec3 r=reflect(-v,n);float f=glass?.13+.87*pow(1.-max(dot(n,v),0.),4.):.22;
+          if(glass){r=normalize(r+vec3(0.,(texture2D(drift,P.xz*.11+P.y*.07).a-.5)*.05,0.));}
+          vec3 room=vec3(.055,.050,.042)*(.45+.9*smoothstep(-.4,.5,-v.y+.25*sin(P.y*2.6)))*(.7+.6*step(.5,fract((P.x+P.z)*.23+v.x*1.7)));
+          vec3 base=glass?room:C*(.86+.2*texture2D(drift,S.xy*.7).b);
           c=lit(base,n,P,site,shadow,1.,cameraPosition,glass?.05:.35)+mirror(r)*f*(glass?.9:.35);
         }else{
           vec3 t=tone(layer,S.xy),b=bump(layer,S.xy);
