@@ -2,6 +2,7 @@
 import numpy as np, sys, json
 sys.path.insert(0, 'tools/mountain')
 from shape import *
+from bake import pack, shade
 m = np.load('/tmp/mt/maps.npz'); h = np.load('/tmp/mt/stage2.npz')['h']; cell = SPAN / N
 rng = np.random.default_rng(77)
 def at(a, x, z):
@@ -46,28 +47,8 @@ from scipy.spatial import cKDTree
 B = json.load(open('public/world/places.json'))['buildings']; d, _ = cKDTree([[b[1], b[2]] for b in B]).query(trees[:, :2]); trees = trees[d > 11]
 # Never plant in the launch window or on top of the landing field.
 print('trees', len(trees), np.bincount(trees[:, 3].astype(int)))
-def pack(a, path):
-    """x, z in 1/6 m, size and spin, kind and light: 8 bytes each, sorted by 160 m cell and shuffled inside it."""
-    c = (np.floor((a[:, 0] - X0) / 160) + 64 * np.floor((a[:, 1] - Z0) / 160)).astype(int)
-    a = a[np.lexsort((rng.random(len(a)), c))]
-    o = np.zeros(len(a), dtype=[('x', '<u2'), ('z', '<u2'), ('s', '<u2'), ('k', 'u1'), ('l', 'u1')])
-    o['x'] = np.round((a[:, 0] - X0) * 6); o['z'] = np.round((a[:, 1] - Z0) * 6); o['s'] = np.round(a[:, 2] * 256); o['k'] = a[:, 3]; o['l'] = np.round(np.clip(a[:, 4], 0, 1) * 255)
-    # Planar layout compresses far better than records.
-    d = lambda v: np.diff(v.astype(np.int32), prepend=0).astype(np.uint16)
-    b = b''.join(np.frombuffer(q.tobytes(), np.uint8).reshape(-1, 2).T.tobytes() for q in (d(o['x']), d(o['z']), o['s'])) + o['k'].tobytes() + o['l'].tobytes()
-    open(path, 'wb').write(b); return a
-trees = pack(trees, '/tmp/mt/trees.bin'); np.save('/tmp/mt/trees.npy', trees)
+trees = pack(trees, '/tmp/mt/trees.bin', rng); np.save('/tmp/mt/trees.npy', trees)
 # Far from the camera there are no live shadows. Lay each tree's shade on the map.
-@nb.njit(fastmath=True, cache=True)
-def shade(T, cell, sx, sz, tan):
-    out = np.zeros((N, N), np.float32)
-    for q in range(T.shape[0]):
-        x, z, s, wide = T[q, 0] - X0, T[q, 1] - Z0, T[q, 2], .17 if T[q, 3] != 3 else .24; L = .92 * s / tan
-        for k in range(9):
-            t = (k + .5) / 9; r = max(1.2, wide * s * (1 - .8 * t)); sig = max(r * .75, .55 * cell); cx, cz = (x - sx * L * t) / cell - .5, (z - sz * L * t) / cell - .5; g = sig / cell; a = r * (L / 9) * 2 / (6.2832 * sig * sig) * .9
-            for j in range(max(0, int(cz - 2.5 * g)), min(N, int(cz + 2.5 * g) + 2)):
-                for i in range(max(0, int(cx - 2.5 * g)), min(N, int(cx + 2.5 * g) + 2)): out[j, i] += a * np.exp(-((i - cx) ** 2 + (j - cz) ** 2) / (2 * g * g))
-    return out
 S = np.array(SUN) / np.linalg.norm(SUN); flat = np.hypot(S[0], S[2]); np.save('/tmp/mt/treeshade.npy', np.exp(-1.5 * shade(trees[:, :4].astype(np.float64), cell, S[0] / flat, S[2] / flat, S[1] / flat)) * .85 + .15)
 x, z = scatter(6.5, -1700, 1700, -4900, 500)
 sl = at(m['slope'], x, z); y = at(h, x, z)
@@ -80,5 +61,5 @@ size = np.clip(np.exp(rng.normal(-.15, .80, x.size)), .30, 9)
 a, r = rng.uniform(0, 2 * np.pi, 260), 3.2 + 34 * rng.random(260) ** .7; ex, ez = r * np.cos(a), 12 + r * np.sin(a)
 ok = (np.abs(ex) > 2.4 + .05 * np.abs(ez)) & (at(h, ex, ez) > 2370); ex, ez = ex[ok], ez[ok]; es = np.clip(np.exp(rng.normal(-.75, .62, ex.size)), .14, 2.4) * np.where(np.abs(ex) < 5, .6, 1)
 x, z, size = np.r_[x, ex], np.r_[z, ez], np.r_[size, es]
-rocks = pack(np.stack([x, z, size, rng.integers(0, 6, x.size), at(m['sun'], x, z)], 1), '/tmp/mt/rocks.bin'); np.save('/tmp/mt/rocks.npy', rocks)
+rocks = pack(np.stack([x, z, size, rng.integers(0, 6, x.size), at(m['sun'], x, z)], 1), '/tmp/mt/rocks.bin', rng); np.save('/tmp/mt/rocks.npy', rocks)
 print('rocks', len(rocks), 'over 3 m', (rocks[:, 2] > 3).sum())

@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { uniforms as air, glsl as airGLSL } from './air.js'
+import { redGLSL } from './air.js'
 import { surveyGLSL } from './ground.js'
 import { targetGLSL } from './target.js'
 
@@ -76,7 +77,7 @@ export function addTurf(scene, world, maps, shadows) {
         vertexShader: `
         uniform vec4 floors[${TEN}];uniform vec2 turned[${TEN}];uniform sampler2D ground,cover,ways,drift,lightMap;uniform float airTime;
         varying vec3 P,C,N;varying float tip,sun;varying vec2 site;
-        ${surveyGLSL}${targetGLSL}
+        ${surveyGLSL}${targetGLSL}${redGLSL}
         vec4 hash(vec2 p){uvec2 q=uvec2(ivec2(p))*uvec2(1597334673u,3812015801u);uint n=(q.x^q.y)*1597334673u;uvec4 v=n*uvec4(1597334673u,3812015801u,2798796415u,1979697793u);v^=v>>16;v*=2246822519u;v^=v>>13;return vec4(v>>8)/16777216.;}
         void main(){
           int id=gl_InstanceID;vec2 cell=floor(cameraPosition.xz/${step.toFixed(3)})+vec2(id%${n},id/${n})-${half}.;
@@ -93,6 +94,8 @@ export function addTurf(scene, world, maps, shadows) {
           float bare=max(max(smoothstep(.34,.5,mask.r+grain*.55),smoothstep(.34,.5,mask.g+grain*.5)),smoothstep(.3,.45,mask.b+grain*.35));
           float path=length(way.rg*24.-12.05)+30.*step(3.2,length(texture2D(ways,st+vec2(1.5/10240.)).rg-way.rg)*24.);bare=max(bare,1.-smoothstep(way.b>.5?2.4:1.3,way.b>.5?3.2:2.4,path));
           bare=max(bare,smoothstep(.3,.75,light.b)*.75);
+          // A tuft here and there is all the red country has, except by the river.
+          float red=redland(at);if(red>.2&&r.w>mix(1.,.05+.95*smoothstep(.15,.45,light.b),smoothstep(.2,.6,red)))return;
           float y=groundAt(at,true);if(y<.8)return;
           show*=step(bare,r.z);if(show<.02)return;
           vec4 mark=target(at,.15);

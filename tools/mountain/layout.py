@@ -96,3 +96,11 @@ ROADS = [
     [(-690, -4793), (-706, -4838), (-676, -4902)],
     [(-232, -4732), (-214, -4786), (-236, -4848)],
 ]
+
+# Red Rim, the canyon country on the east side: 0 outside, 1 inside, with a soft
+# edge. src/world.js and src/air.js repeat this, so all three must agree.
+def redland(x, z):
+    import numpy as np
+    ss = lambda a, b, v: (lambda t: t * t * (3 - 2 * t))(np.clip((v - a) / (b - a), 0, 1))
+    edge = 2070 + 120 * np.sin(z / 610 + .8) + 55 * np.sin(z / 233)
+    return ss(-130, 130, x - edge) * ss(-5000, -4760, z) * (1 - ss(2500, 3600, z + .25 * (x - 5000))) * (1 - ss(8200, 9800, x + 300 * np.sin(z / 900)))

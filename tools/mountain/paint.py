@@ -3,6 +3,7 @@ and plant the forest. Everything here is derived from the shape."""
 import numpy as np, cv2, sys, json
 sys.path.insert(0, 'tools/mountain')
 from shape import *
+from bake import sunlight, skylight
 d = np.load('/tmp/mt/stage2.npz'); h = d['h'].astype(np.float64); far = d['far'].astype(np.float64)
 s1 = np.load('/tmp/mt/stage1.npz'); A = s1['A']; sed = s1['sed']
 n, cell = N, SPAN / N
@@ -66,38 +67,6 @@ wood = np.clip(wood, 0, 1)
 # --- light ----------------------------------------------------------------
 canopy = gaussian_filter(wood, .8) * (7 + 15 * ss(1300, 500, h))
 S = np.array(SUN) / np.linalg.norm(SUN)
-@nb.njit(parallel=True, fastmath=True, cache=True)
-def sunlight(h, top, cell, s, far, fc, off):
-    H, W = h.shape; out = np.empty((H, W)); L = (s[0]**2 + s[2]**2) ** .5; ux, uz, tan = s[0] / L, s[2] / L, s[1] / L
-    def smp(a, x, z, m):
-        x = min(max(x, 0.), m - 1.001); z = min(max(z, 0.), m - 1.001); i, j = int(x), int(z); u, v = x - i, z - j
-        return (a[j, i] * (1 - u) + a[j, i + 1] * u) * (1 - v) + (a[j + 1, i] * (1 - u) + a[j + 1, i + 1] * u) * v
-    for j in nb.prange(H):
-        for i in range(W):
-            y = max(h[j, i], 0.) + 1.2; vis = 1.; d = 7.
-            while d < 9000:
-                x, z = i + ux * d / cell, j + uz * d / cell
-                g = smp(top, x, z, W) if (0 <= x < W - 1 and 0 <= z < H - 1) else smp(far, ((x + .5) * cell + off) / fc - .5, ((z + .5) * cell + off) / fc - .5, far.shape[0])
-                vis = min(vis, .5 + (y + tan * d - g) / (d * .026 + 1.5))
-                if vis <= 0: vis = 0.; break
-                d = d * 1.055 + 2.5
-            t = min(1., max(0., vis)); out[j, i] = t * t * (3 - 2 * t)
-    return out
-@nb.njit(parallel=True, fastmath=True, cache=True)
-def skylight(h, cell, dirs=16):
-    H, W = h.shape; out = np.empty((H, W))
-    for j in nb.prange(H):
-        for i in range(W):
-            tot = 0.; y = h[j, i]
-            for k in range(dirs):
-                a = 6.2831853 * (k + .5 * (((i * 7 + j * 13) & 3) / 4.)) / dirs; c, q = np.cos(a), np.sin(a); m = 0.; d = 1.5
-                while d < 260:
-                    ii, jj = int(i + c * d), int(j + q * d)
-                    if ii < 0 or jj < 0 or ii >= W or jj >= H: break
-                    m = max(m, (h[jj, ii] - y) / (d * cell)); d = d * 1.4 + 1
-                tot += 1 - m / (1 + m * m) ** .5
-            out[j, i] = tot / dirs
-    return out
 fc = SPAN * 5 / far.shape[0]
 sun = sunlight(h, h + canopy, cell, S, far, fc, 2 * SPAN); open_sun = sunlight(h + 6, h, cell, S, far, fc, 2 * SPAN); sky = skylight(np.maximum(h, 0), cell)
 sky = gaussian_filter(sky, .7) * (1 - .30 * gaussian_filter(wood, 1))

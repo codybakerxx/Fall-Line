@@ -145,9 +145,26 @@ vec3 cliffStone(vec3 p,vec3 wall,inout vec3 n,float dist,out float cavity){
   c*=.80+.42*texture2D(drift,vec2(dot(p.xz,vec2(.8,-.6)),p.y)/27.).b;
   n=m;return c;
 }
+// How red it is here, with a frayed edge.
+float redAt(vec2 p){float r=redland(p);return r<=.01?0.:r>=.99?1.:smoothstep(.36,.64,r+(texture2D(drift,p/520.).g-.5)*.55+(texture2D(drift,p/71.).a-.5)*.25);}
+// Sandstone in level beds: brick, orange, cream and dark shale by height, with
+// desert varnish running down the walls.
+vec3 sandstone(vec3 p,vec3 n){
+  float y=p.y+9.*(texture2D(drift,p.xz/410.).r-.5);vec2 o=p.xz/9000.;
+  float a=texture2D(drift,vec2(y/620.,.137)+o).r-.5,b=texture2D(drift,vec2(y/190.,.53)+o).g-.5,c=texture2D(drift,vec2(y/61.,.77)+o).b-.5,d=texture2D(drift,vec2(y/12.5,.29)+o*4.).a-.5;
+  vec3 k=vec3(.300,.112,.052);
+  k=mix(k,vec3(.385,.175,.088),smoothstep(-.05,.22,a+.4*b));
+  k=mix(k,vec3(.450,.285,.170),.80*smoothstep(.10,.24,b+.35*c));
+  k=mix(k,vec3(.175,.058,.034),.80*smoothstep(.06,.24,-b+.4*c));
+  k*=1.+.55*c+.42*d;
+  float wall=1.-smoothstep(.25,.72,n.y);
+  k=mix(k,vec3(.085,.040,.030),.62*smoothstep(.52,.70,texture2D(drift,vec2((p.x-p.z)/47.,p.y/420.)).a)*(.35+.65*texture2D(drift,(p.xz+p.y*.6)/260.).g)*wall);
+  return mix(k,vec3(.430,.265,.170),.35*smoothstep(.58,.72,texture2D(drift,vec2((p.x+p.z)/39.,p.y/300.+.3)).b)*wall);
+}
 // Tilted beds of pale and dark limestone, iron stains and seepage. Ground and
 // free-standing rock read the same field, so they are one mountain.
 vec3 strata(vec3 p,vec3 n){
+  float red=redAt(p.xz);if(red>.99)return sandstone(p,n);
   float bed=p.y+.34*p.x+.15*p.z+26.*(texture2D(drift,p.xz/610.).r-.5);
   float band=sin(bed/13.5+4.*(texture2D(drift,p.xz/90.).g-.5))*.5+sin(bed/5.1)*.3;
   vec3 c=vec3(.205,.198,.186)*(1.+.40*band);
@@ -155,7 +172,8 @@ vec3 strata(vec3 p,vec3 n){
   float wall=1.-smoothstep(.25,.72,n.y);
   // Water draws long dark and pale streaks down a wall.
   c=mix(c,vec3(.078,.077,.075),(.18+.62*texture2D(drift,(p.xz+p.y*.8)/210.).g)*smoothstep(.52,.72,texture2D(drift,vec2((p.x-p.z)/71.,p.y/330.)).a)*wall);
-  return mix(c,vec3(.31,.29,.255),.45*smoothstep(.56,.72,texture2D(drift,vec2((p.x+p.z)/61.,p.y/340.+.3)).b)*wall);
+  c=mix(c,vec3(.31,.29,.255),.45*smoothstep(.56,.72,texture2D(drift,vec2((p.x+p.z)/61.,p.y/340.+.3)).b)*wall);
+  return red>.01?mix(c,sandstone(p,n),red):c;
 }
 vec3 lit(vec3 albedo,vec3 n,vec3 p,vec3 site,float shadow,float occlusion,vec3 eye,float rough){
   float s=site.x*shadow*cloudShade(p);
@@ -266,16 +284,16 @@ export function addGround(scene, renderer, world, maps, shadows) {
       }
       vec3 n=normalize(vec3(-s.x,1.,-s.y)),flatN=n;
       vec3 base=here?texture2D(ground,st).rgb:texture2D(farGround,st/5.+.4).rgb;
-      vec3 site=siteLight(P.xz);
+      vec3 site=siteLight(P.xz);float red=redAt(P.xz);
       vec4 mask=here?texture2D(cover,st):vec4(smoothstep(.62,1.05,length(s)),0.,0.,0.);
       if(!here){
         float crown=texture2D(drift,P.xz/173.).a-.5,tip=texture2D(drift,P.xz/61.).b-.5,woods=smoothstep(.40,.60,site.z+(texture2D(drift,P.xz/710.).a-.5)*.7+crown*.5+tip*.35);
         base=mix(base,vec3(.030,.043,.021)*(1.+1.5*crown+1.3*tip),woods);
         n=normalize(n+vec3(texture2D(drift,P.xz/97.).a-.5,0.,texture2D(drift,P.zx/97.).b-.5)*1.5*woods);
         float crag=smoothstep(.80,1.08,length(s)),up=P.y+500.*(texture2D(drift,P.xz/5200.).g-.5);
-        base=mix(base,vec3(.115,.112,.108)*(1.+.8*(texture2D(drift,P.xz/390.).a-.5)),crag*.85*(1.-woods));
+        base=mix(base,red>.01?mix(vec3(.115,.112,.108),sandstone(P,normalize(vec3(-s.x,1.,-s.y))),red):vec3(.115,.112,.108)*(1.+.8*(texture2D(drift,P.xz/390.).a-.5)),crag*.85*(1.-woods));
         float cold=dot(normalize(vec3(s.x,0.,s.y)+1e-4),normalize(vec3(sunDir.x,0.,sunDir.z)))*90.;
-        base=mix(base,vec3(.74,.79,.87),smoothstep(1420.,1960.,up+cold)*(1.-smoothstep(.72,1.02,length(s)+.35*(texture2D(drift,P.xz/470.).a-.5))));
+        base=mix(base,vec3(.74,.79,.87),smoothstep(1420.,1960.,up+cold)*(1.-red)*(1.-smoothstep(.72,1.02,length(s)+.35*(texture2D(drift,P.xz/470.).a-.5))));
       }
       float fine=1.-smoothstep(500.,1900.,dist);
       float cavity=.5,rough=1.,ao=1.;
@@ -295,9 +313,9 @@ export function addGround(scene, renderer, world, maps, shadows) {
         float width=clamp(fwidth(isle),.03,.2);
         scree=mix(scree,smoothstep(.5-width,.5+width,isle)*(1.-rock),smoothstep(0.,.3,rim));
         float bright=clamp(dot(base,vec3(.3,.59,.11))/.13,.6,1.5);
-        base=mix(base,mix(vec3(.112,.118,.046),vec3(.172,.163,.148),scree)*mix(1.,bright,.35),smoothstep(.1,.5,rim)*.85*(1.-rock)*(1.-snow)*(1.-wood));
+        base=mix(base,mix(vec3(.112,.118,.046),vec3(.172,.163,.148),scree)*mix(1.,bright,.35),smoothstep(.1,.5,rim)*.85*(1.-rock)*(1.-snow)*(1.-wood)*(1.-red));
       }
-      float turf=1.-max(max(rock,scree),max(snow,wood));
+      float turf=1.-max(max(rock,scree),max(snow,wood)),sand=turf*red;turf-=sand;
       base*=1.+.75*wood*(1.-smoothstep(120.,420.,dist));
       if(rock>.01){
         vec3 m=n;vec3 c=stone(P,m,dist,cavity);
@@ -308,7 +326,7 @@ export function addGround(scene, renderer, world, maps, shadows) {
         base=mix(base,mix(textureLod(ground,st,3.).rgb*.35+strata(P,flatN)*.65,strata(P,flatN),smoothstep(.75,.5,flatN.y)),rock*smoothstep(.93,.78,flatN.y)*(here?1.:0.));
         tint=mix(tint,c,rock);n=normalize(mix(n,m,rock));
         // Grass holds on where a bed leaves a ledge, below the bare summits.
-        float bed=P.y+.34*P.x+.15*P.z+26.*(texture2D(drift,P.xz/610.).r-.5),shelf=smoothstep(.62,.95,sin(bed/6.7)*.5+.5+grain*.55)*smoothstep(.30,.55,flatN.y)*(1.-smoothstep(1650.,2100.,P.y))*smoothstep(.40,.62,texture2D(drift,P.xz/137.).b);
+        float bed=P.y+.34*P.x+.15*P.z+26.*(texture2D(drift,P.xz/610.).r-.5),shelf=smoothstep(.62,.95,sin(bed/6.7)*.5+.5+grain*.55)*smoothstep(.30,.55,flatN.y)*(1.-smoothstep(1650.,2100.,P.y))*smoothstep(.40,.62,texture2D(drift,P.xz/137.).b)*(1.-red);
         base=mix(base,vec3(.074,.092,.034)*(1.+grain),shelf*rock*.85);n=normalize(mix(n,vec3(0.,1.,0.),shelf*rock*.35));ao=mix(ao,.52+.85*cavity,rock);rough=mix(rough,.72,rock);
       }
       if(rock<.99&&dist<1500.){
@@ -336,15 +354,22 @@ export function addGround(scene, renderer, world, maps, shadows) {
           vec3 g=mix(vec3(1.),tone(7.,P.xz/9.),.8)*(1.+.30*cup+.24*ridge);
           g*=mix(vec3(1.),vec3(.76,.70,.62),smoothstep(-.05,.35,dust+cup*.5)*.7);
           c+=snow*g;b+=snow*(bump(7.,P.xz/9.)*.8+bump(7.,q/31.)*1.1);}
+        if(sand>.01){
+          // Wind ripples in the drifts, a crust of grit and pebbles between them.
+          vec2 q=mat2(.61,.79,-.79,.61)*P.xz;float drifted=smoothstep(.42,.62,texture2D(drift,P.xz/83.).g+.3*(texture2D(drift,P.xz/19.).a-.5));
+          vec3 g=mix(tone(6.,P.xz/5.3)*mix(vec3(1.),tone(4.,q/19.),.55),mix(vec3(1.),tone(7.,q/6.),.6),drifted);g=mix(vec3(1.),g,.72);
+          float t=1.-smoothstep(260.,900.,dist);g*=mix(1.,clamp(1.+1.1*(dot(tone(4.,q/41.),vec3(.33))-1.),.55,1.5),t*.8);
+          float wave=sin(dot(q,vec2(5.3,.9))+5.*texture2D(drift,q/7.).r+3.*texture2D(drift,q/1.9).g)*drifted*(1.-smoothstep(14.,45.,dist));
+          c+=sand*g*(1.+.10*wave);b+=sand*(mix(bump(6.,P.xz/5.3),bump(7.,q/6.)*.5,drifted)*.9+vec3(.16*wave,0.,0.));}
         float w=(1.-rock)*f;
-        tint=mix(tint,c/max(turf+wood+scree+snow,.01),w);
+        tint=mix(tint,c/max(turf+sand+wood+scree+snow,.01),w);
         n=normalize(n+vec3(b.x,0.,b.y)*w*.9);
-        ao=mix(ao,.62+.70*b.z/max(turf+wood+scree+snow,.01),w*.8);
+        ao=mix(ao,.62+.70*b.z/max(turf+sand+wood+scree+snow,.01),w*.8);
       }
       if(here){
         float a=texture2D(drift,P.xz/47.).a-.5,b=texture2D(drift,P.xz/13.).b-.5,h=texture2D(drift,P.xz/260.).g-.5,open=max(turf,scree);
         vec3 dry=vec3(1.20,1.02,.80),lush=vec3(.78,.94,.78);
-        base*=mix(vec3(1.),mix(lush,dry,smoothstep(-.25,.25,a+h*.8+b*.4))*(1.+.42*b+.26*a),open*.85);
+        base*=mix(vec3(1.),mix(lush,dry,smoothstep(-.25,.25,a+h*.8+b*.4))*(1.+.42*b+.26*a),open*.85*(1.-red));base*=1.+red*(.20*b+.16*a);
         base=mix(base,vec3(dot(base,vec3(.3,.59,.11))),turf*.14);
         base=mix(base,min(base,vec3(.60,.63,.68)),snow);
         float hang=smoothstep(.34,.52,length(s))*(1.-smoothstep(.80,1.0,length(s)));

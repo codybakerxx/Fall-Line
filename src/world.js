@@ -41,6 +41,18 @@ export const sections = [
   { name: 'North Icefall', place: 'Glacier and seracs' },
 ]
 
+// Red Rim, the canyon country in the east: 0 outside, 1 inside. The same soft
+// edge as in tools/mountain/layout.py and in air.js.
+export function redland(x, z) {
+  const edge = 2070 + 120 * Math.sin(z / 610 + 0.8) + 55 * Math.sin(z / 233)
+  return (
+    smooth(-130, 130, x - edge) *
+    smooth(-5000, -4760, z) *
+    (1 - smooth(2500, 3600, z + 0.25 * (x - 5000))) *
+    (1 - smooth(8200, 9800, x + 300 * Math.sin(z / 900)))
+  )
+}
+
 // Undo tools/mountain/pack.py: low bytes, then high bytes, of zigzag
 // residuals against the left, upper and upper-left neighbours.
 export function decodeHeights(bytes, n, step) {
