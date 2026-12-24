@@ -21,7 +21,7 @@ npm run play -- --help
 | `stunts` | Tucked dive, climb, barrel rolls held into backflips |
 | `checkpoints` | The ridge line, ring by ring, with the marker and the points |
 | `line` | An automatic pilot flies the arches from the cliff to a landing at the village |
-| `roam` | On foot at the hut, a ride on the lift and the village |
+| `gondola` | Up the ramp, into a cabin, out of the window, and up to the top station |
 | `landing` | A steep canopy dive, a flared landing beside the target, packing the parachute and walking on |
 | `target` | A landing on the rings, packing up and then the points |
 | `crash` | Hard landing with the canopy packed, tumble, results and replay |
@@ -54,7 +54,7 @@ The test controls live in `testControls` in `src/main.js` and exist only in buil
 4. With fully spread wings, hold Shift, either bumper or **Stunt** and flick left, then right. Each flick is one roll. Hold the direction: the rolls should run on without a stop and end the right way up when you let go. Move the stick to another direction without letting go of the button, and back again. Try the corners: forward for a tornado, back to lie on his back, and the same again to recover. Three or more in a row show a message.
 5. Open the canopy during a maneuver to check that the line tension brings the pilot upright. In a separate run, hit a slope mid-roll, watch the tumble and scrub the impact in slow motion. Confirm that seeking across the impact restores the pose, wing shape and spin.
 6. After a crash, drag the view round while he tumbles and after he lies still, pinch to move closer, and open the results yourself. After opening, wait for the canopy to fill and the Stunt button to return on touch. Hold forward for five seconds: the wing should tip over and the speed pass 140 km/h. Pull back fully for a climb, or gently to skim level. Land three times: with a flare just above the ground, without one, and out of a dive. Only the last should crash. Try the rings. After leveling off, use the modifier with forward, back, left and right in separate attempts. Look for a front flip, backflip and rolls in the corresponding direction. A held input should perform only one rotation. Try pausing at the inverted point and seeking through the same rotation in replay.
-7. Try the [arches](routes.md). Check that each one counts once and that the rock stops you where it looks solid. Land by the village, walk through it, ride the lift up from the valley station and get off at each stop. Look for trees, rocks or shadows that change as you come closer.
+7. Try the [arches](routes.md). Check that each one counts once and that the rock stops you where it looks solid. Land by the village, walk through it, then up the ramp into the valley station. Walk into an open cabin or press the button. Look out of every window, walk out at a platform, stay in past one, skip ahead, and jump out halfway up. Look for trees, rocks or shadows that change as you come closer.
 8. Repeat the same route on each preset with **Frame rate** enabled. Changing the preset reloads the level. For a hardware comparison, record the browser, display resolution, rendering resolution, average FPS and stutters over the forest and the village after warm-up. The target on the Acer Predator is 60 FPS on High, about 16.7 ms per frame.
 
 ## Work per frame

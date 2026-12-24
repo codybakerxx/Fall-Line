@@ -59,6 +59,8 @@ export class Run {
       landing: null,
       leap: null,
       tumble: null,
+      car: null,
+      seat: null,
       // Extra height and reach of the body over the walking position, how far
       // he is curled up, how much of the jump is in his limbs, bent knees.
       lift: 0,
@@ -143,6 +145,7 @@ export class Run {
   // same leap runs out of sky, and step() below turns it into a belly flop.
   action() {
     if (this.mode === 'hop') return this.takeWing()
+    if (this.mode === 'ride') return this.bail()
     if (this.mode === 'walk' || (this.mode === 'tumble' && this.tumble.age > 0.4)) {
       const pace = Math.max(0, this.speed)
       this.roaming = this.exploring
@@ -163,6 +166,90 @@ export class Run {
       return true
     }
     return false
+  }
+  // Into a gondola cabin. `car` is alive: its place, heading and doors are
+  // kept up to date by whoever moves it.
+  board(car) {
+    const dx = this.x - car.x,
+      dz = this.z - car.z,
+      c = Math.cos(car.yaw),
+      s = Math.sin(car.yaw)
+    const near = Math.hypot(dx, dz) < 2
+    this.mode = 'ride'
+    this.car = car
+    this.seat = {
+      u: near ? clamp(dx * c - dz * s, -0.5, 0.5) : 0,
+      v: near ? clamp(dx * s + dz * c, -0.36, 0.36) : 0,
+      yaw: car.yaw,
+      fresh: 0.6,
+    }
+    this.leap = this.tumble = this.squash = null
+    this.lift = this.nudge = this.curl = this.spring = this.yawRate = 0
+    this.exploring = this.roaming = true
+    this.carried(0, 0, 0)
+  }
+  // Stand in the cabin, or shuffle about to look out of another window.
+  // Walking out through an open door leaves it.
+  carried(dt, x, y) {
+    const { car, seat } = this,
+      by = wrap(car.yaw - seat.yaw)
+    seat.yaw = car.yaw
+    this.yaw -= by
+    this.rig -= by
+    seat.fresh = Math.max(0, seat.fresh - dt)
+    const c = Math.cos(car.yaw),
+      s = Math.sin(car.yaw),
+      push = Math.min(1, Math.hypot(x, y))
+    this.push = push
+    if (push > 0.05) {
+      const a = this.rig + Math.atan2(x, y),
+        mx = Math.sin(a) * push,
+        mz = -Math.cos(a) * push
+      const du = mx * c - mz * s,
+        dv = mx * s + mz * c
+      if (car.door > 0.75 && seat.u < -0.44 && du < -0.35 && Math.abs(seat.v) < 0.45 && !seat.fresh) return this.alightFrom(-1.62)
+      seat.u = clamp(seat.u + du * 1.3 * dt, -0.5, 0.58)
+      seat.v = clamp(seat.v + dv * 1.3 * dt, -0.4, 0.4)
+      this.yaw += wrap(a - this.yaw) * (1 - Math.exp(-dt * 6))
+    }
+    this.walk += (push * 0.5 - this.walk) * (1 - Math.exp(-dt * 8))
+    this.pace = this.walk * 1.1
+    this.stride(dt)
+    this.x = car.x + seat.u * c + seat.v * s
+    this.z = car.z - seat.u * s + seat.v * c
+    this.y = car.floor + 0.99
+    this.speed = car.speed
+    this.ready = false
+  }
+  // Out through the door, onto the platform.
+  alightFrom(u = -1.62) {
+    const { car } = this,
+      c = Math.cos(car.yaw),
+      s = Math.sin(car.yaw),
+      heading = Math.atan2(-c, -s)
+    this.x = car.x + u * c
+    this.z = car.z - u * s
+    this.y = this.under(this.x, this.z, car.floor + 0.4) + 0.96
+    this.mode = 'walk'
+    this.car = this.seat = null
+    this.yaw += wrap(heading - this.yaw)
+    this.speed = this.walk = this.pace = this.idle = 0
+    this.probe()
+    return true
+  }
+  // Out through the door a long way up.
+  bail() {
+    const { car } = this
+    if (car.stop >= 0) return false
+    this.alightFrom(-2.1)
+    this.y = car.floor + 0.99
+    this.mode = 'air'
+    this.roaming = true
+    this.exploring = false
+    this.hop = false
+    this.f = Object.assign(launch(5.5), { yaw: this.yaw, vy: 1.8 })
+    this.exitStride = this.exitPace = 0
+    return true
   }
   // Up and forward with whatever speed he has. Off an edge he pushes harder.
   jump() {
@@ -239,6 +326,8 @@ export class Run {
       this.soar(dt, turn, forward)
     } else if (this.mode === 'tumble') {
       this.rollOn(dt, turn, forward)
+    } else if (this.mode === 'ride') {
+      this.carried(dt, turn, forward)
     } else if (this.mode === 'flop') {
       this.slide(dt)
     } else if (this.mode === 'landed') {

@@ -1361,3 +1361,16 @@ button:focus-visible {
     font-size: 0.78rem;
   }
 }
+/* Clear of the button for whatever is within reach. */
+.touchDevice #hint.above {
+  bottom: calc(var(--bottom) + 244px);
+}
+#dive {
+  line-height: 1.05;
+  text-align: center;
+}
+@media (max-height: 520px) {
+  .touchDevice #hint.above {
+    bottom: calc(var(--bottom) + 12px);
+  }
+}

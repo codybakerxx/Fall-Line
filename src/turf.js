@@ -37,6 +37,25 @@ export function addTurf(scene, world, maps, shadows) {
       [0.78, 100, 14, 2],
     ],
   ][quality]
+  // Nothing grows through a floor: the ten nearest buildings, as their middle
+  // and half sizes, and which way they face.
+  const TEN = 10,
+    under = { floors: { value: Array.from({ length: TEN }, () => new T.Vector4()) }, turned: { value: Array.from({ length: TEN }, () => new T.Vector2(1, 0)) } }
+  let checked = -99
+  function clearFloors(camera, time) {
+    if (Math.abs(time - checked) < 0.4) return
+    checked = time
+    const { x, z } = camera.position
+    const near = (world.halls ?? [])
+      .map((h) => [Math.hypot(h.x - x, h.z - z) - Math.hypot(h.w, h.d), h])
+      .filter(([d]) => d < 90)
+      .sort((a, b) => a[0] - b[0])
+    for (let i = 0; i < TEN; i++) {
+      const h = near[i]?.[1]
+      under.floors.value[i].set(h?.x ?? 0, h?.z ?? 0, h?.w ?? 0, h?.d ?? 0)
+      under.turned.value[i].set(h?.cos ?? 1, h?.sin ?? 0)
+    }
+  }
   const meshes = rings.map(([step, half, inner, size]) => {
     const g = tuft(),
       n = half * 2
@@ -52,9 +71,10 @@ export function addTurf(scene, world, maps, shadows) {
           ground: { value: maps.ground },
           cover: { value: maps.cover },
           ways: { value: maps.ways },
+          ...under,
         },
         vertexShader: `
-        uniform sampler2D ground,cover,ways,drift,lightMap;uniform float airTime;
+        uniform vec4 floors[${TEN}];uniform vec2 turned[${TEN}];uniform sampler2D ground,cover,ways,drift,lightMap;uniform float airTime;
         varying vec3 P,C,N;varying float tip,sun;varying vec2 site;
         ${surveyGLSL}${targetGLSL}
         vec4 hash(vec2 p){uvec2 q=uvec2(ivec2(p))*uvec2(1597334673u,3812015801u);uint n=(q.x^q.y)*1597334673u;uvec4 v=n*uvec4(1597334673u,3812015801u,2798796415u,1979697793u);v^=v>>16;v*=2246822519u;v^=v>>13;return vec4(v>>8)/16777216.;}
@@ -66,6 +86,7 @@ export function addTurf(scene, world, maps, shadows) {
           float show=(1.-smoothstep(R*.62,R*.97,away))*smoothstep(${(inner * 0.72 - 0.01).toFixed(2)},${inner.toFixed(2)},away);
           gl_Position=vec4(2.,2.,2.,1.);
           if(show<.02||abs(cameraPosition.y-lineAt(survey,(at-${'vec2(' + (-5120).toFixed(1) + ',' + (-6900).toFixed(1) + ')'})/5.-.5,2048.))>R*1.2)return;
+          for(int i=0;i<${TEN};i++){vec4 f=floors[i];if(f.z<=0.)break;vec2 o=at-f.xy,t=turned[i];if(abs(o.x*t.x-o.y*t.y)<f.z&&abs(o.x*t.y+o.y*t.x)<f.w)return;}
           vec2 st=(at-vec2(-5120.,-6900.))/10240.;
           vec4 mask=texture2D(cover,st);vec3 light=texture2D(lightMap,st).rgb;vec3 way=texture2D(ways,st).rgb;
           float grain=texture2D(drift,at/23.).b-.5+(texture2D(drift,at/5.1).a-.5)*.7;
@@ -125,7 +146,8 @@ export function addTurf(scene, world, maps, shadows) {
     return { mesh, reach: half * step }
   })
   return {
-    update(camera) {
+    update(camera, time) {
+      clearFloors(camera, time)
       const high = camera.position.y - world.height(camera.position.x, camera.position.z)
       for (const { mesh, reach } of meshes) mesh.visible = high < reach * 0.9
     },

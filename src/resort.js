@@ -1,7 +1,9 @@
 import * as T from 'three'
 import { rng, clamp } from './world.js'
 import { uniforms as air, glsl as airGLSL } from './air.js'
-import { surfaceGLSL } from './ground.js'
+import { makeSkins } from './skins.js'
+import { Solids } from './solids.js'
+import { GAUGE, Lift, bullwheel, cabinParts, mirrored, passengers, station, tower } from './gondola.js'
 import { Builder, BOARDS, LOGS, SLATE, RUBBLE, DIRT, PLAIN, GLASS, STEEL, hex, wood, painted, steel, dark, stoneTone, slate, dirt, white } from './build.js'
 import { addYards, bigBarn, boathouse, car, COATS, sheep } from './village.js'
 
@@ -156,41 +158,12 @@ function church(b, x, y, z, yaw, solids) {
   solids.push({ x: x + 9.4 * s, z: z + 9.4 * c, y: y - 3, top: y + 20, w: 2.3, d: 2.3, cos: c, sin: s })
 }
 
-// The lift: supports, sagging ropes and cabins that keep their spacing.
-function liftLine(spans) {
-  const up = []
-  spans.forEach((s, k) => s.forEach((t, i) => (k && !i ? 0 : up.push({ x: t[0], y: t[1] + t[3], z: t[2], ground: t[1], station: i === 0 || i === s.length - 1 }))))
-  const pieces = []
-  let total = 0
-  for (let i = 0; i < up.length - 1; i++) {
-    const a = up[i],
-      b = up[i + 1],
-      d = Math.hypot(b.x - a.x, b.z - a.z),
-      sag = 0.022 * d
-    const dx = (b.x - a.x) / d,
-      dz = (b.z - a.z) / d
-    pieces.push({ a, b, d, sag, dx, dz, from: total })
-    total += Math.hypot(d, b.y - a.y)
-  }
-  const at = (s, side, out) => {
-    s = Math.max(0, Math.min(total - 1e-3, s))
-    let p = pieces[0]
-    for (const q of pieces) if (q.from <= s) p = q
-    const L = Math.hypot(p.d, p.b.y - p.a.y),
-      t = (s - p.from) / L
-    out.x = p.a.x + (p.b.x - p.a.x) * t - p.dz * side
-    out.z = p.a.z + (p.b.z - p.a.z) * t + p.dx * side
-    out.y = p.a.y + (p.b.y - p.a.y) * t - p.sag * 4 * t * (1 - t)
-    out.yaw = Math.atan2(p.dx, p.dz)
-    return out
-  }
-  return { up, pieces, total, at }
-}
-const GAUGE = 3.1,
-  SPACING = 96,
-  SPEED = 6
-
 export function planResort(places, world) {
+  // Walls to bump into and floors to stand on, inside and out.
+  const built = new Solids(),
+    clear = [new Builder()],
+    // Where no grass may grow.
+    halls = []
   const land = (x, z) => world.height(x, z),
     solids = [],
     b = [new Builder()],
@@ -237,59 +210,22 @@ export function planResort(places, world) {
   cloth(0, 1, 0.375, 0.625, white, 0.006)
   cloth(0.315, 0.405, 0, 1, navy, 0.012)
   cloth(0, 1, 0.4375, 0.5625, navy, 0.012)
-  // Lift towers and stations.
-  const lift = liftLine(places.lift)
-  k = fresh()
-  const towers = []
+  // The gondola: towers, and three stations with a hall each.
+  const lift = new Lift(places.lift),
+    towers = []
+  let mast = 0
   lift.up.forEach((t, i) => {
-    if (i % 6 === 5) k = fresh()
-    const p = lift.pieces[Math.min(i, lift.pieces.length - 1)],
-      yaw = Math.atan2(p.dx, p.dz),
-      h = t.y - t.ground
-    k.frame(t.x, t.ground, t.z, yaw)
+    if (t.lip) return
+    const p = lift.pieces[Math.min(i, lift.pieces.length - 1)]
     if (t.station) {
-      // Open hall under a low curved roof, glass sides, concrete deck.
-      const L = 23,
-        W = 13
-      k.box(0, -5, 0, W + 1, 5.6, L, hex(0x8f8d88), PLAIN, 4)
-      for (const sx of [-1, 1])
-        for (const sz of [-0.42, 0, 0.42]) k.box((sx * W) / 2, 0.6, sz * L, 0.45, 7.2, 0.45, wood[2], BOARDS, 1.4)
-      for (const sx of [-1, 1]) {
-        const e = [[(sx * W) / 2, 0.9, sx * L * 0.42], [(sx * W) / 2, 0.9, -sx * L * 0.42], [(sx * W) / 2, 3.4, -sx * L * 0.42], [(sx * W) / 2, 3.4, sx * L * 0.42]]
-        k.face(e, dark, GLASS)
-        k.face([...e].reverse(), dark, GLASS)
-        for (let q = -4; q <= 4; q++) k.box((sx * W) / 2, 0.6, (q / 4) * L * 0.42, 0.1, 2.85, 0.1, steel, STEEL, 1)
-        for (const y of [0.85, 2.1, 3.4]) k.box((sx * W) / 2, y, 0, 0.12, 0.08, L * 0.84, steel, STEEL, 1)
-      }
-      const seg = 10
-      for (let q = 0; q < seg; q++) {
-        const f = (u) => [(u - 0.5) * (W + 3), 7.6 + 2.5 * Math.sin(u * Math.PI)]
-        const [a, c] = [f(q / seg), f((q + 1) / seg)]
-        k.face([[a[0], a[1], L / 2 + 1.5], [c[0], c[1], L / 2 + 1.5], [c[0], c[1], -L / 2 - 1.5], [a[0], a[1], -L / 2 - 1.5]], hex(0x7f868a), STEEL, 2)
-        k.face([[c[0], c[1] - 0.35, L / 2 + 1.5], [a[0], a[1] - 0.35, L / 2 + 1.5], [a[0], a[1] - 0.35, -L / 2 - 1.5], [c[0], c[1] - 0.35, -L / 2 - 1.5]], wood[4], BOARDS, 2)
-        for (const z of [L / 2 + 1.5, -L / 2 - 1.5]) {
-          const s = [[a[0], a[1] - 0.35, z], [c[0], c[1] - 0.35, z], [c[0], c[1], z], [a[0], a[1], z]]
-          k.face(z > 0 ? s : [...s].reverse(), wood[1], BOARDS, 2)
-        }
-      }
-      k.tube([0, 0.6, 0], [0, h - 0.6, 0], 0.9, 0.7, steel, STEEL, 14)
-      k.tube([0, h - 0.1, 0], [0, h + 0.2, 0], GAUGE, GAUGE, dark, STEEL, 28)
-      solids.push({ x: t.x, z: t.z, y: t.ground - 5, top: t.ground + 1.2, w: W / 2, d: L / 2, cos: Math.cos(yaw), sin: Math.sin(yaw) })
-      solids.push({ x: t.x, z: t.z, y: t.ground + 7.3, top: t.ground + 9.6, w: W / 2, d: L / 2, cos: Math.cos(yaw), sin: Math.sin(yaw) })
-    } else {
-      k.tube([0, -9, 0], [0, 0.7, 0], 1.35, 1.15, hex(0x8f8d88), PLAIN, 14, 2)
-      k.tube([0, 0.7, 0], [0, 0.71, 0], 1.15, 0.05, hex(0x8f8d88), PLAIN, 14, 2)
-      k.tube([0, 0.7, 0], [0, h * 0.5, 0], 0.62, 0.52, steel, STEEL, 14)
-      k.tube([0, h * 0.5, 0], [0, h + 0.9, 0], 0.52, 0.4, steel, STEEL, 14)
-      k.box(0, h + 0.45, 0, GAUGE * 2 + 1.1, 0.42, 0.42, steel, STEEL, 2)
-      for (const s of [-1, 1]) {
-        k.box(s * GAUGE, h + 0.12, 0, 0.16, 0.34, 4.6, dark, STEEL, 1)
-        for (let q = -3; q <= 3; q++) k.tube([s * GAUGE - 0.09, h - 0.02, q * 0.62], [s * GAUGE + 0.09, h - 0.02, q * 0.62], 0.2, 0.2, dark, STEEL, 10)
-        k.box(s * (GAUGE + 0.55), h + 0.75, 0, 0.5, 0.06, 4.2, steel, STEEL, 1)
-      }
-      for (let y = 1.2; y < h; y += 0.42) k.box(0.62, y, 0, 0.3, 0.03, 0.32, steel, STEEL, 1)
-      towers.push({ x: t.x, z: t.z, y: t.ground - 2, top: t.y + 1, r: 0.8 })
+      k = fresh()
+      k.range = 900
+      station(k, clear[0], built, lift, t, lift.stations.indexOf(t), land, halls)
+      return
     }
+    if (mast % 4 === 0) k = fresh()
+    const q = lift.pieces[i - 1]
+    tower(k, t, ++mast, Math.atan2(p.dx + q.dx, p.dz + q.dz), towers)
   })
   // Trail features: packed-dirt jumps and leaning berms.
   const jumps = []
@@ -410,7 +346,8 @@ export function planResort(places, world) {
     hull(x - 2.9, z - 8, 3.2, 4.6, 1.6, paint[(i + 2) % 4], 0)
     hull(x + 34 + i * 9, z - 62 - i * 22, 1 + i * 1.7, 6.5, 2.3, paint[(i + 1) % 4], 1)
   })
-  return { chunks, solids, towers, lift, jumps, parked }
+  for (const o of solids) built.add(o)
+  return { chunks, halls, clear, solids, built, towers, lift, jumps, parked }
 }
 
 // A mountain biker, standing on the pedals. Facing +Z, tyres at y = 0.
@@ -504,102 +441,30 @@ export function planRiders(places, jumps, world) {
 export async function addResort(scene, world, maps, shadows, read) {
   const places = JSON.parse(new TextDecoder().decode(await read('places.json')))
   const plan = planResort(places, world),
-    { lift, solids, towers } = plan
-  const uniforms = {
-    ...air,
-    ...shadows.uniforms,
-    detail: { value: maps.detail },
-    relief: { value: maps.relief },
-    slopes: { value: null },
-    farSlopes: { value: null },
-    sky: { value: maps.sky },
-  }
-  const body = (moving) => ({
-    defines: { LEVEL: world.quality },
-    vertexShader: `
-      attribute vec3 paint,skin;varying vec3 P,N,C;varying vec3 S;varying vec3 along;
-      ${moving ? 'attribute vec4 spot;attribute vec2 tilt;' : ''}
-      void main(){
-        vec3 v=position,n=normal;
-        ${moving ? 'float c=cos(tilt.y),s=sin(tilt.y);v.xy=vec2(c*v.x-s*v.y,s*v.x+c*v.y);n.xy=vec2(c*n.x-s*n.y,s*n.x+c*n.y);c=cos(tilt.x);s=sin(tilt.x);v.yz=vec2(c*v.y-s*v.z,s*v.y+c*v.z);n.yz=vec2(c*n.y-s*n.z,s*n.y+c*n.z);c=cos(spot.w);s=sin(spot.w);v=vec3(c*v.x+s*v.z,v.y,-s*v.x+c*v.z)+spot.xyz;n=vec3(c*n.x+s*n.z,n.y,-s*n.x+c*n.z);' : ''}
-        P=v;N=n;C=paint;S=skin;gl_Position=projectionMatrix*viewMatrix*vec4(P,1.);
-      }`,
-    fragmentShader: `
-      varying vec3 P,N,C;varying vec3 S;uniform sampler2D sky;
-      ${airGLSL}${surfaceGLSL}${shadows.glsl}
-      vec3 mirror(vec3 r){float e=degrees(asin(clamp(r.y,-1.,1.)));vec3 c=textureLod(sky,vec2(atan(r.z,r.x)/6.2831853+.5,pow(clamp((e+3.)/93.,0.,1.),.625)),3.).rgb;return mix(vec3(.05,.07,.05)*3.,mix(horizonColor(r),c*c*4.,smoothstep(-.6,7.5,e)),smoothstep(-.12,.06,r.y));}
-      void main(){
-        vec3 n=normalize(N+vec3(0.,1e-5,0.)),v=normalize(cameraPosition-P);float dist=distance(P,cameraPosition);
-        float layer=floor(S.z+.5);vec3 site=siteLight(P.xz);float shadow=ridgeShade(P,n,dist);
-        vec3 c;
-        if(layer>${GLASS - 0.5}){
-          bool glass=layer<${GLASS + 0.5};
-          vec3 r=reflect(-v,n);float f=glass?.13+.87*pow(1.-max(dot(n,v),0.),4.):.22;
-          if(glass){r=normalize(r+vec3(0.,(texture2D(drift,P.xz*.11+P.y*.07).a-.5)*.05,0.));}
-          vec3 room=vec3(.055,.050,.042)*(.45+.9*smoothstep(-.4,.5,-v.y+.25*sin(P.y*2.6)))*(.7+.6*step(.5,fract((P.x+P.z)*.23+v.x*1.7)));
-          vec3 base=glass?room:C*(.86+.2*texture2D(drift,S.xy*.7).b);
-          c=lit(base,n,P,site,shadow,1.,cameraPosition,glass?.05:.35)+mirror(r)*f*(glass?.9:.35);
-        }else{
-          vec3 t=tone(layer,S.xy),b=bump(layer,S.xy);
-          float keep=layer>${PLAIN - 0.5}&&layer<${PLAIN + 0.5}?.35:1.;
-          vec3 d=vec3(b.x,0.,b.y)*keep;
-          // The bump follows the face through screen derivatives of its uv.
-          vec3 dx=dFdx(P),dy=dFdy(P);vec2 ux=dFdx(S.xy),uy=dFdy(S.xy);
-          vec3 tu=dx*uy.y-dy*ux.y,tv;tu=dot(tu,tu)>1e-16?normalize(tu):normalize(vec3(n.y,-n.x,1e-3));tv=cross(n,tu);tv=dot(tv,tv)>1e-10?normalize(tv):vec3(0.);
-          n=normalize(n+(tu*b.x+tv*b.y)*.8*keep);
-          float under=.62+.38*smoothstep(-.9,.2,n.y);
-          c=lit(C*mix(vec3(1.),t,keep),n,P,site,shadow,under*(.6+.6*b.z),cameraPosition,.92);
-        }
-        gl_FragColor=vec4(haze(c,P,cameraPosition),1.);
-        #include <tonemapping_fragment>
-        #include <colorspace_fragment>
-      }`,
-  })
-  const material = new T.ShaderMaterial({ uniforms, ...body(false) })
-  const depth = new T.ShaderMaterial({ uniforms, ...body(false), fragmentShader: 'void main(){gl_FragColor=vec4(1.);}' })
+    { lift } = plan
+  world.halls = plan.halls
+  const skins = await makeSkins(scene, world, maps, shadows),
+    { fleet } = skins
   const parts = plan.chunks
     .filter((c) => c.i.length)
     .map((c) => {
-      const mesh = new T.Mesh(c.geometry(), material)
+      const mesh = new T.Mesh(c.geometry(), skins.still)
       mesh.matrixAutoUpdate = false
       mesh.userData.range = c.range ?? 4200
       scene.add(mesh)
-      shadows.add(mesh, depth, 2)
+      shadows.add(mesh, skins.stillShade, 2)
       return mesh
     })
-  // One cabin, repeated along both ropes.
-  const b = new Builder(),
-    red = hex(0xb02a22)
-  b.box(0, -3.55, 0, 1.95, 0.55, 2.25, red, STEEL, 2)
-  b.box(0, -1.32, 0, 1.95, 0.2, 2.25, white, STEEL, 2)
-  b.box(0, -3.02, 0, 1.99, 0.09, 2.29, white, STEEL, 2)
-  for (const x of [-0.93, 0.93]) for (const z of [-1.08, 1.08]) b.box(x, -3.0, z, 0.09, 1.7, 0.09, dark, STEEL, 1)
-  for (const s of [-1, 1]) {
-    b.face([[-0.9 * s, -3.0, 1.1 * s], [0.9 * s, -3.0, 1.1 * s], [0.9 * s, -1.32, 1.1 * s], [-0.9 * s, -1.32, 1.1 * s]], dark, GLASS)
-    b.face([[0.95 * s, -3.0, 1.05 * s], [0.95 * s, -3.0, -1.05 * s], [0.95 * s, -1.32, -1.05 * s], [0.95 * s, -1.32, 1.05 * s]], dark, GLASS)
-    b.box(s * 1.02, -3.2, 0, 0.07, 0.75, 1.2, steel, STEEL, 1)
-  }
-  b.tube([0, -1.15, 0], [0, -0.2, 0], 0.07, 0.06, steel, STEEL, 8)
-  b.box(0, -0.2, 0, 0.22, 0.3, 0.9, dark, STEEL, 1)
-  const moving = new T.ShaderMaterial({ uniforms, ...body(true) }),
-    movingDepth = new T.ShaderMaterial({ uniforms, ...body(true), fragmentShader: 'void main(){gl_FragColor=vec4(1.);}' })
-  function fleet(builder, count) {
-    const g = new T.InstancedBufferGeometry().copy(builder.geometry()),
-      spot = new T.InstancedBufferAttribute(new Float32Array(count * 4), 4),
-      tilt = new T.InstancedBufferAttribute(new Float32Array(count * 2), 2)
-    spot.setUsage(T.DynamicDrawUsage)
-    tilt.setUsage(T.DynamicDrawUsage)
-    g.setAttribute('spot', spot)
-    g.setAttribute('tilt', tilt)
-    g.instanceCount = count
-    const mesh = new T.Mesh(g, moving)
-    mesh.frustumCulled = false
+  const panes = plan.clear.map((c) => {
+    const mesh = new T.Mesh(c.geometry(), skins.skin({ clear: true }))
+    mesh.matrixAutoUpdate = false
+    mesh.renderOrder = 8
+    mesh.userData.range = 700
     scene.add(mesh)
-    shadows.add(mesh, movingDepth, 2)
-    return { mesh, spot, tilt }
-  }
-  const slots = Math.floor(lift.total / SPACING) * 2,
-    { spot } = fleet(b, slots)
+    return mesh
+  })
+  parts.push(...panes)
+  const cabins = addCabins(lift, fleet)
   const riders = planRiders(places, plan.jumps, world),
     shirts = [hex(0xd8432a), hex(0x2c6fb5), hex(0xe0b021), hex(0x2f8f5a)]
   const bikes = shirts.map((c, k) => {
@@ -639,6 +504,7 @@ export async function addResort(scene, world, maps, shadows, read) {
     o = {}
   for (const side of [-GAUGE, GAUGE])
     for (const p of lift.pieces) {
+      if (p.rail) continue
       const L = Math.hypot(p.d, p.b.y - p.a.y),
         m = 18
       for (let i = 0; i < m; i++) {
@@ -682,16 +548,8 @@ export async function addResort(scene, world, maps, shadows, read) {
   ropes.frustumCulled = false
   ropes.renderOrder = 6
   scene.add(ropes)
-  const cabinAt = Array.from({ length: slots }, () => ({}))
   function move(time) {
-    const half = slots / 2
-    for (let i = 0; i < slots; i++) {
-      const up = i < half,
-        s = (((i % half) * SPACING + time * SPEED) % (half * SPACING)) + 4
-      lift.at(up ? s : lift.total - s, up ? -GAUGE : GAUGE, cabinAt[i])
-      spot.setXYZW(i, cabinAt[i].x, cabinAt[i].y, cabinAt[i].z, cabinAt[i].yaw)
-    }
-    spot.needsUpdate = true
+    cabins.move(time)
     for (const { mine, spot, tilt } of bikes) {
       mine.forEach((r, i) => {
         const p = r.at(time)
@@ -702,46 +560,175 @@ export async function addResort(scene, world, maps, shadows, read) {
     }
   }
   move(0)
-  // Where the lift lets people off, one stop further up.
-  const halls = lift.up.filter((t) => t.station),
-    beside = (t) => {
-      const p = lift.pieces[Math.min(lift.up.indexOf(t), lift.pieces.length - 1)]
-      return { x: t.x + p.dz * 11, z: t.z - p.dx * 11, yaw: Math.PI - Math.atan2(p.dx, p.dz) }
-    }
-  const stops = halls.map((t, i) => ({
-    x: t.x,
-    z: t.z,
-    level: t.ground,
-    label: i ? 'ride up to ' + ['the ridge', 'the middle station'][i - 1] : 'climb to Storegg',
-    to: i ? beside(halls[i - 1]) : { x: 0, z: 13, yaw: 0 },
-  }))
+  // Where to board, for the marker on foot and the button.
+  const stops = lift.stations.map((t, i) => ({ x: t.x, z: t.z, level: t.ground, label: ['down to the village', 'up to the ridge', 'up the mountain'][i], k: i }))
   return {
-    ...touch(plan, cabinAt),
+    ...touch(plan, cabins),
     places,
+    skins,
+    lift,
+    cabins,
+    built: plan.built,
+    // Across and along, in the frame of a station.
+    sideOf(k, x, z) {
+      const t = lift.stations[k],
+        dx = x - t.x,
+        dz = z - t.z,
+        c = Math.cos(t.yaw),
+        s = Math.sin(t.yaw)
+      return [dx * c - dz * s, dx * s + dz * c]
+    },
     nearest: (x, z) => stops.reduce((a, b) => (Math.hypot(b.x - x, b.z - z) < Math.hypot(a.x - x, a.z - z) ? b : a)),
-    stop: (x, z) => stops.find((s) => Math.hypot(s.x - x, s.z - z) < 17),
+    stop: (x, z) => stops.find((s) => Math.hypot(s.x - x, s.z - z) < 24),
     move,
     update(camera, time) {
       const c = scene.userData.size
       if (c) size.value.copy(c)
       move(time)
+      cabins.look(camera)
       for (const m of parts) m.visible = m.geometry.boundingSphere.center.distanceTo(camera.position) < m.userData.range + m.geometry.boundingSphere.radius
     },
   }
 }
-// What a pilot can hit: walls, masts, cabins and the ropes themselves.
-export function touch({ solids, towers, lift }, cabins = []) {
-  const p = {}
-  function collide(x, y, z) {
-    for (const o of solids) {
-      if (y > o.top || y < o.y) continue
-      const dx = x - o.x,
-        dz = z - o.z
-      if (Math.abs(dx * o.cos - dz * o.sin) < o.w && Math.abs(dx * o.sin + dz * o.cos) < o.d) return true
+// The cabins on the rope: simple ones everywhere, and close to the camera the
+// real thing with doors that slide, glass to look through and people inside.
+function addCabins(lift, fleet) {
+  const { body, glass, far, leaf, leafGlass, D } = cabinParts(),
+    near = 9,
+    n = lift.count,
+    all = Array.from({ length: n }, (_, i) => ({ i }))
+  const crowd = [0, 1, 2].map((k) => fleet(passengers(k), near)),
+    distant = fleet(far, n),
+    close = { body: fleet(body, near), glass: fleet(glass, near, { clear: true }) },
+    leaves = [1, -1].map((e) => ({
+      e,
+      solid: fleet(e > 0 ? leaf : mirrored(leaf), near),
+      pane: fleet(e > 0 ? leafGlass : mirrored(leafGlass), near, { clear: true }),
+    })),
+    wheels = fleet(bullwheel(), 2),
+    ends = [lift.stations[0], lift.stations.at(-1)]
+  let clock = 0
+  const put = (f, k, c, x = c.x, y = c.y, z = c.z) => {
+    f.spot.setXYZW(k, x, y, z, c.yaw)
+    f.tilt.setXYZ(k, c.pitch ?? 0, c.sway ?? 0, c.i + 1)
+  }
+  function move(time) {
+    clock = time
+    const q = {}
+    for (const c of all) {
+      lift.cabin(c.i, time, c)
+      if (c.stop >= 0) {
+        // Round the bends by the chord, not the corner.
+        const a = lift.around(c.l - 1.1, q),
+          x = a.x,
+          z = a.z
+        lift.around(c.l + 1.1, q)
+        c.yaw = Math.atan2(q.x - x, q.z - z)
+        c.pitch = c.sway = 0
+      } else {
+        // It swings a little, each to its own time.
+        c.sway = 0.018 * Math.sin(time * 1.1 + c.i * 2.3) + 0.01 * Math.sin(time * 0.63 + c.i)
+        c.pitch = 0.014 * Math.sin(time * 0.9 + c.i * 1.7)
+      }
     }
+    ends.forEach((t, k) => wheels.spot.setXYZW(k, t.x, t.y + 0.28, t.z, (k ? -1 : -1) * time * (8 / GAUGE)))
+    wheels.spot.needsUpdate = true
+  }
+  let taken = -1
+  function look(camera) {
+    const eye = camera.position
+    for (const c of all) c.away = Math.hypot(c.x - eye.x, c.y - eye.y, c.z - eye.z)
+    const by = all.filter((c) => c.away < 130 || c.i === taken).sort((a, b) => a.away - b.away).slice(0, near)
+    const detailed = new Set(by)
+    let k = 0
+    for (const c of all) if (!detailed.has(c)) put(distant, k++, c)
+    distant.mesh.geometry.instanceCount = k
+    const seats = [0, 0, 0]
+    by.forEach((c, j) => {
+      put(close.body, j, c)
+      put(close.glass, j, c)
+      const slide = (D - 0.04) * c.door
+      for (const { e, solid, pane } of leaves) {
+        const s = e * slide,
+          x = c.x + s * Math.sin(c.yaw) - 0.05 * Math.min(1, c.door * 6) * Math.cos(c.yaw),
+          z = c.z + s * Math.cos(c.yaw) + 0.05 * Math.min(1, c.door * 6) * Math.sin(c.yaw)
+        put(solid, j, c, x, c.y, z)
+        put(pane, j, c, x, c.y, z)
+      }
+      // Two in five carry somebody, but never the one he rides in.
+      const kind = [0, -1, 1, -1, 2, -1, -1][c.i % 7]
+      if (kind >= 0 && c.i !== taken) put(crowd[kind], seats[kind]++, c)
+    })
+    crowd.forEach((f, i) => (f.mesh.geometry.instanceCount = seats[i]))
+    for (const f of [close.body, close.glass, ...leaves.flatMap((l) => [l.solid, l.pane])]) f.mesh.geometry.instanceCount = by.length
+    for (const f of [distant, close.body, close.glass, ...crowd, ...leaves.flatMap((l) => [l.solid, l.pane])]) {
+      f.mesh.visible = f.mesh.geometry.instanceCount > 0
+      f.spot.needsUpdate = f.tilt.needsUpdate = true
+    }
+  }
+  // Where he is in the frame of a cabin: across, along, height over its floor.
+  const local = (c, x, y, z) => {
+    const dx = x - c.x,
+      dz = z - c.z,
+      co = Math.cos(c.yaw),
+      si = Math.sin(c.yaw)
+    return [dx * co - dz * si, dx * si + dz * co, y - c.floor]
+  }
+  return {
+    all,
+    move,
+    look,
+    local,
+    take: (i) => (taken = i),
+    now: () => clock,
+    // Solid all round, except through an open door.
+    hit(x, y, z) {
+      for (const c of all) {
+        if (Math.abs(c.x - x) > 3 || Math.abs(c.z - z) > 3 || y < c.floor - 0.3 || y > c.y + 0.2 || c.i === taken) continue
+        const [u, v, h] = local(c, x, y, z)
+        if (h > 2.2 ? Math.abs(u) < 0.45 && Math.abs(v) < 0.4 : Math.abs(u) < 1.14 && Math.abs(v) < 1.3 && !(c.door > 0.7 && u < 0 && Math.abs(v) < 0.5)) return true
+      }
+      return false
+    },
+    // The cabin whose doorway he has just walked into.
+    entered(x, y, z) {
+      return all.find((c) => {
+        if (c.door < 0.7 || Math.abs(c.x - x) > 2 || Math.abs(c.z - z) > 2) return false
+        const [u, v, h] = local(c, x, y, z)
+        return u > -1.15 && u < 0.6 && Math.abs(v) < 0.55 && h > 0 && h < 1.6
+      })
+    },
+    // The best one to send him to at a station: doors open for a while yet.
+    next(k, up) {
+      const good = all.filter((c) => c.stop === k && c.door > 0.9 && c.leaves > 4 && (up === undefined || up === c.l < lift.loop / 2))
+      return good.sort((a, b) => b.leaves - a.leaves)[0]
+    },
+  }
+}
+// What a pilot can hit: walls, masts, cabins and the ropes themselves.
+export function touch({ built, towers, lift }, cabins = null) {
+  // Rope spans by 64 m squares, because he asks a hundred times a second.
+  const G = 64,
+    spans = new Map()
+  for (const q of lift.pieces) {
+    if (q.rail) continue
+    const n = Math.ceil(q.d / 24)
+    for (let i = 0; i <= n; i++) {
+      const x = q.a.x + (q.b.x - q.a.x) * (i / n),
+        z = q.a.z + (q.b.z - q.a.z) * (i / n)
+      for (const e of [-24, 24])
+        for (const f of [-24, 24]) {
+          const k = Math.floor((x + e) / G) * 4096 + Math.floor((z + f) / G)
+          if (!spans.has(k)) spans.set(k, new Set())
+          spans.get(k).add(q)
+        }
+    }
+  }
+  function collide(x, y, z) {
+    if (built.hit(x, y, z)) return true
     for (const t of towers) if (y < t.top && y > t.y && (x - t.x) ** 2 + (z - t.z) ** 2 < t.r * t.r) return true
-    for (const c of cabins) if (Math.abs(c.y - 2.4 - y) < 1.5 && (x - c.x) ** 2 + (z - c.z) ** 2 < 1.7) return true
-    for (const q of lift.pieces) {
+    if (cabins?.hit(x, y, z)) return true
+    for (const q of spans.get(Math.floor(x / G) * 4096 + Math.floor(z / G)) ?? []) {
       const u = (x - q.a.x) * q.dx + (z - q.a.z) * q.dz
       if (u < 0 || u > q.d) continue
       const v = -(x - q.a.x) * q.dz + (z - q.a.z) * q.dx
@@ -753,22 +740,14 @@ export function touch({ solids, towers, lift }, cabins = []) {
     return false
   }
   return {
-    p,
     collide,
-    solid: (x, y, z) => solids.some((o) => y < o.top && y > o.y && Math.abs((x - o.x) * o.cos - (z - o.z) * o.sin) < o.w && Math.abs((x - o.x) * o.sin + (z - o.z) * o.cos) < o.d),
-    floor(x, y, z) {
-      let top = -1
-      for (const o of solids) {
-        const dx = x - o.x,
-          dz = z - o.z
-        if (o.top <= y && Math.abs(dx * o.cos - dz * o.sin) < o.w && Math.abs(dx * o.sin + dz * o.cos) < o.d) top = Math.max(top, o.top)
-      }
-      return top
-    },
+    solid: (x, y, z) => !!built.hit(x, y, z),
+    floor: (x, y, z) => built.under(x, y, z),
+    level: (x, z, feet) => built.level(x, z, feet),
     getColliders(x, y, z, radius = 40) {
       const near = (o, r) => Math.hypot(o.x - x, o.z - z) < radius + r
       return [
-        ...solids.filter((o) => near(o, 12)).map((o) => ({ x: o.x, y: (o.y + o.top) / 2, z: o.z, hx: o.w, hy: (o.top - o.y) / 2, hz: o.d, yaw: Math.atan2(o.sin, o.cos) })),
+        ...built.near(x, z, radius).filter((o) => !o.open).map((o) => ({ x: o.x, y: (o.y + o.top) / 2, z: o.z, hx: o.w, hy: (o.top - o.y) / 2, hz: o.d, yaw: Math.atan2(o.sin, o.cos) })),
         ...towers.filter((t) => near(t, 2)).map((t) => ({ x: t.x, y: (t.y + t.top) / 2, z: t.z, r: 0.6, hy: (t.top - t.y) / 2, shape: 'cylinder' })),
       ]
     },

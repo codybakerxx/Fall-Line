@@ -19,7 +19,8 @@ The other three starts are ready in the menu: **Ridge hut**, **Lift station** an
 - **Jump, flip, dive.** On foot, tap the big button three times: a jump, a flip and a dive off the edge in one go. Roll to stay low and keep your speed.
 - **Land on your feet.** Pull back just before the ground for a smooth landing. He runs it off, hauls in the canopy, packs it and walks on. Come in too fast, or turning hard, and it is a crash.
 - **Hit the target.** The rings by the village pay 100, 80, 60, 40, 20 and 10 points from the middle out. He packs the parachute, then the points come up.
-- **Walk around.** After landing, explore the village and the shore. Stand in a lift station to ride up to the next stop, and from the top one to Storegg.
+- **Walk around.** After landing, explore the village and the shore.
+- **Ride the gondola.** Walk up the ramp of a station and into an open cabin, or press the button. Look out of the windows, get off at any platform, skip ahead, or jump out halfway.
 
 ## Controls
 
@@ -34,7 +35,7 @@ Use a mouse, a standard-layout gamepad or the touch controls. When using a contr
 | Jump, flip in the air, dive, then deploy | Space | A | The big button |
 | Dive (anywhere) | X | Right trigger | Dive |
 | Roll | Q | B | Roll |
-| Ride the lift | E | X | Ride |
+| Board the gondola, step out, open a door | E | X | The button above Dive |
 | Bank | A/D | Left stick sideways | Stick sideways |
 | Tuck or pull up | W/S | Left stick up/down | Stick up/down |
 | Rolls in suit or canopy | Hold Shift + A/D | Hold bumper + left/right | Hold Stunt + left/right |
