@@ -39,26 +39,68 @@ function bankToward(f, target, speed, dt) {
   f.bankRate = (f.bankRate - omega * v * dt) * decay
 }
 
-// Plan the roll or somersault attitude. The normal flight integrator always owns
-// position, heading and speed, including at the start and end of a stunt.
-function settle(f, target, duration, axis = 'roll') {
-  f.motion = { axis, start: f[axis], rate: f.stuntRate, target, duration, age: 0 }
-}
-
-function advanceOrientation(f, dt) {
-  const m = f.motion
-  const u = Math.min(1, (m.age += dt) / m.duration)
-  // Cubic Hermite with the incoming angular velocity and a zero exit rate.
-  // Keeping an unwrapped angle also lets replays sample through full turns.
-  const angle = m.target - m.start
-  f[m.axis] = m.start + angle * smooth(u) + m.rate * m.duration * u * (1 - u) ** 2
-  f.stuntRate = ((6 * angle * u) / m.duration + m.rate * (1 - 3 * u)) * (1 - u)
-  if (f.stunt === 'flip') f.inverted = Math.cos(f.roll) < 0
-  if (u >= 1) {
-    f[m.axis] = m.target
-    f.motion = null
-    f.stunt = ''
+// The body can turn over about two axes at once: `roll` along the flight and
+// `loop` head over heels. A turn runs at a steady rate for as long as its
+// direction is held, then eases out on the next whole turn. The normal flight
+// integrator always owns position, heading and speed.
+const RATE = { roll: 'spin', loop: 'tumble' }
+function settle(f, axis, target, duration, kind = 'flip', dir = 1) {
+  f[axis + 'Turn'] = {
+    kind,
+    dir,
+    from: f[axis],
+    end: { start: f[axis], rate: f[RATE[axis]], target, duration, age: 0 },
   }
+}
+function turnOver(f, axis, held, dt) {
+  const w = RATE[axis]
+  let turn = f[axis + 'Turn']
+  if (!turn) return
+  const before = f[axis]
+  if (!turn.end && held) {
+    const rate = f[w]
+    f[w] = lag(rate, turn.dir * turn.cruise, f.opening ? 3.8 : 7, dt)
+    f[axis] += (rate + f[w]) * 0.5 * dt
+  } else {
+    if (!turn.end) {
+      // Leave enough arc for the turning speed to run out, even if he lets go
+      // just short of a whole turn.
+      const rate = Math.abs(f[w]),
+        arc = turn.dir * (f[axis] - turn.from),
+        whole = Math.max(1, Math.ceil((arc + 0.15 * rate) / REV)) * REV
+      const end = {
+        start: f[axis],
+        rate: f[w],
+        target: turn.from + turn.dir * whole,
+        duration: (whole - arc) / (0.55 * turn.cruise + 0.25 * rate),
+        age: 0,
+      }
+      turn = f[axis + 'Turn'] = { ...turn, end }
+    }
+    const m = turn.end,
+      u = Math.min(1, (m.age += dt) / m.duration),
+      angle = m.target - m.start
+    // Cubic Hermite with the incoming angular velocity and a zero exit rate.
+    // Keeping an unwrapped angle also lets replays sample through full turns.
+    f[axis] = m.start + angle * smooth(u) + m.rate * m.duration * u * (1 - u) ** 2
+    f[w] = ((6 * angle * u) / m.duration + m.rate * (1 - 3 * u)) * (1 - u)
+    if (u >= 1) {
+      f[axis] = m.target
+      f[w] = 0
+      f[axis + 'Turn'] = null
+      if (turn.kind === 'flip' && !f.opening) score(f, 1)
+    }
+  }
+  if (turn.kind === 'flip') return
+  const count = (a) => Math.floor((turn.dir * (a - turn.from)) / REV + 1e-6)
+  if (count(f[axis]) > count(before)) score(f, 1)
+}
+// Tricks that follow within a breath of one another are one chain.
+function score(f, n) {
+  f.tricks += n
+  f.chain += n
+  f.bestChain = Math.max(f.bestChain, f.chain)
+  f.rest = 0
 }
 
 // The HUD and both control schemes share the same inflation gate.
@@ -66,79 +108,92 @@ export function stuntReady(f) {
   return !!f && (f.opening ? f.chute === 1 : f.spread > 0.95)
 }
 
+// Eight directions, each a slice as wide as the next.
+function read(turn, pitch, open) {
+  const x = Math.abs(turn),
+    y = Math.abs(pitch)
+  if (Math.min(x, y) > 0.414 * Math.max(x, y)) return open ? 'cork' : pitch > 0 ? 'flip' : 'tornado'
+  return x > y ? 'roll' : pitch > 0 ? 'backflip' : 'frontflip'
+}
+
 function maneuver(f, dt, stunt, turn, pitch, speed) {
-  const x = Math.abs(turn)
-  const y = Math.abs(pitch)
   // Hysteresis prevents a vibrating thumb stick from triggering repeated
-  // half-turns. Release the chord or cross centre before the next trick.
+  // half-turns.
   const threshold = f.command ? 0.32 : 0.55
   const open = f.chute === 1
-  const chord =
-    !stunt || Math.max(x, y) < threshold
-      ? ''
-      : x >= y
-        ? 'roll'
-        : open
-          ? pitch > 0
-            ? 'backflip'
-            : 'frontflip'
-          : pitch > 0
-            ? 'flip'
-            : 'tornado'
-  // A sprint held through launch still means dive. Start tricks only on a
-  // fresh chord with inflated wings. Deployment has priority at all times.
-  const fresh = chord && !f.command && !f.stunt && stuntReady(f)
-  if (f.opening && !open && chord) f.command = 'unarmed'
-  else if (!chord || fresh) f.command = chord
-  else if (chord !== f.command) f.command = 'unarmed'
+  const chord = !stunt || Math.hypot(turn, pitch) < threshold ? '' : read(turn, pitch, open)
+  // A sprint held through launch still means dive, and a trick held through
+  // the opening does not start another. Both wait for a new direction.
+  const way = chord && 1 + ((Math.round((Math.atan2(pitch, turn) / Math.PI) * 4) + 8) % 8)
+  if (!chord || way !== f.stale) f.stale = 0
+  if (chord && !stuntReady(f)) f.stale = way
+  const fresh = chord !== f.command
+  f.command = f.stale ? 'unarmed' : chord
   const pressure = smooth((speed - 20) / 70)
+  let roll = false,
+    loop = false
   if (f.opening && !f.recovering) {
     f.recovering = true
-    if (f.stunt || f.inverted) {
-      // Anticipate a little rotational momentum before tension from the
-      // lines brings the pilot upright. Never reset the angle to zero.
-      const target = Math.round((f.roll + 0.16 * f.stuntRate) / REV) * REV
-      f.stunt = 'flip'
-      settle(f, target, 0.4 + 0.05 * Math.abs(target - f.roll))
+    // Anticipate a little rotational momentum before tension from the
+    // lines brings the pilot upright. Never reset an angle to zero.
+    for (const axis of ['roll', 'loop'])
+      if (f[axis + 'Turn'] || (axis === 'roll' && f.inverted)) {
+        const target = Math.round((f[axis] + 0.16 * f[RATE[axis]]) / REV) * REV
+        settle(f, axis, target, 0.4 + 0.05 * Math.abs(target - f[axis]))
+      }
+  } else if (chord && !f.stale) {
+    const side = f.inverted && !open ? -1 : 1
+    const start = (axis, kind, dir, cruise) => {
+      const now = f[axis + 'Turn']
+      if (!now) f[axis + 'Turn'] = { kind, dir, cruise, from: f[axis], end: null }
+      // The same way again before it has come to rest: carry straight on.
+      else if (now.end && now.kind === kind && now.dir === dir && f[RATE[axis]] * dir > 0.35 * cruise)
+        f[axis + 'Turn'] = { kind, dir, cruise, from: now.from, end: null }
+      const mine = f[axis + 'Turn']
+      return mine.kind === kind && mine.dir === dir
     }
-  } else if (fresh) {
-    f.stunt = chord
-    const dir = f.inverted ? -1 : 1
-    if (open) {
-      const sideways = chord === 'roll'
-      const axis = sideways ? 'roll' : 'loop'
-      const sign = Math.sign(sideways ? turn : pitch)
-      settle(f, f[axis] + sign * REV, 2.15 - 0.65 * smooth((speed - 9) / 24), axis)
-    } else if (chord === 'roll') {
-      settle(f, f.roll + dir * Math.sign(turn) * REV, 1.28 - 0.38 * pressure)
-    } else if (chord === 'flip') {
-      settle(f, f.roll + dir * Math.PI, 0.88 - 0.25 * pressure)
-    } else {
-      f.spinDir = Math.abs(f.bank) > 0.12 ? Math.sign(f.bank) : dir
-      f.spinStart = f.roll
-    }
+    const x = side * Math.sign(turn),
+      y = side * Math.sign(pitch)
+    const slow = 3.9 + 1.5 * smooth((speed - 9) / 24)
+    if (chord === 'roll') roll = start('roll', 'roll', x, open ? slow : 7.2 + 1.9 * pressure)
+    else if (chord === 'tornado') roll = start('roll', 'tornado', x, 10 + 3 * pressure)
+    else if (chord === 'backflip' || chord === 'frontflip') loop = start('loop', chord, y, open ? slow : 6.3 + 1.5 * pressure)
+    else if (chord === 'cork') {
+      roll = start('roll', 'roll', x, slow)
+      loop = start('loop', y > 0 ? 'backflip' : 'frontflip', y, slow)
+    } else if (fresh && !f.rollTurn) settle(f, 'roll', f.roll + x * Math.PI, 0.88 - 0.25 * pressure, 'flip', x)
   }
-
-  if (f.stunt === 'tornado' && !f.motion) {
-    const dir = f.spinDir
-    if (chord === 'tornado') {
-      const prev = f.stuntRate
-      f.stuntRate = lag(prev, dir * (10 + 3 * pressure), 7, dt)
-      f.roll += (prev + f.stuntRate) * 0.5 * dt
-    } else {
-      // Finish on the original side. Allow enough arc for the angular
-      // velocity to ease out even if released just short of a revolution.
-      const rate = Math.abs(f.stuntRate)
-      const arc = dir * (f.roll - f.spinStart)
-      const turns = Math.ceil((arc + 0.15 * rate) / REV)
-      const remaining = turns * REV - arc
-      const duration = (1.5 * remaining) / (8 + rate * 0.4)
-      settle(f, f.spinStart + dir * turns * REV, duration)
-    }
-  }
-  if (f.motion) advanceOrientation(f, dt)
-  const spin = f.stunt === 'tornado' ? f.stuntRate / 13 : 0
+  turnOver(f, 'roll', roll, dt)
+  turnOver(f, 'loop', loop, dt)
+  // Which way up he is counts between rolls, not in the middle of one.
+  if (f.rollTurn?.kind === 'flip' || !f.rollTurn) f.inverted = Math.cos(f.roll) < 0
+  const over = f.loopTurn && f.loopTurn.kind !== 'flip'
+  f.stunt = f.rollTurn && over ? 'cork' : over ? f.loopTurn.kind : (f.rollTurn?.kind ?? (f.loopTurn ? 'flip' : ''))
+  f.stuntRate = Math.abs(f.spin) >= Math.abs(f.tumble) ? f.spin : f.tumble
+  f.curl = lag(f.curl, over && !f.opening ? 1 : 0, over ? 9 : 6, dt)
+  f.rest += dt
+  if (f.stunt) f.rest = 0
+  if (f.rest > 0.8) f.chain = 0
+  const spin = f.rollTurn?.kind === 'tornado' ? f.spin / 13 : 0
   f.spiral = lag(f.spiral, spin, 8, dt)
+}
+// Carry a turn that began on foot into the flight, and finish it there.
+export function carry(f, axis, angle, rate, target, time) {
+  if (axis === 'roll') f.spin = rate
+  else f.tumble = rate
+  f[axis] = angle
+  const dir = Math.sign(target) || 1
+  settle(f, axis, target, Math.max(0.12, time), axis === 'roll' ? 'roll' : dir > 0 ? 'backflip' : 'frontflip', dir)
+  f[axis + 'Turn'].from = 0
+  f.stunt = f[axis + 'Turn'].kind
+}
+// How many times round he is, counting the turn he is in now.
+export function turnsSoFar(f) {
+  const n = (axis) => {
+    const t = f[axis + 'Turn']
+    return t && t.kind !== 'flip' ? Math.floor((t.dir * (f[axis] - t.from)) / REV + 1e-6) + 1 : 0
+  }
+  return Math.max(n('roll'), n('loop'))
 }
 
 export function launch(speed = 8) {
@@ -155,11 +210,19 @@ export function launch(speed = 8) {
     inverted: false,
     stunt: '',
     stuntRate: 0,
+    spin: 0,
+    tumble: 0,
+    rollTurn: null,
+    loopTurn: null,
     command: '',
-    motion: null,
-    spinStart: 0,
-    spinDir: 1,
+    stale: 0,
+    curl: 0,
+    spring: 0,
     spiral: 0,
+    tricks: 0,
+    chain: 0,
+    bestChain: 0,
+    rest: 0,
     recovering: false,
     flight: 0,
     spread: 0,
@@ -203,6 +266,8 @@ export function stepFlight(f, dt, { turn = 0, pitch = 0, deploy = false, stunt =
   f.tuck = lag(f.tuck, dive * f.spread, dive > f.tuck ? 8 : 14, dt)
   const gamma = Math.atan2(v, h)
   const edge = f.stunt ? Math.sin(f.roll) : 0
+  // Head over heels the wings let go of the air for half of every turn.
+  const over = f.loopTurn ? 0.5 - 0.5 * Math.cos(f.loop) : 0
   const bank = Math.sin(f.bank)
   const load = bank * bank
   const speedReserve = smooth((s - 26) / 32)
@@ -214,7 +279,8 @@ export function stepFlight(f, dt, { turn = 0, pitch = 0, deploy = false, stunt =
     cruise -
     (1.25 + cruise) * f.tuck +
     up * (0.99 * speedReserve - 0.13 * (1 - speedReserve)) -
-    0.18 * edge * edge
+    0.18 * edge * edge -
+    0.24 * over
   const authority = wings * smooth((s - 6) / 25)
   const normal = limit(
     (G * h) / s + (target - gamma) * s * (2.1 + up),
@@ -223,10 +289,11 @@ export function stepFlight(f, dt, { turn = 0, pitch = 0, deploy = false, stunt =
       Math.min(0.00524 * s * s * (1 + 2.95 * up), 42 + 44 * up) *
       (1 - 0.82 * f.tuck) *
       (1 - 0.17 * load) *
-      (1 - 0.44 * edge * edge),
+      (1 - 0.44 * edge * edge) *
+      (1 - 0.3 * over),
   )
   const drag =
-    DRAG * s * s * (1 - 0.59 * f.tuck + 0.95 * load + 0.75 * up * up + 0.18 * edge * edge) +
+    DRAG * s * s * (1 - 0.59 * f.tuck + 0.95 * load + 0.75 * up * up + 0.18 * edge * edge + 0.22 * over) +
     0.025 * Math.max(0, normal - 10)
   // The faster he goes, the wider the turn. Slow down to turn tightly.
   const grip = Math.min(1.25, (60 / s) ** 1.2)

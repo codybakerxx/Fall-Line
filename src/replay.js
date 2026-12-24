@@ -23,6 +23,8 @@ const fields = [
   'flight',
   'spread',
   'chute',
+  'curl',
+  'spring',
 ]
 const rotation = new Quaternion()
 const before = new Quaternion()
@@ -67,6 +69,8 @@ export class FlightTape {
       flight: f.flight,
       spread: f.spread,
       chute: f.chute,
+      curl: f.curl || 0,
+      spring: f.spring || 0,
     }
     this.duration = t
     this.frames.push(frame)
@@ -149,6 +153,9 @@ export class FlightTape {
         spread: sample.spread,
         bank: sample.bank / MAX_BANK,
         chute: sample.chute,
+        curl: sample.curl,
+        spring: sample.spring,
+        fall: 0.4,
         airspeed: sample.speed,
       })
     } else {

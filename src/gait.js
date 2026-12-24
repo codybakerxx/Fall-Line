@@ -316,6 +316,73 @@ export function flopped(pose, flop, { time = 0, slope = 0, speed = 0 }) {
   }
   return pose
 }
+// A jump on foot. Standing it is a two-footed spring; at a run one knee drives
+// and the other leg trails. `fall` turns from -1 going up to 1 coming down.
+const arc = make()
+export function springing(pose, amount, { fall = 0, pace = 0, side = 0, time = 0 }) {
+  if (amount < 0.002) return pose
+  const run = smooth(1.5, 5, pace),
+    up = smooth(0.5, -0.9, fall),
+    down = smooth(0.1, 0.95, fall)
+  arc.drop = arc.sway = 0
+  arc.pelvis[0] = -0.06 - 0.1 * run * up
+  arc.pelvis[1] = arc.pelvis[2] = 0
+  arc.torso[0] = -0.05 - 0.12 * down
+  arc.torso[1] = (side ? -1 : 1) * 0.14 * run * (1 - down)
+  arc.torso[2] = 0
+  arc.head[0] = 0.12 - 0.3 * down
+  arc.head[1] = arc.head[2] = 0
+  for (let i = 0; i < 2; i++) {
+    const s = i * 2 - 1,
+      lead = i === side ? 1 : 0,
+      sway = 0.05 * sin(time * 9 + i * 2)
+    // Split in the air at a run, both feet reaching for the ground at the end.
+    const split = lead ? 1.12 : -0.52,
+      bent = lead ? -1.35 : -0.72
+    const crouch = 0.5 - 0.42 * up
+    arc.thigh[i][0] = mix(mix(crouch, split, run), 0.42 + 0.16 * lead * run, down) + sway * 0.4
+    arc.thigh[i][1] = -s * 0.05
+    arc.thigh[i][2] = s * (0.07 + 0.05 * (1 - run))
+    arc.calf[i] = mix(mix(-0.72 + 0.6 * up, bent, run), -0.38 - 0.1 * lead, down)
+    arc.boot[i][0] = mix(mix(-0.62, lead ? -0.1 : -0.8, run), 0.1, down)
+    arc.boot[i][1] = -s * 0.07
+    arc.boot[i][2] = 0
+    // Arms throw up with the jump, then spread for balance.
+    arc.upper[i][0] = mix(mix(1.5, lead ? -0.55 : 1.15, run), 0.35, down)
+    arc.upper[i][1] = s * 0.15
+    arc.upper[i][2] = s * (mix(0.42, 0.95, down) + sway)
+    arc.fore[i][0] = mix(mix(0.5, 1.15, run), 0.62, down)
+    arc.fore[i][1] = s * 0.08
+    arc.fore[i][2] = 0
+    arc.hand[i][0] = 0.05
+    arc.hand[i][1] = s * 0.2
+    arc.hand[i][2] = 0
+  }
+  return blend(pose, arc, min(1, amount))
+}
+// Knees to the chest, chin down, hands on the shins.
+const ball = make()
+export function curled(pose, amount) {
+  if (amount < 0.002) return pose
+  ball.drop = ball.sway = 0
+  ball.pelvis[0] = 0.1
+  ball.pelvis[1] = ball.pelvis[2] = 0
+  ball.torso[0] = -0.62
+  ball.torso[1] = ball.torso[2] = 0
+  ball.head[0] = -0.46
+  ball.head[1] = ball.head[2] = 0
+  for (let i = 0; i < 2; i++) {
+    const s = i * 2 - 1
+    ball.thigh[i] = [1.82, -s * 0.05, s * 0.1]
+    ball.calf[i] = -2.12
+    ball.boot[i] = [-0.3, 0, 0]
+    ball.upper[i] = [0.86, s * 0.1, s * 0.16]
+    ball.fore[i] = [1.02, s * 0.08, -s * 0.12]
+    ball.hand[i] = [0.2, s * 0.2, 0]
+  }
+  return blend(pose, ball, min(1, amount))
+}
+
 // Knees soak up the last of the descent.
 export const absorb = (t) =>
   Math.min(0.3, 0.052 * t.sink) * sin(PI * clamp(t.age / 0.62) ** 0.62)

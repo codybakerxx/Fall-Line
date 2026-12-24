@@ -136,7 +136,7 @@ test('replay interpolates unwrapped stunt attitude, wing load and sound on both 
   for (let i = 0; i < 1500; i++) {
     run.step(1 / 120, {
       forward: i >= 800 && i < 1100 ? 1 : i >= 540 && i < 580 ? -1 : 0,
-      turn: i >= 240 && i < 265 ? 1 : 0,
+      turn: (i >= 240 && i < 265) || (i >= 540 && i < 580) || (i >= 800 && i < 1100) ? 1 : 0,
       stunt: (i >= 240 && i < 265) || (i >= 540 && i < 580) || (i >= 800 && i < 1100),
     })
     tape.record(run)

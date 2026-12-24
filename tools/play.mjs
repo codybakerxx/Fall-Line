@@ -87,7 +87,7 @@ const scenes = {
     const off = Math.cos(after.yaw - (before.yaw + before.look))
     assert.ok(off > 0.98 && Math.abs(after.look) < 0.02, 'Forward should be where the camera looks')
     await g.shot('off where he looked')
-    await g.action()
+    await g.dive()
     await stick(0, 0)
     await g.run(0.3)
     await g.shot('leap')
@@ -109,6 +109,40 @@ const scenes = {
     await g.press('KeyC')
     await g.shot('helmet view')
   },
+  // Jump, flip and roll on the grass, then flip off the cliff into a dive.
+  async moves(g) {
+    await g.launchpad()
+    const stick = (x, y) => g.page.evaluate(([x, y]) => fallLineTest.stick(x, y), [x, y])
+    await stick(0, 1)
+    await g.run(8, (s) => s.ready)
+    await g.action()
+    await g.run(0.12)
+    await g.action()
+    let s = await g.run(0.36)
+    assert.equal(s.phase, 'hop')
+    await g.shot('flip off the edge')
+    await g.action()
+    s = await g.run(0.5)
+    assert.equal(s.phase, 'air')
+    await g.shot('into the dive')
+    await stick(0, 0)
+    await g.page.goto(g.url.replace(/site=\d/, 'site=3'))
+    await g.page.waitForFunction(() => window.fallLineTest, null, { timeout: 180000 })
+    await g.launchpad()
+    await stick(0, 1)
+    await g.run(1.2)
+    await g.action()
+    await g.run(0.35)
+    await g.shot('jump')
+    s = await g.run(2, (s) => s.phase !== 'hop')
+    assert.equal(s.phase, 'walk', 'A jump should end on his feet')
+    await g.run(0.4)
+    await g.roll()
+    s = await g.run(0.36)
+    assert.equal(s.phase, 'tumble')
+    await g.shot('roll')
+    assert.equal((await g.run(2, (s) => s.phase === 'walk')).phase, 'walk')
+  },
   async stunts(g) {
     await g.takeoff()
     await g.run(12)
@@ -127,6 +161,17 @@ const scenes = {
     s = await g.run(0.4)
     assert.equal(s.stunt, 'roll')
     await g.shot('barrel roll')
+    // Still holding: over again, and into a backflip without letting go.
+    s = await g.run(1.4)
+    assert.equal(s.stunt, 'roll')
+    await g.release('KeyA')
+    await g.hold('KeyS')
+    await g.run(0.5)
+    await g.shot('corkscrew into a backflip')
+    s = await g.run(1.6)
+    assert.equal(s.stunt, 'backflip')
+    await g.shot('backflips')
+    await g.release('ShiftLeft', 'KeyS')
   },
   // The automatic pilot flies the whole mountain, through six arches, and
   // puts the canopy down by the rings.
@@ -149,8 +194,37 @@ const scenes = {
     s = await g.fly(200)
     assert.equal(s.phase, 'landed', s.reason)
     await g.shot('landed')
-    s = await g.run(9, (s) => s.screen === 'result')
+    s = await g.run(14, (s) => s.screen === 'result')
     assert.ok(s.landing.points > 0, 'Missed the rings by ' + s.landing.miss)
+    await g.shot('points')
+  },
+  // The ridge line, ring by ring, with the automatic pilot.
+  async checkpoints(g) {
+    await g.click('#race')
+    await g.shot('choose a run')
+    await g.page.getByText('Ridge line').click()
+    await g.hold('KeyW')
+    await g.run(8, (s) => s.ready)
+    await g.release('KeyW')
+    await g.dive()
+    await g.follow(LINE)
+    await g.fly(9)
+    await g.shot('first ring')
+    let s = await g.fly(60, (s) => s.gates.made === 1)
+    assert.equal(s.gates.made, 1, 'The first ring did not count')
+    s = await g.fly(s.airtime + 0.25)
+    await g.shot('through it')
+    await g.look(260, 0)
+    await g.fly(s.airtime + 0.4)
+    await g.shot('looking away')
+    s = await g.fly(110)
+    assert.ok(s.gates.made >= 5, 'Only made ' + s.gates.made)
+    await g.action()
+    await g.run(3)
+    s = await g.fly(200)
+    assert.equal(s.phase, 'landed', s.reason)
+    s = await g.run(16, (s) => s.screen === 'result')
+    assert.equal(s.screen, 'result', 'The run should end with its points')
     await g.shot('points')
   },
   // On foot from the village: ride both sections of the lift, then climb.
@@ -217,12 +291,14 @@ const scenes = {
     await g.release('KeyS')
     assert.ok(s.landing?.points > 0, 'Missed the target')
     await g.shot('on the rings')
-    assert.equal((await g.run(9)).screen, 'result', 'A landing on the target ends the flight')
+    // He packs the parachute first, then the points come up.
+    const packing = await g.run(9, (s) => s.packed[1] > 0.4)
+    assert.equal(packing.screen, 'play', 'The points came before he had packed')
+    await g.shot('packing on the target')
+    assert.equal((await g.run(12)).screen, 'result', 'A landing on the target ends the flight')
     await g.shot('points')
     await g.page.getByText('Explore on foot').click()
-    await g.run(3)
-    await g.shot('packing on the target')
-    assert.equal((await g.run(9, (s) => s.phase === 'walk')).phase, 'walk')
+    assert.equal((await g.run(3, (s) => s.phase === 'walk')).phase, 'walk')
   },
   // Glide on without ever opening the canopy, then watch it back.
   async crash(g) {
@@ -388,11 +464,22 @@ function player(page, scene, shots) {
     },
     press: (key) => page.keyboard.press(key),
     click: (selector) => (touch ? page.tap(selector) : page.click(selector)),
-    // Refresh the labels and buttons before touching one of them.
+    // Refresh the labels and buttons before touching one of them. On foot the
+    // big button jumps, flips and dives; `dive` always goes arms first.
     async action() {
       if (!touch) return g.press('Space')
       await call('draw')
       await page.tap('#jump')
+    },
+    async dive() {
+      if (!touch) return g.press('KeyX')
+      await call('draw')
+      await page.tap('#dive')
+    },
+    async roll() {
+      if (!touch) return g.press('KeyQ')
+      await call('draw')
+      await page.tap('#roll')
     },
     // Look from anywhere: [x, y, z], [x, y, z], field of view.
     view: (...args) => call('view', ...args),
@@ -432,7 +519,7 @@ function player(page, scene, shots) {
       await g.hold('KeyW')
       const s = await g.run(8, (s) => s.ready)
       assert.ok(s.ready, 'Never reached the edge')
-      await g.action()
+      await g.dive()
       await g.release('KeyW')
       assert.equal((await g.state()).phase, 'air')
     },

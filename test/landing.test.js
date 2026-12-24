@@ -90,13 +90,14 @@ test('the rings pay more towards the middle, and the paint uses the same table',
   assert.equal(score(field.x + rings.at(-1)[0] + 0.1, field.z).points, 0)
 })
 
-test('touching down on the target ends the flight there until he is sent on', () => {
+test('touching down on the target ends the flight once the parachute is packed', () => {
   const r = fly(approach({ x: field.x, z: field.z + 112 }), flare)
   assert.equal(r.mode, 'landed')
   assert.ok(r.landing.points > 0 && ['On target', 'Bullseye'].includes(r.reason))
-  assert.equal(r.over, false, 'not before he has stopped')
+  wait(r, 4)
+  assert.equal(r.over, false, 'not before he has packed')
   wait(r, 8)
-  assert.ok(r.over && r.mode === 'landed')
+  assert.ok(r.over && r.mode === 'landed' && r.touch.stow === 1)
   const { points } = r.landing
   assert.ok(r.explore() && !r.over)
   wait(r, 12)

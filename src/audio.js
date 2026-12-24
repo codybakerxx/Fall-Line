@@ -195,6 +195,28 @@ export class Sound {
         )
         this.burst(0.082 * s, 0.31, 2180 * vary(), 245, 0.68 * vary(), side * 0.7, false, 0.04)
       }
+    } else if (kind === 'hop') {
+      this.step = null
+      this.boot(s)
+      this.burst(0.16 * s, 0.34, 700 * pitch, 260, 0.02, 0.1, false, 0.06)
+    } else if (kind === 'flip') {
+      // Sleeves and legs whipping round, once over the head and once below.
+      for (const at of [0.03, 0.31]) this.burst(0.2 * s, 0.3, 620 * vary(), 1900 * pitch, at, at < 0.1 ? 0.25 : -0.25, false, 0.12)
+    } else if (kind === 'roll') {
+      this.burst(0.36 * s, 0.24, 430 * pitch, 95, 0.06, -0.15, false, 0.02)
+      this.burst(0.2 * s, 0.6, 1500 * pitch, 300, 0.08, 0.1, false, 0.12)
+      this.burst(0.1 * s, 0.5, 3000 * vary(), 640, 0.16, 0.2, false, 0.1)
+      this.burst(0.3 * s, 0.18, 380 * pitch, 90, 0.52, 0.1, false, 0.014)
+    } else if (kind === 'gate') {
+      // Two bright notes and air rushing past the ring.
+      this.burst(0.2 * s, 0.5, 660, 655, 0, 0, true, 0.006)
+      this.burst(0.2 * s, 0.75, 990, 985, 0.09, 0, true, 0.006)
+      this.burst(0.1 * s, 0.6, 1980, 1970, 0.09, 0.2, true, 0.004)
+      this.burst(0.22 * s, 0.5, 900 * pitch, 2600, 0, 0, false, 0.09)
+    } else if (kind === 'land') {
+      this.step = null
+      this.boot(1.25 * s)
+      this.burst(0.34 * s, 0.17, 430 * pitch, 90, 0.045, 0.14, false, 0.008)
     } else if (kind === 'deploy') {
       // Bridle, line stretch, then the broader pressure wave from inflation.
       this.burst(0.17 * s, 0.33, 3500 * pitch, 710, 0, -0.35, false, 0.018)

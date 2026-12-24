@@ -87,7 +87,7 @@ test('a modifier held through deployment cannot force an unintended canopy flip'
   fly(f, 1.3, chord)
   fly(f, 4, { ...chord, deploy: true })
   assert.equal(f.stunt, '')
-  assert.equal(f.loop, 0)
+  assert.ok(Math.abs(Math.cos(f.loop) - 1) < 1e-9 && f.tumble === 0)
   fly(f, 0.02)
   fly(f, 0.04, chord)
   assert.equal(f.stunt, 'frontflip')
@@ -121,8 +121,9 @@ for (const [name, axis, sign] of [
         last = a
         rate = f.stuntRate
       }
-      fly(f, 3, input, record)
-      assert.ok(cross && f.stunt === '' && f.stuntRate === 0 && last === Math.PI * 2 && !f.inverted)
+      fly(f, 0.3, input, record)
+      fly(f, 3, {}, record)
+      assert.ok(cross && f.stunt === '' && f.stuntRate === 0 && Math.abs(last - Math.PI * 2) < 1e-9 && !f.inverted)
       const sample = tape.sample(cross)
       assert.ok(Math.cos(sample[axis]) < -0.99)
       const pilot = {

@@ -20,6 +20,12 @@ export class Orbit {
   }
   reset() {
     this.yaw = this.pitch = this.x = this.y = this.quiet = 0
+    this.range = 1
+  }
+  // Pinch or wheel: nearer or further, within reason.
+  zoom(k) {
+    this.range = Math.max(0.45, Math.min(3, this.range * k))
+    this.quiet = 0
   }
   drag(dx, dy) {
     this.x += dx

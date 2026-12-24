@@ -1,0 +1,236 @@
+import * as T from 'three'
+import { clamp, field, smooth } from './world.js'
+import { rings } from './target.js'
+
+// Checkpoint runs. A gate hangs in a hole in the rock, named by its number in
+// docs/routes.md, or in the open: [x, z, metres above ground, heading, radius,
+// name]. The landing target is always the last one.
+export const courses = [
+  {
+    name: 'Ridge line',
+    note: 'Six holes in the rock, then the target',
+    start: 0,
+    gates: [0, 1, 4, 5, 7, 10],
+  },
+  {
+    name: 'The gorge',
+    note: 'Down the stream, under both bridges, out over the fall',
+    start: 0,
+    gates: [
+      0,
+      1,
+      [165, -1764, 42, -0.24, 11, 'Stream bend'],
+      8,
+      9,
+      [372, -3697, 50, 0.5, 12, 'The slot'],
+      [534, -4024, 122, 0.28, 14, 'Over the fall'],
+    ],
+  },
+]
+// Middle of each opening in its own shape's metres: across, up.
+const middle = { twin: [-17.5, 11.5], grand: [1, 14], mid: [2.5, 9], eye: [-2, 8.4], gate: [0, 12], bridge: [0, -14] }
+
+// Where a gate hangs and how wide it may be: as wide as the rock lets it.
+export function hang(pick, arches, solid, height) {
+  if (Array.isArray(pick)) {
+    const [x, z, up, yaw, r, name] = pick
+    return { x, y: height(x, z) + up, z, nx: Math.sin(yaw), nz: -Math.cos(yaw), r, name }
+  }
+  const o = arches[pick],
+    [across, up] = middle[o.shape.name],
+    side = across * o.flip * o.scale
+  const g = {
+    x: o.x + Math.cos(o.yaw) * side,
+    y: o.y + up * o.scale,
+    z: o.z - Math.sin(o.yaw) * side,
+    // Downhill through the hole.
+    nx: Math.sin(o.yaw),
+    nz: Math.cos(o.yaw),
+    name: o.label,
+    rock: true,
+  }
+  if (g.nz > 0) [g.nx, g.nz] = [-g.nx, -g.nz]
+  const free = (dx, dy) => {
+    for (let d = 1; d < 30; d += 0.5) {
+      const x = g.x - g.nz * dx * d,
+        y = g.y + dy * d,
+        z = g.z + g.nx * dx * d
+      if (solid(x, y, z) || y < height(x, z) + 0.6) return d
+    }
+    return 30
+  }
+  // Settle in the middle of the opening before measuring it.
+  for (let i = 0; i < 3; i++) {
+    const shift = (free(1, 0) - free(-1, 0)) / 2,
+      rise = (free(0, 1) - free(0, -1)) / 2
+    g.x += -g.nz * shift
+    g.z += g.nx * shift
+    g.y += clamp(rise, -6, 6)
+  }
+  let r = 30
+  for (let a = 0; a < 6.28; a += 0.39) r = Math.min(r, free(Math.cos(a), Math.sin(a)))
+  g.r = clamp(r - 0.4, 4, 15)
+  return g
+}
+
+// Keeps count. Knows nothing about drawing.
+export class Course {
+  constructor(def, gates) {
+    this.def = def
+    this.gates = gates
+    this.reset()
+  }
+  reset() {
+    this.i = 0
+    this.time = 0
+    this.marks = this.gates.map(() => null)
+    this.points = 0
+    this.last = null
+  }
+  get next() {
+    return this.gates[this.i] ?? null
+  }
+  get made() {
+    return this.marks.filter((m) => m?.hit).length
+  }
+  // Through a gate: a hundred, and up to fifty more for the very middle.
+  pass(g, from, to) {
+    const a = (from[0] - g.x) * g.nx + (from[2] - g.z) * g.nz,
+      b = (to.x - g.x) * g.nx + (to.z - g.z) * g.nz
+    if (a > 0 || b <= 0) return null
+    const t = a / (a - b),
+      x = from[0] + (to.x - from[0]) * t - g.x,
+      y = from[1] + (to.y - from[1]) * t - g.y,
+      z = from[2] + (to.z - from[2]) * t - g.z
+    const off = Math.hypot(x, y, z)
+    // Inside the hole counts, however lopsided it is. The rock sees to the rest.
+    return off < g.r * (g.rock ? 1.7 : 1.1) + 1 ? off : null
+  }
+  step(dt, from, to) {
+    this.time += dt
+    // Later gates count too. The ones before them are gone then.
+    for (let k = this.i; k < this.gates.length; k++) {
+      const off = this.pass(this.gates[k], from, to)
+      if (off === null) continue
+      while (this.i < k) this.marks[this.i++] = { hit: false, points: 0 }
+      const points = 100 + 5 * Math.round(10 * (1 - smooth(0.1, 1, off / this.gates[k].r)))
+      this.marks[k] = { hit: true, points, time: this.time }
+      this.points += points
+      this.i++
+      return (this.last = this.marks[k])
+    }
+    // Well past it and lower than it: there is no way back up.
+    const g = this.next
+    if (!g) return null
+    const past = (to.x - g.x) * g.nx + (to.z - g.z) * g.nz
+    if (past > 45 && to.y < g.y - 12) {
+      this.marks[this.i++] = { hit: false, points: 0 }
+      return (this.last = this.marks[this.i - 1])
+    }
+    return null
+  }
+  get clean() {
+    return this.marks.every((m) => m?.hit)
+  }
+  total(landing) {
+    return this.points + (landing?.points ?? 0) + (this.clean ? 200 : 0)
+  }
+  // What the marker points at.
+  goal() {
+    return this.next ?? { x: field.x, y: field.level + 6, z: field.z, r: rings.at(-1)[0], name: 'Landing target', land: true }
+  }
+}
+
+// A ring of light in the hole, a curtain inside it and a beam above, so the
+// next one can be found from a kilometre away.
+export function gateLights(scene) {
+  const flat = new T.PlaneGeometry(2, 2),
+    uniforms = { time: { value: 0 } }
+  const material = new T.ShaderMaterial({
+    uniforms,
+    transparent: true,
+    depthWrite: false,
+    side: T.DoubleSide,
+    blending: T.CustomBlending,
+    blendSrc: T.OneFactor,
+    blendDst: T.OneMinusSrcAlphaFactor,
+    vertexShader: `
+      attribute vec4 at;attribute vec4 how;varying vec2 q;varying vec4 h;varying float far;
+      void main(){
+        q=position.xy;h=how;
+        vec3 side=vec3(cos(how.x),0.,sin(how.x)),p=at.xyz+(side*q.x+vec3(0.,q.y,0.))*at.w*1.5;
+        far=distance(p,cameraPosition);
+        gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
+      }`,
+    fragmentShader: `
+      uniform float time;varying vec2 q;varying vec4 h;varying float far;
+      void main(){
+        // h: heading, brightness, how long since it was flown through, hue.
+        float r=length(q)*1.5,a=atan(q.y,q.x),e=max(.012,far*.0011);
+        float burst=h.z,ring=1.+burst*1.1;
+        float line=exp(-pow(abs(r-ring)/(.022+e+burst*.05),1.4)),glow=exp(-abs(r-ring)*(7.+4.*burst));
+        float dash=.62+.38*smoothstep(-.2,.3,sin(a*6.-time*2.6));
+        float veil=smoothstep(.2,1.,r)*step(r,1.)*(.10+.07*sin(r*18.-time*5.));
+        vec3 tint=mix(vec3(1.,.47,.10),vec3(.42,.76,1.),h.w);
+        float light=(line*1.5*dash+glow*.5+veil*(1.-burst))*h.y*(1.-burst)*(1.+.18*sin(time*4.4));
+        vec3 c=mix(tint,vec3(1.,.93,.8),clamp(line*dash,0.,1.)*.75);
+        gl_FragColor=vec4(c*light*1.5,clamp(light*.62,0.,.9));
+        #include <colorspace_fragment>
+      }`,
+  })
+  const beamMaterial = new T.ShaderMaterial({
+    uniforms,
+    transparent: true,
+    depthWrite: false,
+    side: T.DoubleSide,
+    blending: T.AdditiveBlending,
+    vertexShader: `
+      attribute vec4 at;attribute vec4 how;varying vec2 q;varying float bright;
+      void main(){
+        q=vec2(position.x,position.y*.5+.5);vec3 to=cameraPosition-at.xyz;float d=length(to.xz);
+        vec3 side=normalize(vec3(to.z,0.,-to.x));
+        // At least a few pixels wide, however far off.
+        float w=max(at.w*.16,d*.007);
+        bright=how.y*(1.-how.z)*(1.-how.w)*smoothstep(60.,220.,d);
+        gl_Position=projectionMatrix*viewMatrix*vec4(at.xyz+side*q.x*w+vec3(0.,at.w*1.05+q.y*260.,0.),1.);
+      }`,
+    fragmentShader: `
+      uniform float time;varying vec2 q;varying float bright;
+      void main(){float s=exp(-q.x*q.x*7.)*pow(1.-q.y,1.6)*(.8+.2*sin(q.y*40.-time*5.));
+        gl_FragColor=vec4(vec3(1.,.55,.18)*s*bright*.75,1.);
+        #include <colorspace_fragment>
+      }`,
+  })
+  const most = 12,
+    at = new T.InstancedBufferAttribute(new Float32Array(most * 4), 4),
+    how = new T.InstancedBufferAttribute(new Float32Array(most * 4), 4)
+  const meshes = [material, beamMaterial].map((m) => {
+    const g = new T.InstancedBufferGeometry()
+    g.setAttribute('position', flat.attributes.position)
+    g.setAttribute('uv', flat.attributes.uv)
+    g.setIndex(flat.index)
+    g.setAttribute('at', at)
+    g.setAttribute('how', how)
+    const mesh = new T.Mesh(g, m)
+    mesh.frustumCulled = false
+    mesh.renderOrder = 7
+    mesh.visible = false
+    scene.add(mesh)
+    return mesh
+  })
+  return (course, time) => {
+    for (const m of meshes) m.visible = !!course
+    if (!course) return
+    uniforms.time.value = time
+    course.gates.forEach((g, k) => {
+      const mark = course.marks[k],
+        burst = mark?.hit ? clamp((course.time - mark.time) / 0.7) : mark ? 1 : 0
+      at.setXYZW(k, g.x, g.y, g.z, g.r)
+      // Bright for the next one, blue and quiet for the one after.
+      const near = k === course.i || burst > 0 ? 1 : k === course.i + 1 ? 0.55 : 0.28
+      how.setXYZW(k, Math.atan2(g.nx, -g.nz), burst === 1 ? 0 : near, burst, near === 1 ? 0 : 1)
+    })
+    at.needsUpdate = how.needsUpdate = true
+    for (const m of meshes) m.geometry.instanceCount = course.gates.length
+  }
+}

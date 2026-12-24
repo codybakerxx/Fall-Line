@@ -49,6 +49,10 @@
           d="M2 11a10 9.5 0 0 1 20 0q-3.3-2.6-6.6 0-3.4-2.6-6.8 0-3.3-2.6-6.6 0l8.8 8M22 11l-8.8 8M8.6 11l2.2 8m4.6-8-2.2 8m-2.4 0h2.4v3h-2.4z"
         />
       </symbol>
+      <symbol id="ring" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" /><path d="M12 .8v4.4M12 18.8v4.4M.8 12h4.4M18.8 12h4.4" /></symbol>
+      <symbol id="hop" viewBox="0 0 24 24"><path stroke-width="2.4" d="M12 15V3.5M6.5 9 12 3.5 17.5 9M4 20.5h16" /></symbol>
+      <symbol id="spin" viewBox="0 0 24 24"><path stroke-width="2.2" d="M19.5 14.5A8 8 0 1 1 20 9.5M20.5 4v5.8h-5.8" /></symbol>
+      <symbol id="tumble" viewBox="0 0 24 24"><path d="M3 20.5h18M16.8 9.5a5.6 5.6 0 1 0 .3 4M17.8 5.6l-.8 4.2-4.1-1" /></symbol>
       <symbol id="expand" viewBox="0 0 24 24">
         <path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5" />
       </symbol>
@@ -74,6 +78,9 @@
             <button class="choose blur" id="choose">
               <svg><use href="#mountain" /></svg><span id="current">Storegg</span
               ><span class="chev"></span>
+            </button>
+            <button class="choose blur" id="race">
+              <svg><use href="#ring" /></svg><span>Checkpoint run</span>
             </button>
           </div>
         </div>
@@ -111,19 +118,30 @@
         <div id="hint"></div>
         <div id="thread"><strong></strong><small></small></div>
         <div id="course"><i></i><span>Landing field</span></div>
+        <div id="beacon" hidden><i></i><strong></strong><small></small></div>
+        <div id="tally" hidden><strong></strong><small></small></div>
         <div class="touch">
           <div id="stick"><i></i></div>
           <button id="stunt" hidden class="blur" aria-label="Hold for stunts">Stunt</button>
           <button id="ride" hidden class="blur">Ride</button>
+          <button id="dive" hidden class="blur round">
+            <svg class="brand"><use href="#wings" /></svg>Dive
+          </button>
+          <button id="roll" hidden class="blur round">
+            <svg><use href="#tumble" /></svg>Roll
+          </button>
           <button id="jump" class="hot">
-            <svg class="brand"><use href="#wings" /></svg><strong>Jump</strong>
+            <svg><use href="#hop" /></svg><strong>Jump</strong>
           </button>
         </div>
         <div id="help"></div>
       </section>
-      <button id="skip" hidden class="blur">
-        <svg><use href="#reset"></use></svg>Try again
-      </button>
+      <div id="after" hidden>
+        <button id="results" class="blur">Results</button>
+        <button id="skip" class="blur">
+          <svg><use href="#reset"></use></svg>Try again
+        </button>
+      </div>
       <section id="replay" hidden aria-label="Flight replay">
         <div class="hudHead"><i></i><span id="replayTitle">Replay</span></div>
         <button class="blur" id="finishReplay" aria-label="Exit replay">

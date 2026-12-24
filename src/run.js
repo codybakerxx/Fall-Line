@@ -1,4 +1,4 @@
-import { launch, stepFlight, bodyPitch, bodyRoll } from './flight.js'
+import { launch, stepFlight, bodyPitch, bodyRoll, carry } from './flight.js'
 import { clamp, mix, starts, smooth } from './world.js'
 import { score } from './target.js'
 
@@ -16,6 +16,9 @@ export const curve = (points) => (v) => {
 const pushed = curve([[0, 0], [0.12, 0.7], [0.5, 1.7], [0.94, 4.2]])
 export const JOG = 3.6,
   SPRINT = 7.6
+// A springier jump than a person has: a metre and a half up, nearly a second.
+const SPRING = 6.1,
+  PULL = 13
 // One full stride (two steps) covers more ground the faster you go. The legs
 // are posed from the same curve, which is what keeps the feet from sliding.
 export const strideLength = curve([
@@ -27,6 +30,9 @@ export class Run {
     this.world = world
     this.blocked = blocked
     this.thread = thread
+    // Floors, stairs and platforms: the highest one under (x, z) that is not
+    // above `y`. Set by main.js.
+    this.deck = () => -Infinity
     this.reset(0)
   }
   reset(index = this.index, preview = false) {
@@ -51,6 +57,15 @@ export class Run {
       flop: null,
       touch: null,
       landing: null,
+      leap: null,
+      tumble: null,
+      // Extra height and reach of the body over the walking position, how far
+      // he is curled up, how much of the jump is in his limbs, bent knees.
+      lift: 0,
+      nudge: 0,
+      curl: 0,
+      spring: 0,
+      squash: null,
       roaming: foot,
       mode: 'walk',
       f: null,
@@ -67,13 +82,13 @@ export class Run {
       pitchRate: 0,
       rollRate: 0,
     })
-    this.y = this.floor(x, this.z) + 0.96
+    this.y = this.under(x, this.z, Infinity) + 0.96
     this.probe()
   }
   // Step out somewhere else on foot, such as the next lift station.
   moveTo({ x, z, yaw }) {
-    Object.assign(this, { x, z, yaw, rig: yaw, yawRate: 0, speed: 0, walk: 0, pace: 0 })
-    this.y = this.floor(x, z) + 0.96
+    Object.assign(this, { x, z, yaw, rig: yaw, yawRate: 0, speed: 0, walk: 0, pace: 0, mode: 'walk', leap: null, tumble: null })
+    this.y = this.under(x, z, Infinity) + 0.96
     this.probe()
   }
   explore() {
@@ -85,7 +100,7 @@ export class Run {
   }
   afoot() {
     this.mode = 'walk'
-    this.touch = null
+    this.touch = this.leap = this.tumble = null
     this.speed = this.walk = this.pace = this.max = this.distance = 0
     this.threaded = []
     this.f = null
@@ -98,6 +113,14 @@ export class Run {
   }
   floor(x, z) {
     return Math.max(0, this.world.height(x, z))
+  }
+  // What he would stand on there, if his boots are no higher than `feet`.
+  under(x, z, feet) {
+    return Math.max(this.floor(x, z), this.deck(x, z, feet))
+  }
+  // Walking, or in the middle of a jump or a roll.
+  get onFoot() {
+    return this.mode === 'walk' || this.mode === 'hop' || this.mode === 'tumble'
   }
   get clearance() {
     return Math.max(0, this.y - this.floor(this.x, this.z) - 0.96)
@@ -116,14 +139,16 @@ export class Run {
       }
     }
   }
-  // You can always jump. With air ahead it is a launch. On level ground the
+  // Arms out and dive. With air ahead it is a launch. On level ground the
   // same leap runs out of sky, and step() below turns it into a belly flop.
   action() {
-    if (this.mode === 'walk') {
+    if (this.mode === 'hop') return this.takeWing()
+    if (this.mode === 'walk' || (this.mode === 'tumble' && this.tumble.age > 0.4)) {
       const pace = Math.max(0, this.speed)
       this.roaming = this.exploring
       this.mode = 'air'
       this.exploring = false
+      this.tumble = null
       this.f = launch(this.ready ? 8 + pace * 0.45 : 3.1 + pace * 0.9)
       this.f.yaw = this.yaw
       this.hop = !this.ready
@@ -139,9 +164,81 @@ export class Run {
     }
     return false
   }
+  // Up and forward with whatever speed he has. Off an edge he pushes harder.
+  jump() {
+    if (this.mode !== 'walk' && !(this.mode === 'tumble' && this.tumble.age > 0.5)) return false
+    if (this.ready) this.speed = 8 + this.speed * 0.45
+    this.airborne(SPRING)
+    return true
+  }
+  airborne(vy) {
+    this.mode = 'hop'
+    this.tumble = this.squash = null
+    this.leap = { age: 0, vy, top: this.y, loop: 0, roll: 0, spin: null, flips: 0, stride: this.walk, side: this.cycle % 1 < 0.5 ? 0 : 1 }
+  }
+  // How long until his boots are down again.
+  hangtime() {
+    const { vy } = this.leap,
+      h = Math.max(0, this.y - 0.96 - this.under(this.x, this.z, this.y - 0.5))
+    return (vy + Math.sqrt(vy * vy + 2 * PULL * h)) / PULL
+  }
+  // Over he goes, the way the stick points: forwards unless told otherwise.
+  flip(x = 0, y = 0) {
+    const l = this.leap
+    if (this.mode !== 'hop' || l.spin) return false
+    const left = this.hangtime()
+    if (left < 0.34) return false
+    const a = Math.hypot(x, y) > 0.25 ? this.rig + Math.atan2(x, y) - this.yaw : 0,
+      side = Math.sin(a)
+    const axis = Math.abs(side) > 0.72 ? 'roll' : 'loop',
+      dir = axis === 'roll' ? Math.sign(side) : Math.cos(a) < -0.2 ? 1 : -1
+    l[axis] = 0
+    l.spin = { axis, dir, age: 0, time: clamp(left * 0.86, 0.44, 0.78) }
+    l.flips++
+    return true
+  }
+  // Head down, over the shoulder and straight back into the run.
+  roll() {
+    if (this.mode === 'hop') {
+      // Asked for in the air: he rolls out of the landing.
+      this.leap.roll_ = true
+      return true
+    }
+    if (this.mode !== 'walk') return false
+    this.duck()
+    return true
+  }
+  duck() {
+    this.mode = 'tumble'
+    this.leap = this.squash = null
+    this.speed = clamp(this.speed, 4.2, SPRINT)
+    this.tumble = { age: 0, time: 1.02 - 0.028 * this.speed, loop: 0 }
+  }
+  // Out of a jump and into the wings, still turning if he was.
+  takeWing() {
+    const l = this.leap
+    this.roaming = this.exploring
+    this.exploring = false
+    this.mode = 'air'
+    this.hop = !this.ready && this.y - 0.96 - this.under(this.x, this.z, this.y - 0.5) < 5
+    const f = (this.f = launch(this.speed))
+    Object.assign(f, { vy: l.vy, yaw: this.yaw, curl: this.curl, spring: this.spring })
+    if (l.spin) {
+      const { axis, dir, age, time } = l.spin,
+        u = age / time
+      carry(f, axis, l[axis], (dir * TURN * 6 * u * (1 - u)) / time, dir * TURN, (time - age) * 1.1)
+    }
+    this.leap = null
+    this.exitStride = this.exitPace = 0
+    return true
+  }
   step(dt, { turn = 0, forward = 0, run = false, brake = false, stunt = false, analog = false } = {}) {
     if (this.mode === 'walk') {
       this.stroll(dt, turn, forward, run, analog)
+    } else if (this.mode === 'hop') {
+      this.soar(dt, turn, forward)
+    } else if (this.mode === 'tumble') {
+      this.rollOn(dt, turn, forward)
     } else if (this.mode === 'flop') {
       this.slide(dt)
     } else if (this.mode === 'landed') {
@@ -174,8 +271,13 @@ export class Run {
       this.speed = Math.hypot(f.vy, f.speed)
       this.distance += f.speed * dt
       this.max = Math.max(this.max, this.speed * 3.6)
+      // Curled up for a flip, and the last of a jump leaving his legs.
+      this.curl = f.curl
+      this.spring = f.spring *= Math.exp(-dt * 3.4)
+      this.lift *= Math.exp(-dt * 8)
+      this.nudge *= Math.exp(-dt * 8)
       const h = this.world.height(this.x, this.z)
-      const surface = Math.max(h, 0)
+      const surface = this.under(this.x, this.z, this.y - 0.25)
       const feet = 0.96 - 0.58 * f.flight
       if (this.blocked(this.x, this.y, this.z)) {
         // A jump into a wall just drops you at the foot of it.
@@ -212,12 +314,12 @@ export class Run {
           Math.abs(f.bank) < 0.72 &&
           sink < 6.9 &&
           f.speed < 18 &&
-          h > 0 &&
+          surface > 0 &&
           slope < 0.86
-        if (!safe && h > 0 && this.gentle(slope)) return this.belly()
+        if (!safe && surface > 0 && this.gentle(slope)) return this.belly()
         if (safe) return this.touchdown(Math.max(0, sink))
         this.crash(
-          h <= 0
+          surface <= 0
             ? 'Water landing'
             : slope >= 0.86
               ? 'Hit the mountainside'
@@ -245,12 +347,13 @@ export class Run {
       fall: 0,
       pull: 0,
       stow: 0,
-      // On the target the flight is over. Hold there until he is sent on.
+      // On the target the flight is over: the points come once he has packed.
       wait: points > 0,
     }
     this.speed = f.speed
-    this.y = this.floor(this.x, this.z) + 0.96
+    this.y = this.under(this.x, this.z, this.y) + 0.96
     this.contactY = null
+    this.curl = this.spring = this.lift = this.nudge = 0
     this.cycle = Math.ceil(this.cycle)
     this.walk = 1
     this.pace = f.speed
@@ -269,14 +372,14 @@ export class Run {
     this.stride(dt)
     this.rig += wrap(this.yaw - this.rig) * (1 - Math.exp(-dt * 2.5))
     if (this.speed < 5) t.fall = Math.min(1, t.fall + dt / 1.6)
-    if (t.fall < 1 || this.speed > 0 || t.wait) return
+    if (t.fall < 1 || this.speed > 0) return
     if (t.pull < 1) t.pull = Math.min(1, t.pull + brisk / 4.4)
     else if (t.stow < 1) t.stow = Math.min(1, t.stow + brisk / 1.7)
-    else this.afoot()
+    else if (!t.wait) this.afoot()
   }
-  // On his feet with the canopy on the ground, and nothing more to come.
+  // Everything is back on his shoulders, and nothing more to come.
   get over() {
-    return this.mode === 'landed' && this.touch.wait && this.touch.fall === 1 && this.speed === 0
+    return this.mode === 'landed' && this.touch.wait && this.touch.stow === 1
   }
   // The stick points where to go, measured from the camera: up is where it
   // looks. main.js hands over any free look the moment he starts to move.
@@ -302,16 +405,7 @@ export class Run {
       this.idle += dt
     }
     this.yaw += this.yawRate * dt
-    // The camera swings round behind you while you steer to a side, and after a
-    // moment once you stand still. Straight ahead it is behind you already, and
-    // running towards it must not spin it.
-    const lag = wrap(this.yaw - this.rig)
-    const aside = push > 0.02 ? Math.abs(x) / Math.hypot(x, y) : 0
-    const swing =
-      push > 0.02
-        ? 1.15 * aside * (1 - smooth(1.9, 2.8, Math.abs(lag)))
-        : 1.7 * smooth(0.7, 1.9, this.idle)
-    this.rig += lag * (1 - Math.exp(-dt * swing))
+    this.swing(dt, x, y, push)
     const gap = pace - this.speed
     this.speed += clamp(gap * 7, -15, 8.5) * dt
     if (pace === 0 && this.speed < 0.06) this.speed = 0
@@ -319,7 +413,147 @@ export class Run {
     this.walk += (clamp(this.speed / 1.3) - this.walk) * (1 - Math.exp(-dt * 11))
     this.pace += (this.speed - this.pace) * (1 - Math.exp(-dt * 12))
     this.stride(dt)
+    this.settle(dt)
     this.probe()
+  }
+  // The camera swings round behind you while you steer to a side, and after a
+  // moment once you stand still. Straight ahead it is behind you already, and
+  // running towards it must not spin it.
+  swing(dt, x, y, push) {
+    const lag = wrap(this.yaw - this.rig)
+    const aside = push > 0.02 ? Math.abs(x) / Math.hypot(x, y) : 0
+    const swing =
+      push > 0.02
+        ? 1.15 * aside * (1 - smooth(1.9, 2.8, Math.abs(lag)))
+        : 1.7 * smooth(0.7, 1.9, this.idle)
+    this.rig += lag * (1 - Math.exp(-dt * swing))
+  }
+  // What a jump, a roll or a step up leaves behind fades out of his body.
+  settle(dt) {
+    this.curl *= Math.exp(-dt * 13)
+    this.spring *= Math.exp(-dt * 15)
+    this.lift *= Math.exp(-dt * 13)
+    this.nudge *= Math.exp(-dt * 13)
+    if (this.squash && (this.squash.age += dt) > 0.6) this.squash = null
+  }
+  // A little say over where a jump goes.
+  drift(dt, x, y, grip) {
+    const push = Math.min(1, Math.hypot(x, y))
+    this.push = push
+    if (push > 0.1) {
+      this.yawRate += (clamp(wrap(this.rig + Math.atan2(x, y) - this.yaw) * 5, -grip, grip) - this.yawRate) * (1 - Math.exp(-dt * 7))
+      this.idle = 0
+    } else {
+      this.yawRate *= Math.exp(-dt * 6)
+      this.idle += dt
+    }
+    this.yaw += this.yawRate * dt
+    this.swing(dt, x, y, push)
+    return push
+  }
+  soar(dt, x, y) {
+    const l = this.leap
+    l.age += dt
+    // Holding on to a flip in mid-air must not turn him round, so the way he
+    // faces only follows a stick that points roughly ahead.
+    const ahead = Math.hypot(x, y) > 0.1 && Math.cos(this.rig + Math.atan2(x, y) - this.yaw) > 0.25
+    const push = this.drift(dt, ahead ? x : 0, ahead ? y : 0, 1.5)
+    this.speed += clamp((ahead ? Math.max(this.speed, 3.2 * push) : this.speed * (push > 0.3 ? 0.4 : 1)) - this.speed, -4 * dt, 5 * dt)
+    l.vy -= PULL * dt
+    const nx = this.x + Math.sin(this.yaw) * this.speed * dt,
+      nz = this.z - Math.cos(this.yaw) * this.speed * dt
+    if (this.blocked(nx, this.y, nz) || this.under(nx, nz, this.y - 0.5) > this.y - 0.96 + 0.4) this.speed = 0
+    else {
+      this.x = nx
+      this.z = nz
+    }
+    const head = this.y + 0.75 + l.vy * dt
+    if (l.vy > 0 && this.blocked(this.x, head, this.z)) l.vy = 0
+    this.y += l.vy * dt
+    let tight = 0
+    if (l.spin) {
+      const s = l.spin
+      s.age = Math.min(s.time, s.age + dt)
+      const u = s.age / s.time
+      l[s.axis] = s.dir * TURN * smooth(0, 1, u)
+      tight = u < 0.74 ? 1 : 0
+      if (u >= 1) {
+        l[s.axis] = 0
+        l.spin = null
+      }
+    }
+    this.curl += (tight - this.curl) * (1 - Math.exp(-dt * (tight ? 15 : 12)))
+    this.spring += (1 - this.spring) * (1 - Math.exp(-dt * 16))
+    this.walk *= Math.exp(-dt * 10)
+    this.pace = this.speed
+    this.carryBody(l.loop)
+    this.probe()
+    const ground = this.under(this.x, this.z, this.y - 0.5)
+    if (this.y - 0.96 <= ground && l.vy <= 0) this.alight(ground)
+    // Nothing under his boots any more: the jump is a flight.
+    else if (l.vy < -3 && l.top - this.y > 1.4 && this.y - 0.96 - ground > 8) this.takeWing()
+  }
+  // A curled body turns about its middle, which is above the hips.
+  carryBody(angle) {
+    this.lift = 0.17 * this.curl * (1 - Math.cos(angle))
+    this.nudge = 0.17 * this.curl * Math.sin(angle)
+  }
+  alight(ground) {
+    const l = this.leap,
+      sink = -l.vy,
+      s = l.spin,
+      left = s ? TURN * (1 - smooth(0, 1, s.age / s.time)) : 0
+    this.y = ground + 0.96
+    this.leap = null
+    if (left > 1.05 || sink > 14.5) {
+      // Not all the way round. That is going to sting.
+      this.f = Object.assign(launch(this.speed), { vy: -sink, pitch: s?.axis === 'loop' ? -s.dir * left : 0, curl: 0 })
+      this.curl = this.spring = 0
+      this.belly()
+      return
+    }
+    if (l.roll_ || sink > 10.5) {
+      this.duck()
+      return
+    }
+    this.mode = 'walk'
+    this.squash = { age: 0, sink }
+    this.cycle = Math.ceil(this.cycle * 2) / 2
+    this.pace = this.speed
+    this.walk = clamp(this.speed / 1.3)
+    this.idle = 0
+    this.landedFlips = l.flips
+  }
+  rollOn(dt, x, y) {
+    const t = this.tumble
+    t.age += dt
+    const u = Math.min(1, t.age / t.time)
+    this.drift(dt, x, y, 1.6)
+    const before = this.y
+    this.advance(dt)
+    t.loop = -TURN * smooth(0.05, 0.95, u)
+    this.curl = smooth(0, 0.17, u) * (1 - smooth(0.8, 1, u))
+    this.spring = 0
+    const down = smooth(0, 0.16, u) * (1 - smooth(0.82, 1, u))
+    this.lift = down * (0.45 - 0.16 * Math.cos(t.loop) - 0.96)
+    this.nudge = down * 0.16 * Math.sin(t.loop)
+    this.walk = smooth(0.8, 1, u) * clamp(this.speed / 1.3)
+    this.pace = this.speed
+    this.stride(dt)
+    this.probe()
+    if (this.y < before - 0.9) {
+      // Rolled off something.
+      const loop = t.loop
+      this.y = before
+      this.airborne(-0.5)
+      this.leap.loop = loop
+      this.leap.spin = { axis: 'loop', dir: -1, age: 0.55 * u, time: 0.55 }
+      return
+    }
+    if (u < 1) return
+    this.mode = 'walk'
+    this.tumble = null
+    this.idle = 0
   }
   // Take the step, or slide along whatever is in the way.
   advance(dt) {
@@ -327,9 +561,21 @@ export class Run {
       const d = this.speed * keep * dt
       const x = this.x + Math.sin(this.yaw + bend) * d,
         z = this.z - Math.cos(this.yaw + bend) * d
-      const h = this.world.height(x, z),
-        y = h + 0.96
-      if (Math.abs(y - this.y) > 0.0005 + d * 1.1 || h <= 0 || this.blocked(x, y, z)) continue
+      const h = this.under(x, z, this.y - 0.96 + 0.42),
+        y = h + 0.96,
+        built = this.deck(x, z, h + 0.01) >= h - 1e-6 || this.deck(this.x, this.z, this.y - 0.95) >= this.y - 0.961
+      // Ground may slope, a floor may be a step up or down.
+      const reach = built ? 0.43 : 0.0005 + d * 1.1
+      if (y - this.y > reach || h <= 0 || this.blocked(x, y, z)) continue
+      if (this.y - y > reach) {
+        if (!built || this.y - y > 4 || this.blocked(x, this.y, z)) continue
+        // Off the end of a platform.
+        this.x = x
+        this.z = z
+        this.airborne(-0.2)
+        return
+      }
+      if (built) this.lift += this.y - y
       this.x = x
       this.z = z
       this.y = y
@@ -349,10 +595,10 @@ export class Run {
   belly() {
     const f = this.f
     this.mode = 'flop'
-    this.flop = { age: 0, time: f.time, still: 0, rise: 0, flight: f.flight, spread: f.spread, hit: Math.hypot(f.vy, f.speed * 0.4), pitch: f.pitch, bank: f.bank, drop: this.y - this.floor(this.x, this.z) }
+    this.flop = { age: 0, time: f.time, still: 0, rise: 0, flight: f.flight, spread: f.spread, hit: Math.hypot(f.vy, f.speed * 0.4), pitch: f.pitch, bank: f.bank, drop: this.y - this.under(this.x, this.z, this.y) }
     this.speed = f.speed * 0.82
-    this.walk = this.pace = 0
-    this.y = this.floor(this.x, this.z) + 0.96
+    this.walk = this.pace = this.lift = this.nudge = this.curl = this.spring = 0
+    this.y = this.under(this.x, this.z, this.y) + 0.96
     this.contactY = null
     this.f = null
   }
@@ -362,14 +608,15 @@ export class Run {
     p.age += dt
     const dx = Math.sin(this.yaw),
       dz = -Math.cos(this.yaw)
-    const at = this.floor(this.x, this.z)
-    const fall = (at - this.floor(this.x + dx * 0.7, this.z + dz * 0.7)) / 0.7
+    const boots = this.y - 0.96 + 0.3
+    const at = this.under(this.x, this.z, boots)
+    const fall = (at - this.under(this.x + dx * 0.7, this.z + dz * 0.7, boots)) / 0.7
     const downhill = clamp(fall, -1.4, 1.4) / Math.hypot(1, fall)
     if (!p.rise) {
       this.speed = Math.max(0, Math.min(11, this.speed + 9.81 * (downhill - 0.62) * dt))
       const x = this.x + dx * this.speed * dt,
         z = this.z + dz * this.speed * dt,
-        h = this.world.height(x, z)
+        h = this.under(x, z, boots)
       if (h <= 0 || this.blocked(x, h + 0.5, z)) this.speed = 0
       else {
         this.x = x

@@ -14,9 +14,11 @@ The other three starts are ready in the menu: **Ridge hut**, **Lift station** an
 
 - **Thread the arches.** Thirteen rock formations have a hole you can fly through, from wide to tight. The game counts them, and the results show how many you made. The [route guide](docs/routes.md) has a line that links six.
 - **Pull up.** After a long tuck, pull back and bank at the same time. The display switches from glide ratio to **m/s climb**. The results show **Biggest climb**.
-- **Stunts.** Hold the stunt modifier and push a direction for rolls, flips and the inverted dive.
+- **Checkpoint runs.** Hit glowing rings in the hardest gaps, one after another. The marker shows where the next one is and how far.
+- **Stunts.** Hold the stunt modifier and push a direction for rolls, flips and tornado dives. Keep holding to go round again, or move to another direction to chain tricks.
+- **Jump, flip, dive.** On foot, tap the big button three times: a jump, a flip and a dive off the edge in one go. Roll to stay low and keep your speed.
 - **Land on your feet.** Pull back just before the ground for a smooth landing. He runs it off, hauls in the canopy, packs it and walks on. Come in too fast, or turning hard, and it is a crash.
-- **Hit the target.** The rings by the village pay 100, 80, 60, 40, 20 and 10 points from the middle out. Landing on them ends the flight.
+- **Hit the target.** The rings by the village pay 100, 80, 60, 40, 20 and 10 points from the middle out. He packs the parachute, then the points come up.
 - **Walk around.** After landing, explore the village and the shore. Stand in a lift station to ride up to the next stop, and from the top one to Storegg.
 
 ## Controls
@@ -29,16 +31,18 @@ Use a mouse, a standard-layout gamepad or the touch controls. When using a contr
 | Sprint | Hold Shift | Push the stick all the way | Push the stick all the way |
 | Look around | Drag the scene | Right stick | Swipe the scene |
 | Center the view | F or double-click | Press right stick | Double-tap the scene |
-| Jump (anywhere), then deploy | Space | A | Jump, then Deploy |
+| Jump, flip in the air, dive, then deploy | Space | A | The big button |
+| Dive (anywhere) | X | Right trigger | Dive |
+| Roll | Q | B | Roll |
 | Ride the lift | E | X | Ride |
 | Bank | A/D | Left stick sideways | Stick sideways |
 | Tuck or pull up | W/S | Left stick up/down | Stick up/down |
-| Roll in suit or canopy | Shift + A/D | Bumper + left/right | Stunt + left/right |
-| Suit invert or recover | Shift + S | Bumper + down | Stunt + down |
-| Suit tornado dive | Hold Shift + W | Hold bumper + up | Hold Stunt + up |
+| Rolls in suit or canopy | Hold Shift + A/D | Hold bumper + left/right | Hold Stunt + left/right |
+| Front flips, backflips | Hold Shift + W/S | Hold bumper + up/down | Hold Stunt + up/down |
+| Suit tornado dive | Hold Shift + W + A/D | Hold bumper + an upper corner | Hold Stunt + an upper corner |
+| Suit onto the back, or recover | Shift + S + A/D | Bumper + a lower corner | Stunt + a lower corner |
+| Canopy corkscrew | Hold Shift + two directions | Hold bumper + a corner | Hold Stunt + a corner |
 | Canopy dive or flare | W/S | Left stick up/down | Stick up/down |
-| Canopy front flip | Shift + W | Bumper + up | Stunt + up |
-| Canopy backflip | Shift + S | Bumper + down | Stunt + down |
 | Switch perspective | C | Y | Camera button |
 | Pause | P or Esc | Start | Pause button |
 | Restart | R | Pause, then Restart | Pause, then Restart |
