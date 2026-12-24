@@ -1,6 +1,8 @@
+import { holes } from '../src/holes.js'
+
 // An automatic pilot for tests and pictures. It follows a list of waypoints,
 // keeps a cushion over the ground and lines up with holes in the rock.
-export const CENTRES = { twin: [-17.5, 11.5], grand: [1, 14], mid: [2.5, 9], eye: [-2, 8.4], gate: [0, 12], bridge: [0, -14], window: [-3, 16], delicate: [0, 9] }
+export const CENTRES = Object.fromEntries(Object.entries(holes).map(([k, [, x, y]]) => [k, [x, y]]))
 
 // formations: the table in stone.json. picks: arch numbers, or [x, z, height
 // above ground] for a free waypoint.

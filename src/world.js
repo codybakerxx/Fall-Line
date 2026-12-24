@@ -21,10 +21,10 @@ export const SUN = [0.6545, 0.6595, -0.3697]
 // anywhere on the ground, `air` ones that many metres above it. The first is
 // the main exit. Links and saved distances count on the order, so new ones go
 // at the end.
-// Landing fields: by the village, and on a river bar in the red country.
+// Landing fields: by the village, and on the beach under the red country.
 export const fields = [
   { x: 255, z: -4640, level: 13, name: 'Landing target' },
-  { x: 2885, z: -1905, level: 523.5, name: 'River bar target' },
+  { x: 3190, z: -4320, level: 6.5, name: 'Red beach target' },
 ]
 export const field = fields[0]
 // Which one a start leads to.
@@ -40,13 +40,15 @@ export const starts = [
   { name: 'Last cliff', route: 'Short and quick, close to the village', x: -569.2, z: -3783.2, yaw: 5.498, altitude: 726 },
   { name: 'East wall', route: 'Looks out over the red country', x: 1130.7, z: -1010.3, yaw: 0.524, altitude: 1816 },
   { name: 'Cloud drop', route: 'Out of a plane, 1,800 m over the summit', x: 0, z: 500, yaw: 0, air: 1800 },
-  { name: 'Red Rim', route: 'Half a kilometre sheer, then the canyon', x: 3168, z: 991.3, yaw: 0.262, altitude: 1950 },
-  { name: 'Canyon edge', route: 'Off the bench and down to the river', x: 3222.8, z: -1295.2, yaw: 5.76, altitude: 1000 },
-  { name: 'Butte top', route: 'A quick one. Open early', x: 3578.6, z: -2035.5, yaw: 5.76, altitude: 1081, short: true },
-  { name: 'River bar', route: 'By the water, under the canyon walls', x: 2905, z: -1800, yaw: -0.2, foot: true },
-  { name: 'Mesa flats', route: 'Desert floor between the buttes', x: 3480, z: -2260, yaw: 0.7, foot: true },
-  { name: 'The Choir', route: 'A crowd of hoodoos below the rim', x: 3600, z: 280, yaw: -1.57, foot: true },
+  { name: 'Red Rim', route: 'The highest cliff of all, 6 km down to the beach', x: 3124, z: 1124, yaw: 0.17, altitude: 2765 },
+  { name: 'Canyon edge', route: 'Off the wall into the narrows', x: 3324, z: -1270, yaw: -0.6, altitude: 1315 },
+  { name: 'Last wall', route: 'A quick one, straight down to the beach', x: 3224, z: -3614, yaw: -0.27, altitude: 477 },
+  { name: 'Red beach', route: 'On foot · sand, sea arches and the river mouth', x: 3150, z: -4250, yaw: 0, foot: true },
+  { name: 'Fern canyon', route: 'On foot · between the walls, by the falls', x: 2532, z: -1000, yaw: 0, foot: true },
+  { name: 'The Choir', route: 'On foot · a crowd of hoodoos below the rim', x: 3380, z: 420, yaw: -1.2, foot: true },
   { name: 'Red sky', route: 'Out of a plane, 1,500 m over the rim', x: 3130, z: 1250, yaw: 0, air: 1500 },
+  { name: 'The Needles', route: 'Down through the towers', x: 3828, z: -804, yaw: -0.27, altitude: 1684 },
+  { name: 'The Fins', route: 'On foot · long walls a wingspan or two apart', x: 3300, z: -2000, yaw: 0, foot: true },
 ]
 // The other faces of the same mountain. Not built yet.
 export const sections = [

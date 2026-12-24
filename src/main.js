@@ -298,7 +298,8 @@ function select() {
     kinds = [
     ['Cliffs to jump from', (s) => !s.foot && !s.air && !red(s)],
     ['On foot', (s) => s.foot && !red(s)],
-    ['Red Rim, the canyon country', (s) => !s.air && red(s)],
+    ['Red Rim, the canyon country', (s) => !s.air && !s.foot && red(s)],
+    ['Red Rim on foot', (s) => s.foot && red(s)],
     ['From the air', (s) => s.air],
   ]
   dialog(
@@ -377,7 +378,7 @@ function drawChart() {
   for (const o of sights[0].arches) chart.mark(node('arch', icon('ring')), o.x, o.z, 4200)
   for (const f of fields) chart.mark(node('goal', icon('ring') + '<b>Landing target</b>'), f.x, f.z)
   for (const [name, x, z] of resort.lift.stations.map((t, i) => [['Top station', '', 'Valley station'][i], t.x, t.z]).filter((q) => q[0])) chart.mark(node('name', name), x, z, 3000)
-  for (const [name, x, z] of [['The gorge', 300, -3250], ['Fjord', 700, -5500], ['Bike trails', -150, -2150], ['Red Rim', 3450, 1080], ['Mesa flats', 4150, -2750], ['The Choir', 3420, 120], ['The canyon', 2700, -2900]]) chart.mark(node('area', name), x, z, 7000)
+  for (const [name, x, z] of [['The gorge', 300, -3250], ['Fjord', 700, -5500], ['Bike trails', -150, -2150], ['Red Rim', 3560, 1150], ['The Needles', 4040, -560], ['The Choir', 3480, 480], ['The Narrows', 2960, -1850], ['Fern canyon', 2480, -1500], ['The Fins', 3380, -2380], ['Blue Fork', 4330, -2500]]) chart.mark(node('area', name), x, z, 7000)
   starts.forEach((s) => {
     const b = node('start ' + (s.air ? 'air' : s.foot ? 'foot' : 'cliff'), icon(s.air ? 'chute' : s.foot ? 'boot' : 'wings') + '<b>' + s.name + '</b>', 'button')
     b.onclick = () => chosen(s)
@@ -392,10 +393,11 @@ function drawChart() {
   // Roads, trails and the lift as lines that keep their width.
   const path = (points) => 'M' + points.map(([x, z]) => x.toFixed(0) + ' ' + z.toFixed(0)).join('L'),
     line = (cls, d) => '<path class="' + cls + '" d="' + d + '"/>',
-    { roads, trails, stream, river, buildings } = resort.places
+    { roads, trails, stream, river, creeks, buildings } = resort.places
   $('lines').innerHTML =
     line('stream', path(stream)) +
     line('stream', path(river)) +
+    creeks.map((c) => line('stream', path(c))).join('') +
     roads.map((q) => line('road', path(q))).join('') +
     trails.map((t) => line('trail', path(t.points))).join('') +
     line('rope', path(resort.lift.up.map((t) => [t.x, t.z]))) +
@@ -2083,9 +2085,10 @@ async function start() {
   sights.push(addWalls(scene, world, shadows, sights[0], tier))
   sights.push((resort = await addResort(scene, world, maps, shadows, read)))
   addStream(scene, world, resort.places.stream)
-  addStream(scene, world, resort.places.river, [0.02, 0.105, 0.1])
+  const red = [resort.places.river, ...resort.places.creeks]
+  addStream(scene, world, red, [0.02, 0.105, 0.1])
   sights.push(addTurf(scene, world, maps, shadows))
-  sights.push(addDesert(scene, world, maps, shadows, resort.places.river))
+  sights.push(addDesert(scene, world, maps, shadows, red.flat()))
   sights.push(await addForest(scene, world, maps, shadows, read))
   await next()
   $('progress').textContent = 'Preparing the exit'

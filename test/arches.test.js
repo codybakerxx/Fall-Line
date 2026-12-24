@@ -49,7 +49,7 @@ function thread(o, back, slope, lift) {
 }
 
 test('every hole in the rock can be flown through and out the other side', () => {
-  assert.equal(stone.arches.length, 20)
+  assert.ok(stone.arches.length > 70)
   const shut = []
   for (const o of stone.arches) {
     let why = 'not tried'

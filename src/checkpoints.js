@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { clamp, fields, smooth, starts } from './world.js'
 import { rings } from './target.js'
+import { holes } from './holes.js'
 
 // Checkpoint runs. A gate hangs in a hole in the rock, named by its number in
 // docs/routes.md, or in the open: [x, z, metres above ground, heading, radius,
@@ -41,9 +42,6 @@ export const courses = [
     ],
   },
 ]
-// Middle of each opening in its own shape's metres: across, up.
-const middle = { twin: [-17.5, 11.5], grand: [1, 14], mid: [2.5, 9], eye: [-2, 8.4], gate: [0, 12], bridge: [0, -14], window: [-3, 16], delicate: [0, 9] }
-
 // Where a gate hangs and how wide it may be: as wide as the rock lets it.
 export function hang(pick, arches, solid, height) {
   if (Array.isArray(pick)) {
@@ -51,7 +49,7 @@ export function hang(pick, arches, solid, height) {
     return { x, y: height(x, z) + up, z, nx: Math.sin(yaw), nz: -Math.cos(yaw), r, name }
   }
   const o = arches[pick],
-    [across, up] = middle[o.shape.name],
+    [, across, up] = holes[o.shape.name],
     side = across * o.flip * o.scale
   const g = {
     x: o.x + Math.cos(o.yaw) * side,

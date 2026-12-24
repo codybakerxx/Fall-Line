@@ -285,7 +285,7 @@ export function addGround(scene, renderer, world, maps, shadows) {
       vec3 n=normalize(vec3(-s.x,1.,-s.y)),flatN=n;
       vec3 base=here?texture2D(ground,st).rgb:texture2D(farGround,st/5.+.4).rgb;
       vec3 site=siteLight(P.xz);float red=redAt(P.xz);
-      vec4 mask=here?texture2D(cover,st):vec4(smoothstep(.62,1.05,length(s)),0.,0.,0.);
+      vec4 mask=here?texture2D(cover,st):vec4(smoothstep(.62,1.05,length(s)),0.,0.,smoothstep(.40,.56,texture2D(farGround,st/5.+.4).g/max(texture2D(farGround,st/5.+.4).r,.01)));
       if(!here){
         float crown=texture2D(drift,P.xz/173.).a-.5,tip=texture2D(drift,P.xz/61.).b-.5,woods=smoothstep(.40,.60,site.z+(texture2D(drift,P.xz/710.).a-.5)*.7+crown*.5+tip*.35);
         base=mix(base,vec3(.030,.043,.021)*(1.+1.5*crown+1.3*tip),woods);
@@ -315,7 +315,7 @@ export function addGround(scene, renderer, world, maps, shadows) {
         float bright=clamp(dot(base,vec3(.3,.59,.11))/.13,.6,1.5);
         base=mix(base,mix(vec3(.112,.118,.046),vec3(.172,.163,.148),scree)*mix(1.,bright,.35),smoothstep(.1,.5,rim)*.85*(1.-rock)*(1.-snow)*(1.-wood)*(1.-red));
       }
-      float turf=1.-max(max(rock,scree),max(snow,wood)),sand=turf*red;turf-=sand;
+      float turf=1.-max(max(rock,scree),max(snow,wood)),sand=turf*red*(1.-smoothstep(.32,.58,mask.a+grain*.35*fine));turf-=sand;
       base*=1.+.75*wood*(1.-smoothstep(120.,420.,dist));
       if(rock>.01){
         vec3 m=n;vec3 c=stone(P,m,dist,cavity);
@@ -326,8 +326,8 @@ export function addGround(scene, renderer, world, maps, shadows) {
         base=mix(base,mix(textureLod(ground,st,3.).rgb*.35+strata(P,flatN)*.65,strata(P,flatN),smoothstep(.75,.5,flatN.y)),rock*smoothstep(.93,.78,flatN.y)*(here?1.:0.));
         tint=mix(tint,c,rock);n=normalize(mix(n,m,rock));
         // Grass holds on where a bed leaves a ledge, below the bare summits.
-        float bed=P.y+.34*P.x+.15*P.z+26.*(texture2D(drift,P.xz/610.).r-.5),shelf=smoothstep(.62,.95,sin(bed/6.7)*.5+.5+grain*.55)*smoothstep(.30,.55,flatN.y)*(1.-smoothstep(1650.,2100.,P.y))*smoothstep(.40,.62,texture2D(drift,P.xz/137.).b)*(1.-red);
-        base=mix(base,vec3(.074,.092,.034)*(1.+grain),shelf*rock*.85);n=normalize(mix(n,vec3(0.,1.,0.),shelf*rock*.35));ao=mix(ao,.52+.85*cavity,rock);rough=mix(rough,.72,rock);
+        float bed=P.y+(.34*P.x+.15*P.z)*(1.-red)+26.*(texture2D(drift,P.xz/610.).r-.5),shelf=smoothstep(.62,.95,sin(bed/6.7)*.5+.5+grain*.55)*smoothstep(.30,.55,flatN.y)*(1.-smoothstep(1650.,2100.,P.y)*(1.-red))*smoothstep(.40,.62,texture2D(drift,P.xz/137.).b);
+        base=mix(base,vec3(.074,.092,.034)*(1.+grain),shelf*rock*mix(.85,.62,red));n=normalize(mix(n,vec3(0.,1.,0.),shelf*rock*.35));ao=mix(ao,.52+.85*cavity,rock);rough=mix(rough,.72,rock);
       }
       if(rock<.99&&dist<1500.){
         float f=1.-smoothstep(700.,1500.,dist),z=1.-smoothstep(30.,140.,dist);
@@ -369,7 +369,7 @@ export function addGround(scene, renderer, world, maps, shadows) {
       if(here){
         float a=texture2D(drift,P.xz/47.).a-.5,b=texture2D(drift,P.xz/13.).b-.5,h=texture2D(drift,P.xz/260.).g-.5,open=max(turf,scree);
         vec3 dry=vec3(1.20,1.02,.80),lush=vec3(.78,.94,.78);
-        base*=mix(vec3(1.),mix(lush,dry,smoothstep(-.25,.25,a+h*.8+b*.4))*(1.+.42*b+.26*a),open*.85*(1.-red));base*=1.+red*(.20*b+.16*a);
+        base*=mix(vec3(1.),mix(lush,dry,smoothstep(-.25,.25,a+h*.8+b*.4))*(1.+.42*b+.26*a),open*.85*(1.-red*(1.-turf)));base*=1.+red*(1.-turf)*(.20*b+.16*a);
         base=mix(base,vec3(dot(base,vec3(.3,.59,.11))),turf*.14);
         base=mix(base,min(base,vec3(.60,.63,.68)),snow);
         float hang=smoothstep(.34,.52,length(s))*(1.-smoothstep(.80,1.0,length(s)));

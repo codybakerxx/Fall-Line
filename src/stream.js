@@ -84,9 +84,16 @@ export function planStream(points, world) {
   return { p, skin, lie, index, falls }
 }
 // `tint` is the colour of deep water: the red country's is full of lime.
-export function addStream(scene, world, points, tint = [0.012, 0.044, 0.042]) {
-  const plan = planStream(points, world),
+// `courses` is one path, or a list of them that share a mesh.
+export function addStream(scene, world, courses, tint = [0.012, 0.044, 0.042]) {
+  const plan = { p: [], skin: [], lie: [], index: [], falls: [] },
     g = new T.BufferGeometry()
+  for (const points of courses[0]?.[0]?.length ? courses : [courses]) {
+    const one = planStream(points, world),
+      first = plan.p.length / 3
+    for (const k of ['p', 'skin', 'lie', 'falls']) for (const v of one[k]) plan[k].push(v)
+    for (const i of one.index) plan.index.push(i + first)
+  }
   g.setAttribute('position', new T.Float32BufferAttribute(plan.p, 3))
   g.setAttribute('skin', new T.Float32BufferAttribute(plan.skin, 4))
   g.setAttribute('lie', new T.Float32BufferAttribute(plan.lie, 3))
@@ -109,7 +116,7 @@ export function addStream(scene, world, points, tint = [0.012, 0.044, 0.042]) {
         float t=S.y-airTime,u=S.x*S.w,steep=min(S.z,1.),fall=smoothstep(.8,1.5,S.z);
         // Riffles: slow pools with a dark, clear skin, and white where it breaks.
         float a=texture2D(drift,vec2(u/4.3,t*.17)).a,b=texture2D(drift,vec2(u/1.7+.3,t*.43)).b,c=texture2D(drift,vec2(u/13.,t*.06)).g,k=texture2D(drift,vec2(u/.8,t*.9)).a;
-        float rough=smoothstep(.06,.55,steep+(c-.5)*.55);
+        float rough=smoothstep(.05,.40,steep+(c-.5)*.45);
         float foam=smoothstep(.92-.50*rough,1.10-.34*rough,a*.55+b*.40+k*.30)*smoothstep(.02,.4,rough);
         // Falling water: ropes that stretch, tear into clumps and drift apart.
         float rope=texture2D(drift,vec2(u*.42+.17,t*.10)).a,strand=texture2D(drift,vec2(u*1.35,t*.21+.4)).b,clump=texture2D(drift,vec2(u*.25+.6,t*.62)).g,spit=texture2D(drift,vec2(u*2.9,t*1.3)).a;

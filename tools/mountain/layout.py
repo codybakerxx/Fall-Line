@@ -105,11 +105,17 @@ def redland(x, z):
     edge = 2070 + 120 * np.sin(z / 610 + .8) + 55 * np.sin(z / 233)
     return ss(-130, 130, x - edge) * ss(-5000, -4760, z) * (1 - ss(2500, 3600, z + .25 * (x - 5000))) * (1 - ss(8200, 9800, x + 300 * np.sin(z / 900)))
 
-# Rocks of the red country: shape, x, z, heading of the way through, scale, sink.
-# `river` ones stand over the water, by z.
-red_arches = [('window', 3190, -430, 3.14, 1.0), ('delicate', 3170, -1090, 3.3, 1.25), ('window', 3770, -2870, 3.6, .9), ('delicate', 3420, -2030, 2.6, 1.3)]
-red_river = [('window', -1480, .92, 5), ('bridge', -905, 1.85, 0), ('bridge', -3120, 1.8, 0)]
-red_rocks = [('balanced', 3395, -1690, .4, 1.1, 4), ('balanced', 4020, -2700, 2.0, 1.3, 4), ('balanced', 2480, -2650, 1.0, 1.0, 4), ('trio', 3250, -1480, .2, 1.1, 4), ('trio', 3330, -2420, 1.4, 1.25, 4), ('trio', 4330, -2030, 2.2, 1.2, 4),
-             ('hoodoo', 3230, -1520, 0, 1.2, 4), ('hoodoo', 3285, -1452, 1, .9, 4), ('hoodoo', 3365, -2380, 2, 1.0, 4), ('hoodoo', 3300, -2455, 3, .8, 4), ('hoodoo', 3700, -2905, 4, 1.1, 4), ('hoodoo', 3835, -2830, 5, .9, 4),
-             ('hoodoo', 2540, -1500, 2, 1.1, 4), ('trio', 2500, -1540, 1, 1.0, 4), ('blade', 4300, -1180, .3, 1.0, 6), ('blade', 4330, -1150, .34, 1.15, 6), ('blade', 4362, -1122, .27, 1.0, 6), ('blade', 4392, -1090, .3, .85, 6), ('blade', 4268, -1212, .25, .8, 6),
-             ('hoodoo', 3010, 1105, 1, .7, 3), ('trio', 3420, 1120, 2, .9, 4), ('balanced', 2760, 1150, 0, .9, 4)]
+# Rocks with a way through on the open slopes: shape, x, z, heading of the way
+# through, scale. stone.py moves each to the best spot nearby.
+red_arches = [('honeycomb', 3330, 470, 3.14, 1.15), ('keyhole', 2870, 300, 3.1, 1.0), ('delicate', 3420, 60, 3.2, 1.6), ('window', 2850, -560, 3.1, .8), ('needle', 3360, -480, 3.14, 1.3), ('needle', 3900, -380, 3.0, 1.5),
+              ('delicate', 4040, -800, 3.3, 1.4), ('tunnel', 3340, -1180, 3.14, .85), ('honeycomb', 4720, -700, 3.2, 1.1), ('needle', 4080, -1150, 3.2, 1.2), ('window', 3880, -1560, 3.0, 1.2), ('keyhole', 2850, -1080, 3.1, 1.15),
+              ('delicate', 2830, -1720, 3.3, 1.0), ('rainbow', 3330, -2080, 3.14, .55), ('needle', 4640, -1700, 3.1, 1.6), ('window', 3820, -2640, 3.0, 1.0), ('delicate', 3420, -2560, 3.3, 1.5), ('tunnel', 2560, -2480, 3.14, 1.0),
+              ('keyhole', 3800, -3040, 3.2, 1.2), ('honeycomb', 2620, -3020, 3.1, .85), ('needle', 3500, -3480, 3.14, 1.1), ('rainbow', 4560, -3050, 3.0, .75), ('window', 2720, -3640, 3.2, 1.1), ('delicate', 3340, -3780, 3.1, 1.3),
+              ('keyhole', 4280, -3900, 3.2, 1.0), ('needle', 2440, -600, 3.3, 1.2), ('eye', 2460, -1300, 3.2, 1.3), ('eye', 3420, -3000, 3.1, 1.1), ('eye', 4460, -2350, 3.1, 1.5)]
+# The same over the rivers: canyon, shape, z, scale. Bridges span from rim to rim.
+red_river = [('narrows', 'rainbow', -520, .66), ('narrows', 'bridge', -1050, 1.5), ('narrows', 'window', -1480, 1.0), ('narrows', 'keyhole', -1940, 1.35), ('narrows', 'bridge', -2250, 1.6), ('narrows', 'honeycomb', -2660, 1.0), ('narrows', 'rainbow', -3090, .8), ('narrows', 'tunnel', -3470, 1.15),
+             ('fern', 'keyhole', -230, .9), ('fern', 'bridge', -620, 1.2), ('fern', 'window', -1230, .62), ('fern', 'rainbow', -1540, .42), ('fern', 'tunnel', -1880, .8),
+             ('slot', 'bridge', -230, 1.3), ('slot', 'keyhole', -590, 1.0), ('slot', 'bridge', -1130, 1.2), ('slot', 'window', -1430, .62), ('slot', 'tunnel', -2060, .75), ('slot', 'bridge', -2440, 1.4), ('slot', 'keyhole', -2850, .9),
+             ('blue', 'rainbow', -500, .9), ('blue', 'honeycomb', -1130, .9), ('blue', 'bridge', -1480, 1.6), ('blue', 'window', -2020, 1.2), ('blue', 'rainbow', -2700, .55), ('blue', 'tunnel', -3100, 1.2), ('blue', 'honeycomb', -3600, 1.05)]
+# Stacks in the fjord: x, z, heading, scale, height of the foot.
+red_sea = [('seaarch', 3420, -4500, 3.0, 1.25, -5), ('seaarch', 2700, -4470, 3.5, 1.05, -4), ('seaarch', 3660, -4640, 3.3, .85, -4), ('tower', 3560, -4540, 1.0, .55, -6), ('tower', 2820, -4600, 2.0, .42, -6), ('blade', 2600, -4560, 1.3, .9, -8), ('tower', 3330, -4650, 2.6, .34, -6)]
