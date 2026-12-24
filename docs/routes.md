@@ -1,29 +1,35 @@
-# Three lines through the crags
+# Lines down Langeggen
 
-All ten formations are original, fictional features. Each exit still has an open path straight ahead. To try a harder line, walk to the lip, jump and release forward as you leave the ground. Aim with small taps and use an opposite tap to stop turning. Keep the camera behind the pilot for the first pass.
+Every formation here is invented. There is always a clear way round, and most of the fun is choosing your own line. The ridge runs down on your left, the gully with the stream on your right, and the slope opens out into forest, then farms, then the fjord.
 
-## Eagle Rock
+## Arches
 
-Keep **Kestrel wall** on your right. Look for the two sea stacks beyond it. The smaller spire leans away from the taller stack. Bank left toward the blue gap between them and level your wings before the opening. Cross **Split skerry** well above the green saddle. Bank back right as you leave the slot, then aim down the channel to the left of **Sunken horn**. A deeper dive brings its low shelf into play.
+Thirteen formations can be flown through. The game shows a message when you make one and counts each arch once per run. Distances are measured on the map from Storegg.
 
-## Birch Ridge
+| Arch | About how far down | Notes |
+| --- | ---: | --- |
+| 0 Great arch | 680 m | Straight ahead of the launch, the widest one |
+| 1 Needle's eye | 960 m | Small. Line up early |
+| 2 Arch | 1,150 m | Just left of the eye |
+| 3 Needle's eye | 1,520 m | High on the left, below the hut |
+| 4 Arch | 1,780 m | Under the ridge |
+| 5 Twin arch | 2,450 m | Two holes side by side. Either one counts |
+| 6 Needle's eye | 2,780 m | Tall and narrow |
+| 7 Arch | 3,110 m | In the clearing above the forest |
+| 8 Rock bridge | 2,770 m | Low bridge over the side of the gully |
+| 9 Rock bridge | 3,400 m | Further down the gully |
+| 10 The Gate | 3,680 m | At the edge of the last clearing |
+| 11 Ridge window | 2,140 m | Through the ridge itself, far left |
+| 12 Great arch | 2,550 m | Below the ridge window, on the far side |
 
-Stay left of **Birch prow**. Look through **The keyhole** in the left wall for daylight and the fjord beyond. Aim just above the middle of the opening. On exit, turn right toward the open valley, then straighten before the projecting shoulder of **Railway cut**. The viaduct is next. Cross under the middle span and head for the clearing.
+## A line that links six
 
-## The Needle
+Tuck off the cliff for speed and take 0 and 1 straight ahead. Drift left past the hut to 4, follow the ridge down to 5, come back right for 7, then cross the trail and aim for the Gate. Turn right over the last trees and open the parachute above the village. It takes about two minutes. An automatic pilot flies this line in the tests and for pictures, steering with the same stick a player has, so it is known to be possible. It is tidier than a person will be.
 
-Pass **Hanging slab** on your left. **The narrows** first closes in from the right, then from the left. Clear that second shoulder before banking left toward **High portal**. Fly above the spruce on its sill. Turn right after the opening and leave **Forked spur** on your left as you rejoin the landing approach.
+## Trails, lift and village
 
-## Repeatable game checks
+Two bike trails wind from the top of the lift to the middle station and a third carries on to the valley station, with 82 jumps between them and riders on the way down. The gondola has two sections. Its ropes, masts and cabins are solid, and so are buildings, parked cars, trees and rock. The probe sits around the pilot's torso, so a wingtip can brush something without a crash.
 
-The following samples are from an ordinary walking exit with digital controls at 120 simulation steps per second. Times are seconds from takeoff. Each column gives the start of one short steering tap. Add a brief pull-up during the first right tap *after* the opening. The timings are a way to reproduce the routes in the game.
+## Checks
 
-| Exit | Left | Right | Through gap | Right | Left | Tap duration |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Eagle Rock | 16 | 22 | 28.2 | 30 | 36 | 0.28 s |
-| Birch Ridge | 9 | 15 | 20.0 | 21.5 | 27.5 | 0.28 s |
-| The Needle | 21 | 26 | 28.7 | 31 | 36 | 0.375 s |
-
-The automated runs in [outcrops.test.js](../test/outcrops.test.js) pass through each gap using steering inputs, then land within 35 metres of the target. The same tests cast rays against both sides of the openings, check the sill and roof heights, verify that the rock meshes close at both levels of detail and run a high-speed impact against the sea stack.
-
-The mountain material covers the overhangs, including the scanned cliff surfaces on High and Ultra. Each formation uses one draw call with two indexed detail levels. The full mesh stays active for contact and clearance queries. On impact the ragdoll receives a local patch of the same triangles. The flight probe uses a 64 cm radius around the torso, so a grazing wingtip alone may clear the rock.
+`test/arches.test.js` flies the automatic pilot through every arch and then down the whole line to a safe landing. `test/world.test.js` and `test/resort.test.js` check that the slope keeps falling, that the ropes clear the ground and the trees, and that nothing is built on a trail.

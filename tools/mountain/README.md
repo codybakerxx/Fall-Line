@@ -1,0 +1,27 @@
+# Building Langeggen
+
+The mountain is baked once on a computer and shipped as files in `public/world/`. The game never runs these scripts. Run them from the repository root, in this order, when you change the shape, the ground, the trees or the rock.
+
+| Step | Command | Makes |
+| --- | --- | --- |
+| Plan | edit `layout.py` | Ridge, flying line, trails, lift, arches and pads, shared by every step |
+| Shape | `python3 tools/mountain/shape.py` | Height of the ground, with streams, cliffs, ledges and dips |
+| Horizon | `python3 tools/mountain/far.py` | The ranges out to 25 km |
+| Ground | `python3 tools/mountain/paint.py` | Ground photograph, cover, forest density, sun and sky light |
+| Rock | `python3 tools/mountain/stone.py -- sculpt`, then `-- pack` | Arches, spires, bluffs and boulders, and where they stand |
+| Places | `python3 tools/mountain/places.py` | Lift, trails with jumps, houses, stream |
+| Plants | `python3 tools/mountain/plants.py` | 306,000 trees and 7,800 boulders |
+| Pack | `python3 tools/mountain/pack.py` | Writes the maps above into `public/world/` |
+| Surfaces | `python3 tools/mountain/textures.py` | Close-up textures and the sky |
+| Trees | `python3 tools/mountain/branches.py`, then `foliage.py -- boughs`, `-- trees` and `-- pack` | Tree photographs from 64 directions and the close models |
+
+Shape to Pack takes about five minutes on two CPU cores. The trees take about an hour and only need rebuilding when a species changes.
+
+You need Python 3 with `numpy scipy numba opencv-python scikit-image OpenEXR bpy`. Working files go to `/tmp/mt` and `/tmp/fr`.
+
+The scans come from [Poly Haven](https://polyhaven.com) and are all CC0. Download them as glTF or JPG into `/tmp/as/a/<name>/<1k or 2k>/`:
+
+- Trees: `fir_sapling_medium`, `pine_sapling_medium`, `tree_small_02`, `fir_tree_01`
+- Boulders: `rock_moss_set_01`, `boulder_01`, `namaqualand_boulder_04`
+- Surfaces: `marble_cliff_01`, `rock_face_03`, `forrest_ground_01`, `aerial_grass_rock`, `river_small_rocks`, `forrest_ground_03`, `brown_mud_rocks_01`, `snow_02`, `weathered_planks`, `weathered_plank_siding`, `roof_slates_03`, `old_stone_wall`
+- Sky: `kloofendal_48d_partly_cloudy_puresky`

@@ -1,0 +1,129 @@
+import * as T from 'three'
+import { uniforms as air, glsl as airGLSL } from './air.js'
+import { surveyGLSL } from './ground.js'
+
+// Grass and flowers around the camera. Tufts sit on a grid fixed to the
+// ground, take their colour from the ground photograph and shrink into it at
+// the edge of the field, so walking or skimming never shows a border.
+const BLADES = 8
+function tuft() {
+  const p = [],
+    index = []
+  for (let b = 0; b < BLADES; b++) {
+    const k = p.length / 3
+    // side, height along the blade, blade number
+    for (const [s, h] of [[-1, 0], [1, 0], [-0.8, 0.52], [0.8, 0.52], [0, 1]]) p.push(s, h, b)
+    index.push(k, k + 1, k + 2, k + 2, k + 1, k + 3, k + 2, k + 3, k + 4)
+  }
+  const g = new T.InstancedBufferGeometry()
+  g.setAttribute('position', new T.Float32BufferAttribute(p, 3))
+  g.setIndex(index)
+  return g
+}
+export function addTurf(scene, world, maps, shadows) {
+  const quality = world.quality
+  if (!quality) return { update() {} }
+  // Spacing, half width of the grid, inner edge, blade size.
+  const rings = [
+    [],
+    [[0.46, 34, 0, 1.25]],
+    [
+      [0.25, 62, 0, 1],
+      [0.8, 70, 11, 2.0],
+    ],
+    [
+      [0.25, 76, 0, 1],
+      [0.78, 100, 14, 2],
+    ],
+  ][quality]
+  const meshes = rings.map(([step, half, inner, size]) => {
+    const g = tuft(),
+      n = half * 2
+    g.instanceCount = n * n
+    const mesh = new T.Mesh(
+      g,
+      new T.ShaderMaterial({
+        side: T.DoubleSide,
+        uniforms: {
+          ...air,
+          ...maps.survey,
+          ...shadows.uniforms,
+          ground: { value: maps.ground },
+          cover: { value: maps.cover },
+          ways: { value: maps.ways },
+        },
+        vertexShader: `
+        uniform sampler2D ground,cover,ways,drift,lightMap;uniform float airTime;
+        varying vec3 P,C,N;varying float tip,sun;varying vec2 site;
+        ${surveyGLSL}
+        vec4 hash(vec2 p){uvec2 q=uvec2(ivec2(p))*uvec2(1597334673u,3812015801u);uint n=(q.x^q.y)*1597334673u;uvec4 v=n*uvec4(1597334673u,3812015801u,2798796415u,1979697793u);v^=v>>16;v*=2246822519u;v^=v>>13;return vec4(v>>8)/16777216.;}
+        void main(){
+          int id=gl_InstanceID;vec2 cell=floor(cameraPosition.xz/${step.toFixed(3)})+vec2(id%${n},id/${n})-${half}.;
+          vec4 r=hash(cell),e=hash(cell+vec2(7919.,-104.));
+          vec2 at=(cell+r.xy)*${step.toFixed(3)};float away=distance(at,cameraPosition.xz);
+          float R=${(half * step).toFixed(2)};
+          float show=(1.-smoothstep(R*.62,R*.97,away))*smoothstep(${(inner * 0.72 - 0.01).toFixed(2)},${inner.toFixed(2)},away);
+          gl_Position=vec4(2.,2.,2.,1.);
+          if(show<.02||abs(cameraPosition.y-lineAt(survey,(at-${'vec2(' + (-5120).toFixed(1) + ',' + (-6900).toFixed(1) + ')'})/5.-.5,2048.))>R*1.2)return;
+          vec2 st=(at-vec2(-5120.,-6900.))/10240.;
+          vec4 mask=texture2D(cover,st);vec3 light=texture2D(lightMap,st).rgb;vec3 way=texture2D(ways,st).rgb;
+          float grain=texture2D(drift,at/23.).b-.5+(texture2D(drift,at/5.1).a-.5)*.7;
+          float bare=max(max(smoothstep(.34,.5,mask.r+grain*.55),smoothstep(.34,.5,mask.g+grain*.5)),smoothstep(.3,.45,mask.b+grain*.35));
+          float path=length(way.rg*24.-12.05)+30.*step(3.2,length(texture2D(ways,st+vec2(1.5/10240.)).rg-way.rg)*24.);bare=max(bare,1.-smoothstep(way.b>.5?2.4:1.3,way.b>.5?3.2:2.4,path));
+          bare=max(bare,smoothstep(.3,.75,light.b)*.75);
+          float y=groundAt(at,true);if(y<.8)return;
+          show*=step(bare,r.z);if(show<.02)return;
+          vec3 soil=texture2D(ground,st).rgb;
+          // Rank growth in patches, cropped turf between.
+          float lush=texture2D(drift,at/37.).g,high=smoothstep(900.,2000.,y);
+          float tall=(.13+.38*smoothstep(.42,.72,lush)*(1.-.6*high))*(.65+.7*r.w)*${size.toFixed(2)};
+          float b=position.z,a=r.x*6.28+b*2.399+e.x*3.;vec2 d=vec2(cos(a),sin(a));
+          float len=tall*(.6+.55*fract(b*.618+e.y)),lean=.35+.75*fract(b*.381+e.z),h=position.y;
+          bool flower=b<.5&&e.w>.86&&${size < 1.5 ? 'true' : 'e.w>.95'};
+          if(flower){len=max(tall*1.15,.13);lean*=.3;}
+          float w=(.0060+.0045*e.x)*${(size * 1.15).toFixed(2)}*(1.+away*.045);
+          vec3 v=vec3(d.x,0.,d.y)*(.05*${size.toFixed(2)}*fract(b*.77+e.w)+len*lean*h*h)+vec3(0.,len*h*(1.-.28*lean*h),0.);
+          float gust=texture2D(drift,at/46.+airTime*vec2(.05,.032)).r-.35;
+          v.xz+=vec2(.8,.6)*h*h*len*(gust*.9+.10*sin(airTime*5.+r.x*19.+b));
+          vec3 side=vec3(-d.y,0.,d.x);if(flower)side=normalize(cross(vec3(0.,1.,0.),normalize(cameraPosition-vec3(at.x,y,at.y))));
+          v+=side*position.x*w;
+          vec3 hue=vec3(0.);
+          if(flower){
+            // The upper half of the first blade opens into a small head.
+            // The five corners of the blade open into a small round head.
+            float big=(.008+.007*e.z)*${size.toFixed(2)}*(1.+away*.035);
+            vec3 to=normalize(cameraPosition-vec3(at.x,y+len,at.y)),face=normalize(to+vec3(0.,.9,0.)),u=normalize(cross(vec3(0.,1.,0.),to)),w2=cross(face,u);
+            float turn=h>.9?1.571:h>.4?(position.x>0.?.314:2.827):(position.x>0.?-.942:-2.199);
+            v=vec3(d.x,0.,d.y)*len*lean+vec3(0.,len,0.)+(u*cos(turn)+w2*sin(turn))*big;
+            float k=fract(texture2D(drift,at/61.).a*3.+e.x*.35);hue=k<.42?vec3(.56,.55,.50):k<.74?vec3(.55,.36,.02):k<.9?vec3(.20,.09,.36):vec3(.45,.12,.24);
+          }
+          P=vec3(at.x,y-.02,at.y)+v*show;tip=h;sun=light.r;site=light.gb;
+          C=hue.x+hue.y>0.?hue:soil*mix(vec3(.80),vec3(1.34,1.30,1.05),h)*mix(vec3(.90,1.,.94),vec3(1.12,1.05,.90),e.x*e.x);
+          float f=1.5;N=normalize(vec3(groundAt(at-vec2(f,0.),false)-groundAt(at+vec2(f,0.),false),2.*f,groundAt(at-vec2(0.,f),false)-groundAt(at+vec2(0.,f),false))+vec3(d.x,0.,d.y)*.35);
+          gl_Position=projectionMatrix*viewMatrix*vec4(P,1.);
+        }`,
+        fragmentShader: `
+        varying vec3 P,C,N;varying float tip,sun;varying vec2 site;
+        ${airGLSL}${shadows.glsl}
+        void main(){
+          vec3 v=normalize(cameraPosition-P);float s=sun*cloudShade(P)*ridgeShade(P,vec3(0.,1.,0.),distance(P,cameraPosition));
+          float l=max(dot(normalize(N),sunDir),0.),back=pow(max(dot(-v,sunDir),0.),3.);
+          vec3 c=C*(sunColor*s*(l+back*tip*.9)+skyColor*(.35+.65*site.x)*(.55+.45*tip));
+          gl_FragColor=vec4(haze(c,P,cameraPosition),1.);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+        }`,
+      }),
+    )
+    mesh.frustumCulled = false
+    mesh.renderOrder = 1
+    scene.add(mesh)
+    return { mesh, reach: half * step }
+  })
+  return {
+    update(camera) {
+      const high = camera.position.y - world.height(camera.position.x, camera.position.z)
+      for (const { mesh, reach } of meshes) mesh.visible = high < reach * 0.9
+    },
+  }
+}

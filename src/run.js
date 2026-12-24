@@ -1,18 +1,19 @@
 import { launch, stepFlight, bodyPitch, bodyRoll } from './flight.js'
-import { clamp, starts, smooth } from './world.js'
+import { clamp, starts, field, smooth } from './world.js'
 
 export class Run {
-  constructor(world, blocked = () => false) {
+  constructor(world, blocked = () => false, thread = () => null) {
     this.world = world
     this.blocked = blocked
+    this.thread = thread
     this.reset(0)
   }
   reset(index = this.index, preview = false) {
     this.index = index
-    const { x, z, yaw } = starts[index]
+    const { x, z, yaw, foot = false } = starts[index]
     Object.assign(this, {
       x,
-      z: preview ? 1.35 : z,
+      z: preview && !foot ? 3.4 : z,
       yaw,
       speed: 0,
       walk: 0,
@@ -26,7 +27,8 @@ export class Run {
       bestClimb: 0,
       reason: '',
       ready: false,
-      exploring: false,
+      exploring: foot,
+      threaded: [],
       contactY: null,
       turnRate: 0,
       pitchRate: 0,
@@ -35,10 +37,17 @@ export class Run {
     this.y = this.floor(x, this.z) + 0.96
     this.probe()
   }
+  // Step out somewhere else on foot, such as the next lift station.
+  moveTo({ x, z, yaw }) {
+    Object.assign(this, { x, z, yaw, speed: 0, walk: 0 })
+    this.y = this.floor(x, z) + 0.96
+    this.probe()
+  }
   explore() {
     if (this.mode !== 'landed') return false
     this.mode = 'walk'
     this.speed = this.walk = this.max = this.distance = 0
+    this.threaded = []
     this.f = null
     this.exploring = true
     this.reason = ''
@@ -55,6 +64,9 @@ export class Run {
     const dx = Math.sin(this.yaw),
       dz = -Math.cos(this.yaw)
     this.ready = false
+    // Any edge will do in free roam, as long as there is air to fly in.
+    const ahead = (d) => this.y - 0.96 - this.floor(this.x + d * dx, this.z + d * dz)
+    if (ahead(22) < 16 || ahead(60) < 30) return
     for (let j = 0.35; j < 4.6; j += 0.4) {
       if (this.floor(this.x + j * dx, this.z + j * dz) < this.y - 5) {
         this.ready = true
@@ -112,9 +124,12 @@ export class Run {
       this.pitchRate = (bodyPitch(f) - pitch) / dt
       this.rollRate = (bodyRoll(f) - roll) / dt
       this.yaw = f.yaw
+      const from = [this.x, this.y, this.z]
       this.x += Math.sin(f.yaw) * f.speed * dt
       this.z -= Math.cos(f.yaw) * f.speed * dt
       this.y += f.vy * dt
+      const arch = this.thread(from, this)
+      if (arch && !this.threaded.includes(arch)) this.threaded.push(arch)
       // Only credit a continuous climb after the initial leap.
       this.climb = f.time > 1 && f.vy > 0 ? this.climb + f.vy * dt : 0
       this.bestClimb = Math.max(this.bestClimb, this.climb)
@@ -146,7 +161,7 @@ export class Run {
         this.finish(
           safe,
           safe
-            ? starts.some((s) => Math.hypot(this.x - s.x, this.z - s.lz) < 25)
+            ? Math.hypot(this.x - field.x, this.z - field.z) < field.radius
               ? 'On target'
               : 'Safe landing'
             : h <= 0

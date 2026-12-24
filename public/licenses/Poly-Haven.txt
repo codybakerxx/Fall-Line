@@ -3,19 +3,22 @@ CC0 1.0 Universal
 https://creativecommons.org/publicdomain/zero/1.0/
 https://polyhaven.com/license
 
-Kloppenheim 06 (Pure Sky) by Greg Zaal and Jarod Guest
-https://polyhaven.com/a/kloppenheim_06_puresky
-kloppenheim.hdr is the original 1K equirectangular HDR file.
+The files in world/ are baked from these scans. Each page is
+https://polyhaven.com/a/<name>
 
-Mossy Rock by Rob Tuytel
-https://polyhaven.com/a/mossy_rock
-rock-diff.webp, rock-nor_gl.webp, rock-arm.webp
+Sky (sky.webp)
+  kloofendal_48d_partly_cloudy_puresky
 
-Aerial Rocks 02 by Rob Tuytel
-https://polyhaven.com/a/aerial_rocks_02
-wall-diff.webp, wall-nor_gl.webp, wall-arm.webp
+Ground, rock and building surfaces (detail.webp, relief.webp)
+  marble_cliff_01, rock_face_03, forrest_ground_01, aerial_grass_rock,
+  river_small_rocks, forrest_ground_03, brown_mud_rocks_01, snow_02,
+  weathered_planks, weathered_plank_siding, roof_slates_03, old_stone_wall
 
-Both 1K JPG sets were transcoded to WebP for distribution. The maps are
-diffuse color, OpenGL tangent-space normal and packed ambient occlusion,
-roughness and metalness. The terrain combines them with the generated
-granite and talus. These credits apply only to the listed assets.
+Boulders (stone.bin)
+  rock_moss_set_01, boulder_01, namaqualand_boulder_04
+
+Trees (trees*.webp, boughs*.webp, boughs.bin)
+  fir_sapling_medium, pine_sapling_medium, tree_small_02, fir_tree_01
+
+The scans were cut up, recoloured, resized and combined. The shape of the
+mountain, the ground picture, the arches and the buildings are original.

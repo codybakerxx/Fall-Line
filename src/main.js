@@ -1,20 +1,26 @@
 import './style.css'
 import { Orbit, Pad, chase, canopyFocus } from './view.js'
 import { optics } from './finish.js'
-import { dress, skyAndStone } from './surfaces.js'
-import { cascades } from './cascades.js'
+import { dress } from './surfaces.js'
+import { cascades, shade } from './cascades.js'
 import { createDebris } from './debris.js'
 import { FlightTape } from './replay.js'
 import { playback } from './player.js'
 import { pilotShadow } from './shadow.js'
-import { addBridge } from './bridge.js'
 import * as T from 'three'
-import { terrain, starts, clamp, mix, smooth } from './world.js'
-import { addOutcrops } from './outcrops.js'
-import { addLandscape } from './landscape.js'
+import { openWorld, starts, sections, field, clamp, mix, smooth, SPAN, X0, Z0 } from './world.js'
+import { read, loadMaps, lightProbe } from './assets.js'
+import { uniforms as air, glsl as airGLSL, driftMap, airOnMaterials, sun } from './air.js'
+import { addSky } from './sky.js'
+import { addGround, surveyMaps } from './ground.js'
+import { addWater } from './water.js'
+import { addForest } from './forest.js'
+import { addCrags } from './crags.js'
+import { addResort } from './resort.js'
+import { createSplash } from './splash.js'
+import { addStream } from './stream.js'
+import { addTurf } from './turf.js'
 import { createPilot } from './pilot.js'
-import { addFlora } from './flora.js'
-import { addLandmarks } from './landmarks.js'
 import { MAX_BANK, bodyPitch, bodyRoll, stuntReady } from './flight.js'
 import { Run } from './run.js'
 import { Sound } from './audio.js'
@@ -26,10 +32,10 @@ const touch = navigator.maxTouchPoints > 0 || matchMedia('(pointer:coarse)').mat
 const look = new Orbit(),
   padState = new Pad()
 const profiles = [
-  ['Low', 'Compact terrain and lightweight trees'],
-  ['Medium', 'Denser forest and HDR reflections'],
-  ['High', 'Detailed suit, rock scans and soft shadows'],
-  ['Ultra', 'Longer draw distances and finer shadows'],
+  ['Low', 'Smaller textures, simpler trees, no live shadows'],
+  ['Medium', 'Full forest, grass and near shadows'],
+  ['High', 'Sharp ground and rock, longer shadows'],
+  ['Ultra', 'Finest terrain, grass and shadows'],
 ]
 const preference = (key, fallback) => {
   try {
@@ -49,7 +55,6 @@ const requested = Number(
     preference('tier', touch ? 0 : (navigator.hardwareConcurrency || 6) < 5 ? 1 : 2),
 )
 const tier = Number.isInteger(requested) && profiles[requested] ? requested : 1
-const low = tier < 2
 let lens,
   shadows,
   statsVisible = preference('perf', '0') === '1'
@@ -68,19 +73,27 @@ let replayFrom,
   lost = false
 const player = playback(tape, sound, closeReplay)
 const floor = (x, z) => run.floor(x, z)
-const rockContact = (x, y, z) => outcrops.collide(x, y, z)
+// Everything placed on the mountain answers the same questions.
+const sights = []
+const blocked = (x, y, z) => sights.some((s) => s.collide?.(x, y, z))
+const rockContact = (x, y, z) => sights.some((s) => s.solid?.(x, y, z))
 const aboveLedges = (x, y, z) =>
-  Math.max(0, y - 0.96 - Math.max(floor(x, z), outcrops.floor(x, y, z)))
+  Math.max(
+    0,
+    y - 0.96 - sights.reduce((top, s) => Math.max(top, s.floor?.(x, y, z) ?? -1), floor(x, z)),
+  )
 const fmt = (n) => Math.round(n).toLocaleString('en-US')
 const next = () => new Promise((done) => requestAnimationFrame(done))
 const keys = new Set()
-let run, renderer, camera, scene, pilot, flora, town, bridge, outcrops, landscape, world
+let resort,
+  arches = 0
+let run, renderer, camera, scene, pilot, world, ground, dome, sunlight, skylight, probe
 let impact = null,
   Impact = null,
   thudAt = 0
 const impactEye = new T.Vector3()
 const startEye = new T.Vector3()
-const mist = new T.Group()
+let mist
 let stuntTouch = null
 let mode = 'loading',
   elapsed = 0,
@@ -121,6 +134,7 @@ function resize() {
   renderer.setPixelRatio(Math.max(0.5, quality * d))
   renderer.setSize(w, h, false)
   lens?.resize()
+  if (scene) renderer.getDrawingBufferSize((scene.userData.size ??= new T.Vector2()))
   camera.updateProjectionMatrix()
 }
 function clear() {
@@ -154,6 +168,8 @@ function place(i = run.index, home = false) {
   impact = null
   mist.visible = false
   run.reset(i, home)
+  cheered = alarm = 0
+  $('thread').classList.remove('show')
   screen(home ? 'home' : 'play')
   if (!home) sound.start()
   head = false
@@ -161,7 +177,7 @@ function place(i = run.index, home = false) {
   zoom = 0
   controlTime = elapsed
   $('current').textContent = $('viewpoint').textContent = starts[i].name
-  $('elevation').textContent = fmt(starts[i].altitude) + ' m'
+  $('elevation').textContent = fmt(run.y) + ' m'
   currentHelp = ''
 }
 const rows = (data) =>
@@ -248,8 +264,8 @@ function select() {
   overlayOrigin = mode
   dialog(
     'select',
-    'Western Norway',
-    'Launch sites',
+    'Langeggen',
+    'Where to start',
     starts
       .map(
         (s, i) =>
@@ -262,10 +278,21 @@ function select() {
           '<small>' +
           s.route +
           '</small></span><span>' +
-          fmt(s.altitude) +
+          fmt(s.altitude ?? world.height(s.x, s.z)) +
           ' m</span></button>',
       )
-      .join(''),
+      .join('') +
+      '<p class="soon">More of the mountain, coming later</p>' +
+      sections
+        .map(
+          (s) =>
+            '<button disabled class="locked"><span>' +
+            s.name +
+            '<small>' +
+            s.place +
+            '</small></span><svg><use href="#lock" /></svg></button>',
+        )
+        .join(''),
     [],
   )
   document
@@ -347,7 +374,7 @@ function pause() {
       ['Resume', resume],
       ...replayButton(),
       ['Restart', () => place()],
-      ['Launch sites', select],
+      ['Change start', select],
       ['Graphics', graphics],
     ],
   )
@@ -385,7 +412,9 @@ function result() {
   ]
   if (run.bestClimb >= 1) data.push(['Biggest climb', '+' + fmt(run.bestClimb) + ' m'])
   if (safe) data.push(['Best landed distance', fmt(best) + ' m'])
-  const actions = [['Fly again', () => place()], ...replayButton(), ['Launch sites', select]]
+  if (run.threaded.length)
+    data.push(['Arches threaded', run.threaded.length + ' of ' + arches])
+  const actions = [['Fly again', () => place()], ...replayButton(), ['Change start', select]]
   if (safe)
     actions.push([
       'Explore on foot',
@@ -415,6 +444,10 @@ function action() {
     place()
     return
   }
+  if (ride) {
+    takeLift(ride)
+    return
+  }
   if (run.action()) {
     controlTime = elapsed
     // Preserve the held stick and the free-look angles during the leap.
@@ -424,6 +457,27 @@ function action() {
     }
     sound.event(run.f.opening ? 'deploy' : 'jump')
   }
+}
+// On foot, any lift station carries you one stop up.
+let ride = null
+function liftNearby() {
+  if (run.mode !== 'walk' || !run.exploring || run.ready) return null
+  return resort?.stop(run.x, run.z) ?? null
+}
+function takeLift(stop) {
+  ride = null
+  const veil = $('veil')
+  veil.classList.add('drawn')
+  clear()
+  setTimeout(() => {
+    if (mode === 'play') {
+      run.moveTo(stop.to)
+      look.reset()
+      controlTime = elapsed
+      currentHelp = ''
+    }
+    veil.classList.remove('drawn')
+  }, held ? 0 : 420)
 }
 function switchCam() {
   if (impact) return
@@ -638,54 +692,18 @@ function observeImpact(dt) {
   if (mist.visible) animateSplash(impact.time - mist.userData.start)
   drawWorld(point, elapsed)
 }
-function createSplash() {
-  const g = new T.BufferGeometry()
-  const points = new Float32Array(3 * 135)
-  const speed = new Float32Array(points.length)
-  for (let i = 0; i < speed.length; i += 3) {
-    const a = i * 2.39996,
-      r = 1.1 + (i % 8) * 0.38
-    speed[i] = Math.cos(a) * r
-    speed[i + 1] = 1.3 + (5 * ((i * 13) % 73)) / 73
-    speed[i + 2] = Math.sin(a) * r
-  }
-  g.setAttribute('position', new T.BufferAttribute(points, 3))
-  const spray = new T.Points(
-    g,
-    new T.PointsMaterial({
-      color: 0xe0f6ff,
-      transparent: true,
-      size: 0.061,
-      opacity: 0.72,
-      depthWrite: false,
-    }),
-  )
-  spray.userData.speed = speed
-  spray.frustumCulled = false
-  const ring = new T.Mesh(
-    new T.RingGeometry(0.94, 1, 64),
-    new T.MeshBasicMaterial({ color: 0xd8f3fd, transparent: true, opacity: 0.6, depthWrite: false }),
-  )
-  ring.rotation.x = -Math.PI / 2
-  mist.add(spray, ring)
-  mist.visible = false
-  scene.add(mist)
-}
-function animateSplash(t) {
-  if (t > 1.9) {
-    mist.visible = false
-    return
-  }
-  const [spray, ring] = mist.children,
-    attr = spray.geometry.attributes.position,
-    speed = spray.userData.speed
-  for (let i = 0; i < speed.length; i += 3) {
-    attr.setXYZ(i / 3, t * speed[i], t * (speed[i + 1] - 4.9 * t), t * speed[i + 2])
-  }
-  attr.needsUpdate = true
-  spray.material.opacity = 0.75 * (1 - smooth(0.18, 1.25, t))
-  ring.material.opacity = 0.45 * (1 - smooth(0.08, 1.9, t))
-  ring.scale.setScalar(0.54 + 2.77 * t)
+const animateSplash = (t) => mist.userData.animate(t)
+// A short salute for flying through a hole in the rock.
+let cheered = 0
+function cheer() {
+  cheered = run.threaded.length
+  const el = $('thread')
+  el.lastElementChild.textContent = cheered + ' of ' + arches
+  el.firstElementChild.textContent = run.threaded.at(-1).label
+  el.classList.remove('show')
+  void el.offsetWidth
+  el.classList.add('show')
+  sound.pulse(0.3, 0.22, 740)
 }
 function tick(dt) {
   if (impact) {
@@ -719,6 +737,7 @@ function tick(dt) {
   while (acc >= 1 / 120) {
     run.step(1 / 120, { turn, forward, run: modifier, stunt: modifier || stuntTouch !== null })
     if (run.f) tape.record(run, run.mode !== 'air')
+    if (run.threaded.length > cheered) cheer()
     acc -= 1 / 120
   }
   if (run.mode === 'crashed' && Impact) {
@@ -745,8 +764,8 @@ function tick(dt) {
       startEye.set(-Math.sin(run.yaw) * 4.2, 1.7, Math.cos(run.yaw) * 4.2)
     head = false
     thudAt = 0
-    bridge.update(elapsed)
-    impact = new Impact(pilot, run, [town, flora, bridge, outcrops])
+    for (const s of sights) s.move?.(elapsed)
+    impact = new Impact(pilot, run, sights.filter((s) => s.getColliders))
     tape.capture(impact, true)
     screen('play')
     if (run.reason !== 'Water landing') sound.event('impact', 0.78)
@@ -755,13 +774,25 @@ function tick(dt) {
     result()
   }
 }
+// Skimming a slope is the point of the flight, so being low is no alarm by
+// itself. Ask for the canopy when the best glide would meet the ground soon,
+// and hold the message long enough to read.
+let alarm = 0
+function outOfSlope() {
+  const ux = Math.sin(run.yaw),
+    uz = -Math.cos(run.yaw)
+  let short = run.clearance < 150 && run.y < 260
+  for (let d = 70; d <= 300 && !short; d += 46)
+    short = run.y - d / 2.55 < floor(run.x + ux * d, run.z + uz * d) + 3
+  alarm = short ? Math.min(alarm + 1, 90) : Math.max(0, alarm - 2)
+  return alarm > 24
+}
 function hud(clearance) {
   const f = run.f,
     air = !!f,
     open = f?.opening > 0
   const h = air ? clearance : run.y - 0.96
-  // A low pass over the sill of an arch is not a landing approach.
-  const danger = air && !open && run.clearance < 146 && f.time > 3.2
+  const danger = air && !open && f.time > 3.2 && outOfSlope()
   setText(
     $('status'),
     air
@@ -801,16 +832,17 @@ function hud(clearance) {
   setText($('ratioUnit'), climbing ? 'm/s climb' : 'Glide')
   document.querySelector('.glide').hidden = !air || f.time < 1
   const hint = $('hint')
+  ride = air ? null : liftNearby()
   const message = !air
-    ? run.ready
+    ? ride
+      ? (touch ? 'Tap ' : padState.connected ? 'A' : 'Space') + (touch ? 'Ride' : '') + ' to ' + ride.label
+      : run.ready
       ? touch
         ? 'Tap Jump'
         : 'Space to jump'
       : run.exploring
         ? elapsed - controlTime < 4
-          ? touch
-            ? 'Pause to choose a new launch site'
-            : 'Press R to return to the cliff'
+          ? 'Ride the lift, or find an edge to jump from'
           : ''
         : touch
           ? 'Push the stick up to reach the edge'
@@ -865,9 +897,11 @@ function hud(clearance) {
     open && !stuntsAvailable ? 'Canopy opening' : !danger && f?.stunt ? '' : displayedHint,
   )
   hint.classList.toggle('urgent', !!danger)
-  $('jump').hidden = open || (run.exploring && !run.ready)
-  $('jump').classList.toggle('wait', !air && !run.ready)
-  const state = open
+  $('jump').hidden = open || (run.exploring && !run.ready && !ride)
+  $('jump').classList.toggle('wait', !air && !run.ready && !ride)
+  const state = ride
+    ? 'lift'
+    : open
     ? 'canopy'
     : air
       ? 'flying'
@@ -890,12 +924,12 @@ function hud(clearance) {
         ]
     if (stuntsAvailable) items.push(['Shift', 'Stunt'])
     if (state === 'exploring') items.push(['R', 'Return'])
-    else if (!open) items.push(['Space', air ? 'Deploy' : 'Jump'])
+    else if (!open) items.push(['Space', ride ? 'Ride' : air ? 'Deploy' : 'Jump'])
     if (gamepad) {
       items.length = 0
       items.push(['L', air ? 'Fly' : 'Move'], ['R', 'Look'], ['Y', 'View'])
       if (!air || stuntsAvailable) items.push(['LB', air ? 'Stunt' : 'Run'])
-      if (!open) items.push(['A', air ? 'Deploy' : 'Jump'])
+      if (!open) items.push(['A', ride ? 'Ride' : air ? 'Deploy' : 'Jump'])
     }
     $('help').innerHTML = items
       .map(
@@ -912,25 +946,26 @@ function hud(clearance) {
     $('jump')
       .querySelector('use')
       .setAttribute('href', air ? '#chute' : '#wings')
-    $('jump').querySelector('strong').textContent = air ? 'Deploy' : 'Jump'
+    $('jump').querySelector('strong').textContent = ride ? 'Ride' : air ? 'Deploy' : 'Jump'
   }
+  // In the air the marker shows the landing field, on foot the nearest lift.
   const label = $('course'),
-    site = starts[run.index],
-    dist = Math.hypot(run.x - site.x, run.z - site.lz)
-  landing.set(site.x, site.level + 15, site.lz).project(camera)
+    goal = air || !run.exploring ? field : resort.nearest(run.x, run.z),
+    dist = Math.hypot(run.x - goal.x, run.z - goal.z)
+  landing.set(goal.x, goal.level + 15, goal.z).project(camera)
   label.hidden =
-    !air ||
-    dist < 71 ||
+    !(air || run.exploring) ||
+    dist < (air ? 71 : 22) ||
     landing.z >= 1 ||
     landing.z <= -1 ||
     Math.abs(landing.x) > 0.92 ||
     Math.abs(landing.y) > 0.82 ||
-    f.time < 1.8 ||
+    (air && f.time < 1.8) ||
     (Math.abs(landing.x) < 0.14 && landing.y < 0.01 && landing.y > -0.41)
   if (!label.hidden) {
     label.style.left = 50 + landing.x * 50 + '%'
     label.style.top = 50 - landing.y * 50 + '%'
-    setText(label.lastElementChild, fmt(dist) + ' m')
+    setText(label.lastElementChild, (air ? '' : 'Lift ') + fmt(dist) + ' m')
   }
 }
 // Camera easing that carries over from one frame to the next.
@@ -1024,12 +1059,29 @@ function render(dt, clearance = aboveLedges(run.x, run.y, run.z)) {
   if (mode === 'play') hud(clearance)
   drawWorld(pos, elapsed)
 }
+let adapted = 0,
+  adaptedAt = -9
 function drawWorld(point, time, speed = impact ? 0 : run.speed) {
-  landscape(camera, time, point)
-  town.update(time, camera)
-  bridge.update(time, camera)
-  outcrops.update(camera)
-  flora.update(camera, time)
+  air.airTime.value = time
+  // Kilometres of haze and a glove in front of the lens share one depth
+  // buffer, so the near plane moves out whenever nothing is close to it.
+  const eye = camera.position,
+    near = clamp(Math.min(eye.distanceTo(point) * 0.22, (eye.y - floor(eye.x, eye.z)) * 0.4), 0.1, 1.4)
+  if (Math.abs(near - camera.near) > 0.02) {
+    camera.near = near
+    camera.updateProjectionMatrix()
+  }
+  const light = probe((point.x - X0) / SPAN, (point.z - Z0) / SPAN)
+  const lift = smooth(40, 400, point.y - floor(point.x, point.z))
+  sunlight.intensity = 3.3 * mix(light, 1, lift)
+  // Eyes open up under the trees and in the gorge, and close again slowly.
+  const want = 0.66 * mix(1.55, 1, Math.max(light, smooth(18, 90, point.y - floor(point.x, point.z))))
+  adapted = Math.abs(time - adaptedAt) > 0.5 || !adapted ? want : mix(adapted, want, 1 - Math.exp(-Math.abs(time - adaptedAt) * 1.8))
+  adaptedAt = time
+  renderer.toneMappingExposure = adapted
+  ground.update(camera)
+  dome(camera)
+  for (const s of sights) s.update?.(camera, time, point)
   debris(tape, mode === 'replay' ? time - tape.start : tape.duration)
   pilot.lod(camera.position.distanceTo(pilot.root.position))
   shadow.draw()
@@ -1047,7 +1099,7 @@ function showReplay(dt) {
   drawWorld(pilot.root.position, frame.clock, frame.speed)
 }
 function simulate(dt) {
-  // Keep world motion (especially the train) on the same clock as the pilot.
+  // Keep world motion (cabins, riders, water) on the same clock as the pilot.
   if (impact) {
     const before = impact.time
     tick(dt)
@@ -1142,11 +1194,46 @@ function testControls() {
     stunt: run.f?.stunt || '',
     inverted: !!run.f?.inverted,
     canopy: run.f?.chute ?? 0,
+    yaw: run.yaw,
+    bank: run.f?.bank ?? 0,
+    ahead: run.f?.speed ?? 0,
+    arches: run.threaded.length,
     impact: impact ? impact.time : null,
     recorded: tape.duration,
   })
   return {
     state,
+    // A free camera for checking places the pilot is not.
+    view(eye, look, fov = 62, time = elapsed) {
+      camera.position.set(...eye)
+      camera.up.set(0, 1, 0)
+      camera.lookAt(...look)
+      camera.fov = fov
+      camera.updateProjectionMatrix()
+      camera.updateMatrixWorld()
+      shadows.invalidate()
+      const at = target.set(...eye).addScaledVector(camera.getWorldDirection(new T.Vector3()), 40)
+      drawWorld(at.clone(), time, 0)
+    },
+    scene,
+    height: (x, z) => world.height(x, z),
+    // What one frame costs: draw calls and triangles over every pass.
+    cost() {
+      renderer.info.autoReset = false
+      renderer.info.reset()
+      drawWorld(pos, elapsed)
+      const { calls, triangles } = renderer.info.render
+      renderer.info.autoReset = true
+      return { calls, triangles, geometries: renderer.info.memory.geometries, textures: renderer.info.memory.textures }
+    },
+    move(to) {
+      Object.assign(run, to)
+    },
+    // Hold the stick anywhere between centre and full, like a thumb would.
+    stick(x, y) {
+      sx = x
+      sy = y
+    },
     hold(on) {
       held = on
       last = performance.now()
@@ -1158,11 +1245,15 @@ function testControls() {
       for (let i = Math.round(seconds / dt); i > 0; i--) {
         if (mode !== 'play' && mode !== 'home') break
         simulate(dt)
-        bridge.update(elapsed)
+        for (const s of sights) s.move?.(elapsed)
         if (!impact) follow(dt)
         if (until?.(state())) break
       }
       return state()
+    },
+    // One ordinary frame, without settling anything first.
+    step() {
+      render(0)
     },
     draw() {
       shadows.invalidate()
@@ -1172,6 +1263,15 @@ function testControls() {
       } else render(impact ? 1 : 0)
     },
   }
+}
+// Reflections for the visor and shell come from the same sky.
+function skyReflections(renderer, map) {
+  const room = new T.Scene()
+  addSky(room, map)
+  const maker = new T.PMREMGenerator(renderer)
+  const { texture } = maker.fromScene(room, 0, 0.1, 100)
+  maker.dispose()
+  return texture
 }
 async function start() {
   renderer = new T.WebGLRenderer({
@@ -1209,11 +1309,13 @@ async function start() {
   }
   renderer.outputColorSpace = T.SRGBColorSpace
   renderer.toneMapping = T.ACESFilmicToneMapping
-  renderer.toneMappingExposure = 1.04
+  renderer.toneMappingExposure = 0.7
   scene = new T.Scene()
-  scene.background = new T.Color(0xbed4e4)
-  scene.fog = new T.FogExp2(0x879fac, 0.000325)
-  camera = new T.PerspectiveCamera(65, 1, 0.125, 18500)
+  scene.background = new T.Color(0x9db4cc)
+  // Any fog object switches the haze in air.js on for built-in materials.
+  scene.fog = new T.FogExp2(0x9db4cc, 0.00001)
+  airOnMaterials()
+  camera = new T.PerspectiveCamera(65, 1, 0.125, 42000)
   resize()
   addEventListener('resize', () => {
     resize()
@@ -1221,13 +1323,13 @@ async function start() {
     frozen = false
   })
   lens = optics(renderer, scene, camera, tier)
-  const lighting = skyAndStone(tier, scene)
-  const sky = new T.HemisphereLight(0xe7f5ff, 0xc8bba6, tier ? 1.91 : 2.29)
-  const sun = new T.DirectionalLight(0xffdfae, 3.15)
-  sun.position.set(-0.78, 0.49, -0.38)
-  scene.add(sky, sun)
+  skylight = new T.HemisphereLight(0xcfe2ff, 0x8f8668, tier ? 1.1 : 2.1)
+  sunlight = new T.DirectionalLight(0xffe9cc, 3.3)
+  sunlight.position.copy(sun)
+  scene.add(skylight, sunlight)
   const loading = createPilot(tier)
-  createSplash()
+  mist = createSplash(tier < 2)
+  scene.add(mist)
   // Preload physics in parallel so the large WASM module never stalls an exit.
   const ready = import('./impact.js')
     .then(async (m) => {
@@ -1235,39 +1337,41 @@ async function start() {
       Impact = m.Impact
     })
     .catch((e) => console.warn('Impact effects unavailable', e))
-  await next()
-  world = terrain(low, tier)
-  $('progress').textContent = 'Carving the valley'
+  const [survey, maps] = await Promise.all([openWorld(read, tier), loadMaps(tier)])
+  world = survey
+  maps.survey = surveyMaps(world)
+  air.lightMap.value = maps.light
+  air.farLight.value = maps.farLight
+  air.horizon.value = maps.horizon
+  air.drift.value = driftMap()
+  probe = lightProbe(maps.light)
+  $('progress').textContent = 'Raising the mountain'
   await next()
   pilot = await loading
   debris = createDebris(scene, world)
   shadow = pilotShadow(renderer, pilot, world)
-  const stone = await lighting
-  shadows = cascades(renderer, scene, tier)
-  shadow.glsl = shadows.glsl
-  Object.assign(shadow.uniforms, stone, shadows.uniforms)
-  landscape = addLandscape(scene, world, shadow)
-  outcrops = addOutcrops(scene, world)
+  shadows = cascades(renderer, scene, tier, shadow.uniforms)
+  dome = addSky(scene, maps.sky)
+  if (tier) scene.environment = skyReflections(renderer, maps.sky)
+  scene.environmentIntensity = 0.62
+  ground = addGround(scene, renderer, world, maps, shadows)
+  addWater(scene, world, maps, maps.sky)
+  await next()
+  $('progress').textContent = 'Planting the forest'
+  sights.push(await addCrags(scene, world, maps, shadows, read))
+  sights.push((resort = await addResort(scene, world, maps, shadows, read)))
+  addStream(scene, world, resort.places.stream)
+  sights.push(addTurf(scene, world, maps, shadows))
+  sights.push(await addForest(scene, world, maps, shadows, read))
   await next()
   $('progress').textContent = 'Preparing the exit'
-  town = addLandmarks(scene, world)
-  bridge = addBridge(scene, world)
-  await next()
-  flora = addFlora(scene, world, outcrops.ledges)
   await ready
-  $('progress').textContent = 'Lighting the ridge'
   await next()
   scene.add(pilot.root)
-  dress(scene, tier, stone)
-  shadows.bind(pilot)
-  run = new Run(
-    world,
-    (x, y, z) =>
-      town.collide(x, y, z) ||
-      bridge.collide(x, y, z) ||
-      flora.collide(x, y, z) ||
-      outcrops.collide(x, y, z),
-  )
+  dress(pilot.root, tier)
+  const rocks = sights[0]
+  arches = rocks.arches.length
+  run = new Run(world, blocked, rocks.thread)
   controls()
   place(
     starts[Number(presetURL.searchParams.get('site'))]

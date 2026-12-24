@@ -14,6 +14,8 @@ export function optics(renderer, scene, camera, tier) {
   const target = new T.WebGLRenderTarget(1, 1, {
     type: T.HalfFloatType,
     depthTexture: new T.DepthTexture(1, 1, T.UnsignedIntType),
+    // Needles and ropes are finer than a pixel. Coverage keeps them calm.
+    samples: 4,
   })
   const uniforms = {
     screenColor: { value: target.texture },
@@ -41,20 +43,22 @@ export function optics(renderer, scene, camera, tier) {
         float b=texture2D(depthMap,p).r;
         return clipPlane.x/(1.-b*(1.-clipPlane.x/clipPlane.y));
       }
+      // One broken pixel must not smear across the gather below.
+      vec3 seen(vec2 p){vec3 c=texture2D(screenColor,p).rgb;return any(isnan(c))||any(isinf(c))?vec3(0.):min(c,vec3(400.));}
       void main(){
-        vec3 rgb=texture2D(screenColor,st).rgb;
+        vec3 rgb=seen(st);
         float z=distanceAt(st);
         vec2 axis=st-vec2(.5,.53);
         float radial=length(axis);
         // A depth gate holds the suit and rig sharp when the shutter opens.
         float rush=motion*smoothstep(.09,.54,radial)*smoothstep(4.5,13.,z);
-        vec2 travel=axis*.067*rush;
+        vec2 travel=axis*.008*rush;
         vec3 moving=rgb;
         if(rush>.02){
           for(int i=1;i<=SHUTTER;i++){
-             moving+=texture2D(screenColor,st-travel*(float(i)/float(SHUTTER))).rgb;
+             moving+=seen(st-travel*(float(i)/float(SHUTTER)));
           }
-          rgb=mix(rgb,moving/float(SHUTTER+1),.77);
+          rgb=mix(rgb,moving/float(SHUTTER+1),.7);
         }
         vec3 halo=vec3(0.),soft=vec3(0.);
         float occ=0.;
@@ -74,9 +78,9 @@ export function optics(renderer, scene, camera, tier) {
             float amount=min(front,max(0.,dz+opp));
             occ+=smoothstep(.003*z,.003*z+.22*radiusWorld,amount)*(1.-smoothstep(.32*radiusWorld,radiusWorld,front));
           }
-          vec3 l=texture2D(screenColor,st+dir*(1.5+f*f*17.)).rgb;
+          vec3 l=seen(st+dir*(1.5+f*f*17.));
           halo+=l*smoothstep(.73,2.3,dot(l,vec3(.22,.69,.09)));
-          soft+=texture2D(screenColor,st+dir*(.55+1.04*f)).rgb;
+          soft+=seen(st+dir*(.55+1.04*f));
         }
         float coc=.16*smoothstep(95.,1600.,z)+.27*(1.-smoothstep(.32,1.35,z));
         rgb=mix(rgb,soft/float(SAMPLES),coc);
@@ -104,6 +108,7 @@ export function optics(renderer, scene, camera, tier) {
     render(rush) {
       uniforms.focal.value = dimensions.y * 0.5 * camera.projectionMatrix.elements[5]
       uniforms.motion.value = rush
+      uniforms.clipPlane.value.set(camera.near, camera.far)
       renderer.setRenderTarget(target)
       renderer.render(scene, camera)
       renderer.setRenderTarget(null)

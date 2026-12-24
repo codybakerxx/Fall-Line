@@ -21,10 +21,13 @@ for (const item of await readdir(root, { recursive: true, withFileTypes: true })
   total += size
 }
 assert.ok(files.size <= 20000, 'Too many static assets for Workers Free')
-const required = ['index.html', '404.html', '_headers', 'mark.svg', 'granite.jpg', 'kloppenheim.hdr']
-for (const family of ['rock', 'wall']) {
-  for (const channel of ['diff', 'nor_gl', 'arm']) required.push(family + '-' + channel + '.webp')
+const required = ['index.html', '404.html', '_headers', 'mark.svg']
+// Every file src/ asks for by name, on every graphics preset.
+for (const source of ['assets', 'world', 'crags', 'forest', 'resort']) {
+  const code = await readFile(fileURLToPath(new URL('../src/' + source + '.js', import.meta.url)), 'utf8')
+  for (const [, name] of code.matchAll(/'([\w-]+\.(?:webp|bin|json))'/g)) required.push('world/' + name)
 }
+assert.ok(required.length > 25, 'The list of world files looks too short')
 for (const name of required) assert.ok(files.has(name), 'Missing production file: ' + name)
 for (const name of ['pilot.glb', 'pilot-hi.glb']) {
   const glb = await readFile(join(root, name))

@@ -1,18 +1,21 @@
 # Fall Line
 
-**A single-player, open-world wingsuit game for the web.** Walk out to a cliff in a fictional Norwegian fjord, jump, bank through the terrain and land under canopy. Fly any heading or use the orange diamond to find a marked landing field. A safe landing unlocks **Explore on foot**.
+**A single-player, open-world wingsuit game for the web.** One big mountain, Langeggen, falls 2,400 metres from a summit cliff to a fjord. Jump, dive down its long ridge, thread the rock arches and land under canopy by the village. Fly any line you like, or follow the orange diamond to the landing field. A safe landing unlocks **Explore on foot**, and the gondola takes you back up.
 
 [Set up Cloudflare hosting](docs/cloudflare.md) · [Collaborate on the game](AGENTS.md)
 
 ## First flight
 
-Choose **Eagle Rock** and press **Start flight**. Walk forward until the jump prompt appears. The pilot stops at the drop. Jump, then release the movement controls for a neutral glide. Watch the clearance readout and use the parachute prompt. Aim for the rings in the waterfront village. Use the camera button to switch between the chase and first-person views.
+Choose **Storegg** and press **Start flight**. Walk forward until the jump prompt appears, then jump. Hold forward for a few seconds to tuck and build speed, then let go and glide. The mountain keeps falling away in front of you, so steer for whatever looks fun: arches, dips, the trees along the gully, the gondola. Watch the clearance readout and open the parachute when the game suggests it, or earlier if you want to steer in to the rings by the village.
 
-## Try a climbing turn
+The other three starts are ready in the menu: **Ridge hut**, **Lift station** and **Fjord village**. Three more sides of the mountain are shown as locked placeholders for later.
 
-Start at Eagle Rock. After the jump, release forward for about 14 seconds. Once you are over open water, hold forward for three seconds. The pilot draws both hands back and brings the boots together. Pull back and bank at the same time. The display switches from glide ratio to **m/s climb** as the wings open and the pilot climbs. Release the controls to glide. The results show **Biggest climb** for your best continuous pull-up.
+## Things to try
 
-Under an open canopy, push forward to dive and pull back to flare. More approach speed buys a bigger climb. For a flip, hold the stunt modifier and push forward or back. A low loop can put the canopy into the ground. Try the [sea stacks and two stone arches](docs/routes.md) for closer passes.
+- **Thread the arches.** Thirteen rock formations have a hole you can fly through, from wide to tight. The game counts them, and the results show how many you made. The [route guide](docs/routes.md) has a line that links six.
+- **Pull up.** After a long tuck, pull back and bank at the same time. The display switches from glide ratio to **m/s climb**. The results show **Biggest climb**.
+- **Stunts.** Hold the stunt modifier and push a direction for rolls, flips and the inverted dive.
+- **Walk around.** After landing, explore the village and the shore. Stand in a lift station to ride up to the next stop, and from the top one to Storegg.
 
 ## Controls
 
@@ -43,9 +46,9 @@ Give the wings 1.3 seconds to inflate. Hold the modifier and push one direction.
 
 ## Graphics and performance
 
-Open the sliders on the title screen, or **Pause → Graphics**. Select **Low**, **Medium**, **High** or **Ultra**. Changing presets reloads the terrain at the selected exit and clears the current replay. The **Frame rate** toggle or **F3** displays the active preset, measured frame rate and actual rendering resolution.
+Open the sliders on the title screen, or **Pause → Graphics**. Select **Low**, **Medium**, **High** or **Ultra**. Changing presets reloads the mountain at the selected start and clears the current replay. The first load is about 28 MB on Low and Medium and 40 MB on High and Ultra. The **Frame rate** toggle or **F3** displays the active preset, measured frame rate and actual rendering resolution.
 
-Touch devices start on Low. Most desktop browsers start on High. For a quick visual comparison, try the same exit looking down at the path and then turn toward the sun. High and Ultra use a detailed Blender pilot, scanned stone, HDR reflections and three shadow cascades. Post-processing needs a WebGL 2 float color buffer. The engine falls back to direct rendering when unavailable.
+Touch devices start on Low. Most desktop browsers start on High. High and Ultra add sharper ground and rock, thicker grass, longer shadows and a finishing pass that needs a WebGL 2 float color buffer. The game falls back to direct rendering when that is unavailable.
 
 A hard landing or collision switches the pilot to a 15-part ragdoll. The camera swings around in brief slow motion as the body tumbles. The wings fold with the limbs. Water adds drag, spray and buoyancy. Press **Space** or **R**, or tap **Try again**, to skip the impact and return to the exit.
 
@@ -59,19 +62,20 @@ Crashes open at half speed on the last approach and tumble. Tap **Full flight** 
 
 On a keyboard, press **V** from pause or results. Use **Space** to play or pause, **C** to switch camera and **← / →** to step through the motion. **Esc** returns to the previous menu. Choose **Resume** after reviewing a paused run to keep flying.
 
-## Explore the valley
+## The mountain
 
-All three exits share one continuous landscape. The names, elevations, flight model and landing zones are game design choices. **Never use this game to train for a real jump or plan a route.**
-
-| Exit | Elevation in game | Flight line |
+| Start | Height above the sea | What is there |
 | --- | ---: | --- |
-| Eagle Rock | 1,040 m | Split skerry, wooded islets and a village by the fjord |
-| Birch Ridge | 925 m | Forest, the Keyhole and a railway viaduct |
-| The Needle | 1,285 m | Curving narrows, the High portal and a forked spur |
+| Storegg | 2,400 m | The summit cliff and the full 5 km run |
+| Ridge hut | 1,774 m | Hut, meadows and the first arches below the ridge |
+| Lift station | 970 m | Forest, trails and the middle of the gondola |
+| Fjord village | 13 m | Harbour, farms and the landing field |
+
+The place, its names, the flight model and the landing field are inventions. **Never use this game to train for a real jump or plan a route.**
 
 ## Run locally
 
-Use Node.js 24 (see `.node-version`), npm and a WebGL 2 browser. All runtime assets are included. Blender is only needed to regenerate the pilot meshes and granite tile.
+Use Node.js 24 (see `.node-version`), npm and a WebGL 2 browser. All runtime assets are included. Blender and Python are only needed to rebuild the pilot or the mountain.
 
 ```sh
 npm ci
@@ -94,8 +98,9 @@ Serve the contents of `dist/` over HTTP or HTTPS. The production build uses rela
 - [World, assets, controls and verification](docs/development.md)
 - [Flight equations, assumptions and measured trajectories](docs/flight.md)
 - [Motion study of 40 public videos](docs/motion-study.md)
-- [Three steering routes through the crags](docs/routes.md)
+- [Arches, trails and a line through six holes](docs/routes.md)
+- [How the mountain is built](tools/mountain/README.md)
 - [Video and photographic references](docs/references.md)
 - [Third-party notices](public/licenses)
 
-The art direction targets natural light, rock texture and aerial depth. The landscape uses authored terrain functions and economical foliage geometry. The visuals remain visibly rendered, especially on close passes.
+The look aims at western Norway and the Alps in summer: long light, wet rock, real scanned ground and thousands of individual trees. It is still a game in a browser, and very close passes show it.

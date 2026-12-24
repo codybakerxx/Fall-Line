@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { smooth } from './world.js'
+import { sun } from './air.js'
 
 // A tiny orthographic pass contains just the pilot, including the live suit.
 // The terrain samples it along the sunlight direction even in helmet view.
@@ -11,7 +12,7 @@ export function pilotShadow(renderer, pilot, world) {
     generateMipmaps: true,
   })
   const light = new T.OrthographicCamera(-1.5, 1.5, 1.5, -1.5, 0.03, 13)
-  const dir = new T.Vector3(-0.78, 0.49, -0.38).normalize()
+  const dir = sun.clone()
   const projection = new T.Matrix4()
   const uniforms = {
     silhouette: { value: mask.texture },

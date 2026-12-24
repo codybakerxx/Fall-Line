@@ -4,12 +4,11 @@ import { readFile } from 'node:fs/promises'
 import { PerspectiveCamera, Vector3 } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { FlightTape, frameReplay, views } from '../src/replay.js'
-import { terrain } from '../src/world.js'
+import { world } from './mountain.js'
 import { Run } from '../src/run.js'
 import { Impact, preparePhysics } from '../src/impact.js'
 import { createPilot } from '../src/pilot.js'
 
-const world = terrain(true)
 async function pilotRig(t) {
   t.mock.method(GLTFLoader.prototype, 'loadAsync', async function () {
     const bytes = await readFile(new URL('../public/pilot.glb', import.meta.url))
@@ -23,13 +22,13 @@ async function pilotRig(t) {
 function record(safe) {
   const run = new Run(world),
     tape = new FlightTape()
-  for (let i = 0; i < 360; i++) run.step(1 / 120, { forward: 1 })
+  for (let i = 0; i < 900 && !run.ready; i++) run.step(1 / 120, { forward: 1 })
   assert.equal(run.action(), true)
   tape.reset(54)
   tape.record(run)
-  for (let i = 0; i < 15000 && run.mode === 'air'; i++) {
-    run.step(1 / 120)
-    if (safe && run.f.time > 6 && run.clearance < 145 && !run.f.opening) run.action()
+  for (let i = 0; i < 30000 && run.mode === 'air'; i++) {
+    run.step(1 / 120, { turn: safe && run.f.chute > 0.9 && run.clearance > 60 ? 0.7 : 0 })
+    if (safe && run.z < -4330 && !run.f.opening) run.action()
     tape.record(run, run.mode !== 'air')
   }
   return { run, tape }
@@ -61,7 +60,7 @@ test('all camera angles track the pilot and clear the launch slope', () => {
   for (const aspect of [0.46, 1.8]) {
     camera.aspect = aspect
     for (let k = 0; k < views.length; k++)
-      for (const t of [0, 0.96, 5, 17, 45, 59]) {
+      for (const t of [0, 0.96, 5, 17, 45, 90]) {
         const s = tape.sample(t)
         frameReplay(camera, s, k, 0.13, 0.04, (x, z) => run.floor(x, z))
         assert.ok(camera.position.y >= run.floor(camera.position.x, camera.position.z))
@@ -130,8 +129,8 @@ test('wing pressure changes the cloth without moving the fixed limb anchors', as
 
 test('replay interpolates unwrapped stunt attitude, wing load and sound on both sides of inversion', () => {
   const tape = new FlightTape()
-  const run = new Run(terrain(true))
-  for (let i = 0; i < 360; i++) run.step(1 / 120, { forward: 1 })
+  const run = new Run(world)
+  for (let i = 0; i < 900 && !run.ready; i++) run.step(1 / 120, { forward: 1 })
   assert.ok(run.action())
   tape.record(run, true)
   for (let i = 0; i < 1500; i++) {

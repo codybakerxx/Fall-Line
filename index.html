@@ -7,7 +7,7 @@
       content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover,user-scalable=no"
     />
     <meta name="theme-color" content="#122536" />
-    <title>Fall Line • Wingsuit Norway</title>
+    <title>Fall Line • Wingsuit</title>
     <link rel="icon" href="./mark.svg" />
   </head>
   <body>
@@ -40,9 +40,14 @@
       </symbol>
       <symbol id="pause" viewBox="0 0 24 24"><path stroke-width="3.8" d="M8 5v14M16 5v14" /></symbol>
       <symbol id="reset" viewBox="0 0 24 24"><path d="M4 11a8 8 0 1 1 2 7M4 5v6h6" /></symbol>
+      <symbol id="lock" viewBox="0 0 24 24"><path d="M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3" /></symbol>
       <symbol id="close" viewBox="0 0 24 24"><path d="M5 5l14 14M5 19 19 5" /></symbol>
       <symbol id="chute" viewBox="0 0 24 24">
-        <path d="M2 11a10 9 0 0 1 20 0H2l9 9h2l9-9m-14 0q0-7 4-9 4 2 4 9l-4 9Z" />
+        <!-- The Jump button is a brand icon, which has no stroke of its own. -->
+        <path
+          stroke="currentColor"
+          d="M2 11a10 9.5 0 0 1 20 0q-3.3-2.6-6.6 0-3.4-2.6-6.8 0-3.3-2.6-6.6 0l8.8 8M22 11l-8.8 8M8.6 11l2.2 8m4.6-8-2.2 8m-2.4 0h2.4v3h-2.4z"
+        />
       </symbol>
       <symbol id="expand" viewBox="0 0 24 24">
         <path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5" />
@@ -51,6 +56,7 @@
     <main id="stage" data-screen="loading">
       <canvas id="view"></canvas>
       <div class="vignette"></div>
+      <div id="veil"></div>
       <div id="loading">
         <svg class="brand"><use href="#wings" /></svg><span id="progress">Loading the fjord</span
         ><i></i>
@@ -58,7 +64,7 @@
       </div>
       <section id="home" hidden>
         <div class="hero">
-          <div class="region"><span class="flag"></span>Western Norway</div>
+          <div class="region"><span class="flag"></span>Langeggen</div>
           <h1>FALL<span>LINE</span></h1>
           <div class="sport">
             <svg class="brand"><use href="#wings" /></svg>Wingsuit BASE
@@ -66,13 +72,13 @@
           <div class="actions">
             <button class="hot" id="enter">Start flight</button>
             <button class="choose blur" id="choose">
-              <svg><use href="#mountain" /></svg><span id="current">Eagle Rock</span
+              <svg><use href="#mountain" /></svg><span id="current">Storegg</span
               ><span class="chev"></span>
             </button>
           </div>
         </div>
         <div class="location">
-          <i></i><span id="viewpoint">Eagle Rock</span><b></b><span id="elevation">1,040 m</span>
+          <i></i><span id="viewpoint">Storegg</span><b></b><span id="elevation">2,400 m</span>
         </div>
       </section>
       <output id="counter" hidden></output>
@@ -103,6 +109,7 @@
           <div class="glide"><strong id="ratio">0</strong><small id="ratioUnit">Glide</small></div>
         </div>
         <div id="hint"></div>
+        <div id="thread"><strong></strong><small></small></div>
         <div id="course"><i></i><span>Landing field</span></div>
         <div class="touch">
           <div id="stick"><i></i></div>

@@ -7,7 +7,6 @@ import {
   BoxGeometry,
   Mesh,
   MeshPhysicalMaterial,
-  Group,
 } from 'three'
 import { cascades } from '../src/cascades.js'
 import { optics } from '../src/finish.js'
@@ -18,36 +17,39 @@ function stub(floating) {
   return {
     extensions: { has: () => floating },
     passes,
+    clear() {},
     getDrawingBufferSize: (v) => v.set(960, 540),
     setRenderTarget: (t) => (target = t),
     getRenderTarget: () => target,
-    render: (scene, camera) => passes.push({ target, scene, camera }),
+    render: (scene, camera) =>
+      passes.push({ target, scene, camera, drawn: (scene.children ?? []).filter((m) => m.layers.test(camera.layers)).map((m) => [m, m.material]) }),
   }
 }
 test('cascades track translation, reuse stationary depth and invalidate after a device reset', () => {
   const renderer = stub(true)
   const scene = new Scene(),
-    pilot = new Group(),
-    ridge = new Group()
-  const indicator = new Mesh(new BoxGeometry(), new MeshPhysicalMaterial())
-  const mountain = new Mesh(new BoxGeometry())
-  ridge.name = 'Mountain'
-  ridge.add(mountain)
-  scene.add(indicator, ridge, pilot)
+    tree = new Mesh(new BoxGeometry(), new MeshPhysicalMaterial()),
+    ground = new Mesh(new BoxGeometry()),
+    cutout = new MeshPhysicalMaterial()
+  scene.add(tree, ground)
   const shadows = cascades(renderer, scene, 2)
-  shadows.bind({ root: pilot })
+  shadows.add(tree, cutout)
   const center = new Vector3(1, 5, 7)
+  const usual = tree.material
   shadows.draw(center)
   assert.equal(renderer.passes.length, 3)
-  for (const { target, camera } of renderer.passes) {
+  for (const { target, camera, drawn } of renderer.passes) {
+    // Only listed casters are drawn, each with its own cut-out.
+    assert.deepEqual(drawn, [[tree, cutout]])
     assert.ok(target.depthTexture.isDepthTexture)
-    assert.ok(indicator.layers.test(camera.layers) && mountain.layers.test(camera.layers))
     assert.ok(center.clone().project(camera).length() < 0.01)
   }
-  assert.equal(scene.overrideMaterial, null)
+  assert.equal(tree.material, usual)
   assert.equal(renderer.getRenderTarget(), null)
+  renderer.passes.length = 0
   shadows.draw(center)
-  assert.equal(renderer.passes.length, 3)
+  assert.ok(renderer.passes.length < 3, 'a still scene redraws every volume')
+  renderer.passes.length = 3
   shadows.draw(new Vector3(400, 0, 0))
   assert.equal(renderer.passes.length, 6)
   shadows.invalidate()

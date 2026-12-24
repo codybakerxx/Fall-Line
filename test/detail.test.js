@@ -6,7 +6,7 @@ import { createPilot } from '../src/pilot.js'
 import { dress } from '../src/surfaces.js'
 import { Scene, Vector3 } from 'three'
 import { preparePhysics, Impact } from '../src/impact.js'
-import { terrain } from '../src/world.js'
+import { world } from './mountain.js'
 function count(root) {
   let n = 0
   root.traverse((m) => {
@@ -23,7 +23,7 @@ test('high pilot rig, full texture sets, motion, live LOD and impact', async (t)
     low = await createPilot()
   const scene = new Scene()
   scene.add(pilot.root)
-  dress(scene, 2, {})
+  dress(scene, 2)
   const total = count(pilot.root)
   console.log('Pilot with canopy + membranes', total, 'vs', count(low.root))
   assert.ok(total >= 3 * count(low.root))
@@ -64,8 +64,7 @@ test('high pilot rig, full texture sets, motion, live LOD and impact', async (t)
   pilot.lod(3)
   assert.equal(count(pilot.root), total)
   await preparePhysics()
-  const world = terrain(true),
-    z = -200
+  const z = -700
   const run = {
     world,
     f: { speed: 45, vy: -11, yaw: 0 },
