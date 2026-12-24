@@ -907,7 +907,7 @@ function hud(clearance) {
   const stuntHeld =
     stuntTouch !== null || padState.bumper || keys.has('ShiftLeft') || keys.has('ShiftRight')
   const stuntsAvailable = stuntReady(f)
-  hint.classList.toggle('clear', !stuntsAvailable)
+  hint.classList.toggle('clear', !stuntsAvailable && !ride)
   $('stunt').hidden = !stuntsAvailable
   const gamepad = padState.connected
   const controlsHint =
