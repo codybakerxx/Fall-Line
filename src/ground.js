@@ -288,6 +288,8 @@ vec3 lit(vec3 albedo,vec3 n,vec3 p,vec3 site,float shadow,float occlusion,vec3 e
   vec3 sky=(1.+.22*alpine)*mix(bounce*(.5+.9*site.x),skyColor*1.12,.5+.5*n.y)*mix(site.y,1.,.38)*mix(occlusion,1.,.2);
   // Under the trees the sun comes down through the needles, warm and in spots.
   float spot=smoothstep(.50,.66,texture2D(drift,p.xz/11.+p.y*.013).r*.6+texture2D(drift,p.xz/4.3).g*.4);
+  // A pattern as small as this would show its rows from the air.
+  spot=mix(spot,.42,smoothstep(50.,190.,distance(eye,p)));
   vec3 dapple=sunColor*mix(vec3(.215,.23,.13),vec3(.13,.15,.17),frostland(p.xz))*site.z*(1.-site.x)*(.55+1.5*spot*max(n.y,.25))*mix(occlusion,1.,.4);
   vec3 c=albedo*(sunColor*l*s+sky+dapple);
   vec3 v=normalize(eye-p),h=normalize(v+sunDir);
@@ -393,6 +395,11 @@ vec2 runSlope(vec2 p){vec2 g=vec2(runAt(p+vec2(2.,0.))-runAt(p-vec2(2.,0.)),runA
       targetGLSL +
       shadows.glsl +
       `
+    // Streaks straight down the slope, laid along the two nearest of eight headings:
+    // turned with every point they would curl up like the grain of wood.
+    float runnel(vec2 p,vec2 s){float a=atan(s.y,s.x+1e-5)/.78539816,k=floor(a),r=0.;
+      for(int i=0;i<2;i++){float q=(k+float(i))*.78539816,w=smoothstep(.25,.75,a-k);vec2 t=vec2(cos(q),sin(q));r+=(i==0?1.-w:w)*texture2D(drift,vec2(dot(p,vec2(-t.y,t.x))/9.+q,dot(p,t)/140.)).a;}
+      return r;}
     #if LEVEL>0
     float pillow(vec2 p){return texture2D(drift,p/17.).a*1.5+texture2D(drift,mat2(.8,.6,-.6,.8)*p/6.1).g*.42;}
     #else
@@ -450,13 +457,15 @@ vec2 runSlope(vec2 p){vec2 g=vec2(runAt(p+vec2(2.,0.))-runAt(p-vec2(2.,0.)),runA
       float crisp=mix(hard,.045+.05*(1.-fine),high),snow=smoothstep(.5-crisp,.5+crisp,mask.b+grain*.35*fine-knit*.6);
       // No snow holds on a wall, and there the survey would only smear it.
       if(high>.01){float hold=mix(1.,smoothstep(1.75,1.2,length(s)+grain*.25),high);rock=max(rock,snow*(1.-hold));snow*=hold;}
-      float wood=smoothstep(.2,.7,site.z)*(1.-rock);
+      // What the snow lies on does not show through it.
+      if(high>.01)scree*=1.-snow*high;
+      float wood=smoothstep(.2,.7,site.z)*(1.-rock)*(1.-snow*high);
       if(here&&high>.01){
         // The photograph is too coarse for the edge of a snowfield. Up close it is
         // drawn: clean snow, and round it a hem of flattened brown grass and grit.
         float near_=high*(1.-smoothstep(170.,460.,dist)),hem=smoothstep(.05,.32,mask.b)*(1.-snow)*(1.-rock);
         base=mix(base,mix(vec3(.128,.108,.066),vec3(.098,.092,.074),smoothstep(-.1,.3,grain))*(1.+.7*grain),hem*near_*.9);
-        base=mix(base,vec3(.60,.635,.69),snow*near_*.85);
+        base=mix(base,vec3(.60,.635,.69),snow*high*.98);
       }
       if(here&&LEVEL>0){
         // Where stones thin out, turf comes back in islands with a clear rim.
@@ -506,7 +515,7 @@ vec2 runSlope(vec2 p){vec2 g=vec2(runAt(p+vec2(2.,0.))-runAt(p-vec2(2.,0.)),runA
           b+=turf*(t*bump(2.,q/11.3)*.75+far*bump(3.,q/7.1)*.6);
           #endif
           c+=turf*g*mix(vec3(1.),tone(2.,P.xz/3.1),z);b+=turf*(u*.7+z*bump(2.,P.xz/3.1)*.8);}
-        if(wood>.01){c+=wood*tone(5.,P.xz/3.7)*tone(4.,P.xz/29.);b+=wood*bump(5.,P.xz/3.7);}
+        if(wood>.01){c+=wood*mix(vec3(1.),tone(5.,P.xz/3.7),1.-smoothstep(50.,210.,dist))*looseTone(4.,P.xz/29.,swap);b+=wood*bump(5.,P.xz/3.7);}
         if(scree>.01){vec3 g=tone(4.,P.xz/8.5),u=bump(4.,P.xz/8.5)*1.3;
           #if LEVEL>0
           vec2 q=mat2(.61,.79,-.79,.61)*P.xz;float t=1.-smoothstep(300.,1000.,dist),k=dot(tone(4.,q/27.),vec3(.33));
@@ -522,10 +531,10 @@ vec2 runSlope(vec2 p){vec2 g=vec2(runAt(p+vec2(2.,0.))-runAt(p-vec2(2.,0.)),runA
           float deep=1.-.9*high;b.z+=snow*high*.66;
           if(high>.01){
             // It lies in soft waves, thaws in runnels straight down, and is grey with the dust of a summer.
-            vec2 down=normalize(s+1e-4),k=vec2(dot(P.xz,vec2(-down.y,down.x)),dot(P.xz,down)),e=P.xz+26.*texture2D(drift,P.xz/310.).rg;
-            float t=high*(1.-smoothstep(500.,1500.,dist)),run_=texture2D(drift,vec2(k.x/9.,k.y/140.)).a-.5;
+            vec2 e=P.xz+26.*texture2D(drift,P.xz/310.).rg;
+            float t=high*(1.-smoothstep(500.,1500.,dist)),run_=runnel(P.xz,s)-.5;
             vec2 wave=vec2(.8,.6)*cos(dot(e,vec2(.8,.6))/3.1)*.05+vec2(-.45,.89)*cos(dot(e,vec2(-.45,.89))/4.7+1.)*.06+vec2(.97,-.24)*cos(dot(e,vec2(.97,-.24))/7.9+2.)*.06;
-            n=normalize(n+vec3(wave.x,0.,wave.y)*t*.8);g*=1.-t*(.20*smoothstep(-.05,.22,run_)*smoothstep(.12,.4,length(s))+.05);g*=mix(vec3(1.),vec3(.80,.73,.65),t*.75*smoothstep(.52,.70,texture2D(drift,P.xz/137.+.2).b+.25*run_));
+            n=normalize(n+vec3(wave.x,0.,wave.y)*t*.8);g*=1.-t*(.085*smoothstep(-.08,.22,run_)*smoothstep(.15,.45,length(s))+.03);g*=mix(vec3(1.),vec3(.80,.73,.65),t*.75*smoothstep(.52,.70,texture2D(drift,P.xz/137.+.2).b+.25*run_));
             // Sun cups: bowls a pace across with a rim between them, only seen from close by.
             float near_=high*(1.-smoothstep(14.,75.,dist));if(near_>0.){vec2 o=P.xz/1.15+2.6*(texture2D(drift,P.xz/9.).rg-.5),l=fract(o)-.5,i=floor(o),best=vec2(9.),toward=vec2(0.);
               for(int a=0;a<9;a++){vec2 c_=vec2(float(a%3)-1.,float(a/3)-1.),r_=c_+.7*(texture2D(drift,(i+c_)*.137).ga-.5)-l;float d_=dot(r_,r_);if(d_<best.x){best=vec2(d_,best.x);toward=r_;}else if(d_<best.y)best.y=d_;}
@@ -577,16 +586,19 @@ vec2 runSlope(vec2 p){vec2 g=vec2(runAt(p+vec2(2.,0.))-runAt(p-vec2(2.,0.)),runA
           float bed=clamp((mask.a-.55)/.20,0.,1.)*turf*high*smoothstep(14.,48.,dist)*(1.-smoothstep(1000.,1800.,dist)),apart=1.-smoothstep(60.,260.,dist);
           vec4 k=texture2D(drift,P.xz/137.),j=texture2D(drift,P.zx/71.+.4);
           float gold=smoothstep(.50,.66,k.g*.6+j.b*.4),lilac=smoothstep(.52,.68,k.b*.6+j.g*.4),rose=smoothstep(.56,.70,k.a*.4+j.r*.6),pale_=smoothstep(.48,.66,j.a*.5+k.r*.5);
-          // Every square foot has a flower head or none, and farther out every square yard a clump.
+          // Every square foot has a flower head or none.
           vec4 many=vec4(gold,lilac,rose,pale_)*vec4(1.,.9,.85,.8);float all_=dot(many,vec4(1.));
           vec3 hue=(vec3(.80,.47,.04)*many.x+vec3(.33,.32,.66)*many.y+vec3(.62,.07,.16)*many.z+vec3(.66,.63,.55)*many.w)/max(all_,.01);
-          for(int l=0;l<2;l++){
-            float wide=l==0?.31:.86,seen=l==0?1.-smoothstep(40.,130.,dist):.5*smoothstep(50.,120.,dist)*(1.-smoothstep(130.,260.,dist));if(seen<.01||all_<.01)continue;
-            vec2 q=P.xz/wide,i=floor(q);vec4 r=fract(sin(vec4(dot(i,vec2(127.1,311.7)),dot(i,vec2(269.5,183.3)),dot(i,vec2(419.2,371.9)),dot(i,vec2(74.7,248.1))))*43758.5453);
+          float seen=1.-smoothstep(34.,95.,dist);
+          if(seen>.01&&all_>.01){
+            vec2 q=P.xz/.31,i=floor(q);vec4 r=fract(sin(vec4(dot(i,vec2(127.1,311.7)),dot(i,vec2(269.5,183.3)),dot(i,vec2(419.2,371.9)),dot(i,vec2(74.7,248.1))))*43758.5453);
             float e=fwidth(q.x)+fwidth(q.y),size=.10+.09*fract(r.z*91.),head=(1.-smoothstep(size,size+.05+e*.6,length(fract(q)-.5-(r.xy-.5)*.62)))*step(r.z,min(.36,all_*.30))*(.5+.6*fract(r.z*37.));
             float k=r.w*all_;vec3 c=k<many.x?vec3(.80,.47,.04):k<many.x+many.y?vec3(.33,.32,.66):k<many.x+many.y+many.z?vec3(.62,.07,.16):vec3(.66,.63,.55);
             base=mix(base,c,bed*seen*head*.9);
           }
+          // Farther out they run together in clumps of every size.
+          float tuft_=texture2D(drift,P.xz/61.).g*.28+texture2D(drift,mat2(.8,.6,-.6,.8)*P.xz/23.+.2).b*.36+texture2D(drift,mat2(.28,-.96,.96,.28)*P.xz/13.7).a*.36,clump=smoothstep(.52,.68,tuft_)*smoothstep(40.,90.,dist)*(1.-smoothstep(150.,420.,dist));
+          base=mix(base,mix(base*1.25,hue,.6),bed*min(all_,1.)*clump*.36);
           base=mix(base,hue,bed*min(all_,1.)*.17*(1.-apart*.7));
         }
         base=mix(base,min(base,mix(mix(vec3(.60,.63,.68),vec3(.53,.56,.605),high),vec3(.53,.57,.63),white)),snow);
@@ -630,7 +642,7 @@ vec2 runSlope(vec2 p){vec2 g=vec2(runAt(p+vec2(2.,0.))-runAt(p-vec2(2.,0.)),runA
       // the same rock and must not throw a shade on it.
       float shadow=ridgeShade(P+flatN*1.7*smoothstep(.62,1.05,max(length(s),length(fwidth(P.y))/max(length(fwidth(P.xz)),.001)*.8))*smoothstep(6.,20.,dist),flatN,dist);
       // Past the live shadows, single trees keep the shade baked for them.
-      if(here)shadow*=mix(1.,texture2D(lightMap,st).a,LEVEL<1?1.:smoothstep(LEVEL<2?30.:LEVEL<3?108.:155.,LEVEL<2?46.:LEVEL<3?142.:200.,dist)*(1.-smoothstep(.3,.8,site.z)));
+      if(here)shadow*=mix(1.,texture2D(lightMap,st).a,LEVEL<1?1.-.65*high*smoothstep(.3,.8,site.z):smoothstep(LEVEL<2?30.:LEVEL<3?108.:155.,LEVEL<2?46.:LEVEL<3?142.:200.,dist)*(1.-smoothstep(.3,.8,site.z)));
       vec3 c=lit(albedo,n,P,site,shadow,clamp(ao,.35,1.15),cameraPosition,mix(rough,.35,snow));
       // Blades catch light from behind and from the side; snow glows blue.
       float lift=pow(1.-max(dot(flatN,v),0.),3.);

@@ -158,6 +158,8 @@ export function addStream(scene, world, courses, tint = [0.012, 0.044, 0.042], b
         float bed_=texture2D(drift,P.xz/1.3).a*.6+texture2D(drift,P.xz/3.9).b*.5,spark=texture2D(drift,vec2(u*3.7+.6,t*11.)).a,streak=texture2D(drift,vec2(u/1.35+.1,t*.37)).a*.6+texture2D(drift,vec2(u/3.9+.5,t*.9)).b*.4;
         // In white water there are ropes and shadows between them.
         white*=(.30+1.35*smoothstep(.28,.72,streak))*(.7+.6*spark);foam*=mix(1.,.55+.55*smoothstep(.35,.6,streak),smoothstep(.3,.8,steep));
+        // From far off the threads run together: a pale ribbon where it falls, a dark one where it does not.
+        float far_=smoothstep(70.,320.,distance(P,cameraPosition));foam=mix(foam,(.16+.42*smoothstep(.10,.6,steep))*(.75+.5*streak),far_*(1.-fall));
         col=mix(body*(.5+1.2*bed_)+mirror*min(F,.42)*.55*mix(.4,1.,site.y),white,foam);clear=mix(.30,.62,1.-smoothstep(.1,.8,abs(S.x)))*mix(1.,.75,bed_);
         col+=sunColor*sunny*pow(max(dot(m,normalize(v+sunDir)),0.),160.)*1.6*(1.-foam)*(1.-fall);
         #endif
