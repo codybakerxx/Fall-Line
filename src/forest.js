@@ -421,10 +421,11 @@ export async function addForest(scene, world, maps, shadows, read) {
   return {
     ...forest,
     // In a lake all trees are photographs, and only those that count.
-    mirrored(on) {
+    mirrored(on, eye) {
+      const far = on ? [1700, 2300, 3000, 3600][quality] : reach
       uniforms.nearLimit.value = on ? 0.01 : near
-      uniforms.reach.value = on ? 3200 : reach
-      for (const b of blocks) b.mesh.visible = true
+      uniforms.reach.value = far
+      for (const b of blocks) b.mesh.visible = b.box.distanceToPoint(eye) < far
     },
     update(camera) {
       const eye = camera.position

@@ -2557,10 +2557,11 @@ async function start() {
   mirror = addMirror(renderer, scene, tier, (camera, on) => {
     ground.update(camera)
     dome(camera)
-    forest?.mirrored(on)
+    forest?.mirrored(on, camera.position)
   })
   mirror.lakes = lakes
   addWater(scene, world, maps, maps.sky, lakes, mirror)
+  sights.push(...brooks)
   world.water = waterLevels(resort.places)
   hearWater = waterside(brooks)
   sights.push(addTurf(scene, world, maps, shadows))

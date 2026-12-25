@@ -124,7 +124,7 @@ export function sow(scene, world, maps, shadows, { kinds, planted, away, soft = 
         }`,
     }),
     depth = new T.ShaderMaterial({ uniforms, vertexShader, side: material.side, fragmentShader: 'void main(){gl_FragColor=vec4(1.);}' })
-  const crowd = (build, most, cast, reach) => {
+  const crowd = (name, build, most, cast, reach) => {
     const b = new Builder()
     build(b)
     if (b.puff) b.puff = new Float32Array(b.puff)
@@ -136,6 +136,7 @@ export function sow(scene, world, maps, shadows, { kinds, planted, away, soft = 
     g.setAttribute('more', more)
     g.instanceCount = 0
     const mesh = new T.Mesh(g, material)
+    mesh.name = 'Plant ' + name
     mesh.frustumCulled = false
     mesh.visible = false
     scene.add(mesh)
@@ -144,11 +145,13 @@ export function sow(scene, world, maps, shadows, { kinds, planted, away, soft = 
   }
   const sets = kinds.map((kind, k) => {
     const reach = kind.reach[level],
+      // On a phone the plainest copy has to do a bit sooner.
+      least = kind.least && Math.round(kind.least * (level < 1 ? 0.62 : 1)),
       room = (r, share) => Math.ceil(((PI * r * r) / kind.step ** 2) * min(1, share)) + 8,
       most = room(reach, kind.share * 1.5),
       versions = [[true, 0, kind.solid ? 60 : kind.far ? min(most, room(kind.far, kind.share * 1.7)) : most]]
-    if (kind.far) versions.push([false, kind.far, kind.least ? min(most, room(kind.least, kind.share * 1.5)) : most])
-    if (kind.least) versions.push([null, kind.least, most])
+    if (kind.far) versions.push([false, kind.far, least ? min(most, room(least, kind.share * 1.5)) : most])
+    if (least) versions.push([null, least, most])
     return {
       kind,
       k,
@@ -156,7 +159,7 @@ export function sow(scene, world, maps, shadows, { kinds, planted, away, soft = 
       wide: kind.step * CHUNK,
       chunks: new Map(),
       // From the finest copy to the plainest, and from how far each will do.
-      versions: versions.map(([fine, from, n]) => ({ from, crowds: kind.builds.map((f) => crowd((b) => f(b, fine), n, !kind.flat && fine !== null, kind.solid ? 2 : 1)) })),
+      versions: versions.map(([fine, from, n]) => ({ from, crowds: kind.builds.map((f) => crowd(kind.name + (fine ? '' : fine === null ? ' far' : ' plain'), (b) => f(b, fine), n, !kind.flat && fine !== null, kind.solid ? 2 : 1)) })),
       at: [1e9, 1e9],
     }
   })

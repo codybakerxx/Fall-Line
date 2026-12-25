@@ -99,11 +99,7 @@ export function addStream(scene, world, courses, tint = [0.012, 0.044, 0.042], b
   g.setAttribute('position', new T.Float32BufferAttribute(plan.p, 3))
   g.setAttribute('skin', new T.Float32BufferAttribute(plan.skin, 4))
   g.setAttribute('lie', new T.Float32BufferAttribute(plan.lie, 3))
-  g.setIndex(plan.index)
-  g.computeBoundingSphere()
-  const water = new T.Mesh(
-    g,
-    new T.ShaderMaterial({
+  const material = new T.ShaderMaterial({
       uniforms: { ...air },
       defines: brook ? { BROOK: 1 } : {},
       transparent: true,
@@ -168,12 +164,33 @@ export function addStream(scene, world, courses, tint = [0.012, 0.044, 0.042], b
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,
-    }),
-  )
-  water.renderOrder = 4
-  water.matrixAutoUpdate = false
-  water.layers.enable(MIRRORED)
-  scene.add(water)
+  })
+  // In stretches, so that only what he can see is drawn.
+  const LONG = 180 * 36,
+    parts = []
+  for (let from = 0; from < plan.index.length; from += LONG) {
+    const own = plan.index.slice(from, from + LONG),
+      part = new T.BufferGeometry(),
+      ball = new T.Box3(),
+      v = new T.Vector3()
+    for (const k in g.attributes) part.setAttribute(k, g.attributes[k])
+    part.setIndex(own)
+    for (let i = 0; i < own.length; i += 3) ball.expandByPoint(v.fromArray(plan.p, own[i] * 3))
+    part.boundingSphere = ball.getBoundingSphere(new T.Sphere())
+    part.boundingSphere.radius += 6
+    const water = new T.Mesh(part, material)
+    water.name = 'Stream'
+    water.renderOrder = 4
+    water.matrixAutoUpdate = false
+    water.layers.enable(MIRRORED)
+    scene.add(water)
+    parts.push(water)
+  }
+  // A brook is a hair's breadth from far away, and the land is painted dark there.
+  const reach = brook ? 2600 : 9000
+  plan.update = (camera) => {
+    for (const m of parts) m.visible = m.geometry.boundingSphere.distanceToPoint(camera.position) < reach
+  }
   // Spray drifting off the foot of each fall.
   const puffs = []
   for (const f of plan.falls)

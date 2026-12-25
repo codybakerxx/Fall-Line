@@ -521,7 +521,7 @@ export const kinds = [
     builds: [151, 152, 153].map((s) => both(stones, s, greys, 4, 0.5, 0.75, 0.24)),
   },
   {
-    name: 'fern', flat: true, step: 1.05, share: 0.95, reach: [44, 56, 70, 88], size: [0.75, 1.7], clump: 0.62, steep: 1.0, wave: 23, far: 10,
+    name: 'fern', flat: true, step: 1.05, share: 0.95, reach: [34, 52, 70, 88], size: [0.75, 1.7], clump: 0.62, steep: 1.0, wave: 23, far: 10,
     where: (g, wet, h) => max(g.grove, 0.12 * g.woods) * (1 - smooth(2500, 2750, h)),
     builds: [161, 162].map((s) => both(fern, s)),
   },
