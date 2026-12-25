@@ -177,10 +177,50 @@ vec3 sandstone(vec3 p,vec3 n){
   k=mix(k,vec3(.085,.040,.030),.62*smoothstep(.52,.70,texture2D(drift,vec2((p.x-p.z)/47.,p.y/420.)).a)*(.35+.65*texture2D(drift,(p.xz+p.y*.6)/260.).g)*wall);
   return mix(k,vec3(.430,.265,.170),.35*smoothstep(.58,.72,texture2D(drift,vec2((p.x+p.z)/39.,p.y/300.+.3)).b)*wall);
 }
+// How alpine it is here, with a frayed edge.
+float highAt(vec2 p){float h=highland(p);return h<=.01?0.:h>=.99?1.:smoothstep(.30,.66,h+(texture2D(drift,p/520.).g-.5)*.6+(texture2D(drift,p/71.).a-.5)*.3);}
+// The three rocks of the Fourteeners, where tools/mountain/highland.py lays
+// them: x the maroon beds round the twins, y granite, z iron stains.
+vec3 rocksAt(vec2 p){
+  float f=texture2D(drift,p/830.).g-.5,g=texture2D(drift,p/1290.+.3).r-.5;vec2 a=vec2(860.,2520.),d=vec2(430.,1200.);
+  float t=clamp(dot(p-a,d)/dot(d,d),0.,1.);
+  return vec3(1.-smoothstep(760.,1250.,length((p-vec2(-90.,2160.))*vec2(.833,1.))+330.*f),
+    max(1.-smoothstep(430.,760.,length(p-vec2(-960.,3930.))+240.*f),1.-smoothstep(330.,620.,length(p-a-t*d)+240.*f)),
+    clamp(smoothstep(.06,.24,g)*.8+1.1*(1.-smoothstep(260.,700.,length(p-vec2(-1330.,2860.))))+.9*(1.-smoothstep(300.,800.,length(p-vec2(1900.,3700.)))),0.,1.));
+}
+vec3 highRock(vec3 p,vec3 n){
+  vec3 at=rocksAt(p.xz);vec2 o=p.xz/9000.;float wall=1.-smoothstep(.25,.72,n.y),bend=texture2D(drift,p.xz/610.).r-.5;
+  float blot=texture2D(drift,(p.xz+p.y*vec2(.5,.3))/67.).a-.5,spot=texture2D(drift,(p.xz+p.y*vec2(.3,-.5))/11.).b-.5;
+  // Old lava and ash in thick tilted flows, grey-brown, burnt orange where iron comes through.
+  float y=p.y+.26*p.x-.17*p.z+70.*bend;
+  float a=texture2D(drift,vec2(y/900.,.21)+o).r-.5,b=texture2D(drift,vec2(y/240.,.47)+o).g-.5,c=texture2D(drift,vec2(y/47.,.71)+o*3.).b-.5;
+  vec3 k=vec3(.198,.176,.154)*(1.+.8*a+.9*b+.5*c+.30*blot);
+  k=mix(k,vec3(.275,.170,.098)*(1.+.6*c+.5*blot),at.z*smoothstep(-.12,.22,blot+.8*b+.3*spot));
+  if(at.x>.01){
+    // Level beds, one on the other: maroon mudstone, pale ledges, dark shale.
+    float u=p.y+16.*bend+.03*p.x,d=texture2D(drift,vec2(u/410.,.137)+o).r-.5,e=texture2D(drift,vec2(u/118.,.53)+o).g-.5,f=texture2D(drift,vec2(u/37.,.77)+o).b-.5,g=texture2D(drift,vec2(u/9.,.29)+o*4.).a-.5;
+    vec3 m=vec3(.176,.094,.072);
+    m=mix(m,vec3(.222,.182,.152),smoothstep(.05,.20,e+.5*f+.35*d));
+    m=mix(m,vec3(.105,.062,.056),.85*smoothstep(.08,.24,-e+.5*f));
+    k=mix(k,m*(1.+.55*f+.40*g+.22*blot),at.x);
+  }
+  if(at.y>.01){
+    // Granite: pale, speckled, yellow-green with lichen on the weather side.
+    vec3 m=vec3(.290,.274,.250)*(1.+.35*blot+.30*spot);
+    m=mix(m,vec3(.345,.285,.215),.6*smoothstep(.02,.24,b+.6*blot));
+    m=mix(m,vec3(.245,.250,.130),.55*smoothstep(.10,.28,spot+.5*blot)*(.35+.65*smoothstep(-.2,.5,-n.x)));
+    k=mix(k,m,at.y);
+  }
+  // Meltwater draws dark lines down every wall.
+  float line=texture2D(drift,vec2((p.x-p.z)/59.,p.y/390.)).a,fine=texture2D(drift,vec2((p.x+p.z)/23.,p.y/210.+.3)).b;
+  k*=1.-(.50*smoothstep(.54,.72,line)+.25*smoothstep(.58,.74,fine))*wall*(.4+.6*texture2D(drift,(p.xz+p.y*.6)/260.).g);
+  return k;
+}
 // Tilted beds of pale and dark limestone, iron stains and seepage. Ground and
 // free-standing rock read the same field, so they are one mountain.
 vec3 strata(vec3 p,vec3 n){
   float red=redAt(p.xz);if(red>.99)return sandstone(p,n);
+  float high=highAt(p.xz);if(high>.99)return highRock(p,n);
   float cold=frostland(p.xz);
   float bed=p.y+.34*p.x+.15*p.z+26.*(texture2D(drift,p.xz/610.).r-.5);
   float band=sin(bed/13.5+4.*(texture2D(drift,p.xz/90.).g-.5))*.5+sin(bed/5.1)*.3;
@@ -192,6 +232,7 @@ vec3 strata(vec3 p,vec3 n){
   c=mix(c,vec3(.31,.29,.255),.45*smoothstep(.56,.72,texture2D(drift,vec2((p.x+p.z)/61.,p.y/340.+.3)).b)*wall);
   // The winter side is dark gneiss with pale veins.
   if(cold>.01){float g=dot(c,vec3(.33));vec3 d=vec3(.62,.64,.68)*g;d=mix(d,vec3(.23,.225,.22),.5*smoothstep(.60,.72,texture2D(drift,vec2(bed/33.,(p.x-p.z)/160.)).b));c=mix(c,d,cold);}
+  if(high>.01)return mix(c,highRock(p,n),high);
   return red>.01?mix(c,sandstone(p,n),red):c;
 }
 // Grass or snow where a bed leaves a ledge in a wall, 0 to 1. The ground and
@@ -199,14 +240,27 @@ vec3 strata(vec3 p,vec3 n){
 // take over from the other without a change of colour. \`lift\` is how far the
 // surface itself turns upward out of the wall.
 float grainAt(vec2 p){return (texture2D(drift,p/23.).b-.5)*1.25+(texture2D(drift,p/5.1).a-.5)*.9;}
+// How much of what lies on the ledges is snow: all of it in winter, and high up
+// on the Fourteeners, where turf takes over lower down.
+float ledgeSnow(vec3 p,float white){return max(white,highAt(p.xz)*smoothstep(3180.,3520.,p.y+160.*(texture2D(drift,p.xz/410.).g-.5)));}
 float shelfAt(vec3 p,float flatness,float lift,float grain,float red,float white){
+  float high=highAt(p.xz);
+  if(high>.5){
+    // Thin broken lines of snow along the beds of a summit.
+    vec2 tilt=mix(vec2(.26,-.17),vec2(.03,0.),rocksAt(p.xz).x);float up=p.y+dot(tilt,p.xz)+16.*(texture2D(drift,p.xz/610.).r-.5);
+    float a=texture2D(drift,vec2(up/71.,.41)+p.xz/2600.).g-.5,b=texture2D(drift,vec2(up/21.,.83)+p.xz/1300.).b-.5,c=texture2D(drift,p.xz/83.+p.y/210.).r-.5,cold=smoothstep(3100.,4050.,p.y);
+    vec3 at=rocksAt(p.xz);
+    // Whole faces are blown clean, others hold it on every ledge.
+    float held=smoothstep(.40,.64,texture2D(drift,p.xz/990.+p.y/2300.).b);
+    return (1.-.85*at.y)*smoothstep(.62,.78,.10+.20*cold-.16*(1.-at.x)-.30*(1.-held)+1.35*a+1.05*b+1.0*c+grain*.40+flatness*.55+lift*.8);
+  }
   float bed=p.y+(.34*p.x+.15*p.z)*(1.-red)+26.*(texture2D(drift,p.xz/610.).r-.5),shelf=smoothstep(.62,.95,sin(bed/6.7)*.5+.5+grain*.55)*smoothstep(.30,.55,flatness)*(1.-smoothstep(1650.,2100.,p.y)*(1.-red))*smoothstep(.40,.62,texture2D(drift,p.xz/137.).b);
   if(white<=.01)return shelf;
   // Snow lies on ledges of every size, thick and thin, never in even rows.
   float up=p.y+.22*p.x+.10*p.z,a=texture2D(drift,vec2(up/83.,.41)+p.xz/1900.).g-.5,b=texture2D(drift,vec2(up/23.,.83)+p.xz/700.).b-.5,c=texture2D(drift,p.xz/61.+p.y/97.).r-.5;
   return mix(shelf,smoothstep(.44,.74,.30+1.5*a+.9*b+1.1*c+grain*.5+flatness*.42+lift*.8),white);
 }
-vec3 shelfTone(float grain,float white){return mix(vec3(.074,.092,.034)*(1.+grain),vec3(.60,.65,.72),white);}
+vec3 shelfTone(float grain,float white){return mix(vec3(.084,.100,.036)*(1.+grain),vec3(.60,.65,.72),white);}
 float shelfCover(float red,float white){return mix(mix(.85,.62,red),.96,white);}
 // How much a sheer face shows one photograph at its true size.
 float faceAt(float dist){return 1.-smoothstep(190.,340.,dist);}
@@ -349,16 +403,16 @@ vec2 runSlope(vec2 p){vec2 g=vec2(runAt(p+vec2(2.,0.))-runAt(p-vec2(2.,0.)),runA
       }
       vec3 n=normalize(vec3(-s.x,1.,-s.y)),flatN=n;
       vec3 base=here?texture2D(ground,st).rgb:texture2D(farGround,sf).rgb;
-      vec3 site=siteLight(P.xz);float red=redAt(P.xz),white=frostAt(P.xz);
+      vec3 site=siteLight(P.xz);float red=redAt(P.xz),white=frostAt(P.xz),high=highAt(P.xz);
       vec4 mask=here?texture2D(cover,st):vec4(smoothstep(.62,1.05,length(s)),0.,0.,smoothstep(.40,.56,texture2D(farGround,sf).g/max(texture2D(farGround,sf).r,.01)));
       if(!here){
         float crown=texture2D(drift,P.xz/173.).a-.5,tip=texture2D(drift,P.xz/61.).b-.5,woods=smoothstep(.40,.60,site.z+(texture2D(drift,P.xz/710.).a-.5)*.7+crown*.5+tip*.35);
         base=mix(base,mix(vec3(.030,.043,.021),vec3(.21,.24,.27),white)*(1.+1.5*crown+1.3*tip),woods);
         n=normalize(n+vec3(texture2D(drift,P.xz/97.).a-.5,0.,texture2D(drift,P.zx/97.).b-.5)*1.5*woods);
         float crag=smoothstep(.80,1.08,length(s)),up=P.y+500.*(texture2D(drift,P.xz/5200.).g-.5);
-        base=mix(base,red>.01?mix(vec3(.115,.112,.108),sandstone(P,normalize(vec3(-s.x,1.,-s.y))),red):vec3(.115,.112,.108)*(1.+.8*(texture2D(drift,P.xz/390.).a-.5)),crag*.85*(1.-woods));
+        base=mix(base,high>.5?highRock(P,n):red>.01?mix(vec3(.115,.112,.108),sandstone(P,normalize(vec3(-s.x,1.,-s.y))),red):vec3(.115,.112,.108)*(1.+.8*(texture2D(drift,P.xz/390.).a-.5)),crag*.85*(1.-woods));
         float cold=dot(normalize(vec3(s.x,0.,s.y)+1e-4),normalize(vec3(sunDir.x,0.,sunDir.z)))*90.;
-        base=mix(base,vec3(.74,.79,.87),smoothstep(1420.,1960.,up+cold)*(1.-red)*(1.-smoothstep(.72,1.02,length(s)+.35*(texture2D(drift,P.xz/470.).a-.5))));
+        base=mix(base,vec3(.74,.79,.87),smoothstep(mix(1420.,3330.,high),mix(1960.,3900.,high),up+cold*(1.+2.*high))*(1.-red)*(1.-smoothstep(.72,1.02,length(s)+.35*(texture2D(drift,P.xz/470.).a-.5))));
       }
       float fine=1.-smoothstep(500.,1900.,dist);
       float cavity=.5,rough=1.,ao=1.;
@@ -370,6 +424,8 @@ vec2 runSlope(vec2 p){vec2 g=vec2(runAt(p+vec2(2.,0.))-runAt(p-vec2(2.,0.)),runA
       float rock=smoothstep(.5-hard,.5+hard,mask.r+grain*.55*fine+knit);
       float scree=smoothstep(.5-hard,.5+hard,mask.g+grain*.5*fine+knit)*(1.-rock);
       float snow=smoothstep(.5-hard,.5+hard,mask.b+grain*.35*fine-knit*.6);
+      // No snow holds on a wall, and there the survey would only smear it.
+      if(high>.01){float hold=mix(1.,smoothstep(1.75,1.2,length(s)+grain*.25),high);rock=max(rock,snow*(1.-hold));snow*=hold;}
       float wood=smoothstep(.2,.7,site.z)*(1.-rock);
       if(here&&LEVEL>0){
         // Where stones thin out, turf comes back in islands with a clear rim.
@@ -394,8 +450,8 @@ vec2 runSlope(vec2 p){vec2 g=vec2(runAt(p+vec2(2.,0.))-runAt(p-vec2(2.,0.)),runA
         base=mix(base,mix(textureLod(ground,st,3.).rgb*.35+strata(P,flatN)*.65,strata(P,flatN),smoothstep(.75,.5,flatN.y)),rock*smoothstep(.93,.78,flatN.y)*(here?1.:0.));
         tint=mix(tint,c,rock);n=normalize(mix(n,m,rock));
         // Grass holds on where a bed leaves a ledge, below the bare summits.
-        float shelf=shelfAt(P,flatN.y,n.y-flatN.y,grain,red,white);
-        base=mix(base,shelfTone(grain,white),shelf*rock*shelfCover(red,white));tint=mix(tint,vec3(1.),shelf*rock*white*.8);n=normalize(mix(n,vec3(0.,1.,0.),shelf*rock*.35));ao=mix(ao,.52+.85*cavity,rock);rough=mix(rough,.72,rock);
+        float lies=ledgeSnow(P,white),shelf=shelfAt(P,flatN.y,n.y-flatN.y,grain,red,white);
+        base=mix(base,shelfTone(grain,lies),shelf*rock*shelfCover(red,lies));tint=mix(tint,vec3(1.),shelf*rock*lies*.8);n=normalize(mix(n,vec3(0.,1.,0.),shelf*rock*.35));ao=mix(ao,.52+.85*cavity,rock);rough=mix(rough,.72,rock);
       }
       if(blue>.01){
         // Dimples the size of a plate, and bands of clear and cloudy ice.
@@ -425,9 +481,11 @@ vec2 runSlope(vec2 p){vec2 g=vec2(runAt(p+vec2(2.,0.))-runAt(p-vec2(2.,0.)),runA
           #endif
           c+=scree*g*mix(vec3(1.),tone(4.,P.zx/2.7),z);b+=scree*(u+z*bump(4.,P.zx/2.7));}
         if(snow>.01){vec2 q=mat2(.61,.79,-.79,.61)*P.xz;float cup=texture2D(drift,q/11.).a-.5,ridge=texture2D(drift,q*vec2(1.,.28)/19.).b-.5,dust=texture2D(drift,P.xz/83.).r-.5;
-          vec3 g=mix(vec3(1.),tone(7.,P.xz/9.),.8)*(1.+.30*cup+.24*ridge);
+          vec3 g=mix(vec3(1.),tone(7.,P.xz/9.),.8*(1.-.85*high))*(1.+(.30-.12*high)*cup+.24*ridge);
           g*=mix(vec3(1.),vec3(.76,.70,.62),smoothstep(-.05,.35,dust+cup*.5)*.7);
-          float deep=1.;
+          float deep=1.-.9*high;
+          // Sun cups: shallow bowls with sharp rims, a pace across.
+          if(high>.01){float near_=1.-smoothstep(40.,190.,dist),u=texture2D(drift,P.xz/15.).a,w=texture2D(drift,q/12.7+.3).b,rim=1.-abs(u-w)*5.;g*=1.+high*near_*.20*(smoothstep(.2,1.,rim)-.45);}
           if(white>.01){
             // Fresh and soft: long wind-blown shapes instead of old summer dimples.
             float blown=texture2D(drift,mat2(.94,.34,-.34,.94)*P.xz*vec2(1.,.21)/57.).a-.5;g=mix(g,vec3(1.+.16*cup+.17*ridge+.26*blown)*mix(vec3(1.),vec3(.93,.97,1.03),smoothstep(0.,-.2,blown)),white);deep=mix(1.,.62,white);
@@ -470,6 +528,18 @@ vec2 runSlope(vec2 p){vec2 g=vec2(runAt(p+vec2(2.,0.))-runAt(p-vec2(2.,0.)),runA
         vec3 dry=vec3(1.20,1.02,.80),lush=vec3(.78,.94,.78);
         base*=mix(vec3(1.),mix(lush,dry,smoothstep(-.25,.25,a+h*.8+b*.4))*(1.+.42*b+.26*a),open*.85*(1.-red*(1.-turf))*(1.-white));base*=1.+red*(1.-turf)*(.20*b+.16*a);
         base=mix(base,vec3(dot(base,vec3(.3,.59,.11))),turf*.14);
+        if(high>.01&&mask.a>.54&&dist<1800.){
+          // Flowers past the last real one: drifts of colour, and in them single dots for as long as they can be told apart.
+          float bed=clamp((mask.a-.55)/.20,0.,1.)*turf*high*smoothstep(14.,48.,dist)*(1.-smoothstep(1000.,1800.,dist)),apart=1.-smoothstep(60.,260.,dist);
+          vec4 k=texture2D(drift,P.xz/137.),j=texture2D(drift,P.zx/71.+.4);
+          float gold=smoothstep(.50,.66,k.g*.6+j.b*.4),lilac=smoothstep(.52,.68,k.b*.6+j.g*.4),rose=smoothstep(.56,.70,k.a*.4+j.r*.6),pale_=smoothstep(.48,.66,j.a*.5+k.r*.5);
+          float q=texture2D(drift,P.xz/3.7).a,u=texture2D(drift,P.zx/4.9+.3).a,o=texture2D(drift,mat2(.8,.6,-.6,.8)*P.xz/4.1+.6).a,w_=texture2D(drift,P.xz/3.1+.7).a;
+          #define DAB(n,many) mix(.16*many,smoothstep(.80-.16*many,.90-.16*many,n)*many,apart)
+          base=mix(base,vec3(.66,.63,.55),bed*.75*DAB(w_,pale_));
+          base=mix(base,vec3(.33,.32,.66),bed*.80*DAB(u,lilac));
+          base=mix(base,vec3(.80,.47,.04),bed*.85*DAB(q,gold));
+          base=mix(base,vec3(.62,.07,.16),bed*.80*DAB(o,rose));
+        }
         base=mix(base,min(base,mix(vec3(.60,.63,.68),vec3(.53,.57,.63),white)),snow);
         base=mix(base,vec3(dot(base,vec3(.33)))*vec3(.98,1.,1.03),scree*white*.85);
         base=mix(base,base*vec3(.80,.90,1.),blue*.5);
@@ -486,9 +556,11 @@ vec2 runSlope(vec2 p){vec2 g=vec2(runAt(p+vec2(2.,0.))-runAt(p-vec2(2.,0.)),runA
         // Halfway between two paths the offset flips sign and passes zero. A real
         // one never changes faster than the ground under it.
         float rate=(length(dFdx(to))+length(dFdy(to)))/(length(dFdx(P.xz))+length(dFdy(P.xz))+1e-5);d+=30.*smoothstep(1.5,2.4,rate);
-        float r=d+grain*.5;d+=grain*1.1;float v=step(.5,way.b),t=(1.-smoothstep(1.45-e,1.75+e,d))*(1.-v);v*=1.-smoothstep(2.3-e,2.6+e,r);
+        float r=d+grain*.5;d+=grain*1.1;float v=step(.5,way.b),wide=mix(1.45,.36,high),t=(1.-smoothstep(wide-e*mix(1.,.5,high),wide+mix(.3,.14,high)+e,mix(d,r-grain*.32,high)))*(1.-v);v*=1.-smoothstep(2.3-e,2.6+e,r);
         float m=max(t,v),f=(1.-smoothstep(500.,900.,dist))*m;
-        vec3 c=mix(vec3(.172,.122,.078),vec3(.205,.194,.172),v)*(.78+.35*smoothstep(.3,1.2,abs(d)))*tone(6.,P.xz/2.6);
+        vec3 c=mix(mix(vec3(.172,.122,.078),vec3(.262,.196,.142),high),vec3(.205,.194,.172),v)*(.78+.35*smoothstep(.3,1.2,abs(d)))*tone(6.,P.xz/2.6);
+        // Over old snow a path is a dirty groove.
+        c=mix(c,vec3(.40,.385,.37)*(.85+.3*grain),snow*high*.8);
         base=mix(base,c,f);tint=mix(tint,vec3(1.),f);snow*=1.-f;turf*=1.-f;
         vec3 b=bump(6.,P.xz/2.6);n=normalize(mix(n,normalize(flatN+vec3(b.x,0.,b.y)*.8),f));
       }

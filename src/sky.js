@@ -16,7 +16,7 @@ export function addSky(scene, map) {
     void main(){
       vec3 r=normalize(d);
       float e=degrees(asin(clamp(r.y,-1.,1.)));
-      float v=pow(clamp((e+3.)/93.,0.,1.),.625);
+      float v=skyRow(e);
       float a=atan(r.z,r.x)/6.2831853+.5;
       // Explicit gradients hide the seam where the angle wraps.
       vec2 gx=dFdx(r.xz),gy=dFdy(r.xz);
@@ -27,6 +27,8 @@ export function addSky(scene, map) {
       // The photograph was polarised. Bring the blue back to a summer sky.
       float lum=dot(c,vec3(.25,.65,.10));c=mix(vec3(lum),c,mix(.80,1.,smoothstep(.35,1.1,lum)))*mix(1.42,1.,smoothstep(.12,.9,lum));
       c*=mix(vec3(1.),vec3(.74,1.10,1.20),smoothstep(1.12,1.7,c.b/max(c.r,.01)));
+      // Thin air: a deeper blue overhead.
+      c*=mix(vec3(1.),vec3(.80,.93,1.10),alpine*smoothstep(1.25,1.9,c.b/max(c.r,.01)));
       c=mix(horizonColor(r),c,smoothstep(-.6,7.5,e));
       float m=dot(r,sunDir);
       c+=vec3(1.,.93,.82)*(smoothstep(.99994,.99998,m)*60.+pow(max(m,0.),900.)*2.2+pow(max(m,0.),60.)*.22);

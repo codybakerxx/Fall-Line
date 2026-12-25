@@ -93,7 +93,7 @@ export function addTurf(scene, world, maps, shadows) {
           vec4 mask=texture2D(cover,st);vec3 light=texture2D(lightMap,st).rgb;vec3 way=texture2D(ways,st).rgb;
           float grain=texture2D(drift,at/23.).b-.5+(texture2D(drift,at/5.1).a-.5)*.7;
           float bare=max(max(smoothstep(.34,.5,mask.r+grain*.55),smoothstep(.34,.5,mask.g+grain*.5)),smoothstep(.3,.45,mask.b+grain*.35));
-          float path=length(way.rg*24.-12.05)+30.*step(3.2,length(texture2D(ways,st+1.5/vec2(${SPAN}.,${DEEP}.)).rg-way.rg)*24.);bare=max(bare,1.-smoothstep(way.b>.5?2.4:1.3,way.b>.5?3.2:2.4,path));
+          float path=length(way.rg*24.-12.05)+30.*step(3.2,length(texture2D(ways,st+1.5/vec2(${SPAN}.,${DEEP}.)).rg-way.rg)*24.);bare=max(bare,1.-smoothstep(way.b>.5?2.4:mix(1.3,.35,highland(at)),way.b>.5?3.2:mix(2.4,.9,highland(at)),path));
           bare=max(bare,smoothstep(.3,.75,light.b)*.75);
           // Nothing grows through snow or ice.
           float white=frostland(at);if(white>.02&&(white>.75||mask.a*white>.2||mask.b>.35))return;
@@ -104,7 +104,7 @@ export function addTurf(scene, world, maps, shadows) {
           vec4 mark=target(at,.15);
           vec3 soil=mix(texture2D(ground,st).rgb,mark.rgb*.85,mark.a*.9);
           // Rank growth in patches, cropped turf between.
-          float lush=texture2D(drift,at/37.).g,high=smoothstep(900.,2000.,y);
+          float lush=texture2D(drift,at/37.).g,up=highland(at),high=mix(smoothstep(900.,2000.,y),smoothstep(3200.,3800.,y),up);
           float tall=(.13+.38*smoothstep(.42,.72,lush)*(1.-.6*high))*(.65+.7*r.w)*${size.toFixed(2)};
           // The target is mown, so its paint shows from the ground too.
           tall=mix(tall,min(tall,.05),step(.01,mark.a));

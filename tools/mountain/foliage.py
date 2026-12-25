@@ -105,7 +105,7 @@ def render_tree(k):
     M = lambda R, t: Matrix([[*map(float, R[i]), float(t[i])] for i in range(3)] + [[0, 0, 0, 1]])
     for b in boughs:
         o = bpy.data.objects.new('b', ms[b[5]]); o.matrix_world = M(*place(k, b, lean)); col.objects.link(o)
-    v, uv, T = trunk(k, lean); bark = material('bark', SRC % (('tree_small_02', 'tree_small_02_diff_1k.jpg') if 'birch' in k['name'] else ('pine_sapling_medium', 'pine_sapling_medium_bark_diff_1k.jpg') if 'pine' in k['name'] else ('fir_tree_01', 'fir_tree_01_bark_diff_1k.jpg')), sat=.25 if 'birch' in k['name'] or 'snag' in k['name'] else .9, val=2.3 if 'birch' in k['name'] else 1.5 if 'snag' in k['name'] else 1)
+    v, uv, T = trunk(k, lean); bark = material('bark', SRC % (('tree_small_02', 'tree_small_02_diff_1k.jpg') if pale(k) else ('pine_sapling_medium', 'pine_sapling_medium_bark_diff_1k.jpg') if 'pine' in k['name'] else ('fir_tree_01', 'fir_tree_01_bark_diff_1k.jpg')), sat=.25 if pale(k) or 'snag' in k['name'] else .9, val=2.3 if pale(k) else 1.5 if 'snag' in k['name'] else 1)
     col.objects.link(bpy.data.objects.new('t', blend_mesh(bpy, 't', v[T], uv[T], np.zeros(len(T)), [bark])))
     F = frames()
     for q, R in enumerate(F):
@@ -195,7 +195,7 @@ def near_mesh(k, level, cells):
         b = sum(len(v) for v in V); m = len(rows[0]); V.append(np.concatenate(rows)); U.append(np.concatenate(uvs)); F.append(np.repeat(flex, m)); N.append(np.tile(nn, (len(rows) * m, 1)))
         for r in range(len(rows) - 1):
             for q in range(m - 1): a = b + r * m + q; c = a + m; I.extend([a, c, a + 1, a + 1, c, c + 1])
-    leafy = k['name'].startswith('birch') and level == 0; rk = np.random.default_rng(k['seed'] + 50); todo = []
+    leafy = pale(k) and level == 0; rk = np.random.default_rng(k['seed'] + 50); todo = []
     for i, bg in enumerate(boughs):
         if i % keep and bg[0] < .93: continue
         R, o = place(k, bg, lean)
@@ -216,14 +216,19 @@ def near_mesh(k, level, cells):
         for a, b in zip(x, y):
             p = np.array([[a, b + H, 0], [a, b - H, 0]]) * [min(s, 1.18), 1, 1]; rows.append(p @ R.T + o); e = (a + .02) / 1.04; uvs.append(np.array([[u + e * w, v + h * (.5 - (b + H) / .52)], [u + e * w, v + h * (.5 - (b - H) / .52)]])); fl.append(a * bg[2] * 2.2)
         quad(rows, uvs, np.array(fl), nn)
-    v, uv, T = trunk(k, lean, 8 if level == 0 else 4, 8 if level == 0 else 3); b = sum(len(q) for q in V); u0, v0, w0, h0 = cells['bark-birch' if 'birch' in k['name'] else 'bark']
+    v, uv, T = trunk(k, lean, 8 if level == 0 else 4, 8 if level == 0 else 3); b = sum(len(q) for q in V); u0, v0, w0, h0 = cells['bark-birch' if pale(k) else 'bark']
     V.append(v); nn = np.stack([v[:, 0], np.zeros(len(v)), v[:, 2]], 1); N.append(nn / np.maximum(np.linalg.norm(nn, axis=1, keepdims=True), 1e-6)); F.append(np.zeros(len(v))); U.append(np.stack([u0 + (uv[:, 1] / 9) * w0, v0 + (.08 + .84 * np.abs(uv[:, 0] * 2 - 1)) * h0], 1)); I.extend((T + b).ravel())
     V, N, U, F = np.concatenate(V), np.concatenate(N), np.concatenate(U), np.concatenate(F)
     g, ext = depth(k); lo, hi = RANGE[k['name']]; sky = np.clip((openness((V + N * .012).astype(np.float32), g, BOX[0], ext) - lo) / (hi - lo), .02, 1)
     q = np.zeros(len(V), dtype=[('p', '<i2', 4), ('t', '<u2', 2), ('n', 'i1', 4)]); q['p'][:, :3] = np.round(np.clip(V, -1.2, 1.2) / 1.2 * 32767); q['p'][:, 3] = np.round(np.clip(F, 0, 1) * 32767); q['t'] = np.round(np.clip(U, 0, 1) * 65535); q['n'][:, :3] = np.round(N * 127); q['n'][:, 3] = np.round(sky * 127)
     return q.tobytes(), np.array(I, '<u2').tobytes(), len(V), len(I)
-GRADE = dict(birch=(1.24, 1.03, .56), l=(1.24, 1.03, .56), pine=(.80, 1.16, .92), p=(.80, 1.16, .92))      # summer colour, the scans were cut in dull light
+GRADE = dict(birch=(1.24, 1.03, .56), aspen=(1.42, 1.22, .62), l=(1.24, 1.03, .56), pine=(.80, 1.16, .92), p=(.80, 1.16, .92))      # summer colour, the scans were cut in dull light
 def grade(name, c): return c * np.array(next((v for k, v in GRADE.items() if name.startswith(k)), (1, 1, 1)), np.float32)
+def graded(k, c):
+    """The far picture of a tree in summer colour. White bark stays white."""
+    out = grade(k['name'], c)
+    if not pale(k): return out
+    w = np.clip((.42 - (1 - c.min(-1) / np.maximum(c.max(-1), 1e-3))) / .10, 0, 1)[..., None]; g = c.mean(-1, keepdims=True); return out * (1 - w) + (g + (c - g) * .35) * np.array((1.12, 1.10, 1.02), np.float32) * w
 def crown(k, micro):
     """Sky light through the crown, stretched to the full range, with a little needle-scale shade."""
     o = np.load('/tmp/fr/sky_%s.npy' % k['name']).astype(np.float32); lo, hi = RANGE[k['name']] = np.percentile(o, 3) * .75, np.percentile(o, 97)
@@ -243,7 +248,7 @@ def pack():
         f = '/tmp/fr/t_%s.npz' % k['name']
         if not os.path.exists(f): print('missing', k['name']); continue
         d = {a: b.astype(np.float32) for a, b in np.load(f).items()}; y, x = i // 4 * 2048, i % 4 * 1024
-        col[y:y + 2048, x:x + 1024] = np.dstack([q(srgb(grade(k['name'], d['c']))), q(d['a'])]); nor[y:y + 2048, x:x + 1024] = np.dstack([q(d['n'] * .5 + .5), q(crown(k, d['o']))])
+        col[y:y + 2048, x:x + 1024] = np.dstack([q(srgb(graded(k, d['c']))), q(d['a'])]); nor[y:y + 2048, x:x + 1024] = np.dstack([q(d['n'] * .5 + .5), q(crown(k, d['o']))])
     half = lambda im: cv2.resize(im, None, fx=.5, fy=.5, interpolation=cv2.INTER_AREA)
     # Alpha travels in its own grey picture: browsers premultiply, and WebP halves colour resolution.
     cv2.imwrite(out + 'trees.webp', col[..., 2::-1], [cv2.IMWRITE_WEBP_QUALITY, 82]); cv2.imwrite(out + 'trees-n.webp', half(np.dstack([nor[..., 3], octa(nor[..., :3])[..., ::-1]])), [cv2.IMWRITE_WEBP_QUALITY, 88])

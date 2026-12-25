@@ -9,7 +9,9 @@ import { FlightTape } from './replay.js'
 import { playback } from './player.js'
 import { pilotShadow } from './shadow.js'
 import * as T from 'three'
+import { addAlpine } from './alpine.js'
 import { addDesert } from './desert.js'
+import { lakesOf, thinAir, waterLevels } from './highland.js'
 import { MountainMap } from './map.js'
 import { describe, downhill, fromAbove, onFoot, standing } from './spots.js'
 import { openWorld, starts, fields, goalOf, redland, frostland, clamp, mix, smooth, DEEP, SPAN, X0, Z0 } from './world.js'
@@ -2136,6 +2138,7 @@ let adapted = 0,
   adaptedAt = -9
 function drawWorld(point, time, speed = impact ? 0 : run.speed) {
   air.airTime.value = time
+  air.alpine.value = thinAir(camera.position.x, camera.position.z)
   // Kilometres of haze and a glove in front of the lens share one depth
   // buffer, so the near plane moves out whenever nothing is close to it.
   const eye = camera.position,
@@ -2539,9 +2542,13 @@ async function start() {
   const red = [resort.places.river, ...resort.places.creeks]
   brooks.push(addStream(scene, world, red, [0.02, 0.105, 0.1]))
   brooks.push(addStream(scene, world, resort.places.melt, [0.03, 0.13, 0.17]))
+  brooks.push(addStream(scene, world, resort.places.high.creeks, [0.022, 0.05, 0.042], true))
+  addWater(scene, world, maps, maps.sky, lakesOf(resort.places))
+  world.water = waterLevels(resort.places)
   hearWater = waterside(brooks)
   sights.push(addTurf(scene, world, maps, shadows))
   sights.push(addDesert(scene, world, maps, shadows, red.flat()))
+  sights.push(addAlpine(scene, world, maps, shadows, resort.places.high))
   await next()
   sights.push(await addForest(scene, world, maps, shadows, read))
   await next()

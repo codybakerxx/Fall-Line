@@ -113,7 +113,7 @@ export function shade(material, shadows, airUniforms, airGLSL) {
     before.call(this, shader, ...rest)
     Object.assign(shader.uniforms, shadows.uniforms, airUniforms)
     // haze() already comes with the fog chunk; keep only what is missing.
-    const site = airGLSL.slice(0, airGLSL.indexOf('vec3 horizonColor')).replace('uniform vec3 sunDir,sunColor', 'uniform vec3 sunColor').replace(',horizon;', ';')
+    const site = airGLSL.slice(0, airGLSL.indexOf('vec3 horizonColor')).replace('uniform vec3 sunDir,sunColor', 'uniform vec3 sunColor').replace(',horizon;', ';').replace(',alpine;', ';')
     shader.fragmentShader = shader.fragmentShader
       .replace('void main() {', site + shadows.glsl + 'void main() {')
       .replace(

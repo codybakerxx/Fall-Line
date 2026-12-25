@@ -260,15 +260,15 @@ export async function addCrags(scene, world, maps, shadows, read) {
       vec2 st=nearAt(P.xz);vec3 soil=textureLod(ground,st,2.5).rgb;
       float speck=texture2D(drift,P.xz/7.).g-.5+(texture2D(drift,P.xz/1.7).a-.5)*.7;
       float k=smoothstep(.55,.95,mix(flatN.y,n.y,.6)+(cavity-.5)*.45+speck*.65);
-      float red=redAt(P.xz),green=step(soil.r,soil.g)*k*(1.-smoothstep(1700.,2100.,P.y))*(1.-red)*(1.-step(.3,frostland(P.xz)));
+      float red=redAt(P.xz),high=highAt(P.xz),green=step(soil.r,soil.g)*k*(1.-smoothstep(1700.+1500.*high,2100.+1500.*high,P.y))*(1.-red)*(1.-step(.3,frostland(P.xz)));
       albedo=mix(albedo,mix(soil,vec3(.085,.098,.040),.5)*tone(2.,P.xz/3.1),green*.8);
       // Soil, turf and rubble bank up against the foot of the rock.
       float bank=1.-smoothstep(.2,2.6,rise+speck*2.6);albedo=mix(albedo,soil*mix(vec3(1.),tone(4.,P.xz/6.),.6),bank*.85);n=normalize(mix(n,normalize(n+vec3(0.,.8,0.)),bank*.6));
-      albedo=mix(albedo,vec3(.8,.83,.88),k*(1.-red)*smoothstep(2080.,2260.,P.y+90.*(texture2D(drift,P.xz/70.).r-.5)));
+      albedo=mix(albedo,vec3(.8,.83,.88),k*(1.-red)*(1.-high)*smoothstep(2080.,2260.,P.y+90.*(texture2D(drift,P.xz/70.).r-.5)));
       float white=frostAt(P.xz);
       #ifdef WALL
-      float gr=grainAt(P.xz),shelf=shelfAt(P,wall.y,(n.y-flatN.y)+max(flatN.y-wall.y,0.)*.6,gr,red,white);
-      albedo=mix(albedo,shelfTone(gr,white)*mix(grain,vec3(1.),white*.8),shelf*shelfCover(red,white));n=normalize(mix(n,vec3(0.,1.,0.),shelf*.35));
+      float gr=grainAt(P.xz),lies=ledgeSnow(P,white),shelf=shelfAt(P,wall.y,(n.y-flatN.y)+max(flatN.y-wall.y,0.)*.6,gr,red,white);
+      albedo=mix(albedo,shelfTone(gr,lies)*mix(grain,vec3(1.),lies*.8),shelf*shelfCover(red,lies));n=normalize(mix(n,vec3(0.,1.,0.),shelf*.35));
       #endif
       if(white>.01){
         // Snow on every ledge, rime on the faces that look into the wind.

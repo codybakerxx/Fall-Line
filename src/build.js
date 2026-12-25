@@ -37,7 +37,8 @@ export class Builder {
   world([x, y, z]) {
     return [this.o[0] + x * this.cos + z * this.sin, this.o[1] + y, this.o[2] - x * this.sin + z * this.cos]
   }
-  // A flat face. Texture runs along its first edge.
+  // A flat face, in one colour or with one for every corner. Texture runs along
+  // its first edge.
   face(points, color, layer, scale = 2.4, shift = 0) {
     const q = points.map((v) => this.world(v)),
       b = this.p.length / 3
@@ -49,11 +50,11 @@ export class Builder {
     n = n.map((v) => v / L)
     const u = e.map((v) => v / le),
       w = [n[1] * u[2] - n[2] * u[1], n[2] * u[0] - n[0] * u[2], n[0] * u[1] - n[1] * u[0]]
-    for (const v of q) {
+    for (const [i, v] of q.entries()) {
       const d = v.map((a, k) => a - q[0][k])
       this.p.push(...v)
       this.n.push(...n)
-      this.c.push(...color)
+      this.c.push(...(color[0].length ? color[i] : color))
       this.s.push(
         (d[0] * u[0] + d[1] * u[1] + d[2] * u[2]) / scale + shift,
         (d[0] * w[0] + d[1] * w[1] + d[2] * w[2]) / scale + shift * 1.7,

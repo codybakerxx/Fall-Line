@@ -49,7 +49,10 @@ KINDS = [
     dict(name='birch', b=['l0', 'l1'], base=.17, r=.20, pw=.45, seed=9, trunk=.0088, round=1, limbs=30, rise=(.92, .60), droop=.62, bend=.014, crown=.93),
     dict(name='birch-broad', b=['l1', 'l0'], base=.12, r=.25, pw=.42, seed=12, trunk=.0112, round=1, limbs=27, rise=(.80, .62), droop=.20, bend=.018, crown=.84),
     dict(name='snag', b=['s0', 's1'], base=.16, r=.085, pw=.55, lift=(-.45, .2), n=60, seed=11, trunk=.0125, patchy=.6, bare=1),
+    # Quaking aspen: a pale pole, bare for almost half its height, under a narrow, airy crown.
+    dict(name='aspen', b=['l0', 'l1'], base=.40, r=.135, pw=.45, seed=23, trunk=.0098, round=1, limbs=30, rise=(.72, .60), droop=.30, bend=.007, crown=.95),
 ]
+pale = lambda k: k['name'].startswith(('birch', 'aspen'))
 def stem(k, t):
     """Where the trunk stands at height t: broadleaved trees never grow quite straight."""
     b, s = k.get('bend', 0), k['seed']; return np.array([b * np.sin(5.1 * t + s) - b * np.sin(s), b * np.sin(4.3 * t + 2.1 * s) - b * np.sin(2.1 * s)])

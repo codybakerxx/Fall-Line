@@ -59,7 +59,7 @@ function mirror(maps, sky, tier) {
       `
     vec3 skyAt(vec3 r){
       float e=degrees(asin(clamp(r.y,-1.,1.)));
-      vec3 c=textureLod(sky,vec2(atan(r.z,r.x)/6.2831853+.5,pow(clamp((e+3.)/93.,0.,1.),.625)),1.5).rgb;
+      vec3 c=textureLod(sky,vec2(atan(r.z,r.x)/6.2831853+.5,skyRow(e)),1.5).rgb;
       return mix(horizonColor(r),c*c*4.,smoothstep(-.6,7.5,e));
     }
     vec3 landAt(vec3 q,float far){

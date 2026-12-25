@@ -1,15 +1,10 @@
-import * as T from 'three'
-import { uniforms as air, glsl as airGLSL } from './air.js'
-import { Builder, CLOTH, hex, wood } from './build.js'
-import { surfaceGLSL } from './ground.js'
-import { meshOf } from './skins.js'
+import { CLOTH, hex, wood } from './build.js'
+import { hash, noise, riverside, sow } from './plants.js'
 import { DEEP, SPAN, X0, Z0, fields, redland, rng, smooth } from './world.js'
 
 // What grows in the red country. On dry ground: saguaros, organ pipes, cholla,
 // ocotillo, yucca, sage, prickly pear, barrel cactus and bunch grass. Where it
-// is green: ferns, flowers and thickets. Every plant has its place from a hash
-// of its square, so nothing is stored and it is always the same plant he
-// walked past before.
+// is green: ferns, flowers and thickets. plants.js finds each its place.
 const { cos, sin, PI, floor, hypot, max, min, sqrt } = Math
 const green = hex(0x687556),
   pale = hex(0x86986a),
@@ -293,26 +288,10 @@ export const kinds = [
     name: 'thicket', wet: true, far: 34, step: 5.6, share: 0.5, reach: [80, 110, 140, 180], size: [0.7, 2.2], clump: 0.6, steep: 1.2,
     builds: [[0x4c6a2c], [0x3f5c2a, 0xe9dfe6], [0x46622c, 0xc9466f]].map(([leaf, c], k) => (b, fine) => mound(b, 57 + k, hex(leaf), c && hex(c), 0.85, 0.95, fine ? 320 : 60)),
   },
-  { name: 'fern', wet: true, step: 2.7, share: 0.5, reach: [32, 44, 58, 74], size: [0.7, 1.7], clump: 0.6, steep: 1.2, builds: [5, 9].map((seed) => (b) => fern(b, seed)) },
-  { name: 'flowers', wet: true, step: 3.1, share: 0.42, reach: [34, 46, 60, 78], size: [0.7, 1.4], clump: 0.85, steep: 1.1, builds: [0x6a5aa8, 0xb8472f, 0xd2b04a].map((c, k) => (b) => spikes(b, hex(c), 71 + k)) },
-  { name: 'grass', dry: true, step: 2.6, share: 0.46, reach: [30, 42, 55, 70], size: [0.5, 1.2], clump: 0.5, steep: 1.2, builds: [(b) => blades(b, 16, 0.5, 0.012, [0.7, 1.4], straw, 12), (b) => blades(b, 12, 0.42, 0.013, [0.5, 1.3], hex(0xa9935a), 23)] },
+  { name: 'fern', wet: true, flat: true, step: 2.7, share: 0.5, reach: [32, 44, 58, 74], size: [0.7, 1.7], clump: 0.6, steep: 1.2, builds: [5, 9].map((seed) => (b) => fern(b, seed)) },
+  { name: 'flowers', wet: true, flat: true, step: 3.1, share: 0.42, reach: [34, 46, 60, 78], size: [0.7, 1.4], clump: 0.85, steep: 1.1, builds: [0x6a5aa8, 0xb8472f, 0xd2b04a].map((c, k) => (b) => spikes(b, hex(c), 71 + k)) },
+  { name: 'grass', dry: true, flat: true, step: 2.6, share: 0.46, reach: [30, 42, 55, 70], size: [0.5, 1.2], clump: 0.5, steep: 1.2, builds: [(b) => blades(b, 16, 0.5, 0.012, [0.7, 1.4], straw, 12), (b) => blades(b, 12, 0.42, 0.013, [0.5, 1.3], hex(0xa9935a), 23)] },
 ]
-// Four numbers for a square, the same every time.
-function hash(i, j, k) {
-  let h = Math.imul(i * 374761393 + j * 668265263 + k * 1274126177, 1103515245)
-  h ^= h >>> 15
-  const r = rng(h | 0)
-  r()
-  return r
-}
-const noise = (x, z, w) => {
-  const i = floor(x / w),
-    j = floor(z / w),
-    u = smooth(0, 1, x / w - i),
-    v = smooth(0, 1, z / w - j),
-    at = (a, b) => hash(i + a, j + b, 77)()
-  return (at(0, 0) * (1 - u) + at(1, 0) * u) * (1 - v) + (at(0, 1) * (1 - u) + at(1, 1) * u) * v
-}
 // The plant in square (i, j), or null. `river` is the path of the water.
 // `lush(x, z)` says how green the ground is, 0 to 1.
 export function planted(kind, k, i, j, world, river, lush) {
@@ -332,151 +311,24 @@ export function planted(kind, k, i, j, world, river, lush) {
   const [a, b] = kind.size
   return { x, y: y - 0.06 - slope * 0.12, z, yaw: r() * 6.283, size: a + (b - a) * r() ** 1.4, pick: floor(r() * kind.builds.length), tone: 0.82 + 0.36 * r() }
 }
-// Distance to the river, by 60 m squares.
-export function riverside(points) {
-  const map = new Map()
-  for (const [x, z] of points)
-    for (let i = -1; i <= 1; i++)
-      for (let j = -1; j <= 1; j++) {
-        const k = (floor(x / 60) + i) * 4096 + floor(z / 60) + j
-        if (!map.has(k)) map.set(k, [])
-        map.get(k).push(x, z)
-      }
-  return {
-    near(x, z) {
-      let d = 60
-      const l = map.get(floor(x / 60) * 4096 + floor(z / 60))
-      if (l) for (let i = 0; i < l.length; i += 2) d = min(d, hypot(l[i] - x, l[i + 1] - z))
-      return d
-    },
-  }
-}
 export function addDesert(scene, world, maps, shadows, points) {
   const cover = maps.cover.probe,
     lush = (x, z) => cover((x - X0) / SPAN, (z - Z0) / DEEP),
-    river = riverside(points),
-    level = world.quality,
-    uniforms = { ...air, ...shadows.uniforms, detail: { value: maps.detail }, relief: { value: maps.relief }, slopes: { value: null } },
-    vertexShader = `attribute vec3 paint;attribute vec4 spot;attribute vec2 more;varying vec3 P,N,C;varying float up;
-      void main(){float c=cos(spot.w),s=sin(spot.w);vec3 v=position*more.x;v=vec3(c*v.x+s*v.z,v.y,-s*v.x+c*v.z);N=vec3(c*normal.x+s*normal.z,normal.y,-s*normal.x+c*normal.z);
-      P=v+spot.xyz;C=paint*more.y;up=position.y;gl_Position=projectionMatrix*viewMatrix*vec4(P,1.);}`,
-    material = new T.ShaderMaterial({
-      uniforms,
-      defines: { LEVEL: level },
-      vertexShader,
-      fragmentShader: `varying vec3 P,N,C;varying float up;${airGLSL}${surfaceGLSL}${shadows.glsl}
-        void main(){vec3 n=normalize(N),v=normalize(cameraPosition-P);if(dot(n,v)<0.)n=-n;float dist=distance(P,cameraPosition);
-        vec3 site=siteLight(P.xz);float shadow=ridgeShade(P,n,dist);
-        vec3 c=C*(.86+.28*texture2D(drift,P.xz*.7+P.y*.31).a);
-        c=lit(c,normalize(n+vec3(0.,.25,0.)),P,site,shadow,.45+.55*smoothstep(0.,.35,up),cameraPosition,.9);
-        // Thin leaves let some light through.
-        c+=C*sunColor*site.x*shadow*.16*max(dot(-v,sunDir),0.);
-        gl_FragColor=vec4(haze(c,P,cameraPosition),1.);
-        #include <tonemapping_fragment>
-        #include <colorspace_fragment>
-        }`,
-    }),
-    depth = new T.ShaderMaterial({ uniforms, vertexShader, fragmentShader: 'void main(){gl_FragColor=vec4(1.);}' })
-  const crowd = (build, most, cast, reach) => {
-    const b = new Builder()
-    build(b)
-    const g = new T.InstancedBufferGeometry().copy(meshOf(b)),
-      spot = new T.InstancedBufferAttribute(new Float32Array(most * 4), 4).setUsage(T.DynamicDrawUsage),
-      more = new T.InstancedBufferAttribute(new Float32Array(most * 2), 2).setUsage(T.DynamicDrawUsage)
-    g.setAttribute('spot', spot)
-    g.setAttribute('more', more)
-    g.instanceCount = 0
-    const mesh = new T.Mesh(g, material)
-    mesh.frustumCulled = false
-    mesh.visible = false
-    scene.add(mesh)
-    if (cast) shadows.add(mesh, depth, reach)
-    return { mesh, spot, more, most, n: 0 }
-  }
-  const sets = kinds.map((kind, k) => {
-    const reach = kind.reach[level],
-      most = Math.ceil(((PI * reach * reach) / kind.step ** 2) * min(1, kind.share * 1.5)) + 8
-    return {
-      kind,
-      k,
-      reach,
-      cells: new Map(),
-      near: kind.builds.map((f) => crowd((b) => f(b, true), kind.solid ? 60 : most, !['grass', 'flowers', 'fern'].includes(kind.name), kind.solid ? 2 : 1)),
-      far: kind.far ? kind.builds.map((f) => crowd((b) => f(b, false), most, !!kind.solid, 2)) : null,
-      at: [1e9, 1e9],
-    }
-  })
-  const put = (c, p) => {
-    if (c.n >= c.most) return
-    c.spot.setXYZW(c.n, p.x, p.y, p.z, p.yaw)
-    c.more.setXY(c.n++, p.size, p.tone)
-  }
-  function update(camera) {
-    const { x, y, z } = camera.position
+    river = riverside(points)
+  const { update, around } = sow(scene, world, maps, shadows, {
+    kinds,
+    planted: (kind, k, i, j) => planted(kind, k, i, j, world, river, lush),
     // Nothing of this grows on the green side of the mountain.
-    const away = redland(x, z) < 0.5 && redland(x + 700, z) < 0.5
-    for (const s of sets) {
-      const all = [...s.near, ...(s.far ?? [])]
-      if (away) {
-        for (const c of all) c.mesh.visible = false
-        s.at = [1e9, 1e9]
-        continue
-      }
-      const { kind, reach, cells } = s
-      if (hypot(s.at[0] - x, s.at[1] - z) < min(kind.step * 1.5, reach * 0.09)) continue
-      s.at = [x, z]
-      for (const c of all) c.n = 0
-      const r = Math.ceil(reach / kind.step),
-        ci = floor(x / kind.step),
-        cj = floor(z / kind.step)
-      // From high up the small things cannot be seen at all.
-      if (y - world.height(x, z) < reach * 1.2)
-        for (let i = ci - r; i <= ci + r; i++)
-          for (let j = cj - r; j <= cj + r; j++) {
-            const key = i * 16384 + j
-            let p = cells.get(key)
-            if (p === undefined) cells.set(key, (p = planted(kind, s.k, i, j, world, river, lush)))
-            if (!p) continue
-            const d = hypot(p.x - x, p.z - z)
-            if (d > reach) continue
-            // They are smaller towards the edge, so none pops up.
-            const q = d > reach * 0.8 ? { ...p, size: p.size * (1 - smooth(reach * 0.8, reach, d) * 0.9) } : p
-            put((s.far && (d > kind.far || (kind.solid && s.near[p.pick].n >= 60)) ? s.far : s.near)[p.pick], q)
-          }
-      if (cells.size > 30000) cells.clear()
-      for (const c of all) {
-        c.mesh.geometry.instanceCount = c.n
-        c.mesh.visible = c.n > 0
-        for (const a of [c.spot, c.more]) {
-          a.clearUpdateRanges()
-          a.addUpdateRange(0, c.n * a.itemSize)
-          a.needsUpdate = true
-        }
-      }
-    }
-  }
-  // Cacti he can run into, near a point: [plant, height, radius].
-  const solids = sets.filter((s) => s.kind.solid)
-  function around(x, z, reach) {
-    const out = []
-    for (const { kind, k, cells } of solids)
-      for (let i = floor((x - reach) / kind.step); i <= floor((x + reach) / kind.step); i++)
-        for (let j = floor((z - reach) / kind.step); j <= floor((z + reach) / kind.step); j++) {
-          const key = i * 16384 + j
-          let p = cells.get(key)
-          if (p === undefined) cells.set(key, (p = planted(kind, k, i, j, world, river, lush)))
-          if (p) out.push([p, kind.tall[p.pick] * p.size, kind.solid * p.size])
-        }
-    return out
-  }
+    away: (x, z) => redland(x, z) < 0.5 && redland(x + 700, z) < 0.5,
+  })
   return {
     update,
     collide(x, y, z) {
-      if (x < 1900) return false
+      if (x < 1900 || z > 2700) return false
       for (const [p, h, w] of around(x, z, 1.5)) if (y < p.y + h && hypot(p.x - x, p.z - z) < w + 0.1) return true
       return false
     },
     getColliders: (x, y, z, radius = 30) =>
-      x < 1900 ? [] : around(x, z, radius).map(([p, h, r]) => ({ x: p.x, y: p.y + h / 2, z: p.z, r, hy: h / 2, shape: 'cylinder' })),
+      x < 1900 || z > 2700 ? [] : around(x, z, radius).map(([p, h, r]) => ({ x: p.x, y: p.y + h / 2, z: p.z, r, hy: h / 2, shape: 'cylinder' })),
   }
 }

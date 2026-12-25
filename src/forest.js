@@ -10,7 +10,7 @@ const STRIDE = 8
 const BLOCK = 640
 const NEAR_CELL = 40
 // Planted species to grown variants.
-const variants = [[0, 1, 1, 2], [3, 4, 3, 1], [5, 6], [8, 9], [10], [7], [8]]
+const variants = [[0, 1, 1, 2], [3, 4, 3, 1], [5, 6], [8, 9], [10], [7], [11]]
 const hash = (n) => {
   n = Math.imul(n ^ (n >>> 15), 0x2c1b3c6d)
   n = Math.imul(n ^ (n >>> 12), 0x297a2d39)
