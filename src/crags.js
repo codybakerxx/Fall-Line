@@ -259,7 +259,7 @@ export async function addCrags(scene, world, maps, shadows, read) {
       #else
       vec3 grain=stone(P,n,dist,cavity),base=strata(P,n);
       #endif
-      float alp=highAt(P.xz);grain=mix(grain,vec3(1.),alp>.01?alp*mix(.36,.60,rocksAt(P.xz).y):0.);
+      float alp=highAt(P.xz);grain=mix(grain,vec3(1.),alp>.01?alp*mix(.26,.52,rocksAt(P.xz).y):0.);
       vec3 albedo=base*grain;
       // Turf and moss settle where soil can lie.
       vec2 st=nearAt(P.xz);vec3 soil=textureLod(ground,st,2.5).rgb;

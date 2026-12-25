@@ -419,7 +419,8 @@ function hang(scene, world, shadows, stone, quality, { level, reach, inner, most
   mesh.name = 'Cliff faces ' + level
   mesh.frustumCulled = false
   scene.add(mesh)
-  if (level < 2) shadows.add(mesh, new T.ShaderMaterial({ uniforms, vertexShader, fragmentShader: 'void main(){gl_FragColor=vec4(1.);}', side: T.DoubleSide }), 2)
+  if (level < 2) shadows.add(mesh, new T.ShaderMaterial({ uniforms, vertexShader, // Its hem lies under the hill, but not everywhere under the coarser hill that is drawn.
+    fragmentShader: 'varying float seen,proud;void main(){if(seen<-.05||proud<.3)discard;gl_FragColor=vec4(1.);}', side: T.DoubleSide }), 2)
 
   const tiles = new Map(),
     slots = Array.from({ length: most }, (_, i) => ({ i, key: null, used: 0, count: 0, ball: new T.Sphere() })),

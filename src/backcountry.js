@@ -183,11 +183,11 @@ function camp(k, built, land, [x, z, yaw], tents, colors) {
   k.loft([[0, 0.17], [0.08, 0.2], [0.42, 0.19], [0.6, 0.12], [0.66, 0.02]].map(([y, w]) => Array.from({ length: 8 }, (_, i) => [w * cos((i / 8) * 2 * PI), y, w * 0.7 * sin((i / 8) * 2 * PI)])).reverse(), () => [jackets[2], CLOTH], { crease: 0.4 })
   put(-3.6, -2.2, 0.4)
   // Steel, on feet, with two doors and a sloping lid, as the rangers put them up.
-  const steel = hex(0x4b4a3c),
-    door = hex(0x5b5a49)
+  const steel = hex(0x7d6a4c),
+    door = hex(0x8a7656)
   for (const u of [-0.5, 0.5]) for (const v of [-0.24, 0.24]) k.box(u, -0.25, v, 0.06, 0.4, 0.06, steel, PAINT)
   k.box(0, 0.12, 0, 1.15, 0.7, 0.62, steel, PAINT)
-  k.box(0, 0.82, 0.02, 1.21, 0.035, 0.7, hex(0x3f3e33), PAINT)
+  k.box(0, 0.82, 0.02, 1.21, 0.035, 0.7, hex(0x6b5b41), PAINT)
   for (const e of [-1, 1]) {
     k.box(e * 0.28, 0.16, 0.315, 0.52, 0.6, 0.02, door, PAINT)
     k.tube([e * 0.07, 0.4, 0.35], [e * 0.07, 0.54, 0.35], 0.011, 0.011, hex(0x9a9a92), STEEL, 6)
@@ -304,11 +304,14 @@ function shed(k, site, u, y, v, w, h, d, rise, { roof = rust[0], open = false, d
   // Dark inside.
   k.box(u + lean * 0.4, y - 0.02, v, w - 0.16, h, d - 0.16, hex(0x17130f), PLAIN)
   for (const s of [-1, 1]) {
-    const n = ceil(d / 0.9)
+    const n = ceil(d / 0.62)
     for (let i = 0; i < n; i++) {
       const z0 = v - hd - 0.35 + ((d + 0.7) * i) / n,
         z1 = v - hd - 0.35 + ((d + 0.7) * (i + 1)) / n,
-        c = at(rust, floor(r() * 3)).map((q, j) => (q * 0.6 + roof[j] * 0.4) * (0.8 + 0.4 * r())),
+        // Tin that has rusted at its own pace, sheet by sheet, and here and there is still grey.
+        bare = r() < 0.3 ? 0.55 : 0.12 + 0.2 * r(),
+        shade = 0.72 + 0.36 * r(),
+        c = at(rust, floor(r() * 3)).map((q, j) => ((q * 0.75 + roof[j] * 0.25) * (1 - bare) + [0.2, 0.185, 0.165][j] * bare) * shade),
         e = [u + s * (hw + 0.4) + lean, y + h - (0.4 * rise) / hw],
         t = [u + lean, y + h + rise + 0.05],
         lift = 0.03 * (i % 2),
@@ -318,7 +321,13 @@ function shed(k, site, u, y, v, w, h, d, rise, { roof = rust[0], open = false, d
     }
   }
   for (const a of [-1, 1]) for (const b of [-1, 1]) k.box(u + a * (hw - 0.12), y - down, v + b * (hd - 0.12), 0.2, down, 0.2, old[1], BOARDS, 1.8)
-  if (open) k.box(u, y, v + hd + 0.015, 1.3, 2.1, 0.03, hex(0x0f0c0a), PLAIN)
+  if (open) {
+    k.box(u + lean * 0.3, y, v + hd + 0.015, 1.3, 2.1, 0.03, hex(0x1d1813), PLAIN)
+    for (const e of [-1, 1]) k.box(u + e * 0.72 + lean * 0.3, y, v + hd + 0.05, 0.15, 2.2, 0.07, old[2], BOARDS, 1.8)
+    k.box(u + lean * 0.5, y + 2.1, v + hd + 0.055, 1.7, 0.17, 0.08, old[0], BOARDS, 1.8)
+    // The door has dropped off its upper hinge.
+    k.plank(u + 1.45, y + 1.02, v + hd + 0.12, 0.95, 1.95, 0.05, old[1], 3)
+  }
   site.box(u, y - down, v, w, h + down + rise * 0.6, d)
 }
 // The frame over the shaft, with its two wheels.
@@ -366,10 +375,21 @@ function oreCart(k, x, y, z, turn, full) {
     k.face([a[i], a[j], b[j], b[i]], iron, STEEL, 1)
   }
   if (full) {
-    k.ball(...P(0, 0.88, 0), 0.44, 0.24, 0.62, hex(0x9a8a70), ROCK, 8)
-    for (let i = 0; i < 7; i++) k.ball(...P(0.3 * cos(i * 2.4), 1.04, 0.42 * sin(i * 2.4)), 0.13, 0.11, 0.14, at(stone, i % 4), ROCK, 6)
+    k.ball(...P(0, 0.84, 0), 0.44, 0.24, 0.62, hex(0x5a4c3c), ROCK, 8)
+    for (let i = 0; i < 15; i++) k.ball(...P(0.34 * cos(i * 2.4) * Math.sqrt((i + 1) / 15), 1.05 - 0.09 * (i / 15), 0.5 * sin(i * 2.4) * Math.sqrt((i + 1) / 15)), 0.1 + 0.03 * sin(i * 5), 0.08, 0.11, at([0x6b5a48, 0x574c44, 0x7a6248, 0x4d4640].map(hex), i % 4), ROCK, 5)
   }
-  for (const u of [-0.36, 0.36]) for (const v of [-0.38, 0.38]) k.tube(P(u - 0.03, 0.16, v), P(u + 0.03, 0.16, v), 0.16, 0.16, iron, STEEL, 9)
+  for (const u of [-0.36, 0.36]) for (const v of [-0.38, 0.38]) {
+    // Spoked in one piece, with a flange that keeps it on the rail.
+    const e = Math.sign(u),
+      rim = (x, r, m) => Array.from({ length: 12 }, (_, i) => P(u + e * x, 0.17 + r * sin((m * i * PI) / 6), v + r * cos((m * i * PI) / 6)))
+    k.tube(P(u - 0.035, 0.17, v), P(u + 0.035, 0.17, v), 0.155, 0.155, iron, STEEL, 12)
+    k.tube(P(u - e * 0.04, 0.17, v), P(u - e * 0.028, 0.17, v), 0.185, 0.185, rust[1], STEEL, 12)
+    for (const [x, r, c] of [[0.036, 0.155, iron], [-0.041, 0.185, rust[1]]]) for (const m of [1, -1]) k.face(rim(x, r, m), c, STEEL, 1)
+    k.tube(P(u, 0.17, v), P(u + e * 0.07, 0.17, v), 0.045, 0.035, rust[0], STEEL, 7)
+  }
+  // The frame the box rides on.
+  for (const u of [-0.24, 0.24]) k.tube(P(u, 0.29, -0.62), P(u, 0.29, 0.62), 0.045, 0.045, iron, STEEL, 4)
+  for (const v of [-0.38, 0.38]) k.tube(P(-0.36, 0.17, v), P(0.36, 0.17, v), 0.03, 0.03, iron, STEEL, 6)
   k.tube(P(0, 0.16, -0.38), P(0, 0.16, 0.38), 0.03, 0.03, iron, STEEL, 5)
 }
 function track(k, land, points) {
@@ -449,9 +469,21 @@ function mill(k, built, land) {
   k.box(0, -0.16, 0, w + 0.9, 0.16, d + 1.1, old[0], BOARDS, 1.6)
   shed(k, site, 0, 0, -0.4, 5.6, 3.1, 6.2, 2.5, { down: 0.2, open: true, lean: 0.12 })
   shed(k, site, -3.7, -0.6, -1.4, 2.4, 2.2, 3.6, 0.9, { down: 12 })
-  // Windows without glass.
-  for (const [u, v, t] of [[2.86, -1.8, 0], [2.86, 0.8, 0]]) k.box(u, 1.1, v, 0.05, 1.0, 0.9, hex(0x0f0c0a), PLAIN)
-  k.box(0, 3.35, 2.73, 0.8, 0.9, 0.04, hex(0x0f0c0a), PLAIN)
+  // Windows without glass, but with their frames and a bar or two left.
+  const hole = hex(0x2a241d),
+    window = (u, y0, v, side) => {
+      const put = (a, b, w, h, out, color) => (side ? k.box(u + out, y0 + b, v + a, 0.05, h, w, color, BOARDS, 1.6) : k.box(u + a, y0 + b, v + out, w, h, 0.05, color, BOARDS, 1.6))
+      if (side) k.box(u, y0, v, 0.05, 1.0, 0.9, hole, PLAIN)
+      else k.box(u, y0, v, 0.9, 1.0, 0.05, hole, PLAIN)
+      for (const e of [-1, 1]) put(e * 0.5, -0.06, 0.12, 1.14, 0.03, old[2])
+      put(0, -0.1, 1.18, 0.11, 0.045, old[2])
+      put(0, 1.0, 1.16, 0.12, 0.03, old[1])
+      put(0, 0, 0.045, 1.0, 0.012, old[1])
+      if (v < 0) put(0, 0.48, 0.9, 0.045, 0.012, old[1])
+    }
+  window(2.92, 1.1, -1.8, true)
+  window(2.92, 1.1, 0.8, true)
+  window(0.06, 3.3, 2.75, false)
   site.box(0, -13, 0, w, 12.9, d)
   site.floor(0, 0, 0, w + 0.8, d + 1)
   // The flume that brought the water: a trough on trestles.
@@ -470,15 +502,20 @@ function waterwheel(b) {
   for (const e of [-0.62, 0.62]) {
     for (let i = 0; i < 28; i++) {
       const p = (t, r) => [e, r * sin((t / 28) * 2 * PI), r * cos((t / 28) * 2 * PI)]
-      b.tube(p(i, R), p(i + 1, R), 0.08, 0.08, old[1], LOGS, 5)
-      b.tube(p(i, R * 0.8), p(i + 1, R * 0.8), 0.05, 0.05, old[2], LOGS, 4)
+      b.tube(p(i, R), p(i + 1, R), 0.06, 0.06, old[1], LOGS, 5)
+      // The sides of the buckets: a rim as deep as a forearm.
+      for (const [q, m] of [[0.035, 1], [-0.035, -1]]) {
+        const f = [p(i, R), p(i + 1, R), p(i + 1, R * 0.79), p(i, R * 0.79)].map(([x, y, z]) => [x + q, y, z])
+        b.face(m > 0 ? f : f.reverse(), old[(i >> 1) % 4], BOARDS, 1.2)
+      }
+      b.tube(p(i, R * 0.79), p(i + 1, R * 0.79), 0.045, 0.045, old[2], LOGS, 4)
     }
-    for (let i = 0; i < 7; i++) b.tube([e, 0, 0], [e, R * sin((i / 7) * 2 * PI), R * cos((i / 7) * 2 * PI)], 0.075, 0.06, old[0], LOGS, 5)
+    for (let i = 0; i < 7; i++) b.tube([e, 0, 0], [e, R * 0.98 * sin((i / 7) * 2 * PI), R * 0.98 * cos((i / 7) * 2 * PI)], 0.1, 0.085, old[0], LOGS, 6)
   }
   for (let i = 0; i < n; i++) {
     const a = (i / n) * 2 * PI,
       q = (r, t) => [r * sin(a + t), r * cos(a + t)],
-      [i0, i1] = [q(R * 0.8, 0), q(R * 1.06, 0.1)],
+      [i0, i1] = [q(R * 0.79, 0), q(R * 1.0, 0.16)],
       f = [[-0.6, ...i0], [0.6, ...i0], [0.6, ...i1], [-0.6, ...i1]]
     b.face(f, old[3], BOARDS, 1)
     b.face([...f].reverse(), old[0], BOARDS, 1)

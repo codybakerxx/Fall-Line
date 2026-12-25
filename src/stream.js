@@ -124,8 +124,13 @@ export function addStream(scene, world, courses, tint = [0.012, 0.044, 0.042], b
         #ifdef BROOK
         // It tumbles from stone to stone: dark glides, and froth in tatters where it breaks.
         float lace=texture2D(drift,vec2(u/2.3,t*1.5)).a*.45+texture2D(drift,vec2(u/.83+.2,t*3.7)).b*.32+texture2D(drift,vec2(u*2.1,t*7.3)).a*.27,sill=texture2D(drift,vec2(S.y/19.+u/31.,.37)).g;
-        float quick=smoothstep(.02,.36,steep)*smoothstep(.30,.62,sill+.25*steep),low=.70-.23*quick-.22*smoothstep(.45,.95,steep);
-        foam=smoothstep(low,low+.26,lace)*smoothstep(.01,.08,steep);
+        float quick=smoothstep(.02,.36,steep)*smoothstep(.30,.62,sill+.25*steep);
+        // Down a slope it goes in steps: it plunges white over a sill, spreads in a dark pool and
+        // slips over the next one. The sills lie where the ground falls by about a metre.
+        float q0=texture2D(drift,P.xz/7.3).b,q1=texture2D(drift,P.xz/2.6+.4).a,stair=P.y/1.45+q0*3.4+(q1-.5)*1.2,step_=fract(stair),plunge=smoothstep(.28,.80,step_)*(1.-smoothstep(.93,1.,step_)),
+          on=smoothstep(.05,.22,steep);
+        float low=mix(.70-.23*quick,.86-.52*plunge-.10*smoothstep(.6,1.,steep),on);
+        foam=smoothstep(low,low+.24,lace)*smoothstep(.01,.08,steep);
         #endif
         // Falling water: ropes that stretch, tear into clumps and drift apart.
         float rope=texture2D(drift,vec2(u*.42+.17,t*.10)).a,strand=texture2D(drift,vec2(u*1.35,t*.21+.4)).b,clump=texture2D(drift,vec2(u*.25+.6,t*.62)).g,spit=texture2D(drift,vec2(u*2.9,t*1.3)).a;

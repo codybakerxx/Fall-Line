@@ -81,7 +81,9 @@ export function plantForest(world, bytes, quality) {
         size = p.s[i] / 256,
         o = k * STRIDE
       const v = variants[p.kind[i]]
-      const y = world.height(x, z) - 0.012 * size - 0.1,
+      // The willows of the high creeks have no trunk to show: thickets, round and low.
+      const low = p.kind[i] === 3 && size < 4.5 && highland(x, z) > 0.5 ? 0.3 * size : 0,
+        y = world.height(x, z) - 0.012 * size - 0.1 - low,
         over = world.near ? cutOff(world.near, x, z, y) : 0
       if (over > 7 && highland(x, z) > 0.5) continue
       data[o] = x

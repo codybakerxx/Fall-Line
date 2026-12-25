@@ -4,7 +4,7 @@ import { DEEP, SPAN, X0, Z0, clamp, fields, highland, rng, smooth } from './worl
 
 // What grows on the Fourteeners. In the meadows: bunch grass, columbine,
 // paintbrush, sunflowers, larkspur, fleabane, cow parsnip and false hellebore.
-// Along the creeks: willows and marsh marigolds. On the bare heights: cushions
+// Along the creeks: marsh marigolds, between willows that src/forest.js draws. On the bare heights: cushions
 // of pink campion and blue forget-me-not between the stones. In the woods:
 // whortleberry and fallen trunks. plants.js finds each its place.
 const { cos, sin, PI, floor, hypot, max, min, sqrt } = Math
@@ -230,21 +230,34 @@ function daisies(b, seed, ray, n, tall, size, fine) {
 function parsnip(b, seed, fine) {
   const r = rng(seed),
     cream = hex(0xeeeadb)
-  for (let i = 0; i < 9; i++) leaf(b, 0, 0.04, 0, i * TURN, 0.95 - 0.05 * i, 0.42 + 0.12 * r(), 0.13, greens[2], greens[0], { bend: 1.1, steps: fine ? 3 : 2, fat: 0.6, fold: 0.25 })
+  // Leaves like a hand with its fingers spread, on stalks that reach out.
+  for (let i = 0; i < 8; i++) {
+    const a = i * TURN,
+      out = 0.16 + 0.12 * r(),
+      h = 0.14 + 0.3 * (1 - i / 8) + 0.06 * r(),
+      at = [cos(a) * out, h, sin(a) * out],
+      size = 0.21 + 0.06 * r(),
+      c = mixed(greens[0], greens[1], r())
+    stem(b, [0, 0, 0], at, 0.006, stalk, false)
+    for (let q = 0; q < (fine ? 5 : 3); q++) {
+      const t = fine ? (q - 2) * 0.62 : (q - 1) * 0.95
+      leaf(b, ...at, a + t, 0.28 - 0.12 * Math.abs(t), size * (1 - 0.16 * Math.abs(t)), size * (fine ? 0.2 : 0.3), mixed(greens[2], c, 0.3), c, { bend: 0.75, steps: fine ? 3 : 2, fat: 0.55, fold: 0.18 })
+    }
+  }
   for (let i = 0; i < 4; i++) {
     const a = i * TURN,
       out = 0.05 + 0.16 * (i / 4),
       h = 0.95 - 0.12 * i + 0.1 * r(),
       top = [cos(a) * out, h, sin(a) * out],
-      m = fine ? 11 : 5
+      m = fine ? 21 : 6
     stem(b, [0, 0, 0], top, 0.009, hex(0x7f9550), true)
     b.heads?.push([[top[0], top[1] + 0.045, top[2]], mixed(cream, hex(0xa9b98a), 0.2), 0.1])
     for (let k = 0; k < m; k++) {
       const q = k * TURN,
         d = 0.095 * sqrt(k / m),
         p = [top[0] + cos(q) * d, top[1] + 0.055 - d * 0.22, top[2] + sin(q) * d]
-      if (fine) stem(b, top, p, 0.002, stalk, false)
-      disc(b, p, [cos(q) * d * 2, 1, sin(q) * d * 2], fine ? 0.026 : 0.042, mixed(cream, hex(0xa9b98a), 0.35), cream, 5, 0.25)
+      if (fine && k % 2) stem(b, top, p, 0.0018, stalk, false)
+      disc(b, p, [cos(q) * d * 2 + 0.2 * sin(k * 5), 1, sin(q) * d * 2 + 0.2 * cos(k * 3)], fine ? 0.015 + 0.004 * r() : 0.04, mixed(cream, hex(0xa9b98a), 0.3 + 0.25 * (k % 2)), cream, fine ? 6 : 5, 0.3)
     }
   }
 }
@@ -257,38 +270,6 @@ function hellebore(b, seed, fine) {
     leaf(b, 0.02 * cos(a), 0.05 + 0.75 * t, 0.02 * sin(a), a, 1.05 + 0.25 * t, 0.34 * (1 - 0.5 * t), 0.075 * (1 - 0.45 * t), hex(0x4d6e2a), hex(0x7f9a44), { bend: 1.0, steps: fine ? 3 : 2, fat: 0.45, fold: 0.45 })
   }
   stem(b, [0, 0, 0], [0.02, 0.95, 0], 0.013, hex(0x7f9a45), true)
-}
-// Willow: a dense grey-green mound of narrow leaves, dark inside, with hardly a
-// twig to be seen.
-function willow(b, seed, fine) {
-  const r = rng(seed),
-    n = fine ? 420 : 150,
-    wide = (a) => 0.78 * (0.84 + 0.17 * sin(a * 3 + seed) + 0.09 * sin(a * 7 + seed * 2)),
-    tall = (a) => 0.72 + 0.1 * sin(a * 2 + seed * 3)
-  // The shade between the leaves is a dome of its own.
-  const inside = [hex(0x2c3a20), hex(0x3c4c2a)],
-    sides = fine ? 11 : 8,
-    rows = fine ? [0, 0.32, 0.7, 1.08] : [0, 0.45, 1],
-    at = (up, i) => {
-      const a = ((i % sides) / sides) * 2 * PI,
-        q = 0.8 * (0.94 + 0.12 * sin(i * 5.1 + up * 4))
-      return [cos(a) * cos(up) * wide(a) * q, -0.06 + sin(up) * tall(a) * q + 0.06, sin(a) * cos(up) * wide(a) * q]
-    }
-  for (let j = 0; j < rows.length; j++)
-    for (let i = 0; i < sides; i++) {
-      if (j === rows.length - 1) b.face([at(rows[j], i), [0, 0.6, 0], at(rows[j], i + 1)], [inside[1], inside[1], inside[1]], CLOTH)
-      else b.face([at(rows[j], i), at(rows[j + 1], i), at(rows[j + 1], i + 1), at(rows[j], i + 1)], [inside[0], inside[1], inside[1], inside[0]], CLOTH)
-    }
-  for (let i = 0; i < n; i++) {
-    const a = i * TURN,
-      k = (i + 0.5) / n,
-      up = Math.asin(1 - k * 0.98),
-      q = 0.8 + 0.24 * r(),
-      w = wide(a),
-      p = [cos(a) * cos(up) * w * q, 0.01 + sin(up) * tall(a) * q, sin(a) * cos(up) * w * q],
-      c = mixed(hex(0x74895a), hex(0xaab98a), r())
-    leaf(b, ...p, a + (r() - 0.5) * 2.2, up * 0.6 + 0.25 + 0.55 * r(), fine ? 0.12 : 0.17, fine ? 0.02 : 0.036, mixed(c, greens[2], 0.55 - 0.35 * q), c, { bend: 0.5, steps: 1, fat: 0.4 })
-  }
 }
 // Bracken: fronds that arch out of one root, knee to waist high.
 function fern(b, seed, fine) {
@@ -421,7 +402,7 @@ function far(b, build) {
       way = [[1, 0], [0, 1], [-1, 0], [0, -1]].map(([p, q]) => u.map((m, j) => (m * p + v[j] * q) * s * 0.82)),
       from = b.p.length
     // Between the flowers there is always some green.
-    b.face(way.map((o) => at.map((m, j) => m + o[j])), mixed(c, greens[1], 0.24), CLOTH)
+    b.face(way.map((o) => at.map((m, j) => m + o[j])), mixed(c, greens[1], 0.3), CLOTH)
     // Which way every corner of it lies from its middle.
     for (let k = from; k < b.p.length; k += 3) {
       const d = [0, 1, 2].map((j) => b.p[k + j] - at[j])
@@ -479,27 +460,27 @@ export const kinds = [
     builds: [11, 12, 13, 14].map((s, i) => (b, fine) => tuft(b, s, 15, [0.3, 0.36, 0.25, 0.42][i], 0.007, hex(0x5a7430), [0x8fa348, 0x9aa850, 0xa8a65e, 0x86a044].map(hex)[i], fine)),
   },
   {
-    name: 'columbine', flat: true, step: 0.84, share: 0.85, reach: REACH.low, size: [0.7, 1.3], clump: 0.98, steep: 0.95, wave: 13, far: 6, least: 17,
+    name: 'columbine', flat: true, step: 0.84, share: 0.66, reach: REACH.low, size: [0.7, 1.3], clump: 0.98, steep: 0.95, wave: 13, far: 6, least: 17,
     where: (g, wet, h) => max(g.lush * smooth(2050, 2500, h) * (1 - smooth(3640, 3800, h)), 0.75 * g.grove),
     builds: [21, 22].map((s) => three(columbine, [s])),
   },
   {
-    name: 'paintbrush', flat: true, step: 0.8, share: 0.85, reach: REACH.low, size: [0.7, 1.35], clump: 0.98, steep: 0.95, wave: 11, far: 6, least: 17,
+    name: 'paintbrush', flat: true, step: 0.8, share: 0.6, reach: REACH.low, size: [0.7, 1.35], clump: 0.98, steep: 0.95, wave: 11, far: 6, least: 17,
     where: (g) => g.lush,
     builds: [[31, [0xd8265e, 0xc92a7a]], [32, [0xe0452a, 0xd23a22]], [33, [0xe58ab0, 0xf0d9a8]]].map(([s, c]) => three(paintbrush, [s, c.map(hex)])),
   },
   {
-    name: 'sunflower', flat: true, step: 0.95, share: 0.8, reach: REACH.tall, size: [0.75, 1.3], clump: 0.98, steep: 1.0, wave: 24, far: 7, least: 20,
+    name: 'sunflower', flat: true, step: 0.95, share: 0.68, reach: REACH.tall, size: [0.75, 1.3], clump: 0.98, steep: 1.0, wave: 24, far: 7, least: 20,
     where: (g, wet, h) => max(g.lush, 0.6 * (g.meadow - g.grove)) * (1 - smooth(3350, 3600, h)),
     builds: [three(sunflowers, [41, 9, 0.62, 0.052]), three(sunflowers, [42, 6, 0.44, 0.066])],
   },
   {
-    name: 'larkspur', flat: true, step: 1.0, share: 0.75, reach: REACH.tall, size: [0.7, 1.35], clump: 0.98, steep: 0.95, wave: 16, far: 7, least: 19,
+    name: 'larkspur', flat: true, step: 1.0, share: 0.62, reach: REACH.tall, size: [0.7, 1.35], clump: 0.98, steep: 0.95, wave: 16, far: 7, least: 19,
     where: (g, wet, h) => g.lush * (1 - smooth(3500, 3700, h)) * (0.7 + 0.6 * smooth(24, 4, wet)),
     builds: [three(spires, [51, [0x5560c4, 0x6a62ca, 0x7f66c4].map(hex), 0.66]), three(spires, [52, [0x6a8cdc, 0x8aa3e6].map(hex), 0.5])],
   },
   {
-    name: 'daisy', flat: true, step: 0.7, share: 0.85, reach: REACH.low, size: [0.75, 1.3], clump: 0.96, steep: 0.95, wave: 9, far: 5, least: 14,
+    name: 'daisy', flat: true, step: 0.7, share: 0.66, reach: REACH.low, size: [0.75, 1.3], clump: 0.96, steep: 0.95, wave: 9, far: 5, least: 14,
     where: (g) => max(g.lush * 0.95, (g.meadow - g.grove) * 0.4),
     builds: [[61, 0xb79be0, 13, 0.26, 0.026], [62, 0xf3f0ea, 15, 0.22, 0.022], [63, 0xeec22e, 12, 0.2, 0.021]].map(([s, c, n, h, q]) => three(daisies, [s, hex(c), n, h, q])),
   },
@@ -512,11 +493,6 @@ export const kinds = [
     name: 'hellebore', flat: true, step: 1.6, share: 0.42, reach: REACH.tall, size: [0.75, 1.3], clump: 1, steep: 0.9, wave: 33, far: 9,
     where: (g, wet, h) => g.lush * (1 - smooth(3350, 3500, h)) * (0.08 + 0.92 * smooth(30, 6, wet)),
     builds: [both(hellebore, 81)],
-  },
-  {
-    name: 'willow', step: 1.9, share: 0.75, reach: [95, 120, 150, 190], size: [0.7, 1.9], clump: 0.6, steep: 0.9, wave: 29, far: 18,
-    where: (g, wet, h) => max(g.meadow, g.stones * 0.4) * smooth(18, 4, wet) * smooth(0.3, 1.4, wet) * smooth(2250, 2600, h) * (1 - smooth(3480, 3620, h)),
-    builds: [91, 92].map((s) => both(willow, s)),
   },
   {
     name: 'marigold', flat: true, step: 0.7, share: 0.8, reach: [22, 28, 34, 42], size: [0.8, 1.4], clump: 0.8, steep: 0.8, wave: 13, far: 7,
@@ -532,6 +508,12 @@ export const kinds = [
     name: 'cobble', step: 0.95, share: 0.9, reach: [32, 42, 52, 66], size: [0.7, 2.1], clump: 0.35, steep: 1.1, wave: 9, far: 10, banks: true,
     where: (g, wet, h) => smooth(2.6, 0.4, wet) * (0.55 + 0.45 * g.stones),
     builds: [141, 142, 143].map((s) => both(stones, s, greys, 6, 0.42, 1.05, 0.1)),
+  },
+  {
+    // In the bed itself, for the water to break on.
+    name: 'boulder', step: 1.7, share: 0.7, reach: [60, 80, 105, 135], size: [1.5, 4.2], clump: 0.3, steep: 2.2, wave: 13, far: 24, banks: true,
+    where: (g, wet) => smooth(1.1, -0.2, wet),
+    builds: [146, 147, 148].map((s) => both(stones, s, greys, 2, 0.24, 1.0, 0.13)),
   },
   {
     name: 'talus', step: 1.25, share: 0.7, reach: [34, 44, 54, 68], size: [0.8, 2.6], clump: 0.5, steep: 1.1, wave: 15, far: 11,

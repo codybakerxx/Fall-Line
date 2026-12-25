@@ -70,7 +70,7 @@ vec3 horizonColor(vec3 d){
   vec3 h=texture2D(horizon,vec2(atan(d.z,d.x)/6.2831853+.5,.5)).rgb;
   float s=max(dot(d,sunDir),0.);
   h=mix(vec3(dot(h,vec3(.33))),h,.8)*vec3(1.02,1.08,1.16);
-  h=mix(h,vec3(.46,.66,.92)*(.56+.9*dot(h,vec3(.33))),alpine*.80);
+  h=mix(h,vec3(.50,.70,.94)*(.64+.95*dot(h,vec3(.33))),alpine*.80);
   return h+vec3(.42,.33,.21)*pow(s,5.);
 }
 // The row of the photographed sky for a height in degrees. Textures.py packs

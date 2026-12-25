@@ -411,6 +411,12 @@ vec2 runSlope(vec2 p){vec2 g=vec2(runAt(p+vec2(2.,0.))-runAt(p-vec2(2.,0.)),runA
       // read as bark, so let the photographed stone shape the face instead.
       float hand=here&&dot(G,G)>.3?1.-smoothstep(45.,120.,dist):0.;
       if(hand>0.)s=mix(s,-G.xz/max(G.y,.03),hand);
+      // Drawn coarser than it is, a crest lies a little beside itself, and what is
+      // seen of it would wear the light of the far side: a dark hem along every
+      // ridge. What faces him takes its slope and its sun from his side.
+      vec3 drawn=normalize(cross(dFdx(P),dFdy(P))),look=(cameraPosition-P)/dist;if(drawn.y<0.)drawn=-drawn;
+      float beyond=here?smoothstep(.10,-.06,dot(normalize(vec3(-s.x,1.,-s.y)),look)):0.;
+      s=mix(s,-drawn.xz/max(drawn.y,.08),beyond);
       float sheer=smoothstep(1.3,2.8,length(s));
       if(here&&sheer>0.)s=mix(s,textureLod(slopes,vec3(st,0.),3.2).xy*1.08,sheer*.85*(1.-hand)*(1.-.8*highland(P.xz)));
       if(!here){
@@ -421,7 +427,7 @@ vec2 runSlope(vec2 p){vec2 g=vec2(runAt(p+vec2(2.,0.))-runAt(p-vec2(2.,0.)),runA
       }
       vec3 n=normalize(vec3(-s.x,1.,-s.y)),flatN=n;
       vec3 base=here?texture2D(ground,st).rgb:texture2D(farGround,sf).rgb;
-      vec3 site=siteLight(P.xz);float red=redAt(P.xz),white=frostAt(P.xz),high=highAt(P.xz);
+      vec3 site=siteLight(P.xz+normalize(look.xz+1e-4)*7.*beyond);float red=redAt(P.xz),white=frostAt(P.xz),high=highAt(P.xz);
       vec4 mask=here?texture2D(cover,st):vec4(smoothstep(.62,1.05,length(s)),0.,0.,smoothstep(.40,.56,texture2D(farGround,sf).g/max(texture2D(farGround,sf).r,.01)));
       if(!here){
         float crown=texture2D(drift,P.xz/173.).a-.5,tip=texture2D(drift,P.xz/61.).b-.5,woods=smoothstep(.40,.60,site.z+(texture2D(drift,P.xz/710.).a-.5)*.7+crown*.5+tip*.35);
@@ -441,10 +447,17 @@ vec2 runSlope(vec2 p){vec2 g=vec2(runAt(p+vec2(2.,0.))-runAt(p-vec2(2.,0.)),runA
       float hard=mix(.14,.05,fine);
       float rock=smoothstep(.5-hard,.5+hard,mask.r+grain*.55*fine+knit);
       float scree=smoothstep(.5-hard,.5+hard,mask.g+grain*.5*fine+knit)*(1.-rock);
-      float snow=smoothstep(.5-hard,.5+hard,mask.b+grain*.35*fine-knit*.6);
+      float crisp=mix(hard,.045+.05*(1.-fine),high),snow=smoothstep(.5-crisp,.5+crisp,mask.b+grain*.35*fine-knit*.6);
       // No snow holds on a wall, and there the survey would only smear it.
       if(high>.01){float hold=mix(1.,smoothstep(1.75,1.2,length(s)+grain*.25),high);rock=max(rock,snow*(1.-hold));snow*=hold;}
       float wood=smoothstep(.2,.7,site.z)*(1.-rock);
+      if(here&&high>.01){
+        // The photograph is too coarse for the edge of a snowfield. Up close it is
+        // drawn: clean snow, and round it a hem of flattened brown grass and grit.
+        float near_=high*(1.-smoothstep(170.,460.,dist)),hem=smoothstep(.05,.32,mask.b)*(1.-snow)*(1.-rock);
+        base=mix(base,mix(vec3(.128,.108,.066),vec3(.098,.092,.074),smoothstep(-.1,.3,grain))*(1.+.7*grain),hem*near_*.9);
+        base=mix(base,vec3(.60,.635,.69),snow*near_*.85);
+      }
       if(here&&LEVEL>0){
         // Where stones thin out, turf comes back in islands with a clear rim.
         float rim=4.*mask.g*(1.-mask.g);
@@ -504,17 +517,19 @@ vec2 runSlope(vec2 p){vec2 g=vec2(runAt(p+vec2(2.,0.))-runAt(p-vec2(2.,0.)),runA
           if(high>.01)g=mix(g,dot(g,vec3(.33))*vec3(1.05,1.,.93),high*.8);
           c+=scree*g;b+=scree*(u+z*bump(4.,P.zx/2.7));}
         if(snow>.01){vec2 q=mat2(.61,.79,-.79,.61)*P.xz;float cup=texture2D(drift,q/11.).a-.5,ridge=texture2D(drift,q*vec2(1.,.28)/19.).b-.5,dust=texture2D(drift,P.xz/83.).r-.5;
-          vec3 g=mix(vec3(1.),tone(7.,P.xz/9.),.8*(1.-.85*high))*(1.+(.30-.12*high)*cup+.24*ridge);
-          g*=mix(vec3(1.),vec3(.76,.70,.62),smoothstep(-.05,.35,dust+cup*.5)*.7);
-          float deep=1.-.9*high;
-          // Sun cups: shallow bowls with sharp rims, a pace across.
+          vec3 g=mix(vec3(1.),tone(7.,P.xz/9.),.8*(1.-.85*high))*(1.+(.30-.21*high)*cup+.24*(1.-.55*high)*ridge);
+          g*=mix(vec3(1.),vec3(.76,.70,.62),smoothstep(-.05,.35,dust+cup*.5)*(.7-.3*high));
+          float deep=1.-.9*high;b.z+=snow*high*.66;
           if(high>.01){
             // It lies in soft waves, thaws in runnels straight down, and is grey with the dust of a summer.
             vec2 down=normalize(s+1e-4),k=vec2(dot(P.xz,vec2(-down.y,down.x)),dot(P.xz,down)),e=P.xz+26.*texture2D(drift,P.xz/310.).rg;
             float t=high*(1.-smoothstep(500.,1500.,dist)),run_=texture2D(drift,vec2(k.x/9.,k.y/140.)).a-.5;
             vec2 wave=vec2(.8,.6)*cos(dot(e,vec2(.8,.6))/3.1)*.05+vec2(-.45,.89)*cos(dot(e,vec2(-.45,.89))/4.7+1.)*.06+vec2(.97,-.24)*cos(dot(e,vec2(.97,-.24))/7.9+2.)*.06;
-            n=normalize(n+vec3(wave.x,0.,wave.y)*t);g*=1.-t*(.20*smoothstep(-.05,.22,run_)*smoothstep(.12,.4,length(s))+.05);g*=mix(vec3(1.),vec3(.80,.73,.65),t*.75*smoothstep(.52,.70,texture2D(drift,P.xz/137.+.2).b+.25*run_));
-            float near_=1.-smoothstep(40.,190.,dist),u=texture2D(drift,P.xz/15.).a,w=texture2D(drift,q/12.7+.3).b,rim=1.-abs(u-w)*5.;g*=1.+high*near_*.10*(smoothstep(.2,1.,rim)-.45);}
+            n=normalize(n+vec3(wave.x,0.,wave.y)*t*.8);g*=1.-t*(.20*smoothstep(-.05,.22,run_)*smoothstep(.12,.4,length(s))+.05);g*=mix(vec3(1.),vec3(.80,.73,.65),t*.75*smoothstep(.52,.70,texture2D(drift,P.xz/137.+.2).b+.25*run_));
+            // Sun cups: bowls a pace across with a rim between them, only seen from close by.
+            float near_=high*(1.-smoothstep(14.,75.,dist));if(near_>0.){vec2 o=P.xz/1.15+2.6*(texture2D(drift,P.xz/9.).rg-.5),l=fract(o)-.5,i=floor(o),best=vec2(9.),toward=vec2(0.);
+              for(int a=0;a<9;a++){vec2 c_=vec2(float(a%3)-1.,float(a/3)-1.),r_=c_+.7*(texture2D(drift,(i+c_)*.137).ga-.5)-l;float d_=dot(r_,r_);if(d_<best.x){best=vec2(d_,best.x);toward=r_;}else if(d_<best.y)best.y=d_;}
+              float bowl=smoothstep(.0,.55,best.x);n=normalize(n-vec3(toward.x,0.,toward.y)*.30*near_*(.4+bowl));g*=1.-near_*(.10*(1.-bowl)-.03);g*=mix(vec3(1.),vec3(.88,.84,.79),near_*.5*(1.-smoothstep(.0,.16,best.x)));}}
           if(white>.01){
             // Fresh and soft: long wind-blown shapes instead of old summer dimples.
             float blown=texture2D(drift,mat2(.94,.34,-.34,.94)*P.xz*vec2(1.,.21)/57.).a-.5;g=mix(g,vec3(1.+.16*cup+.17*ridge+.26*blown)*mix(vec3(1.),vec3(.93,.97,1.03),smoothstep(0.,-.2,blown)),white);deep=mix(1.,.62,white);
@@ -611,7 +626,9 @@ vec2 runSlope(vec2 p){vec2 g=vec2(runAt(p+vec2(2.,0.))-runAt(p-vec2(2.,0.)),runA
       // Wet gravel where the ground meets the water.
       float wet=1.-smoothstep(.1,1.3,P.y);albedo*=1.-.45*wet;rough=mix(rough,.25,wet);
       vec3 v=normalize(cameraPosition-P);
-      float shadow=ridgeShade(P,flatN,dist);
+      // The nets of src/walls.js hang a little proud of a crest like this. They are
+      // the same rock and must not throw a shade on it.
+      float shadow=ridgeShade(P+flatN*1.7*smoothstep(.62,1.05,max(length(s),length(fwidth(P.y))/max(length(fwidth(P.xz)),.001)*.8))*smoothstep(6.,20.,dist),flatN,dist);
       // Past the live shadows, single trees keep the shade baked for them.
       if(here)shadow*=mix(1.,texture2D(lightMap,st).a,LEVEL<1?1.:smoothstep(LEVEL<2?30.:LEVEL<3?108.:155.,LEVEL<2?46.:LEVEL<3?142.:200.,dist)*(1.-smoothstep(.3,.8,site.z)));
       vec3 c=lit(albedo,n,P,site,shadow,clamp(ao,.35,1.15),cameraPosition,mix(rough,.35,snow));
