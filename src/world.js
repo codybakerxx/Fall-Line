@@ -44,7 +44,7 @@ export const starts = [
   { name: 'Last cliff', route: 'Short and quick, close to the village', x: -569.2, z: -3783.2, yaw: 5.498, altitude: 726 },
   { name: 'East wall', route: 'Looks out over the red country', x: 1130.7, z: -1010.3, yaw: 0.524, altitude: 1816 },
   { name: 'Cloud drop', route: 'Out of a plane, 1,800 m over the summit', x: 0, z: 500, yaw: 0, air: 1800 },
-  { name: 'Red Rim', route: 'The highest cliff of all, 6 km down to the beach', x: 3124, z: 1124, yaw: 0.17, altitude: 2765 },
+  { name: 'Red Rim', route: 'Over the red country, 6 km down to the beach', x: 3124, z: 1124, yaw: 0.17, altitude: 2765 },
   { name: 'Canyon edge', route: 'Off the wall into the narrows', x: 3403, z: -476, yaw: -0.5, altitude: 1803 },
   { name: 'Last wall', route: 'A quick one, straight down to the beach', x: 3326, z: -3820, yaw: -0.45, altitude: 384, short: true },
   { name: 'Red beach', route: 'On foot · sand, sea arches and the river mouth', x: 3150, z: -4250, yaw: 0, foot: true },
