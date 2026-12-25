@@ -232,7 +232,7 @@ export async function addCrags(scene, world, maps, shadows, read) {
   const fragment = `
     varying vec3 P,N;varying float cave,foot,rise;uniform sampler2D ground;
     #ifdef WALL
-    varying vec3 S;
+    varying vec3 S;varying float proud;
     #endif
     ${airGLSL}${surfaceGLSL}${iceGLSL}${shadows.glsl}
     void main(){
@@ -286,7 +286,12 @@ export async function addCrags(scene, world, maps, shadows, read) {
       // Tall stone stands clear of the canopy that shades the survey.
       site.x=max(site.x,smoothstep(6.,16.,foot)*step(.5,texture2D(lightMap,st+sunDir.xz*.0012).x+smoothstep(14.,26.,foot)));
       #endif
+      #ifdef WALL
+      // Where the net dips into the hill, the hill may not throw its shade on it.
+      float shadow=ridgeShade(P+normalize(S)*max(0.,1.1-proud),flatN,dist);
+      #else
       float shadow=ridgeShade(P,flatN,dist);
+      #endif
       float ao=mix(.32,1.,cave)*(.66+.62*cavity)*(.66+.34*smoothstep(-1.,5.,foot));
       // Up here the walls are painted in full light, so the crags on them are too.
       ao=mix(ao,.95*mix(.55,1.,cave)*(.7+.6*cavity),high*.75);

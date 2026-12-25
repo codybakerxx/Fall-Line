@@ -130,24 +130,36 @@ function survey(world, x0, z0, wide = 1) {
   let lo = Infinity,
     hi = -Infinity,
     steep = 0
+  // The steepest climb and fall along x and along z.
+  const ways = [0, 0, 0, 0]
   for (let j = 0; j < SIDE; j++)
     for (let i = 0; i < SIDE; i++) {
       const v = (h[j * SIDE + i] = world.top(x0 + (i * GRID - PAD) * wide, z0 + (j * GRID - PAD) * wide))
       if (v < lo) lo = v
       if (v > hi) hi = v
       if (i > 1 && j > 1) {
-        const s = hypot(v - h[j * SIDE + i - 2], v - h[(j - 2) * SIDE + i]) / (2 * GRID * wide)
+        const a = (v - h[j * SIDE + i - 2]) / (2 * GRID * wide),
+          b = (v - h[(j - 2) * SIDE + i]) / (2 * GRID * wide),
+          s = hypot(a, b)
         if (s > steep) steep = s
+        ways[0] = max(ways[0], -a)
+        ways[1] = max(ways[1], -b)
+        ways[2] = max(ways[2], a)
+        ways[3] = max(ways[3], b)
       }
     }
   // The steps of the glacier are ice, not rock.
   if (world.onIce(x0 + (SLAB / 2) * wide, z0 + (SLAB / 2) * wide)) steep = 0
-  return { h, lo, hi, steep, x0, z0, wide }
+  return { h, lo, hi, steep, ways, x0, z0, wide }
 }
 // Fill one patch: a net over the wall that hangs in the plane of height and
-// one map axis. Returns how many indices it wrote.
-export function weave(tile, k, axis, n, out) {
+// one map axis. `way` is that axis, 0 or 1, plus 2 for the side that climbs
+// along it: a ridge has two sides at one height, and a net over both would hop
+// from one to the other. Returns how many indices it wrote.
+export function weave(tile, k, way, n, out) {
   const { h, x0, z0, wide: size = 1 } = tile,
+    axis = way & 1,
+    climbs = way > 1,
     grid = GRID * size,
     pad = PAD * size,
     y0 = k * SLAB * size,
@@ -185,7 +197,7 @@ export function weave(tile, k, axis, n, out) {
     for (let a = 0; a < SIDE - 1; a++) {
       const h0 = at(a, i0) * (1 - fc) + at(a, i0 + 1) * fc,
         h1 = at(a + 1, i0) * (1 - fc) + at(a + 1, i0 + 1) * fc
-      if (h0 === h1) continue
+      if (h0 === h1 || h1 > h0 !== climbs) continue
       const from = min(h0, h1),
         to = max(h0, h1)
       let q = Math.ceil((from - y0) / step) + 1
@@ -337,6 +349,7 @@ export function addWalls(scene, world, shadows, stone, quality) {
   // `all` fills everything in reach at once, for pictures.
   function update(camera, time, point, all = false) {
     const eye = camera.position
+    for (const net of nets) net.mesh.userData.viewer.copy(eye)
     // Looking around for new ground is spread over the frames.
     turn++
     nets.forEach((net, i) => net.look(eye, all || turn % nets.length === i))
@@ -372,15 +385,18 @@ function hang(scene, world, shadows, stone, quality, { level, reach, inner, most
   geometry.setIndex(index)
   // Where it has grown out, where it starts to, and where it makes way for the
   // finer net, which is all the way out by then.
-  const uniforms = { ...stone.uniforms, span: { value: new T.Vector4(reach * 0.7, reach, inner * 0.42, inner * 0.68) } }
+  const uniforms = { ...stone.uniforms, span: { value: new T.Vector4(reach * 0.7, reach, inner * 0.42, inner * 0.68) },
+    // His eye. In a shadow pass `cameraPosition` would be the sun's.
+    viewer: { value: new T.Vector3() } }
   const vertexShader = `
-    attribute vec3 push;attribute vec4 facing;uniform vec4 span;
-    varying vec3 P,N,S;varying float cave,foot,rise;
+    attribute vec3 push;attribute vec4 facing;uniform vec4 span;uniform vec3 viewer;
+    varying vec3 P,N,S;varying float cave,foot,rise,proud;
     void main(){
       // Grow out of the hill as he comes closer, so nothing appears at once.
-      float d=distance(position,cameraPosition),k=smoothstep(span.y,span.x,d)${inner ? '*smoothstep(span.z,span.w,d)' : ''};
+      float d=distance(position,viewer),k=smoothstep(span.y,span.x,d)${inner ? '*smoothstep(span.z,span.w,d)' : ''};
       P=position+push*k-facing.xyz*(1.-k)*${(0.5 * size).toFixed(1)};N=facing.xyz;cave=facing.w;foot=30.;rise=9.;
       // It is pushed out along the normal of the hill behind it.
+      proud=(push.y<0.?-1.:1.)*length(push)*k;
       S=dot(push,push)>1e-9?normalize(push)*(push.y<0.?-1.:1.):facing.xyz;
       gl_Position=projectionMatrix*viewMatrix*vec4(P,1.);
     }`
@@ -392,6 +408,7 @@ function hang(scene, world, shadows, stone, quality, { level, reach, inner, most
     side: T.DoubleSide,
   })
   const mesh = new T.Mesh(geometry, material)
+  mesh.userData.viewer = uniforms.viewer.value
   mesh.name = 'Cliff faces ' + level
   mesh.frustumCulled = false
   scene.add(mesh)
@@ -435,7 +452,7 @@ function hang(scene, world, shadows, stone, quality, { level, reach, inner, most
           // What he is moving towards comes before what he has passed.
           const ahead = (x0 + c / 2 - eye.x) * way.x + ((k + 0.5) * c - eye.y) * way.y + (z0 + c / 2 - eye.z) * way.z,
             turn = d - 0.5 * ahead
-          for (const axis of [0, 1]) wanted.push({ key: (id * 1024 + k) * 2 + axis, tile, k, axis, d, turn })
+          for (let axis = 0; axis < 4; axis++) if (tile.ways[axis] > STEEP[0] * 0.55) wanted.push({ key: (id * 1024 + k) * 4 + axis, tile, k, axis, d, turn })
         }
       }
     wanted.sort((a, b) => a.turn - b.turn)
