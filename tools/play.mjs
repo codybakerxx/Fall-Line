@@ -457,8 +457,8 @@ const scenes = {
     }
     await to(-3936, -1385, -3940, -1485, 'blue hall', true)
     await to(-3382, -3010, -3392, -3110, 'ski lift')
-    await to(-3239, -1536, -3190, -1626, 'white forest')
-    await to(-4706, -1652, -4706, -1752, 'frozen falls')
+    await to(-3330, -1540, -3330, -1640, 'white forest')
+    await to(-4586, -2190, -4516, -2262, 'frozen falls')
     await to(-3420, -4270, -3420, -4340, 'snow field')
   },
   // Land short of the target, pack the parachute and walk on.

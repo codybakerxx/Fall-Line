@@ -38,6 +38,7 @@ def plan():
     W, H, D = np.where(sw > 1e-6, W / sw, 20), np.where(sw > 1e-6, H / sw, 25), np.where(sw > 1e-6, D / sw, DEEP); near_ = np.where(near_ > 40, 60, near_); floor_ = np.minimum(smooth_ - D - top + .3 * n1, 0) + 2.0 * np.clip((near_ + W) / W, 0, 1.1) ** 5 * ss(4, 14, D)
     thin = np.where(near_ < 4, gaussian_filter(-floor_ - H * (1 + .12 * n1), 4), 99); sky_ = ss(6.0, 5.0, thin) * (near_ < 6)
     # The cracks. d: metres from the middle, a: half width at the lip, D: depth, b: metres from the nearest snow bridge.
+    stand = survey(np.load(T + 'winter.npz')['rib'].astype(np.float64), x, z)
     cd, ca, cD, cb = np.full(x.shape, 60.), np.ones(x.shape), np.ones(x.shape), np.full(x.shape, 60.); rng = np.random.default_rng(44)
     def crack(line, a, deep, bridges=None, s=None):
         b = patch(line, 9 + a.max()); d, k = cKDTree(line).query(np.stack([x[b].ravel(), z[b].ravel()], 1)); d, k = d.reshape(x[b].shape), k.reshape(x[b].shape); w = np.maximum(a[k], .05) * (1 + .22 * n1[b] + .22 * n2[b]); d = np.where((k == 0) | (k == len(line) - 1), d + .6, d); use = d - w < cd[b] - ca[b]
@@ -55,7 +56,8 @@ def plan():
             half = rng.uniform(26, 60 + 70 * stress); mid = rng.uniform(-1, 1) * max(w[i] - half * .8 - 10, 0); bend = rng.uniform(.0008, .0026); u = np.linspace(-half, half, int(half) + 1); line = c[i] + (mid + u)[:, None] * side - (tang[i] * (bend * u * u)[:, None]); line += np.stack([fbm(line[:, 0], line[:, 1], 22, 2, .5, 731), fbm(line[:, 0], line[:, 1], 22, 2, .5, 732)], 1) * 3.4
             a0 = rng.uniform(1.2, 1.9) if rng.random() < .35 else rng.uniform(1.8, 4.6) * (.7 + .7 * stress); deep = float(np.clip(a0 * rng.uniform(6, 12), 9, 46)); f = np.maximum(1 - (u / half) ** 2, 0)
             if line[:, 0].min() < ICE['x'] + 12 or line[:, 0].max() > ICE['x'] + NX - 12: continue
-            crack(line, a0 * f ** .55, deep * f ** .45); count += 1; widths.append(2 * a0)
+            clear = 1 - ss(3, 10, at(stand, line))          # none through a ridge of rock
+            crack(line, a0 * f ** .55 * clear, deep * f ** .45); count += 1; widths.append(2 * a0)
         s += rng.uniform(26, 58) / (.45 + .9 * stress)
     near_col = np.full(x.shape, 60.)
     for a, b, r in columns: near_col = np.minimum(near_col, np.hypot(x - a, z - b) - r * (1 + .25 * n2))
