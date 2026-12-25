@@ -3,6 +3,7 @@ import { rng, clamp } from './world.js'
 import { uniforms as air, glsl as airGLSL } from './air.js'
 import { makeSkins, meshOf } from './skins.js'
 import { Solids } from './solids.js'
+import { release } from './thrift.js'
 import { GAUGE, Lift, bullwheel, cabinParts, mirrored, passengers, station, tower } from './gondola.js'
 import { Builder, BOARDS, LOGS, SLATE, RUBBLE, DIRT, PLAIN, GLASS, STEEL, hex, wood, painted, steel, dark, stoneTone, slate, dirt, white } from './build.js'
 import { addHomes, planHomes } from './homes.js'
@@ -403,7 +404,7 @@ export async function addResort(scene, world, maps, shadows, read) {
   const parts = plan.chunks
     .filter((c) => c.i.length)
     .map((c) => {
-      const mesh = new T.Mesh(meshOf(c), skins.still)
+      const mesh = new T.Mesh(release(meshOf(c)), skins.still)
       mesh.matrixAutoUpdate = false
       mesh.userData.range = c.range ?? 4200
       scene.add(mesh)
@@ -411,7 +412,7 @@ export async function addResort(scene, world, maps, shadows, read) {
       return mesh
     })
   const panes = plan.clear.map((c) => {
-    const mesh = new T.Mesh(meshOf(c), skins.skin({ clear: true }))
+    const mesh = new T.Mesh(release(meshOf(c)), skins.skin({ clear: true }))
     mesh.matrixAutoUpdate = false
     mesh.renderOrder = 8
     mesh.userData.range = 700
@@ -419,6 +420,8 @@ export async function addResort(scene, world, maps, shadows, read) {
     return mesh
   })
   parts.push(...panes)
+  // The meshes have it all now.
+  plan.chunks.length = plan.clear.length = 0
   const cabins = addCabins(lift, fleet),
     homes = addHomes(scene, plan.village, skins, plan.built)
   const riders = planRiders(places, plan.jumps, world),

@@ -5,6 +5,7 @@ import { surfaceGLSL, surveyGLSL } from './ground.js'
 import { readPlants } from './forest.js'
 import { iceGLSL } from './ice.js'
 import { holes } from './holes.js'
+import { release } from './thrift.js'
 
 // Arches, spires, scanned cliff pieces and boulders. Each stands as an
 // instance of a baked shape, wears the mountain's own stone, and can be
@@ -29,6 +30,13 @@ function toLocal(o, x, y, z, out = bounce) {
 }
 export function readStone(bytes, table) {
   const shapes = new Map(table.shapes.map((s) => [s.name, s]))
+  // What contact needs of the file, so that the rest of it can go: the
+  // distance field of a shape, and one plain mesh for the rigid bodies.
+  for (const s of shapes.values()) {
+    if (s.volume) s.volume.field = bytes.slice(s.volume.at, s.volume.at + s.volume.size.reduce((a, b) => a * b))
+    const l = s.lods[s.volume ? 1 : Math.min(1, s.lods.length - 1)]
+    s.hull = { nv: l.nv, v: bytes.slice(l.v, l.v + l.nv * 12), i: bytes.slice(l.i, l.i + l.ni * 2) }
+  }
   const make = ([name, x, y, z, yaw, scale, lean = 0, flip = 1]) => {
     const shape = shapes.get(name),
       r = Math.hypot(...shape.half) * scale
@@ -52,12 +60,12 @@ export function readStone(bytes, table) {
       s = o.shape
     if (Math.abs(p.x) > s.half[0] || Math.abs(p.y) > s.half[1] || Math.abs(p.z) > s.half[2]) return false
     if (s.volume) {
-      const { at, size, origin, step } = s.volume
+      const { field, size, origin, step } = s.volume
       const i = Math.round((p.x - origin[0]) / step),
         j = Math.round((p.y - origin[1]) / step),
         k = Math.round((p.z - origin[2]) / step)
       if (i < 0 || j < 0 || k < 0 || i >= size[0] || j >= size[1] || k >= size[2]) return false
-      const v = bytes[at + (i * size[1] + j) * size[2] + k]
+      const v = field[(i * size[1] + j) * size[2] + k]
       return (v > 127 ? v - 256 : v) < 4
     }
     const a = s.front ? p.x : p.x,
@@ -114,8 +122,8 @@ export function readStone(bytes, table) {
           for (const o of near(x + i * G, z + j * G) ?? []) {
             if (seen.has(o) || Math.hypot(o.x - x, o.y - y, o.z - z) > o.r + radius) continue
             seen.add(o)
-            const l = o.shape.lods[o.shape.volume ? 1 : Math.min(1, o.shape.lods.length - 1)]
-            const v = new Int16Array(bytes.slice(l.v, l.v + l.nv * 12).buffer),
+            const l = o.shape.hull
+            const v = new Int16Array(l.v.buffer),
               verts = new Float32Array(l.nv * 3)
             const cl = Math.cos(o.lean),
               sl = Math.sin(o.lean)
@@ -133,7 +141,7 @@ export function readStone(bytes, table) {
             out.push({
               shape: 'trimesh',
               vertices: verts,
-              indices: Uint32Array.from(new Uint16Array(bytes.slice(l.i, l.i + l.ni * 2).buffer)),
+              indices: Uint32Array.from(new Uint16Array(l.i.buffer)),
             })
           }
       return out
@@ -163,7 +171,7 @@ export function addBoulders(stone, plants, world) {
 
 export async function addCrags(scene, world, maps, shadows, read) {
   const quality = world.quality
-  const [bytes, table, plants] = await Promise.all([
+  let [bytes, table, plants] = await Promise.all([
     read('stone.bin').then(gunzip),
     read('stone.json').then((b) => JSON.parse(new TextDecoder().decode(b))),
     read('rocks.bin').then(gunzip),
@@ -268,6 +276,7 @@ export async function addCrags(scene, world, maps, shadows, read) {
       list.setUsage(T.DynamicDrawUsage)
       g.setAttribute('place', new T.InterleavedBufferAttribute(list, 4, 0))
       g.setAttribute('pose', new T.InterleavedBufferAttribute(list, 4, 4))
+      release(g, ['place', 'pose'])
       const mesh = new T.Mesh(g, material)
       mesh.frustumCulled = false
       mesh.renderOrder = 0
@@ -277,6 +286,8 @@ export async function addCrags(scene, world, maps, shadows, read) {
     })
     groups.push({ shape, items, levels })
   }
+  // Thirty megabytes that are on the graphics card or in `field` and `hull`.
+  bytes = plants = null
   const frustum = new T.Frustum(),
     m = new T.Matrix4(),
     ball = new T.Sphere()

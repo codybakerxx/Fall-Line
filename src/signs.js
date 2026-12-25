@@ -59,12 +59,13 @@ for (const n of notices) notice(...n)
 // Digits fill the first row, each 0.55 of a row wide. The shader finds them.
 export const DIGIT = { step: 0.55 * ROW, u: (0.55 * ROW) / WIDTH, v: ROW / HEIGHT }
 
-export async function paintSigns() {
+export async function paintSigns(size = 1) {
   await document.fonts?.load?.('700 100px "Barlow Condensed"').catch(() => {})
   const c = document.createElement('canvas')
-  c.width = WIDTH
-  c.height = HEIGHT
+  c.width = WIDTH * size
+  c.height = HEIGHT * size
   const g = c.getContext('2d')
+  g.scale(size, size)
   g.textAlign = 'center'
   g.textBaseline = 'middle'
   const face = '"Barlow Condensed", "Arial Narrow", sans-serif'

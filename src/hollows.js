@@ -12,8 +12,8 @@ export function readHollows(bytes, table) {
     size = nx * nz,
     { dig: at, roof: over, gap, glow } = table.maps
   const dig = new Uint16Array(size), // centimetres
-    roof = bytes.subarray(over, over + size), // quarter metres, or OPEN
-    light = bytes.subarray(glow, glow + size / 4)
+    roof = bytes.slice(over, over + size), // quarter metres, or OPEN
+    light = bytes.slice(glow, glow + size / 4)
   for (let j = 0, k = 0; j < nz; j++)
     for (let i = 0, v = 0; i < nx; i++, k++) {
       const e = bytes[at + k] | (bytes[at + size + k] << 8)
@@ -55,7 +55,7 @@ export function readHollows(bytes, table) {
   }
   return {
     sheet,
-    openings: bytes.subarray(gap, gap + size),
+    openings: bytes.slice(gap, gap + size),
     depth,
     roofed,
     // Height of the hollow over its floor, Infinity where it is open.

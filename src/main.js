@@ -11,7 +11,8 @@ import { addDesert } from './desert.js'
 import { MountainMap } from './map.js'
 import { describe, fromAbove, onFoot, standing } from './spots.js'
 import { openWorld, starts, sections, fields, goalOf, redland, frostland, clamp, mix, smooth, SPAN, X0, Z0 } from './world.js'
-import { read, loadMaps, lightProbe } from './assets.js'
+import { read, loadMaps } from './assets.js'
+import { handOver, thrift } from './thrift.js'
 import { uniforms as air, glsl as airGLSL, driftMap, airOnMaterials, sun } from './air.js'
 import { addSky } from './sky.js'
 import { addGround, surveyMaps } from './ground.js'
@@ -67,7 +68,19 @@ const requested = Number(
   presetURL.searchParams.get('detail') ??
     preference('tier', touch ? 0 : (navigator.hardwareConcurrency || 6) < 5 ? 1 : 2),
 )
-const tier = Number.isInteger(requested) && profiles[requested] ? requested : 1
+// If the last visit was shut down while it was loading, take the lightest one
+// and stay with it until somebody chooses another.
+const broke = preference('opening', '') !== ''
+if (broke) save('tier', 0)
+const tier = broke ? 0 : Number.isInteger(requested) && profiles[requested] ? requested : 1
+thrift.on = tier < 2
+save('opening', tier)
+const opened = () => {
+  try {
+    localStorage.removeItem('fall-line.opening')
+  } catch {}
+}
+addEventListener('pagehide', opened)
 let lens,
   shadows,
   statsVisible = preference('perf', '0') === '1'
@@ -2306,6 +2319,8 @@ async function start() {
     $('recover').hidden = false
   })
   canvas.addEventListener('webglcontextrestored', () => {
+    // Nothing is left to restore it from.
+    if (thrift.on) return location.reload()
     lost = false
     frozen = false
     quality = 0.72
@@ -2354,7 +2369,7 @@ async function start() {
       Impact = m.Impact
     })
     .catch((e) => console.warn('Impact effects unavailable', e))
-  const [survey, maps] = await Promise.all([openWorld(read, tier), loadMaps(tier)])
+  const [survey, maps] = await Promise.all([openWorld(read, tier), loadMaps(tier, (t) => handOver(renderer, t))])
   world = survey
   atlas = maps
   maps.survey = surveyMaps(world)
@@ -2362,7 +2377,7 @@ async function start() {
   air.farLight.value = maps.farLight
   air.horizon.value = maps.horizon
   air.drift.value = driftMap()
-  probe = lightProbe(maps.light)
+  probe = maps.light.probe
   $('progress').textContent = 'Raising the mountain'
   await next()
   const [rig, prints] = await loading
@@ -2380,13 +2395,17 @@ async function start() {
   await next()
   $('progress').textContent = 'Planting the forest'
   sights.push(await addCrags(scene, world, maps, shadows, read))
+  await next()
   sights.push(addWalls(scene, world, shadows, sights[0], tier))
   sights.push((ice = addIce(scene, world, maps, shadows)))
+  await next()
   sights.push((resort = await addResort(scene, world, maps, shadows, read)))
+  await next()
   park = planPark(resort.places, world.base)
   park.loose = snowOf(resort.places, world)
   const [people, table] = await Promise.all([read('riders.bin').then(gunzip), read('riders.json')])
   sights.push((slopes = addSlopes(scene, world, resort, shadows, ice, { park, crew: unpack(people, JSON.parse(new TextDecoder().decode(table))) })))
+  await next()
   const brooks = [addStream(scene, world, resort.places.stream)]
   const red = [resort.places.river, ...resort.places.creeks]
   brooks.push(addStream(scene, world, red, [0.02, 0.105, 0.1]))
@@ -2394,6 +2413,7 @@ async function start() {
   hearWater = waterside(brooks)
   sights.push(addTurf(scene, world, maps, shadows))
   sights.push(addDesert(scene, world, maps, shadows, red.flat()))
+  await next()
   sights.push(await addForest(scene, world, maps, shadows, read))
   await next()
   $('progress').textContent = 'Preparing the exit'
@@ -2421,6 +2441,7 @@ async function start() {
     true,
   )
   render(0)
+  opened()
   last = performance.now()
   requestAnimationFrame(loop)
   if (import.meta.env.MODE === 'harness') window.fallLineTest = testControls()
@@ -2430,6 +2451,7 @@ $('recover').onclick = () => {
   location.replace(presetURL.href)
 }
 start().catch((err) => {
+  opened()
   console.error(err)
   $('home').hidden = true
   document.querySelector('.tools').hidden = true

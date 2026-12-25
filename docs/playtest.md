@@ -78,6 +78,15 @@ Measured with `cost()` in the test build at places on the cliff, in the forest, 
 
 The most on High is on the terrace in front of the lodge.
 
+## Memory on a phone
+
+Safari on an iPhone shuts a page down when it takes too much memory and shows "A problem repeatedly occurred". Nothing appears in the console. `npm run memory` opens the game on Low, prints the script memory at the worst moment of loading and once it is open, and fails over the limits written at the top of `tools/memory.mjs`. Run it after adding buildings, pictures or data files. It measures Chromium, not Safari, so compare the numbers with each other rather than with what a phone allows.
+
+- On Low and Medium the copy in main memory goes once the graphics card has a mesh or a picture (`src/thrift.js`). Pass a new static mesh through `release`, and name the attributes that are written again later. A lost graphics context then means loading the page again.
+- A `Builder` that makes many things in a row should `flush()` between them.
+- Do not hold on to a whole unpacked file for a small part of it: slice the part.
+- `fall-line.opening` in local storage is set while the game opens. If it is still there on the next visit, the last one was shut down, and the game goes to Low.
+
 ## Evidence and remaining checks
 
 Run `npm test` and `npm run build`. Then run `npm run play` on High at desktop size and on Low at phone size, and look at the pictures.

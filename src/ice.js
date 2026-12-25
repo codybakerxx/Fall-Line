@@ -3,6 +3,7 @@ import { smooth } from './world.js'
 import { ICE } from './hollows.js'
 import { ICE_REACH, surfaceGLSL } from './ground.js'
 import { uniforms as air, glsl as airGLSL } from './air.js'
+import { release } from './thrift.js'
 
 // Year upon year of snow, pressed together: clear bands, cloudy bands, a line of dust.
 export const iceGLSL = /* glsl */ `
@@ -87,6 +88,7 @@ export function addIce(scene, world, maps, shadows) {
     g.setAttribute('facing', new T.InterleavedBufferAttribute(small, 3, 8, true))
     g.setAttribute('day', new T.InterleavedBufferAttribute(day, 4, 12, true))
     g.setIndex(new T.BufferAttribute(new Uint16Array(bytes.slice(i, i + ni * 2).buffer), 1))
+    release(g)
     const mesh = new T.Mesh(g, material)
     mesh.frustumCulled = false
     mesh.visible = false
@@ -96,6 +98,7 @@ export function addIce(scene, world, maps, shadows) {
     if (!tiles.has(tile)) tiles.set(tile, { ball: new T.Sphere(new T.Vector3(x, y, z), r), levels: [] })
     tiles.get(tile).levels[level] = mesh
   }
+  world.hollows.bytes = null
   const frustum = new T.Frustum(),
     m = new T.Matrix4(),
     [fine, middle] = [

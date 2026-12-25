@@ -8,6 +8,7 @@ import { uniforms as air } from './air.js'
 import { BOARDS, Builder, CLOTH, GLASS, MATTE, PAINT, PLAIN, STEEL, dark, hex, steel, wood } from './build.js'
 import { person, skinTones } from './people.js'
 import { meshOf } from './skins.js'
+import { release } from './thrift.js'
 import { ropeMesh } from './resort.js'
 
 // Life on the winter side: chairlifts that run, skiers and snowboarders on
@@ -285,7 +286,7 @@ export function addSlopes(scene, world, { skins, places, size, built }, shadows,
   const house = new Builder()
   for (const lift of lifts) for (const m of [lift.masts[0], lift.masts.at(-1)]) built.add(terminal(house, m, lift.yaw, H))
   const parts = [house, ...buildPark(park, H), ...buildPiste(places, H, built)].map((b) => {
-    const mesh = new T.Mesh(meshOf(b), skins.still)
+    const mesh = new T.Mesh(release(meshOf(b)), skins.still)
     mesh.matrixAutoUpdate = false
     scene.add(mesh)
     shadows.add(mesh, skins.stillShade, 2)
@@ -335,7 +336,7 @@ export function addSlopes(scene, world, { skins, places, size, built }, shadows,
     const own = looks.filter((l) => l.kind === kind)
     people.filter((p) => p.kind === kind).forEach((p, i) => own[i % own.length].mine.push(p))
   }
-  const packs = looks.filter((l) => l.mine.length).map((l) => ({ ...l, ...fleet(l.b, l.mine.length) })),
+  const packs = looks.filter((l) => l.mine.length).map(({ kind, mine, b }) => ({ kind, mine, ...fleet(b, mine.length) })),
     middle = new T.Vector3(-3300, 0, -2250)
   // --- Tracks, one for everybody, laid when the camera first comes near.
   const ink = ribbonMaterial(),
