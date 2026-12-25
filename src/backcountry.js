@@ -450,9 +450,9 @@ function tramway(fresh, built, land, strands) {
   })
 }
 // The old mill on its crib of logs, with a wheel in the spray of the falls.
-export const MILL = { x: -159.5, z: 6846, yaw: PI, wheel: 2.5 }
-function mill(k, built, land) {
-  const y = land(MILL.x, MILL.z) + 3.2,
+// Where it stands comes with the river: [x, z, heading, level of the water].
+function mill(k, built, MILL) {
+  const y = MILL.y,
     site = new Site(built, MILL.x, y, MILL.z, MILL.yaw)
   k.frame(MILL.x, y, MILL.z, MILL.yaw)
   // Crib: logs laid crosswise all the way down to the rock.
@@ -671,13 +671,14 @@ export function planBackcountry(places, world, built) {
   oreCart(k, 0, -0.05, 0, 0.4, false)
   tramway(fresh, built, land, strands)
   k = fresh(2400)
-  mill(k, built, land)
-  return { chunks, cairns, strands, paths, bridges, land }
+  const MILL = places.high.mill && { x: places.high.mill[0], z: places.high.mill[1], yaw: places.high.mill[2], y: places.high.mill[3] + 3.1 }
+  if (MILL) mill(k, built, MILL)
+  return { mill: MILL, chunks, cairns, strands, paths, bridges, land }
 }
 
 export function addBackcountry(scene, world, maps, shadows, resort) {
   const plan = planBackcountry(resort.places, world, resort.built),
-    { paths, land } = plan,
+    { paths, land, mill: MILL } = plan,
     { skins } = resort
   const parts = plan.chunks.filter((c) => c.i.length).map((c) => {
     const mesh = new T.Mesh(release(meshOf(c)), skins.still)
@@ -700,7 +701,7 @@ export function addBackcountry(scene, world, maps, shadows, resort) {
   waterwheel(wheel)
   const turning = skins.fleet(wheel, 1),
     hub = { x: MILL.x + 4.3 * cos(MILL.yaw), z: MILL.z - 4.3 * sin(MILL.yaw), y: 0 }
-  hub.y = land(MILL.x, MILL.z) + 3.2 - 1.1
+  hub.y = MILL.y - 1.1
   // Hikers. Half go up, half come down, and nobody is in a hurry.
   const looks = [
       { coat: jackets[0], legs: hex(0x4b5148), pack: hex(0x33597a), hat: hex(0xb79a68), tone: hex(0xd9a883) },
