@@ -99,7 +99,14 @@ export class Run {
     this.y = this.under(this.x, this.z, start.inside ? -Infinity : Infinity) + 0.96
     this.probe()
     if (air && !preview) this.fallIn(air)
-    if (start.board) this.strapIn()
+    // Already on the move, or he would stand there until he is pushed.
+    if (start.board && this.strapIn()) {
+      const { b } = this
+      this.ride.normal(b, this.x, this.z)
+      b.vx = Math.sin(this.yaw) * 4.5
+      b.vz = -Math.cos(this.yaw) * 4.5
+      b.vy = -(b.vx * b.nx + b.vz * b.nz) / b.ny
+    }
   }
   // Straight into the sky: he has just left a plane.
   fallIn(height) {

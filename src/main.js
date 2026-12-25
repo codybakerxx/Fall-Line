@@ -1596,7 +1596,9 @@ function hud(clearance) {
       : run.exploring
         ? elapsed - controlTime < 4
           ? resort.homes.homes.some((H) => Math.hypot(H.x - run.x, H.z - run.z) < 260)
-            ? 'Visit a house, or ride the gondola'
+            ? frostland(run.x, run.z) > 0.5
+              ? 'Ride the lift, or warm up in the lodge'
+              : 'Visit a house, or ride the gondola'
             : 'Find an edge to jump from, or open the map'
           : ''
         : touch
@@ -1703,7 +1705,7 @@ function hud(clearance) {
     if (!open && !landed && !riding && !boarding && !sitting) items.push(['Space', air ? 'Deploy' : 'Jump'])
     if (riding) exit && items.push(['X', 'Jump out'])
     else if (sitting) items.push(['X', 'Jump off'])
-    else if (!air && !landed && !boarding) items.push(['X', 'Dive'], ['Q', 'Roll'], ...(snowy() ? [['B', 'Snowboard']] : []))
+    else if (!air && !landed && !boarding) items.push(['X', 'Dive'], ['Q', 'Roll'], ...(snowy() && use?.label !== 'Snowboard' ? [['B', 'Snowboard']] : []))
     if (use) items.push(['E', use.label])
     else if (state === 'exploring') items.push(['R', 'Return'])
     if (gamepad && !landed) {

@@ -438,7 +438,7 @@ function leaning(q, x, z, k, skis) {
         const f = [last[0], last[1], row[1], row[0]],
           tone = !skis && i === 4 ? paints[(k + 4) % 10] : c
         q.face(f, tone, PAINT, 1)
-        q.face([...f].reverse().map(([a, e, d]) => [a, e, d - 0.012]), iron, PAINT, 1)
+        q.face([...f].reverse().map(([a, e, d]) => [a, e, d - 0.012]), skis ? iron : paints[(k + (i > 3 ? 3 : 6)) % 10], PAINT, 1)
       }
       last = row
     }
@@ -463,7 +463,7 @@ export function trailMap(q, H, x, y, z, w, h) {
       zs = all.map((a) => a[1]),
       [l, r, n, f] = [min(...xs), max(...xs), min(...zs), max(...zs)],
       // Looking up from the bay: west is on the right.
-      uv = ([a, c]) => [0.88 - (0.76 * (a - l)) / (r - l), 0.09 + (0.7 * (c - n)) / (f - n)]
+      uv = ([a, c]) => [0.74 - (0.48 * (a - l)) / (r - l), 0.09 + (0.7 * (c - n)) / (f - n)]
     H.runs.forEach((run, k) => {
       const c = colours[run.colour] ?? colours.blue,
         half = run.lift ? 0.0016 : 0.0052,

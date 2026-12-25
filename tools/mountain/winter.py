@@ -209,7 +209,7 @@ def paint():
     img = np.empty(X.shape + (3,), np.float32); img[:] = col(.52, .57, .64); lay(img, col(.40, .49, .60), .5 * ss(0, .5, -e3)); green = ss(-.05, .35, e3 + .4 * e4) * (1 - ss(.75, 1.05, sl)) * ss(1700, 1300, far); lay(img, col(.10, .13, .13), .75 * green); lay(img, col(.13, .13, .13) * (1 + .5 * e3)[..., None], ss(.80, 1.10, sl + .2 * e3)); lay(img, col(.055, .062, .070), 1 - ss(-22, 0, far))
     g = np.load(T + 'summer_fargound.npy').astype(np.float32); np.save(T + 'fargound.npy', np.clip(g + (srgb(img) - g) * R_[..., None] + .5, 0, 255).astype(np.uint8)); w = np.load(T + 'summer_farwoods.npy'); np.save(T + 'farwoods.npy', (w * (1 - R_) + R_ * .75 * green * ss(0, .3, e4 + e3)).astype(np.float32)); log('far')
     # The lines of the snow groomer: metres from the middle of the nearest run.
-    x0, x1, z0, z1 = RUNS; i0, i2, j0, j1 = int((x0 - X0) / cell), int((x1 - X0) / cell), int((z0 - Z0) / cell), int((z1 - Z0) / cell); open('public/world/runs.bin', 'wb').write(gzip.compress(np.round((np.clip(off[j0:j1, i0:i2], -16, 15.8) + 16) * 8).astype(np.uint8).tobytes(), 9, mtime=0))
+    x0, x1, z0, z1 = RUNS; i0, i2, j0, j1 = int((x0 - X0) / cell), int((x1 - X0) / cell), int((z0 - Z0) / cell), int((z1 - Z0) / cell); open('public/world/runs.bin', 'wb').write(gzip.compress(np.round((np.clip(off[j0:j1, i0:i2], -25.6, 25.4) + 25.6) * 5).astype(np.uint8).tobytes(), 9, mtime=0))
 def plant():
     m = np.load(T + 'maps.npz'); h = np.load(T + 'stage2.npz')['h']; rng = np.random.default_rng(88); Q, rivers, side = waters(); off, e, ice = Q['off'], Q['edge'], Q['ice']
     def scatter(step, x0, x1, z0, z1):

@@ -290,8 +290,10 @@ export function addGround(scene, renderer, world, maps, shadows) {
 // texel by texel, because halfway between two runs the sign turns over.
 float runAt(vec2 p){
   p=(p-${near2})/5.-.5;ivec2 i=ivec2(floor(p));vec2 f=p-vec2(i);if(min(i.x,i.y)<0||max(i.x,i.y)>${CELLS - 2})return 99.;
-  vec4 v=vec4(texelFetch(ways,i,0).a,texelFetch(ways,i+ivec2(1,0),0).a,texelFetch(ways,i+ivec2(0,1),0).a,texelFetch(ways,i+ivec2(1,1),0).a)*255./8.-16.;
-  vec4 w=abs(v);if(max(max(w.x,w.y),max(w.z,w.w))>15.7)return 99.;
+  vec4 v=vec4(texelFetch(ways,i,0).a,texelFetch(ways,i+ivec2(1,0),0).a,texelFetch(ways,i+ivec2(0,1),0).a,texelFetch(ways,i+ivec2(1,1),0).a)*255./5.-25.6;
+  vec4 w=abs(v);if(max(max(w.x,w.y),max(w.z,w.w))>25.2)return 99.;
+  // Halfway between two runs the side changes, and the distance does not.
+  if(min(min(w.x,w.y),min(w.z,w.w))>4.5)v=w*sign(f.x<.5?(f.y<.5?v.x:v.z):(f.y<.5?v.y:v.w));
   return mix(mix(v.x,v.y,f.x),mix(v.z,v.w,f.x),f.y);
 }
 vec2 runSlope(vec2 p){vec2 g=vec2(runAt(p+vec2(2.,0.))-runAt(p-vec2(2.,0.)),runAt(p+vec2(0.,2.))-runAt(p-vec2(0.,2.)));return length(g)>1.&&length(g)<20.?normalize(g):vec2(0.);}
