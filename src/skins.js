@@ -32,7 +32,6 @@ export async function makeSkins(scene, world, maps, shadows) {
     detail: { value: maps.detail },
     relief: { value: maps.relief },
     slopes: { value: null },
-    farSlopes: { value: null },
     sky: { value: maps.sky },
     signs: { value: signs },
     // Houses with a furnished room behind their windows.
@@ -149,7 +148,13 @@ export async function makeSkins(scene, world, maps, shadows) {
         #else
         float under=.62+.38*smoothstep(-.9,.2,n.y);
         #endif
-        c=shine(C*(cloth?t:mix(vec3(1.),t,keep)),n,site,shadow,under*(.6+.6*b.z),cloth?1.:.92);
+        vec3 paint=C*(cloth?t:mix(vec3(1.),t,keep));
+        #ifndef INDOOR
+        #ifndef MOVING
+        float white=frostAt(P.xz);if(white>.01)paint=mix(paint,vec3(.62,.67,.74),white*smoothstep(.34,.52,N.y+(texture2D(drift,P.xz/2.7).a-.5)*.22+(texture2D(drift,P.xz/.9).g-.5)*.12));
+        #endif
+        #endif
+        c=shine(paint,n,site,shadow,under*(.6+.6*b.z),cloth?1.:.92);
       }
       gl_FragColor=vec4(haze(c,P,cameraPosition),1.);
       #include <tonemapping_fragment>

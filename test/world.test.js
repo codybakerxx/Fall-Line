@@ -124,7 +124,9 @@ for (const [quality, tag] of ['low', 'medium', 'high', 'ultra'].entries())
     if (r.mode !== 'landed') return
     const { x, z } = r
     assert.ok(r.explore())
-    assert.ok(r.exploring && r.f === null)
+    // First he packs his parachute.
+    for (let i = 0; i < 20 * 120 && r.mode === 'landed'; i++) r.step(dt, { forward: 1 })
+    assert.ok(r.exploring && r.mode === 'walk' && r.f === null)
     for (let i = 0; i < 120; i++) r.step(dt, { forward: 1 })
     assert.ok(Math.hypot(r.x - x, r.z - z) > 1)
   })

@@ -54,7 +54,7 @@ export function createDebris(scene, world) {
       if (t > 1) break
       const v = frame.speed
       if (v < 4 || k % 3 !== 0 || frame.y < 0.1) continue
-      const h = world.height(frame.x, frame.z)
+      const h = world.surface(frame.x, frame.z, frame.y)
       if (h <= 0 || Math.abs(frame.y - h) > 0.68) continue
       const grass = h < 600 ? 1 : 0
       const strength = clamp(v / 40, 0.2, 1)
@@ -68,7 +68,7 @@ export function createDebris(scene, world) {
         const x = frame.x + m.outward * (0.24 + strength * t * 2.9) + t * dx * m.drift * 0.23
         const z = frame.z + m.scatter * (0.24 + strength * t * 2.9) + t * dz * m.drift * 0.23
         const y = h + 0.045 + t * ((1.1 + 3.35 * m.lift) * strength - 4.9 * t)
-        if (y < world.height(x, z)) continue
+        if (y < world.surface(x, z, frame.y)) continue
         pos.setXYZ(j, x, y, z)
         style.setXYZ(j, fade * 0.93, m.tint, grass)
         j++

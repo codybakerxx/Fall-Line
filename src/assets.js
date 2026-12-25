@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { horizonRing } from './sky.js'
+import { CELLS, gunzip } from './world.js'
 
 const at = (name) => './world/' + name
 export async function read(name) {
@@ -61,6 +62,25 @@ async function channels(name, anisotropy) {
   t.generateMipmaps = t.needsUpdate = true
   return t
 }
+// Offsets to the nearest path in red, green and blue. In alpha, eighths of a
+// metre from the middle of the nearest ski run.
+async function waysAndRuns() {
+  const [{ image }, combed] = await Promise.all([loader.loadAsync(at('ways.webp')), read('runs.bin').then(gunzip)])
+  const c = document.createElement('canvas'),
+    n = (c.width = c.height = image.width)
+  const g = c.getContext('2d', { willReadFrequently: true })
+  g.drawImage(image, 0, 0)
+  const data = new Uint8Array(g.getImageData(0, 0, n, n).data.buffer)
+  for (let k = 3; k < data.length; k += 4) data[k] = 255
+  // The box is written down in tools/mountain/layout.py as well.
+  const [x, z, w, h] = [284, 508, 152, 1044]
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) data[((z + j) * CELLS + x + i) * 4 + 3] = combed[j * w + i]
+  const t = new T.DataTexture(data, n, n)
+  t.magFilter = T.LinearFilter
+  t.minFilter = T.LinearMipmapLinearFilter
+  t.generateMipmaps = t.needsUpdate = true
+  return t
+}
 export async function loadMaps(quality) {
   const fine = quality > 1,
     a = [2, 4, 8, 16][quality]
@@ -70,7 +90,7 @@ export async function loadMaps(quality) {
     channels('cover.webp', a),
     channels('light.webp', a),
     channels('far-light.webp', a),
-    picture('ways.webp'),
+    waysAndRuns(),
     picture(fine ? 'sky.webp' : 'sky-low.webp'),
     stack(quality ? 'detail.webp' : 'detail-low.webp', a),
     stack(quality ? 'relief.webp' : 'relief-low.webp', Math.max(2, a / 2)),

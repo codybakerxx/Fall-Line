@@ -3,6 +3,7 @@ import { SPAN, X0, Z0, gunzip, rng } from './world.js'
 import { uniforms as air, glsl as airGLSL } from './air.js'
 import { surfaceGLSL, surveyGLSL } from './ground.js'
 import { readPlants } from './forest.js'
+import { iceGLSL } from './ice.js'
 import { holes } from './holes.js'
 
 // Arches, spires, scanned cliff pieces and boulders. Each stands as an
@@ -177,7 +178,6 @@ export async function addCrags(scene, world, maps, shadows, read) {
     relief: { value: maps.relief },
     ground: { value: maps.ground },
     slopes: { value: null },
-    farSlopes: { value: null },
   }
   const vertex = `
     attribute vec4 place,pose;attribute vec3 facing;attribute float cavityAt;
@@ -194,10 +194,14 @@ export async function addCrags(scene, world, maps, shadows, read) {
     #ifdef WALL
     varying vec3 S;
     #endif
-    ${airGLSL}${surfaceGLSL}${shadows.glsl}
+    ${airGLSL}${surfaceGLSL}${iceGLSL}${shadows.glsl}
     void main(){
       vec3 n=normalize(N),flatN=n;float dist=distance(P,cameraPosition),cavity=.5;
-      #ifdef WALL
+      #ifdef ICY
+      vec3 w=pow(abs(n),vec3(4.));w/=w.x+w.y+w.z;float dimple;vec3 m=n;wrapStone(7.,P/vec3(11.,8.,11.),w,m,.8,dimple);
+      if(dist<150.){vec3 k=m;float q;wrapStone(7.,P/2.9+.4,w,k,.5,q);m=normalize(mix(m,k,1.-smoothstep(60.,150.,dist)));}
+      n=m;cavity=dimple;vec3 grain=vec3(1.),base=iceAt(P*1.7,dimple)*1.15;
+      #elif defined(WALL)
       vec3 grain=cliffStone(P,normalize(S),n,dist,cavity),base=strata(P,normalize(S));
       #else
       vec3 grain=stone(P,n,dist,cavity),base=strata(P,n);
@@ -207,27 +211,49 @@ export async function addCrags(scene, world, maps, shadows, read) {
       vec2 st=(P.xz-NEAR0)/SPAN;vec3 soil=textureLod(ground,st,2.5).rgb;
       float speck=texture2D(drift,P.xz/7.).g-.5+(texture2D(drift,P.xz/1.7).a-.5)*.7;
       float k=smoothstep(.55,.95,mix(flatN.y,n.y,.6)+(cavity-.5)*.45+speck*.65);
-      float red=redAt(P.xz),green=step(soil.r,soil.g)*k*(1.-smoothstep(1700.,2100.,P.y))*(1.-red);
+      float red=redAt(P.xz),green=step(soil.r,soil.g)*k*(1.-smoothstep(1700.,2100.,P.y))*(1.-red)*(1.-step(.3,frostland(P.xz)));
       albedo=mix(albedo,mix(soil,vec3(.085,.098,.040),.5)*tone(2.,P.xz/3.1),green*.8);
       // Soil, turf and rubble bank up against the foot of the rock.
       float bank=1.-smoothstep(.2,2.6,rise+speck*2.6);albedo=mix(albedo,soil*mix(vec3(1.),tone(4.,P.xz/6.),.6),bank*.85);n=normalize(mix(n,normalize(n+vec3(0.,.8,0.)),bank*.6));
       albedo=mix(albedo,vec3(.8,.83,.88),k*(1.-red)*smoothstep(2080.,2260.,P.y+90.*(texture2D(drift,P.xz/70.).r-.5)));
+      float white=frostAt(P.xz);
+      if(white>.01){
+        // Snow on every ledge, rime on the faces that look into the wind.
+        float lie=smoothstep(.38,.62,mix(flatN.y,n.y,.55)+(cavity-.5)*.30+speck*.40),rime=0.;
+        #ifdef ICY
+        lie=smoothstep(.50,.72,flatN.y+speck*.35);
+        #else
+        rime=smoothstep(.55,.95,dot(n,normalize(vec3(-.7,.25,.6)))+(texture2D(drift,P.xz/9.+P.y/7.).a-.5)*1.1)*.5;
+        #endif
+        albedo=mix(albedo,vec3(.62,.67,.74),white*max(max(lie,rime),bank));n=normalize(mix(n,normalize(flatN+vec3(0.,.6,0.)),white*lie*.6));
+      }
       vec3 site=siteLight(P.xz);
       // Tall stone stands clear of the canopy that shades the survey.
       site.x=max(site.x,smoothstep(6.,16.,foot)*step(.5,texture2D(lightMap,st+sunDir.xz*.0012).x+smoothstep(14.,26.,foot)));
       float shadow=ridgeShade(P,flatN,dist);
       float ao=mix(.32,1.,cave)*(.66+.62*cavity)*(.66+.34*smoothstep(-1.,5.,foot));
-      vec3 c=lit(albedo,n,P,site,shadow*smoothstep(-.02,.14,dot(flatN,sunDir)),clamp(ao,.2,1.15),cameraPosition,.74);
+      float rough=.74;
+      #ifdef ICY
+      rough=.12;ao=mix(ao,1.,.35);
+      #endif
+      vec3 c=lit(albedo,n,P,site,shadow*smoothstep(-.02,.14,dot(flatN,sunDir)),clamp(ao,.2,1.15),cameraPosition,rough);
+      #ifdef ICY
+      // Sun on the far side comes through, and the hollows glow blue.
+      vec3 v=normalize(cameraPosition-P);float bare=1.-smoothstep(.35,.65,flatN.y);
+      c+=bare*iceAt(P*1.7,dimple)*vec3(.35,.85,1.1)*(site.x*(.55*max(-dot(flatN,sunDir),0.)+.22)+.22*site.y)*(1.3-.6*cave);
+      c+=bare*skyColor*site.y*.45*pow(1.-max(dot(n,v),0.),4.);
+      #endif
       gl_FragColor=vec4(haze(c,P,cameraPosition),1.);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
     }`
   const depth = `void main(){gl_FragColor=vec4(1.);}`
-  const groups = []
+  const groups = [],
+    icy = new Set(['serac', 'seracs', 'icearch', 'icering', 'curtain', 'cathedral', 'wave', 'lattice', 'sail', 'spikes'])
   for (const shape of stone.shapes.values()) {
     const items = stone.all.filter((o) => o.shape === shape)
     const own = { ...uniforms, halfSize: { value: new T.Vector3(...shape.half) } }
-    const material = new T.ShaderMaterial({ uniforms: own, defines: { LEVEL: quality }, vertexShader: vertex, fragmentShader: fragment, side: T.DoubleSide })
+    const material = new T.ShaderMaterial({ uniforms: own, defines: { LEVEL: quality, ...(icy.has(shape.name) ? { ICY: 1 } : {}) }, vertexShader: vertex, fragmentShader: fragment, side: T.DoubleSide })
     const shadowMaterial = new T.ShaderMaterial({ uniforms: own, vertexShader: vertex, fragmentShader: depth, side: T.DoubleSide })
     const levels = shape.lods.map((l) => {
       const g = new T.InstancedBufferGeometry(),

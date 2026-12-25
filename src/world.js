@@ -1,6 +1,8 @@
 // Metres, Y up. Launch looks north along -Z. The mountain is baked by
 // tools/mountain into public/world: 2048 x 2048 heights at 5 m, inside a
 // 51 km square of distant ranges at 25 m.
+import { ICE, readHollows } from './hollows.js'
+
 export const clamp = (x, l = 0, h = 1) => Math.max(l, Math.min(h, x))
 export const mix = (a, b, t) => a + t * (b - a)
 export function smooth(a, b, x) {
@@ -21,14 +23,16 @@ export const SUN = [0.6545, 0.6595, -0.3697]
 // anywhere on the ground, `air` ones that many metres above it. The first is
 // the main exit. Links and saved distances count on the order, so new ones go
 // at the end.
-// Landing fields: by the village, and on the beach under the red country.
+// Landing fields: by the village, on the beach under the red country, and on
+// the snow by the frozen bay.
 export const fields = [
   { x: 255, z: -4640, level: 13, name: 'Landing target' },
   { x: 3190, z: -4320, level: 6.5, name: 'Red beach target' },
+  { x: -3420, z: -4340, level: 6, name: 'Snow field target' },
 ]
 export const field = fields[0]
 // Which one a start leads to.
-export const goalOf = (start) => fields[start.goal ?? (redland(start.x, start.z) > 0.5 ? 1 : 0)]
+export const goalOf = (start) => fields[start.goal ?? (redland(start.x, start.z) > 0.5 ? 1 : frostland(start.x, start.z) > 0.5 ? 2 : 0)]
 export const starts = [
   { name: 'Storegg', route: 'Summit cliff · 5 km run to the fjord', x: 0, z: 13, yaw: 0, altitude: 2400 },
   { name: 'Ridge hut', route: 'On foot · alpine meadows', x: -238, z: -1026, yaw: -0.5, foot: true },
@@ -40,7 +44,7 @@ export const starts = [
   { name: 'Last cliff', route: 'Short and quick, close to the village', x: -569.2, z: -3783.2, yaw: 5.498, altitude: 726 },
   { name: 'East wall', route: 'Looks out over the red country', x: 1130.7, z: -1010.3, yaw: 0.524, altitude: 1816 },
   { name: 'Cloud drop', route: 'Out of a plane, 1,800 m over the summit', x: 0, z: 500, yaw: 0, air: 1800 },
-  { name: 'Red Rim', route: 'The highest cliff of all, 6 km down to the beach', x: 3124, z: 1124, yaw: 0.17, altitude: 2765 },
+  { name: 'Red Rim', route: 'Over the red country, 6 km down to the beach', x: 3124, z: 1124, yaw: 0.17, altitude: 2765 },
   { name: 'Canyon edge', route: 'Off the wall into the narrows', x: 3403, z: -476, yaw: -0.5, altitude: 1803 },
   { name: 'Last wall', route: 'A quick one, straight down to the beach', x: 3326, z: -3820, yaw: -0.45, altitude: 384, short: true },
   { name: 'Red beach', route: 'On foot · sand, sea arches and the river mouth', x: 3150, z: -4250, yaw: 0, foot: true },
@@ -51,11 +55,24 @@ export const starts = [
   { name: 'The Fins', route: 'On foot · long walls a wingspan or two apart', x: 3265, z: -1752, yaw: 0, foot: true },
   { name: 'Blue Fork', route: 'On foot · the wide canyon and its falls', x: 4284, z: -2075, yaw: 0.79, foot: true },
   { name: 'Red wall', route: 'The west face, 700 m down to the green side', x: 2440, z: 104, yaw: -1, altitude: 1988 },
+  { name: 'North Icefall', route: 'Between the horns, down to the ice cathedral', x: -3844, z: 1112, yaw: 0, altitude: 3546 },
+  { name: 'Frost gorge', route: 'Down between frozen falls and black rock', x: -4644, z: 1020, yaw: 0.1, altitude: 3595 },
+  { name: 'Fir ridge', route: 'Over the ski runs and the white forest', x: -3208, z: 1080, yaw: 0, altitude: 3639 },
+  { name: 'Middle wall', route: 'Half way down, next to the lower icefall', x: -4492, z: -1492, yaw: -0.45, altitude: 1768 },
+  { name: 'Frost step', route: 'A quick one, down to the frozen bay', x: -4500, z: -3142, yaw: -0.7, altitude: 732, short: true },
+  { name: 'Cold wall', route: 'The highest wall, 1,000 m sheer to the green side', x: -2552, z: -76, yaw: 2, altitude: 2122, goal: 0 },
+  { name: 'Glacier', route: 'On foot · blue ice, the tunnel starts here', x: -3888, z: 326, yaw: 0, foot: true },
+  { name: 'Blue hall', route: 'On foot · deep in the ice, where the tunnels meet', x: -3936, z: -1385, yaw: 0, foot: true, inside: true },
+  { name: 'Ski lift', route: 'On foot · chairs, skiers and cabins', x: -3382, z: -3010, yaw: -0.6, foot: true },
+  { name: 'White forest', route: 'On foot · firs under deep snow', x: -3330, z: -1540, yaw: 0, foot: true },
+  { name: 'Frozen falls', route: 'On foot · at the bottom of the frost gorge', x: -4586, z: -2190, yaw: 0.77, foot: true },
+  { name: 'Snow field', route: 'On foot · landing target by the bay', x: -3420, z: -4290, yaw: 0, foot: true },
+  { name: 'White sky', route: 'Out of a plane, 1,500 m over the crest', x: -3860, z: 1900, yaw: 0, air: 1500 },
+  { name: 'Saw teeth', route: 'Off the long ridge onto the lower glacier', x: -4260, z: -2228, yaw: 0.9, altitude: 1360 },
 ]
 // The other faces of the same mountain. Not built yet.
 export const sections = [
   { name: 'Fourteener', place: 'Colorado high Rockies' },
-  { name: 'North Icefall', place: 'Glacier and seracs' },
 ]
 
 // Red Rim, the canyon country in the east: 0 outside, 1 inside. The same soft
@@ -67,6 +84,17 @@ export function redland(x, z) {
     smooth(-5000, -4760, z) *
     (1 - smooth(2500, 3600, z + 0.25 * (x - 5000))) *
     (1 - smooth(8200, 9800, x + 300 * Math.sin(z / 900)))
+  )
+}
+
+// North Icefall, the winter country in the west, in the same way.
+export function frostland(x, z) {
+  const edge = 2440 + 110 * Math.sin(z / 540 + 0.3) + 45 * Math.sin(z / 210)
+  return (
+    smooth(-130, 130, -x - edge) *
+    smooth(-5000, -4760, z) *
+    (1 - smooth(2500, 3600, z - 0.25 * (x + 5000))) *
+    (1 - smooth(8200, 9800, -x + 300 * Math.sin(z / 900)))
   )
 }
 
@@ -148,16 +176,19 @@ function cubic(h, n, x, z) {
 }
 
 export async function openWorld(read, quality = 2) {
-  const [near, far] = await Promise.all(
-    [
+  const [near, far, hollows] = await Promise.all([
+    ...[
       ['near.bin', CELLS, 0.08],
       ['far.bin', FAR_CELLS, 0.4],
     ].map(async ([name, n, step]) => decodeHeights(await gunzip(await read(name)), n, step)),
-  )
+    Promise.all([read('ice.bin').then(gunzip), read('ice.json')]).then(([b, t]) => ({ bytes: b, table: JSON.parse(new TextDecoder().decode(t)) })),
+  ])
+  Object.assign(hollows, readHollows(hollows.bytes, hollows.table))
   const cell = SPAN / CELLS,
     farCell = (5 * SPAN) / FAR_CELLS
   const inside = (x, z) => x > X0 && z > Z0 && x < X0 + SPAN && z < Z0 + SPAN
-  function height(x, z) {
+  // The mountain as it lies there, with every hollow in the ice filled in.
+  function top(x, z) {
     const rim = SPAN / 2 - Math.max(Math.abs(x - X0 - SPAN / 2), Math.abs(z - Z0 - SPAN / 2))
     if (rim >= 80) return cubic(near, CELLS, (x - X0) / cell - 0.5, (z - Z0) / cell - 0.5) + hummock(x, z)
     const outer = cubic(far, FAR_CELLS, (x - X0 + 2 * SPAN) / farCell - 0.5, (z - Z0 + 2 * SPAN) / farCell - 0.5)
@@ -165,5 +196,22 @@ export async function openWorld(read, quality = 2) {
     const inner = cubic(near, CELLS, (x - X0) / cell - 0.5, (z - Z0) / cell - 0.5) + hummock(x, z)
     return mix(outer, inner, smooth(0, 80, rim))
   }
-  return { near, far, height, inside, starts, quality, low: quality < 2, shade: () => 1 }
+  // The ground under anybody who is at height y. Beneath the roof of a tunnel
+  // that is the floor of the tunnel, above it the snow on top.
+  function surface(x, z, y = Infinity) {
+    const t = top(x, z)
+    if (x < ICE.x || x > ICE.x + ICE.nx || z < ICE.z || z > ICE.z + ICE.nz) return t
+    const d = hollows.depth(x, z)
+    return d && (y < t - 1.4 || !hollows.roofed(x, z)) ? t - d - hummock(x, z) : t
+  }
+  const height = (x, z) => surface(x, z)
+  // Ice between the hollow and the sky, and the walls to either side of it.
+  function buried(x, y, z) {
+    if (x < ICE.x || x > ICE.x + ICE.nx || z < ICE.z || z > ICE.z + ICE.nz || !hollows.near(x, z)) return false
+    const t = top(x, z)
+    if (y > t - 0.9) return false
+    const d = hollows.depth(x, z)
+    return y < t - d - 1 || (d > 0 && y > t - d + hollows.room(x, z))
+  }
+  return { near, far, height, top, surface, buried, hollows, onIce: hollows.sheet, inside, starts, quality, low: quality < 2, shade: () => 1 }
 }

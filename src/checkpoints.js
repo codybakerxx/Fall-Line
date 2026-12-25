@@ -5,7 +5,7 @@ import { holes } from './holes.js'
 
 // Checkpoint runs. A gate hangs in a hole in the rock, named by its number in
 // docs/routes.md, or in the open: [x, z, metres above ground, heading, radius,
-// name]. The landing target is always the last one.
+// name, true if it hangs in a tunnel under the ice]. The landing target is always the last one.
 export const courses = [
   {
     name: 'Ridge line',
@@ -42,12 +42,36 @@ export const courses = [
     goal: 1,
     gates: [[4185, -540, 100, 0.4, 18, 'Past the towers'], 34, 36, 37, 38, 39],
   },
+  {
+    name: 'The blue tunnel',
+    note: 'Through the ice cathedral and under the glacier from end to end',
+    start: starts.findIndex((s) => s.name === 'North Icefall'),
+    goal: 2,
+    gates: [
+      86,
+      [-3862, -40, 15, 0.09, 10, 'Into the ice', true],
+      [-3745, -679, 12, -0.13, 9, 'The right fork', true],
+      [-3865, -1167, 12, -0.4, 8.5, 'The bend', true],
+      [-3950, -1540, 13, 0.08, 9, 'Blue hall', true],
+      [-3862, -1850, 12, 0.41, 8.5, 'Right again', true],
+      [-3880, -2450, 12, -0.09, 8.5, 'The long tail', true],
+      [-3823, -2945, 13, 0.25, 9, 'Daylight', true],
+      85,
+    ],
+  },
+  {
+    name: 'Icefall',
+    note: 'Down the top of the glacier: horns, ridges, two frozen waves, two cathedrals',
+    start: starts.findIndex((s) => s.name === 'North Icefall'),
+    goal: 2,
+    gates: [[-3940, 800, 92, -0.3, 22, 'Between the horns'], 87, [-4045, -560, 62, 0.05, 18, 'Past the comb'], 90, [-3945, -1640, 72, 0, 20, 'The narrow lane'], 91, 92, 93],
+  },
 ]
 // Where a gate hangs and how wide it may be: as wide as the rock lets it.
-export function hang(pick, arches, solid, height) {
+export function hang(pick, arches, solid, height, under = height) {
   if (Array.isArray(pick)) {
-    const [x, z, up, yaw, r, name] = pick
-    return { x, y: height(x, z) + up, z, nx: Math.sin(yaw), nz: -Math.cos(yaw), r, name }
+    const [x, z, up, yaw, r, name, inside] = pick
+    return { x, y: (inside ? under : height)(x, z) + up, z, nx: Math.sin(yaw), nz: -Math.cos(yaw), r, name }
   }
   const o = arches[pick],
     [, across, up] = holes[o.shape.name],

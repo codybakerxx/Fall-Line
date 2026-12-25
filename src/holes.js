@@ -15,4 +15,9 @@ export const holes = {
   tunnel: ['Tunnel', 0, 13],
   rainbow: ['Rainbow arch', 0, 26],
   seaarch: ['Sea arch', 9, 13],
+  icearch: ['Ice arch', 0, 12],
+  icering: ['Ice ring', 0, 17],
+  cathedral: ['Ice cathedral', 0, 24],
+  wave: ['Frozen wave', 0, 16],
+  lattice: ['Ice lattice', 10, 18],
 }

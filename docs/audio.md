@@ -9,6 +9,7 @@ All sounds are synthesized locally with Web Audio. The game ships without sample
 - The stunt sweep uses the sine of the unwrapped roll and loop angles for stereo position and angular speed for intensity. It moves to the opposite ear on a mirrored roll. The sweep dies away when the pilot holds an inverted glide. The sweep also follows an open canopy through each flip. Replay uses the recorded pose.
 - A landing is two boots and the sail sighing down. Each armful of canopy rustles to one side, then the bundle and the flap of the container.
 - Falls and streams can be heard from where he is. `waterside` in `src/stream.js` gives two loudness values: a low roar that carries over a hundred metres from a high fall, and a brighter rush close to a bank. Both sink under the wind at speed and behind a closed door.
+- On snow a boot crumps and creaks instead of scuffing. In the ice the wind drops by a quarter, two narrow hollow notes rise with airspeed, and now and then a drop falls and echoes.
 - The parachute opens in stages. A splash muffles the mix while the pilot is submerged. A compressor and a soft output ceiling protect headroom when several impacts overlap. Mute and pause fade down the master and cancel pending effects.
 
 ## Checks

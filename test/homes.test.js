@@ -9,7 +9,7 @@ const { plan, built } = await scenery(2)
 const { homes, doors } = plan.village
 
 test('every house is different, and stands where somebody could live', () => {
-  assert.equal(homes.length, places.buildings.filter((b) => b[0] === 'house').length + 1)
+  assert.equal(homes.length, places.buildings.filter((b) => b[0] === 'house').length + 1 + places.cabins.length)
   assert.equal(new Set(homes.map((H) => H.name + H.i)).size, homes.length)
   assert.ok(new Set(homes.map((H) => H.theme + ' ' + H.side)).size > homes.length * 0.6)
   assert.ok(homes.filter((H) => H.high - H.low > 2.7).length <= 3, 'too many houses on a cliff')

@@ -341,6 +341,51 @@ export function planRiders(places, jumps, world) {
   })
   return out
 }
+// Ropes are drawn at least a pixel wide and lose opacity instead of width, so
+// they neither vanish nor crawl. `strands` is a list of short straight pieces.
+export function ropeMesh(strands, size) {
+  const rp = [],
+    rq = [],
+    re = [],
+    ri = []
+  for (const [a, c] of strands) {
+    const k = rp.length / 3
+    for (const [u, w, e] of [[a, c, -1], [a, c, 1], [c, a, 1], [c, a, -1]]) {
+      rp.push(u.x, u.y, u.z)
+      rq.push(w.x, w.y, w.z)
+      re.push(e)
+    }
+    ri.push(k, k + 1, k + 2, k + 2, k + 1, k + 3)
+  }
+  const rg = new T.BufferGeometry()
+  rg.setAttribute('position', new T.Float32BufferAttribute(rp, 3))
+  rg.setAttribute('other', new T.Float32BufferAttribute(rq, 3))
+  rg.setAttribute('edge', new T.Float32BufferAttribute(re, 1))
+  rg.setIndex(ri)
+  const ropes = new T.Mesh(
+    rg,
+    new T.ShaderMaterial({
+      uniforms: { ...air, size },
+      transparent: true,
+      depthWrite: false,
+      side: T.DoubleSide,
+      vertexShader: `attribute vec3 other;attribute float edge;uniform vec2 size;varying vec3 P;varying float solid,across;
+        void main(){P=position;vec4 a=projectionMatrix*viewMatrix*vec4(position,1.),b=projectionMatrix*viewMatrix*vec4(other,1.);
+        vec2 d=normalize((b.xy/max(b.w,.01)-a.xy/max(a.w,.01))*size+1e-5);
+        float px=.052*projectionMatrix[1][1]*size.y*.5/max(a.w,.05),w=max(px,1.1);solid=min(1.,px/1.1);across=edge;
+        a.xy+=vec2(-d.y,d.x)*edge*(w+.6)/size*a.w;gl_Position=a;}`,
+      fragmentShader: `varying vec3 P;varying float solid,across;${airGLSL}
+        void main(){vec3 s=siteLight(P.xz);vec3 c=vec3(.075,.078,.08)*(sunColor*.42*cloudShade(P)+skyColor*.7);
+        gl_FragColor=vec4(haze(c,P,cameraPosition),solid*(1.-smoothstep(.55,1.,abs(across))));
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+        }`,
+    }),
+  )
+  ropes.frustumCulled = false
+  ropes.renderOrder = 6
+  return ropes
+}
 export async function addResort(scene, world, maps, shadows, read) {
   const places = JSON.parse(new TextDecoder().decode(await read('places.json')))
   const plan = planResort(places, world),
@@ -399,59 +444,17 @@ export async function addResort(scene, world, maps, shadows, read) {
     mine.forEach(([x, z, y, yaw], k) => spot.setXYZW(k, x, y, z, yaw))
     spot.needsUpdate = true
   })
-  // Ropes are drawn at least a pixel wide and lose opacity instead of width,
-  // so they neither vanish nor crawl.
-  const rp = [],
-    rq = [],
-    re = [],
-    ri = [],
+  const strands = [],
     o = {}
   for (const side of [-GAUGE, GAUGE])
     for (const p of lift.pieces) {
       if (p.rail) continue
       const L = Math.hypot(p.d, p.b.y - p.a.y),
         m = 18
-      for (let i = 0; i < m; i++) {
-        const a = { ...lift.at(p.from + (i / m) * L + 1e-3, side, o) },
-          c = { ...lift.at(p.from + ((i + 1) / m) * L - 1e-3, side, o) },
-          k = rp.length / 3
-        for (const [u, w, e] of [[a, c, -1], [a, c, 1], [c, a, 1], [c, a, -1]]) {
-          rp.push(u.x, u.y, u.z)
-          rq.push(w.x, w.y, w.z)
-          re.push(e)
-        }
-        ri.push(k, k + 1, k + 2, k + 2, k + 1, k + 3)
-      }
+      for (let i = 0; i < m; i++) strands.push([{ ...lift.at(p.from + (i / m) * L + 1e-3, side, o) }, { ...lift.at(p.from + ((i + 1) / m) * L - 1e-3, side, o) }])
     }
-  const rg = new T.BufferGeometry()
-  rg.setAttribute('position', new T.Float32BufferAttribute(rp, 3))
-  rg.setAttribute('other', new T.Float32BufferAttribute(rq, 3))
-  rg.setAttribute('edge', new T.Float32BufferAttribute(re, 1))
-  rg.setIndex(ri)
   const size = { value: new T.Vector2(1, 1) }
-  const ropes = new T.Mesh(
-    rg,
-    new T.ShaderMaterial({
-      uniforms: { ...air, size },
-      transparent: true,
-      depthWrite: false,
-      side: T.DoubleSide,
-      vertexShader: `attribute vec3 other;attribute float edge;uniform vec2 size;varying vec3 P;varying float solid,across;
-        void main(){P=position;vec4 a=projectionMatrix*viewMatrix*vec4(position,1.),b=projectionMatrix*viewMatrix*vec4(other,1.);
-        vec2 d=normalize((b.xy/max(b.w,.01)-a.xy/max(a.w,.01))*size+1e-5);
-        float px=.052*projectionMatrix[1][1]*size.y*.5/max(a.w,.05),w=max(px,1.1);solid=min(1.,px/1.1);across=edge;
-        a.xy+=vec2(-d.y,d.x)*edge*(w+.6)/size*a.w;gl_Position=a;}`,
-      fragmentShader: `varying vec3 P;varying float solid,across;${airGLSL}
-        void main(){vec3 s=siteLight(P.xz);vec3 c=vec3(.075,.078,.08)*(sunColor*.42*cloudShade(P)+skyColor*.7);
-        gl_FragColor=vec4(haze(c,P,cameraPosition),solid*(1.-smoothstep(.55,1.,abs(across))));
-        #include <tonemapping_fragment>
-        #include <colorspace_fragment>
-        }`,
-    }),
-  )
-  ropes.frustumCulled = false
-  ropes.renderOrder = 6
-  scene.add(ropes)
+  scene.add(ropeMesh(strands, size))
   function move(time) {
     cabins.move(time)
     homes.move(time)
@@ -475,6 +478,7 @@ export async function addResort(scene, world, maps, shadows, read) {
     cabins,
     homes,
     built: plan.built,
+    size,
     // Across and along, in the frame of a station.
     sideOf(k, x, z) {
       const t = lift.stations[k],

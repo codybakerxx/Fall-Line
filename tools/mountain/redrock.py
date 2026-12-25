@@ -66,7 +66,7 @@ def strata(h, x, z, scale, keep=1.0):
     return h + (q - m) * patch
 def channel(c, base):
     """A canyon's course and the height of its floor: cascades and pools between falls."""
-    P = curve([(a, b, 0) for a, b in c['path']], 2.0)[:, :2]; L = np.r_[0, np.cumsum(np.hypot(*np.diff(P, axis=0).T))]; r = np.random.default_rng(len(c['name']) * 7 + int(P[0, 0]))
+    P = curve([(a, b, 0) for a, b in c['path']], 2.0)[:, :2]; L = np.r_[0, np.cumsum(np.hypot(*np.diff(P, axis=0).T))]; r = np.random.default_rng(len(c['name']) * 7 + abs(int(P[0, 0])))
     want = gaussian_filter1d(at(base, P[:, 0], P[:, 1]), 110, mode='nearest') - lerp(P[:, 1], c['deep']); want = np.minimum.accumulate(want); want = want - np.linspace(0, 6, len(want)); bed = want.copy(); s0 = 0; falls = []
     while s0 < L[-1] - 60:
         s1 = min(L[-1], s0 + c['step'] * r.uniform(.62, 1.35)); i0, i1 = np.searchsorted(L, [s0, s1]); i1 = min(i1, len(L) - 1); D = want[i0] - want[i1]; t = (L[i0:i1 + 1] - s0) / max(1, s1 - s0)
@@ -134,7 +134,7 @@ def upstream(rec, A, k, low, most):
         if to < 0: break
         k = to; out.append(k)
     return np.array(out)
-def creeks(h, C, w, n=22):
+def creeks(h, C, w, n=22, first=None, avoid=None):
     """Where rain gathers on the slope and drops into a canyon. Cuts a small bed for each and returns their courses, spring first."""
     H = np.ascontiguousarray(h.copy()); rec, order, f = flow_order(H); A = stream_power(H.copy(), rec, order, cell, np.zeros_like(H), .4, 1., np.full_like(H, -400.)); a = A.ravel(); out = []; ends = []
     P = np.vstack([c['P'] for c in C]); W_ = np.concatenate([c['w'] for c in C]); own = np.concatenate([np.full(len(c['P']), i) for i, c in enumerate(C)]); d, k = cKDTree(P).query(np.stack([gx.ravel(), gz.ravel()], 1), workers=2, distance_upper_bound=120); k = np.minimum(k, len(P) - 1)
@@ -147,13 +147,13 @@ def creeks(h, C, w, n=22):
         i0, i1 = [int(np.clip((v - X0) / cell + s_, 0, N)) for v, s_ in ((c[:, 0].min(), -4), (c[:, 0].max(), 5))]; j0, j1 = [int(np.clip((v - Z0) / cell + s_, 0, N)) for v, s_ in ((c[:, 1].min(), -4), (c[:, 1].max(), 5))]; e, m = cKDTree(c).query(np.stack([gx[j0:j1, i0:i1].ravel(), gz[j0:j1, i0:i1].ravel()], 1)); e, m = e.reshape(j1 - j0, i1 - i0), m.reshape(j1 - j0, i1 - i0)
         h[j0:j1, i0:i1] = np.where(e < 12, np.minimum(h[j0:j1, i0:i1], b[m] + .55 * np.maximum(e - half[m], 0)), h[j0:j1, i0:i1])
     # The first river comes over the rim, a third of a kilometre in one fall.
-    cut(curve([(3205, 1420, 0), (3172, 1290, 0), (3180, 1160, 0), (3158, 1040, 0), (3152, 940, 0), (3150, 850, 0)], 5.0)[:, :2], 5.6)
+    for line, size in first or [([(3205, 1420), (3172, 1290), (3180, 1160), (3158, 1040), (3152, 940), (3150, 850)], 5.6)]: cut(curve([(a, b, 0) for a, b in line], 5.0)[:, :2], size)
     for q in rim[np.argsort(-np.array(score))]:
         x, z = gx.flat[q], gz.flat[q]
         if len(out) > n: break
         if any(np.hypot(x - u, z - v) < 170 for u, v in ends): continue
         up = upstream(rec, a, q, 2500., 330)[::-1]
-        if len(up) < 26 or (d[up] < W_[k[up]] + 6).mean() > .16: continue
+        if len(up) < 26 or (d[up] < W_[k[up]] + 6).mean() > .16 or (avoid is not None and (avoid.ravel()[up] > .3).mean() > .04): continue
         ends.append((x, z)); cut(np.vstack([np.stack([gx.flat[up], gz.flat[up]], 1), P[k[q]]]), 2.4 + min(2.2, np.sqrt(a[q]) / 220))
     return out, np.log10(np.maximum(A, 25.))
 def shape():
@@ -264,7 +264,7 @@ def clear():
     import re
     S = json.load(open('public/world/stone.json'))['formations']; src = open('src/holes.js').read(); mid = {k: (float(a), float(b)) for k, a, b in re.findall(r"(\w+): \['.*?', (-?[\d.]+), (-?[\d.]+)\]", src)}; h = np.load(T + 'stage2.npz')['h']; t = np.load(T + 'trees.npy').astype(np.float64); top = at(h, t[:, 0], t[:, 1]) + t[:, 2]; gone = np.zeros(len(t), bool)
     for n, x, y, z, yaw, sc, _, flip in S:
-        if n not in mid or redland(x, z) < .5: continue
+        if n not in mid or max(redland(x, z), frostland(x, z)) < .5: continue
         dx, dz = t[:, 0] - x, t[:, 1] - z; near_ = np.hypot(dx, dz) < 300; u, v = dx * np.cos(yaw) - dz * np.sin(yaw) - mid[n][0] * sc * flip, dx * np.sin(yaw) + dz * np.cos(yaw); eye = y + mid[n][1] * sc
         gone |= near_ & (np.abs(u) < 13 + 6 * sc + .16 * t[:, 2]) & (v > -260) & (v < 110) & (top > np.where(v < 0, eye - v / 2.7, eye - v / 2.4) - 9)
     print('felled', gone.sum()); rng = np.random.default_rng(79); t = pack(t[~gone], T + 'trees.bin', rng); np.save(T + 'trees.npy', t); S_ = np.array(SUN) / np.linalg.norm(SUN); flat = np.hypot(S_[0], S_[2]); np.save(T + 'treeshade.npy', np.exp(-1.5 * shade(t[:, :4], cell, S_[0] / flat, S_[2] / flat, S_[1] / flat)) * .85 + .15)

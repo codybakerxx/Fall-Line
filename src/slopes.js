@@ -1,0 +1,414 @@
+import * as T from 'three'
+import { clamp, frostland, mix, rng } from './world.js'
+import { uniforms as air } from './air.js'
+import { BOARDS, Builder, GLASS, MATTE, PAINT, PLAIN, STEEL, dark, hex, steel, wood } from './build.js'
+import { person, skinTones } from './people.js'
+import { meshOf } from './skins.js'
+import { ropeMesh } from './resort.js'
+
+// Life on the winter side: a chairlift that runs, skiers on their way down,
+// the poles beside the runs, and snow in the air.
+const { abs, atan2, cos, floor, hypot, max, min, sin, PI } = Math
+const ARM = 2.7, // how far each rope hangs from the middle of the line
+  DROP = 2.75, // from the rope down to the seat
+  GAP = 25, // between chairs
+  PACE = 2.7,
+  SAG = 1.5
+
+// The line of the lift: masts, how high the rope runs, where a chair is.
+export function planChair([[x0, z0], [x1, z1]], height) {
+  const L = hypot(x1 - x0, z1 - z0),
+    ux = (x1 - x0) / L,
+    uz = (z1 - z0) / L,
+    n = Math.round(L / 88)
+  const masts = Array.from({ length: n + 1 }, (_, i) => {
+    const s = (i / n) * L,
+      end = i === 0 || i === n,
+      x = x0 + ux * s,
+      z = z0 + uz * s
+    return { s, x, z, end, ground: height(x, z), y: height(x, z) + (end ? 4.6 : 11) }
+  })
+  const rope = (s) => {
+    const i = min(n - 1, floor((s / L) * n)),
+      a = masts[i],
+      b = masts[i + 1],
+      u = (s - a.s) / (b.s - a.s)
+    return a.y + (b.y - a.y) * u - 4 * SAG * u * (1 - u)
+  }
+  // Raise a mast until the skis of whoever sits below clear the snow.
+  for (let pass = 0; pass < 60; pass++)
+    for (let i = 0; i < n; i++) {
+      let low = Infinity
+      for (let u = 0.1; u < 0.95; u += 0.05) {
+        const s = mix(masts[i].s, masts[i + 1].s, u)
+        for (const e of [-ARM, 0, ARM]) low = min(low, rope(s) - height(x0 + ux * s + uz * e, z0 + uz * s - ux * e))
+      }
+      const want = i === 0 || i === n - 1 ? 5.2 : 8
+      if (low < want) for (const m of [masts[i], masts[i + 1]]) if (!m.end) m.y += (want - low) * 0.6
+    }
+  const yaw = atan2(ux, uz),
+    loop = 2 * L + 2 * PI * ARM,
+    count = floor(loop / GAP)
+  // Up on his right-hand side, round the wheel, down on the other.
+  function chair(k, time, out = {}) {
+    const l = (((k * loop) / count + time * PACE) % loop + loop) % loop
+    let s, side, turn
+    if (l < L) [s, side, turn] = [l, -ARM, yaw]
+    else if (l < L + PI * ARM) {
+      const a = (l - L) / ARM
+      ;[s, side, turn] = [L + ARM * sin(a), -ARM * cos(a), yaw - a]
+    } else if (l < 2 * L + PI * ARM) [s, side, turn] = [2 * L + PI * ARM - l, ARM, yaw + PI]
+    else {
+      const a = (l - 2 * L - PI * ARM) / ARM
+      ;[s, side, turn] = [-ARM * sin(a), ARM * cos(a), yaw + PI - a]
+    }
+    out.x = x0 + ux * s + uz * side
+    out.z = z0 + uz * s - ux * side
+    out.y = rope(clamp(s, 0, L))
+    out.yaw = turn
+    out.up = l < L
+    return out
+  }
+  // Masts and ropes, for whoever flies too low.
+  function collide(x, y, z) {
+    const dx = x - x0,
+      dz = z - z0,
+      s = dx * ux + dz * uz,
+      e = dx * uz - dz * ux
+    if (s < -6 || s > L + 6 || abs(e) > 6) return false
+    const i = clamp(Math.round((s / L) * n), 0, n),
+      m = masts[i]
+    if (hypot(x - m.x, z - m.z) < 0.55 && y < m.y + 0.6) return true
+    if (abs(y - m.y - 0.2) < 0.45 && abs(s - m.s) < 0.6 && abs(e) < ARM + 0.6) return true
+    // The two ends: a machine house on legs over the wheel.
+    if (m.end && abs(s - m.s) < 5 && abs(e) < 3.6 && y > m.y + 0.1 && y < m.y + 2.7) return true
+    return s > 0 && s < L && abs(abs(e) - ARM) < 0.3 && abs(y - rope(s)) < 0.3
+  }
+  return { L, ux, uz, yaw, masts, rope, chair, count, collide, x0, z0 }
+}
+const red = hex(0xb3261e),
+  iron = hex(0x3c4448),
+  snow = [0.53, 0.57, 0.63]
+function mast() {
+  const b = new Builder()
+  b.tube([0, -30, 0], [0, 0.1, 0], 0.46, 0.36, hex(0x7f898d), STEEL, 12)
+  b.box(0, 0, 0, 2 * ARM + 1, 0.36, 0.42, iron, PAINT)
+  b.box(0, 0.36, 0, 2 * ARM + 0.9, 0.09, 0.36, snow, PLAIN)
+  for (const e of [-1, 1]) {
+    b.box(e * ARM, -0.24, 0, 0.12, 0.2, 2.6, iron, PAINT)
+    for (let i = -2; i <= 2; i++) b.tube([e * ARM - 0.07, -0.12, i * 0.5], [e * ARM + 0.07, -0.12, i * 0.5], 0.17, 0.17, dark, PLAIN, 10)
+  }
+  return b
+}
+function bench() {
+  const b = new Builder(),
+    bar = (p, q, r = 0.035) => b.tube(p, q, r, r, hex(0xaeb6ba), STEEL, 6)
+  bar([0, 0, 0], [0, -0.9, -0.1], 0.045)
+  bar([0, -0.9, -0.1], [0, -1.25, -0.52], 0.045)
+  bar([-0.92, -1.3, -0.52], [0.92, -1.3, -0.52], 0.045)
+  for (const e of [-1, 1]) {
+    bar([e * 0.92, -1.3, -0.52], [e * 0.92, -DROP + 0.02, -0.3])
+    bar([e * 0.92, -DROP + 0.02, -0.3], [e * 0.92, -DROP + 0.02, 0.22])
+    bar([e * 0.92, -1.95, -0.42], [e * 0.92, -2.02, 0.3], 0.028)
+  }
+  b.box(0, -DROP, -0.03, 1.8, 0.07, 0.5, hex(0x23282c), PLAIN)
+  b.box(0, -DROP + 0.12, -0.36, 1.8, 0.55, 0.06, hex(0x23282c), PLAIN)
+  bar([-0.92, -2.02, 0.3], [0.92, -2.02, 0.3], 0.026)
+  return b
+}
+const jackets = [0xd8432a, 0x2c6fb5, 0xe0b021, 0x2f8f5a, 0xe86aa0, 0x17b3b0, 0xf0ece2, 0x6b4a8a].map(hex),
+  trousers = [0x1d2126, 0x2b3f5c, 0x3a3f36, 0xd9d6cc].map(hex)
+// Helmet, goggles, skis: what makes a person a skier.
+function gear(b, [x, y, z], seated, k) {
+  const h = y + (seated ? 0.5 : 0.86) + 0.75
+  b.ball(x, h, z, 0.115, 0.13, 0.13, jackets[(k * 3 + 1) % 8], PAINT, 12)
+  b.box(x, h - 0.045, z + 0.09, 0.17, 0.07, 0.06, hex(0x20262c), GLASS, 1)
+  for (const e of [-1, 1]) {
+    const u = x + e * 0.12,
+      foot = seated ? [y + 0.02, z + 0.42] : [y, z + 0.05]
+    b.box(u, foot[0], foot[1] + 0.05, 0.085, 0.022, 1.66, jackets[(k * 5 + 2) % 8], PAINT)
+    b.face([[u - 0.042, foot[0] + 0.02, foot[1] + 0.88], [u + 0.042, foot[0] + 0.02, foot[1] + 0.88], [u + 0.03, foot[0] + 0.12, foot[1] + 1.06], [u - 0.03, foot[0] + 0.12, foot[1] + 1.06]], jackets[(k * 5 + 2) % 8], PAINT)
+    b.box(u, foot[0] + 0.02, foot[1] - 0.03, 0.11, 0.17, 0.3, hex(0x1b1d20), PLAIN)
+  }
+}
+export function skier(k) {
+  const b = new Builder()
+  person(b, { pose: 'work', coat: jackets[k % 8], legs: trousers[k % 4], tone: skinTones[k % 4], height: 0.96 })
+  gear(b, [0, 0, 0.12], false, k)
+  for (const e of [-1, 1]) b.tube([e * 0.2, 1.02, 0.42], [e * 0.42, 0.12, -0.38], 0.012, 0.01, hex(0xc8ccd0), STEEL, 5)
+  return b
+}
+function riders(k) {
+  const b = new Builder()
+  for (const [i, x] of [[0, -0.62], [1, 0], [2, 0.6]]) {
+    if (k === i) continue
+    const j = i + 3 * k
+    person(b, { at: [x, -DROP - 0.4, -0.12], pose: 'sit', coat: jackets[(j * 3) % 8], legs: trousers[j % 4], tone: skinTones[j % 4], height: 0.94 })
+    gear(b, [x, -DROP - 0.36, -0.08], true, j)
+  }
+  return b
+}
+function wheel() {
+  const b = new Builder()
+  for (let i = 0; i < 28; i++) {
+    const a = (i / 28) * 2 * PI,
+      c = ((i + 1) / 28) * 2 * PI
+    b.tube([ARM * cos(a), 0, ARM * sin(a)], [ARM * cos(c), 0, ARM * sin(c)], 0.09, 0.09, iron, STEEL, 6)
+    if (i % 4 === 0) b.tube([0, 0, 0], [ARM * cos(a), 0, ARM * sin(a)], 0.06, 0.05, red, PAINT, 6)
+  }
+  b.tube([0, -0.35, 0], [0, 0.35, 0], 0.3, 0.3, steel, STEEL, 12)
+  return b
+}
+// A roofed drive unit on two legs, and a hut for whoever looks after it.
+function terminal(b, m, yaw, height) {
+  b.frame(m.x, m.y, m.z, yaw)
+  for (const e of [-1, 1]) {
+    b.tube([0, -m.y + m.ground - 3, e * 1.6], [0, 0.2, e * 1.6], 0.42, 0.34, hex(0xb9b7b0), MATTE, 14)
+    b.box(e * 1.75, 0.2, 0, 0.14, 1.5, 9.4, red, PAINT)
+    b.box(e * 1.76, 0.75, 0, 0.16, 0.5, 8.6, dark, GLASS)
+  }
+  b.box(0, 0.2, 0, 3.5, 0.2, 9.4, iron, PAINT)
+  for (const f of [-1, 1]) b.box(0, 0.2, f * 4.65, 3.6, 1.5, 0.14, red, PAINT)
+  // A curved roof, deep in snow.
+  const arc = (r) => Array.from({ length: 9 }, (_, i) => [-2.05 + (i / 8) * 4.1, 1.7 + r + 0.55 * sin((i / 8) * PI)])
+  for (const [r, c, l] of [[0, iron, PAINT], [0.38, snow, PLAIN]]) {
+    const a = arc(r)
+    for (let i = 0; i < 8; i++) b.face([[a[i][0], a[i][1], 5.1], [a[i + 1][0], a[i + 1][1], 5.1], [a[i + 1][0], a[i + 1][1], -5.1], [a[i][0], a[i][1], -5.1]], c, l)
+    for (const f of [-1, 1]) {
+      const end = [[-2.05, 1.65, f * 5.1], [2.05, 1.65, f * 5.1], ...a.map(([x, y]) => [x, y, f * 5.1]).reverse()]
+      b.face(f > 0 ? end : end.reverse(), c, l)
+    }
+  }
+  const [hx, hz] = [m.x + 7.5 * cos(yaw) + 2 * sin(yaw), m.z - 7.5 * sin(yaw) + 2 * cos(yaw)],
+    g = height(hx, hz)
+  b.frame(hx, g, hz, yaw)
+  b.box(0, -2, 0, 2.6, 4.4, 2.6, wood[2], BOARDS, 1.6)
+  b.box(0, 2.4, 0, 3.1, 0.14, 3.1, wood[1], BOARDS, 1.6)
+  b.box(0, 2.54, 0, 3.0, 0.4, 3.0, snow, PLAIN)
+  for (const f of [-1, 1]) b.box(f * 1.29, 1.05, 0, 0.06, 0.85, 1.7, dark, GLASS)
+  b.box(0, 1.05, 1.29, 1.7, 0.85, 0.06, dark, GLASS)
+  return { x: hx, z: hz, y: g - 2, top: g + 2.95, w: 1.5, d: 1.5, cos: cos(yaw), sin: sin(yaw) }
+}
+const colours = { blue: 0x1f5fae, red: 0xc02a20, black: 0x17181b }
+function pole(colour) {
+  const b = new Builder(),
+    c = hex(colours[colour])
+  b.tube([0, -0.5, 0], [0, 1.55, 0], 0.028, 0.024, c, PLAIN, 6)
+  b.tube([0, 1.55, 0], [0, 1.9, 0], 0.03, 0.028, hex(0xe8641c), PLAIN, 6)
+  for (const f of [-1, 1]) {
+    const ring = Array.from({ length: 14 }, (_, i) => [0.23 * cos((i / 14) * 2 * PI) * f, 1.3 + 0.23 * sin((i / 14) * 2 * PI), f * 0.035])
+    b.face(ring, c, PAINT)
+    const edge = ring.map(([x, y, z]) => [x * 1.13, 1.3 + (y - 1.3) * 1.13, z - f * 0.004])
+    b.face(edge, hex(0xf2f0ea), PAINT)
+  }
+  return b
+}
+// Skiers and where they are at any moment: wide turns down the groomed snow.
+export function planSkiers(pistes, height, each = [13, 10, 4]) {
+  const all = []
+  pistes.forEach(({ points, half }, p) => {
+    const s = [0]
+    for (let i = 1; i < points.length; i++) s.push(s[i - 1] + hypot(points[i][0] - points[i - 1][0], points[i][1] - points[i - 1][1]))
+    const L = s.at(-1),
+      place = (d, side, out) => {
+        d = clamp(d, 0, L - 0.01)
+        let lo = 0,
+          hi = s.length - 1
+        while (hi - lo > 1) {
+          const m = (lo + hi) >> 1
+          if (s[m] <= d) lo = m
+          else hi = m
+        }
+        const u = (d - s[lo]) / (s[hi] - s[lo]),
+          [ax, az] = points[lo],
+          [bx, bz] = points[hi],
+          [cx, cz] = points[min(points.length - 1, hi + 1)],
+          l = hypot(bx - ax, bz - az),
+          k = hypot(cx - bx, cz - bz) || 1,
+          tx = mix((bx - ax) / l, (cx - bx) / k, u),
+          tz = mix((bz - az) / l, (cz - bz) / k, u)
+        out.x = mix(ax, bx, u) + tz * side
+        out.z = mix(az, bz, u) - tx * side
+        return out
+      }
+    for (let k = 0; k < each[p]; k++) {
+      const pace = 11 + ((k * 7) % 5) * 1.5,
+        wide = (half - 4) * (0.45 + 0.13 * (k % 5)),
+        wave = 8 + ((k * 3) % 4) * 3,
+        lag = ((k + 0.3 * p) * L) / each[p],
+        from = {},
+        to = {}
+      all.push((time, out = {}) => {
+        const d = (lag + time * pace) % L,
+          turn = d / wave + k
+        place(d, wide * sin(turn), out)
+        place(d - 0.6, wide * sin(turn - 0.6 / wave), from)
+        place(d + 0.6, wide * sin(turn + 0.6 / wave), to)
+        out.y = height(out.x, out.z)
+        out.yaw = atan2(to.x - from.x, to.z - from.z)
+        out.pitch = atan2(height(from.x, from.z) - height(to.x, to.z), hypot(to.x - from.x, to.z - from.z))
+        out.lean = 0.42 * sin(turn) * min(1, (pace * pace * wide) / (wave * wave * 9))
+        return out
+      })
+    }
+  })
+  return all
+}
+
+export function addSlopes(scene, world, { skins, places, size, built }, shadows, ice) {
+  const { fleet } = skins,
+    H = world.height,
+    lift = planChair(places.chair, H),
+    low = world.quality < 1
+  // --- Things that stand still.
+  const house = new Builder()
+  for (const m of [lift.masts[0], lift.masts.at(-1)]) built.add(terminal(house, m, lift.yaw, H))
+  const huts = new T.Mesh(meshOf(house), skins.still)
+  huts.matrixAutoUpdate = false
+  scene.add(huts)
+  shadows.add(huts, skins.stillShade, 2)
+  const between = lift.masts.slice(1, -1),
+    row = fleet(mast(), between.length)
+  between.forEach((m, i) => row.spot.setXYZW(i, m.x, m.y, m.z, lift.yaw))
+  row.spot.needsUpdate = true
+  const strands = []
+  for (const e of [-ARM, ARM])
+    for (let s = 0; s < lift.L - 1; s += 11) {
+      const [a, b] = [s, min(lift.L, s + 11)].map((v) => ({ x: lift.x0 + lift.ux * v + lift.uz * e, y: lift.rope(v), z: lift.z0 + lift.uz * v - lift.ux * e }))
+      strands.push([a, b])
+    }
+  const rope = ropeMesh(strands, size)
+  scene.add(rope)
+  for (const [name, colour] of Object.entries(colours)) {
+    const at = places.pistes
+      .filter((p) => p.colour === name)
+      .flatMap(({ points, half }) =>
+        points.flatMap(([x, z], i) => {
+          if (i % 4 !== 1 || i > points.length - 3) return []
+          const [a, b] = points[i + 1],
+            l = hypot(a - x, b - z)
+          return [-1, 1].map((e) => [x + ((b - z) / l) * e * (half + 1.6), z - ((a - x) / l) * e * (half + 1.6), atan2(a - x, b - z)])
+        }),
+      )
+      // Not in the middle of another run.
+      .filter(([x, z]) => places.pistes.every((q) => q.colour === name || q.points.every(([a, b]) => hypot(a - x, b - z) > q.half + 1)))
+    if (!at.length) continue
+    const f = fleet(pole(name), at.length, { shadow: false })
+    at.forEach(([x, z, yaw], i) => f.spot.setXYZW(i, x, H(x, z), z, yaw))
+    f.spot.needsUpdate = true
+    f.mesh.userData.colour = colour
+  }
+  // --- Things that move.
+  const wheels = fleet(wheel(), 2),
+    chairs = fleet(bench(), lift.count),
+    seats = 14,
+    crowd = [0, 1, 2, 3].map((k) => fleet(riders(k), seats)),
+    people = planSkiers(places.pistes, H, low ? [9, 7, 3] : undefined),
+    kinds = 6,
+    packs = Array.from({ length: kinds }, (_, k) => fleet(skier(k), Math.ceil(people.length / kinds))),
+    middle = new T.Vector3(lift.x0 + (lift.ux * lift.L) / 2, 0, lift.z0 + (lift.uz * lift.L) / 2)
+  const c = {}
+  let shown = true
+  let eye = middle
+  function move(time) {
+    if (!shown) return
+    ;[lift.masts[0], lift.masts.at(-1)].forEach((m, i) => wheels.spot.setXYZW(i, m.x, m.y, m.z, (-time * PACE) / ARM))
+    wheels.spot.needsUpdate = true
+    // Nobody can tell a skier from a kilometre away.
+    const n = packs.map(() => 0)
+    people.forEach((p, i) => {
+      p(time, c)
+      if (hypot(c.x - eye.x, c.z - eye.z) > (low ? 500 : 1000)) return
+      const f = packs[i % kinds],
+        k = n[i % kinds]++
+      f.spot.setXYZW(k, c.x, c.y, c.z, c.yaw)
+      f.tilt.setXYZ(k, c.pitch, c.lean, 0)
+    })
+    packs.forEach((f, k) => {
+      f.mesh.geometry.instanceCount = n[k]
+      f.spot.needsUpdate = f.tilt.needsUpdate = true
+    })
+  }
+  const flakes = snowfall(low ? 1300 : 3600)
+  scene.add(flakes.mesh)
+  return {
+    lift,
+    collide: lift.collide,
+    solid: () => false,
+    move,
+    update(camera, time, point) {
+      eye = camera.position
+      const away = hypot(eye.x - middle.x, eye.z - middle.z)
+      shown = away < 3600
+      for (const f of [row, wheels, chairs, ...packs]) f.mesh.visible = shown
+      for (const f of crowd) f.mesh.visible = shown
+      if (shown) {
+        move(time)
+        const n = [0, 0, 0, 0]
+        for (let k = 0; k < lift.count; k++) {
+          lift.chair(k, time, c)
+          const sway = 0.02 * sin(time * 1.2 + k * 2.1)
+          chairs.spot.setXYZW(k, c.x, c.y, c.z, c.yaw)
+          chairs.tilt.setXYZ(k, sway, 0, 0)
+          const kind = (k * 7) % 5
+          if (c.up && kind < 4 && n[kind] < seats && hypot(c.x - eye.x, c.y - eye.y, c.z - eye.z) < (low ? 260 : 420)) {
+            crowd[kind].spot.setXYZW(n[kind], c.x, c.y, c.z, c.yaw)
+            crowd[kind].tilt.setXYZ(n[kind]++, sway, 0, 0)
+          }
+        }
+        crowd.forEach((f, k) => {
+          f.mesh.geometry.instanceCount = n[k]
+          f.spot.needsUpdate = f.tilt.needsUpdate = true
+        })
+        chairs.spot.needsUpdate = chairs.tilt.needsUpdate = true
+      }
+      const cold = frostland(eye.x, eye.z) * (1 - ice.shade(eye.x, eye.y, eye.z))
+      flakes.update(eye, time, cold)
+    },
+  }
+}
+// A few flakes always in the air, in a box that travels with the camera.
+function snowfall(count) {
+  const r = rng(77),
+    g = new T.BufferGeometry(),
+    at = new Float32Array(count * 4)
+  for (let i = 0; i < at.length; i++) at[i] = r()
+  g.setAttribute('position', new T.BufferAttribute(new Float32Array(count * 3), 3))
+  g.setAttribute('seed', new T.BufferAttribute(at, 4))
+  const uniforms = { eye: { value: new T.Vector3() }, amount: { value: 0 }, airTime: air.airTime, tall: { value: 1 } }
+  const mesh = new T.Points(
+    g,
+    new T.ShaderMaterial({
+      uniforms,
+      transparent: true,
+      depthWrite: false,
+      vertexShader: `attribute vec4 seed;uniform vec3 eye;uniform float airTime,tall;varying float see;
+        const vec3 BOX=vec3(64.,44.,64.);
+        void main(){
+          vec3 p=seed.xyz*BOX+airTime*vec3(1.1,-1.35-.7*seed.w,.55)+vec3(sin(airTime*.9+seed.w*40.),0.,cos(airTime*.7+seed.w*60.))*.55;
+          p=eye+mod(p-eye,BOX)-BOX*.5;vec4 v=viewMatrix*vec4(p,1.);float d=length(v.xyz);
+          gl_Position=projectionMatrix*v;float px=.021*(.6+seed.w)*projectionMatrix[1][1]*tall*.5/max(d,.4);
+          gl_PointSize=clamp(px,1.4,16.);see=min(1.,px/1.4)*smoothstep(32.,20.,d)*smoothstep(.5,2.,d);
+        }`,
+      fragmentShader: `uniform float amount;varying float see;
+        void main(){float r=length(gl_PointCoord-.5);float a=(1.-smoothstep(.18,.5,r))*see*amount*.85;if(a<.01)discard;gl_FragColor=vec4(vec3(1.15,1.2,1.3),a);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+        }`,
+    }),
+  )
+  mesh.frustumCulled = false
+  mesh.renderOrder = 9
+  mesh.onBeforeRender = (renderer) => {
+    const target = renderer.getRenderTarget()
+    uniforms.tall.value = target ? target.height : renderer.domElement.height
+  }
+  return {
+    mesh,
+    update(eye, time, amount) {
+      uniforms.eye.value.copy(eye)
+      uniforms.amount.value = amount
+      mesh.visible = amount > 0.02
+    },
+  }
+}

@@ -126,7 +126,7 @@ function survey(world, x0, z0) {
     steep = 0
   for (let j = 0; j < SIDE; j++)
     for (let i = 0; i < SIDE; i++) {
-      const v = (h[j * SIDE + i] = world.height(x0 - PAD + i * GRID, z0 - PAD + j * GRID))
+      const v = (h[j * SIDE + i] = world.top(x0 - PAD + i * GRID, z0 - PAD + j * GRID))
       if (v < lo) lo = v
       if (v > hi) hi = v
       if (i > 1 && j > 1) {
@@ -134,6 +134,8 @@ function survey(world, x0, z0) {
         if (s > steep) steep = s
       }
     }
+  // The steps of the glacier are ice, not rock.
+  if (world.onIce(x0 + SLAB / 2, z0 + SLAB / 2)) steep = 0
   return { h, lo, hi, steep, x0, z0 }
 }
 // Fill one patch: a net over the wall that hangs in the plane of height and
@@ -300,16 +302,16 @@ export function weave(tile, k, axis, n, out) {
 // How near a wall is rock instead of air. Used for his body, not his camera.
 export function touchWall(world) {
   return (x, y, z) => {
-    const h = world.height(x, z)
-    if (y - h > 40) return false
-    const sx = (world.height(x + 1.2, z) - world.height(x - 1.2, z)) / 2.4,
-      sz = (world.height(x, z + 1.2) - world.height(x, z - 1.2)) / 2.4,
+    const h = world.top(x, z)
+    if (y - h > 40 || world.onIce(x, z)) return false
+    const sx = (world.top(x + 1.2, z) - world.top(x - 1.2, z)) / 2.4,
+      sz = (world.top(x, z + 1.2) - world.top(x, z - 1.2)) / 2.4,
       s = hypot(sx, sz)
     if (s < STEEP[0]) return false
     const L = sqrt(1 + s * s),
       out = (y - h) / L
     if (out > 3) return false
-    const above = world.height(x + (sx / s) * RIM, z + (sz / s) * RIM) - y
+    const above = world.top(x + (sx / s) * RIM, z + (sz / s) * RIM) - y
     if (above < 0.8) return false
     // Foot of the perpendicular, near enough.
     return out < relief(x + (sx / L) * out, y - out / L, z + (sz / L) * out) * steepness(s) * rim(above) * 0.85

@@ -4,7 +4,7 @@ Every formation here is invented. There is always a clear way round, and most of
 
 ## Arches
 
-72 formations can be flown through, thirteen of them on this side. The game shows a message when you make one and counts each arch once per run. Distances are measured on the map from Storegg.
+114 formations can be flown through, thirteen of them on this side. The game shows a message when you make one and counts each arch once per run. Distances are measured on the map from Storegg.
 
 | Arch | About how far down | Notes |
 | --- | ---: | --- |
@@ -37,19 +37,52 @@ The red country has 59, numbered from 13. Every one has room for a straight dive
 
 A tunnel falls with the slope, so dive into it at about the angle it lies. `tools/mountain/layout.py` lists them all; `stone.py` moves each to the best spot nearby.
 
+## North Icefall
+
+The winter side has 53, numbered from 72, and the tunnels in the glacier.
+
+| Arches | Where | Notes |
+| --- | --- | --- |
+| 72 to 79 | Frost gorge | Three rock bridges, two ice arches, an ice ring, a great arch and a keyhole |
+| 80 to 85 | The creek in the forest and the melt below the glacier | Smaller, between trees |
+| 86 to 94 | The giants of the glacier | Ice cathedrals 86, 91 and 93, frozen waves 87, 88 and 92, ice lattices 89, 90 and 94. 86 stands above the mouth of the tunnel |
+| 95 to 102 | On the glacier | Ice arches and ice rings |
+| 103 to 115 | Rock on the west side | Gates, keyholes, needle's eyes, a honeycomb |
+| 116 to 121 | East of the forest and by the bay | Four in rock, two in ice |
+| 122 to 124 | The snow field under Fir ridge | A cathedral, a frozen wave and an ice arch, one behind the other |
+
+A frozen wave is open on one side. Fly in under the lip and follow the barrel down the slope. The rings count on the giants' numbers, so new ones go at the end of the list (`field_ice` in `layout.py`).
+
+The land between them is made in `winter.py`: `spine` raises the rock ridges listed as `ribs`, `hills` sets the snow hills in staggered rows and keeps them off the runs, the crevasses and the ways into the ice. The fall of the whole side is `winter_fall`.
+
+### Under the glacier
+
+The mouth is at x −3888, z 265, below arch 86. The names are the ones in `tools/mountain/layout.py`.
+
+- **Throat** (600 m) leads down to the first fork.
+- **West** then **long**, or **east** then **cross**: both ways meet again in the blue hall. East has a side door, **spill**, out through the upper icefall.
+- **Trunk** leads on to the second fork. **Left** comes out through the lower icefall, above arch 92.
+- **Right** goes on to the last fork: **side** is a short way out, **tail** runs a kilometre further to the front of the glacier and the gorge below it.
+
+They are 34 to 60 m wide and 27 to 38 m high. Ice columns stand in the wide places. Round shafts and crevasses let the day in from above. Every tunnel falls with the glacier, steeper than he glides, so keep the nose down. On the straights he passes 300 km/h.
+
+Long crevasses run beside the tunnels at the surface, 45 to 66 m deep, with snow bridges over them. The short ones lie across the glacier, most of them where it breaks over a step.
+
 ## A line that links six
 
 Tuck off the cliff for speed and take 0 and 1 straight ahead. Drift left past the hut to 4, follow the ridge down to 5, come back right for 7, then cross the trail and aim for the Gate. Turn right over the last trees and open the parachute above the village. It takes about two minutes. An automatic pilot flies this line in the tests and for pictures, steering with the same stick a player has, so it is known to be possible. It is tidier than a person will be.
 
 ## Checkpoint runs
 
-`src/checkpoints.js` lists the courses. A ring in a hole measures the opening and hangs in the middle of it, so it follows the rock if a formation moves. A ring in the open is given a place, a height, a heading and a radius.
+`src/checkpoints.js` lists the courses. A ring in a hole measures the opening and hangs in the middle of it, so it follows the rock if a formation moves. A ring in the open is given a place, a height, a heading and a radius, and `true` at the end if it hangs in a tunnel.
 
 | Run | Rings |
 | --- | --- |
 | Ridge line | Arches 0, 1, 4, 5, 7 and 10 |
 | The Narrows | A ring under the rim, then rocks 13, 15, 16, 18, 19 and 20. Ends on the beach |
 | Blue Fork | From the Needles: a ring past the towers, then rocks 34, 36, 37, 38 and 39. Ends on the beach |
+| The blue tunnel | Cathedral 86, seven rings under the ice by way of east, cross, trunk, right and tail, then arch 85. Ends on the snow field |
+| Icefall | A ring between the horns, wave 87, a ring past the comb, lattice 90, a ring in the narrow lane, cathedral 91, wave 92 and cathedral 93. Ends on the snow field |
 | The gorge | Arches 0 and 1, a bend in the stream, bridges 8 and 9, the slot below them and the edge of the fall |
 
 A ring is worth 100 points and up to 50 more for the middle. The landing target adds its own points, and a run without a miss adds 200. A ring he has flown past is lost and the marker moves on. A later ring still counts. `test/checkpoints.test.js` flies every run with the automatic pilot, three of the four without a miss.
