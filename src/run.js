@@ -152,7 +152,11 @@ export class Run {
   }
   // The ground as he meets it: in a tunnel its floor, over one the snow.
   floor(x, z, y = this.y) {
-    return Math.max(0, this.ground(x, z, y))
+    return Math.max(this.sea(x, z), this.ground(x, z, y))
+  }
+  // The level of the fjord, or of the lake he is over.
+  sea(x, z) {
+    return this.world.water?.(x, z) ?? 0
   }
   // What he would stand on there, if his boots are no higher than `feet`.
   under(x, z, feet) {
@@ -336,7 +340,7 @@ export class Run {
     // The drawn snow has little waves in it. The board follows them, he does not.
     b.ripple = (b.ripple ?? 0) + ((b.air || b.rail || !this.ripple ? 0 : this.ripple(this.x, this.z)) - (b.ripple ?? 0)) * (1 - Math.exp(-dt * 38))
     if (what && !['air', 'land', 'rail', 'off'].includes(what)) this.wipeOut(what)
-    else if (this.y - 0.96 < 0.2 && this.world.height(this.x, this.z) < 0.3) this.wipeOut('Into the fjord')
+    else if (this.y - 0.96 < this.sea(this.x, this.z) + 0.2 && this.world.height(this.x, this.z) < this.sea(this.x, this.z) + 0.3) this.wipeOut('Into the water')
   }
   // Hand him over to the rigid bodies, moving and turning as he was.
   wipeOut(reason) {
@@ -576,18 +580,19 @@ export class Run {
         const sink =
           (px * Math.sin(f.yaw) * f.speed - pz * Math.cos(f.yaw) * f.speed - f.vy) /
           Math.hypot(1, slope)
+        const dry = surface > this.sea(this.x, this.z)
         const safe =
           f.chute > 0.95 &&
           !f.stunt &&
           Math.abs(f.bank) < 0.72 &&
           sink < 6.9 &&
           f.speed < 18 &&
-          surface > 0 &&
+          dry &&
           slope < 0.86
-        if (!safe && surface > 0 && this.gentle(slope)) return this.belly()
+        if (!safe && dry && this.gentle(slope)) return this.belly()
         if (safe) return this.touchdown(Math.max(0, sink))
         this.crash(
-          surface <= 0
+          !dry
             ? 'Water landing'
             : slope >= 0.86
               ? 'Hit the mountainside'
@@ -841,7 +846,7 @@ export class Run {
         built = this.deck(x, z, h + 0.01) >= h - 1e-6 || this.deck(this.x, this.z, this.y - 0.95) >= this.y - 0.961
       // Ground may slope, a floor may be a step up or down.
       const reach = built ? 0.43 : 0.0005 + d * 1.1
-      if (y - this.y > reach || h <= 0 || this.blocked(x, y, z)) continue
+      if (y - this.y > reach || h <= this.sea(x, z) || this.blocked(x, y, z)) continue
       if (this.y - y > reach) {
         if (!built || this.y - y > 4 || this.blocked(x, this.y, z)) continue
         // Off the end of a platform.
@@ -892,7 +897,7 @@ export class Run {
       const x = this.x + dx * this.speed * dt,
         z = this.z + dz * this.speed * dt,
         h = this.under(x, z, boots)
-      if (h <= 0 || this.blocked(x, h + 0.5, z)) this.speed = 0
+      if (h <= this.sea(x, z) || this.blocked(x, h + 0.5, z)) this.speed = 0
       else {
         this.x = x
         this.z = z

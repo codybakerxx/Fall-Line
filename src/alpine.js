@@ -339,6 +339,8 @@ function log(b, seed, fine) {
 // From some way off a plant is a few leaves and dabs of colour.
 function dabs(b, seed, colors, n, wide, low, tall, size, leaves = greens) {
   const r = rng(seed)
+  n = Math.round(n * 1.4)
+  size *= 0.8
   for (let i = 0; i < 4; i++) leaf(b, 0.1 * cos(i * TURN), 0, 0.1 * sin(i * TURN), i * TURN, 0.9, low * 1.1 + 0.08, 0.03 + 0.25 * low * wide, leaves[2], leaves[i % leaves.length], { bend: 1, steps: 1, fat: 0.5 })
   for (let i = 0; i < n; i++) {
     const a = i * TURN,
@@ -349,6 +351,42 @@ function dabs(b, seed, colors, n, wide, low, tall, size, leaves = greens) {
     b.face([[1, 0], [0, 1], [-1, 0], [0, -1]].map(([p, q]) => at.map((m, j) => m + (u[j] * p + v[j] * q) * s + f[j] * 0)), colors[i % colors.length], CLOTH)
   }
 }
+// A cobble or a plate of talus, one of a few that lie together.
+function stones(b, seed, colors, n, wide, flat, fine) {
+  const r = rng(seed),
+    sides = fine ? 7 : 5
+  for (let i = 0; i < n; i++) {
+    const a = i * TURN + r(),
+      k = wide * sqrt((i + 0.2) / n),
+      s = (0.075 + 0.16 * r() * r()) * (i ? 1 : 1.5),
+      x = cos(a) * k,
+      z = sin(a) * k,
+      turn = r() * 6.28,
+      lean = [(r() - 0.5) * 0.5, (r() - 0.5) * 0.5],
+      long = 1 + 0.8 * r(),
+      h = s * flat * (0.7 + 0.5 * r()),
+      c = colors[floor(r() * colors.length)],
+      ring = (scale, y) =>
+        Array.from({ length: sides }, (_, q) => {
+          const t = (q / sides) * 2 * PI,
+            m = s * scale * (0.82 + 0.3 * sin(t * 2.3 + seed + i * 1.7)),
+            u = cos(t) * m * long,
+            v = sin(t) * m
+          return [x + u * cos(turn) - v * sin(turn), y + (u * lean[0] + v * lean[1]) * 0.6, z + u * sin(turn) + v * cos(turn)]
+        }),
+      low = ring(1, -0.05),
+      mid = ring(1.03, h * 0.45),
+      top = ring(0.72, h)
+    for (let q = 0; q < sides; q++) {
+      const w = (q + 1) % sides
+      b.face([low[w], low[q], mid[q], mid[w]], mixed(c, [0.05, 0.05, 0.04], 0.45), CLOTH)
+      b.face([mid[w], mid[q], top[q], top[w]], c, CLOTH)
+    }
+    b.face([...top].reverse(), mixed(c, [0.5, 0.47, 0.42], 0.15), CLOTH)
+  }
+  b.n = b.n.map((v) => v * 0.5)
+}
+const greys = [0x8f867a, 0x7d756c, 0xa39785, 0x9a7f68, 0x6d6964].map(hex)
 const both = (f, ...rest) => (b, fine) => f(b, ...rest, fine)
 // The same with a plainest version made of dabs.
 const three = (f, args, ...plain) => (b, fine) => (fine === null ? dabs(b, args[0], plain[0].map(hex), ...plain.slice(1)) : f(b, ...args, fine))
@@ -414,6 +452,16 @@ export const kinds = [
     builds: [both(cushion, 111, hex(0xe0669e), hex(0xf7d7e4)), both(cushion, 112, hex(0x4f7fe0), hex(0xf4e6a0)), both(cushion, 113, hex(0xf1efe6), hex(0xe2c04a))],
   },
   {
+    name: 'cobble', step: 0.95, share: 0.9, reach: [32, 42, 52, 66], size: [0.7, 2.1], clump: 0.35, steep: 1.1, wave: 9, far: 10, banks: true,
+    where: (g, wet, h) => smooth(2.6, 0.4, wet) * (0.55 + 0.45 * g.stones),
+    builds: [141, 142, 143].map((s) => both(stones, s, greys, 5, 0.42, 0.95)),
+  },
+  {
+    name: 'talus', step: 1.25, share: 0.7, reach: [34, 44, 54, 68], size: [0.8, 2.6], clump: 0.5, steep: 1.1, wave: 15, far: 11,
+    where: (g, wet, h) => max(g.stones, 0.16 * g.meadow * smooth(2900, 3500, h)),
+    builds: [151, 152, 153].map((s) => both(stones, s, greys, 4, 0.5, 0.6)),
+  },
+  {
     name: 'understory', flat: true, step: 1.1, share: 0.75, reach: [26, 32, 40, 52], size: [0.8, 1.7], clump: 0.6, steep: 1.0, wave: 21, far: 7,
     where: (g) => g.woods,
     builds: [121, 122].map((s) => both(understory, s)),
@@ -442,10 +490,10 @@ export function planted(kind, k, i, j, world, river, ground) {
     luck = r()
   if (luck > kind.share * 1.6 || z < 800 || highland(x, z) < 0.75) return null
   const v = ground(x, z)
-  if (v < 0.04) return null
+  if (v < 0.04 && !kind.banks) return null
   const g = groundOf(v + (r() - 0.5) * 0.03),
     wet = river.near(x, z)
-  if (wet < 0.25) return null
+  if (wet < (kind.banks ? -9 : 0.25)) return null
   const y = world.height(x, z),
     likes = kind.share * kind.where(g, wet, y)
   if (luck > likes) return null
@@ -473,7 +521,8 @@ export function addAlpine(scene, world, maps, shadows, { creeks, walks }) {
   const cover = maps.cover.probe,
     ground = (x, z) => cover((x - X0) / SPAN, (z - Z0) / DEEP),
     river = riverside(dense(creeks, 2.5), 40, true),
-    paths = riverside(dense(Object.values(walks), 1.2), 12)
+    // The road is wider than a footpath.
+    paths = riverside(dense(Object.entries(walks).map(([k, p]) => p.map(([x, z]) => [x, z, k === 'road' ? 2.6 : 0])), 1.2), 12, true)
   const { update, around } = sow(scene, world, maps, shadows, {
     kinds,
     planted(kind, k, i, j) {

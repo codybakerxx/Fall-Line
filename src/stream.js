@@ -121,11 +121,10 @@ export function addStream(scene, world, courses, tint = [0.012, 0.044, 0.042], b
         float rough=smoothstep(.05,.40,steep+(c-.5)*.45);
         float foam=smoothstep(.92-.50*rough,1.10-.34*rough,a*.55+b*.40+k*.30)*smoothstep(.02,.4,rough);
         #ifdef BROOK
-        // Every few paces it drops over a sill of stones: a dark glide, a white edge, a froth that thins out.
-        float along=t*.33+u*.10*sin(S.y*.7)+2.2*texture2D(drift,vec2(S.y/37.,.3)).r,step_=fract((S.y*.55+1.7*texture2D(drift,vec2(u/6.,S.y/9.)).b)),sill=smoothstep(.0,.10,step_)*(1.-smoothstep(.12,.75,step_));
-        float lace=texture2D(drift,vec2(u/1.9,t*.31)).a*.5+texture2D(drift,vec2(u/.71+.2,t*.83)).b*.3+texture2D(drift,vec2(u*2.3,t*1.9)).a*.25;
-        float quick=smoothstep(.03,.34,steep);
-        foam=smoothstep(.80-.50*quick*(.35+.65*sill),1.02-.44*quick,lace+.22*sill)*smoothstep(.015,.10,steep);
+        // It tumbles from stone to stone: dark glides, and froth in tatters where it breaks.
+        float lace=texture2D(drift,vec2(u/2.3,t*1.5)).a*.45+texture2D(drift,vec2(u/.83+.2,t*3.7)).b*.32+texture2D(drift,vec2(u*2.1,t*7.3)).a*.27,sill=texture2D(drift,vec2(S.y/19.+u/31.,.37)).g;
+        float quick=smoothstep(.02,.36,steep)*smoothstep(.30,.62,sill+.25*steep),low=.70-.23*quick-.22*smoothstep(.45,.95,steep);
+        foam=smoothstep(low,low+.26,lace)*smoothstep(.01,.08,steep);
         #endif
         // Falling water: ropes that stretch, tear into clumps and drift apart.
         float rope=texture2D(drift,vec2(u*.42+.17,t*.10)).a,strand=texture2D(drift,vec2(u*1.35,t*.21+.4)).b,clump=texture2D(drift,vec2(u*.25+.6,t*.62)).g,spit=texture2D(drift,vec2(u*2.9,t*1.3)).a;
@@ -150,7 +149,9 @@ export function addStream(scene, world, courses, tint = [0.012, 0.044, 0.042], b
         float clear=mix(.38,.80,1.-smoothstep(.2,.85,abs(S.x)));
         #ifdef BROOK
         // Stones on its bed show through, and the banks darken what it mirrors.
-        float bed_=texture2D(drift,P.xz/1.3).a*.6+texture2D(drift,P.xz/3.9).b*.5;
+        float bed_=texture2D(drift,P.xz/1.3).a*.6+texture2D(drift,P.xz/3.9).b*.5,spark=texture2D(drift,vec2(u*3.7+.6,t*11.)).a,streak=texture2D(drift,vec2(u/1.35+.1,t*.37)).a*.6+texture2D(drift,vec2(u/3.9+.5,t*.9)).b*.4;
+        // In white water there are ropes and shadows between them.
+        white*=(.30+1.35*smoothstep(.28,.72,streak))*(.7+.6*spark);foam*=mix(1.,.55+.55*smoothstep(.35,.6,streak),smoothstep(.3,.8,steep));
         col=mix(body*(.5+1.2*bed_)+mirror*min(F,.42)*.55*mix(.4,1.,site.y),white,foam);clear=mix(.30,.62,1.-smoothstep(.1,.8,abs(S.x)))*mix(1.,.75,bed_);
         col+=sunColor*sunny*pow(max(dot(m,normalize(v+sunDir)),0.),160.)*1.6*(1.-foam)*(1.-fall);
         #endif

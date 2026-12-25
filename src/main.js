@@ -10,6 +10,7 @@ import { playback } from './player.js'
 import { pilotShadow } from './shadow.js'
 import * as T from 'three'
 import { addAlpine } from './alpine.js'
+import { addBackcountry } from './backcountry.js'
 import { addDesert } from './desert.js'
 import { lakesOf, thinAir, waterLevels } from './highland.js'
 import { MountainMap } from './map.js'
@@ -536,7 +537,7 @@ function closeReplay() {
     pilot.root.getObjectByName('Container').scale.z = 1 - 0.42 * run.f.chute
     mist.visible = impact.water
     if (tape.splash) {
-      mist.position.set(tape.splash.x, 0.035, tape.splash.z)
+      mist.position.set(tape.splash.x, tape.splash.y + 0.035, tape.splash.z)
       mist.userData.start = tape.splash.t - tape.contact
     }
   } else mist.visible = false
@@ -1225,7 +1226,7 @@ function observeImpact(dt) {
   // Hold at the waterline as the pilot submerges. Looking below an opaque
   // surface would send the ground avoidance camera straight up.
   const point = target.copy(impact.center)
-  if (impact.water) point.y = Math.max(0.28, point.y)
+  if (impact.water) point.y = Math.max(impact.sea + 0.28, point.y)
   const u = smooth(0, 0.55, impact.age)
   // Hold it wherever he drags it. Nothing pulls it back while he watches.
   look.update(dt, true)
@@ -1364,7 +1365,7 @@ function tick(dt) {
     if (impact.splash) {
       mist.visible = true
       mist.userData.start = tape.splash.t - tape.contact
-      mist.position.set(tape.splash.x, 0.035, tape.splash.z)
+      mist.position.set(tape.splash.x, tape.splash.y + 0.035, tape.splash.z)
       sound.event('splash')
     } else if (impact.sound > 1.05 && impact.time > thudAt) {
       sound.event('impact', Math.min(1.4, 0.23 + impact.sound * 0.15))
@@ -2184,7 +2185,7 @@ function showReplay(dt) {
   if (!frame) return
   mist.visible = !!tape.splash && frame.t >= tape.splash.t
   if (mist.visible) {
-    mist.position.set(tape.splash.x, 0.035, tape.splash.z)
+    mist.position.set(tape.splash.x, tape.splash.y + 0.035, tape.splash.z)
     animateSplash(frame.t - tape.splash.t)
   }
   drawWorld(pilot.root.position, frame.clock, frame.speed)
@@ -2240,7 +2241,7 @@ function loop(now) {
       snow: frostland(run.x, run.z),
       board: run.mode === 'board' ? { speed: run.b.air ? 0 : run.speed, scrape: run.b.scrape, loose: run.b.deep, rail: !!run.b.rail } : null,
       ...hearWater?.(run.x, run.y, run.z),
-      underwater: !!impact && impact.center.y < 0,
+      underwater: !!impact && impact.center.y < impact.sea,
     })
     if (buried > 0.4 && Math.random() < dt * 0.8) sound.event('drip')
     // Logs crackle as often as he is close to them.
@@ -2549,6 +2550,7 @@ async function start() {
   sights.push(addTurf(scene, world, maps, shadows))
   sights.push(addDesert(scene, world, maps, shadows, red.flat()))
   sights.push(addAlpine(scene, world, maps, shadows, resort.places.high))
+  sights.push(addBackcountry(scene, world, maps, shadows, resort))
   await next()
   sights.push(await addForest(scene, world, maps, shadows, read))
   await next()

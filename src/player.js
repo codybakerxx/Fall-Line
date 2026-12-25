@@ -106,7 +106,7 @@ export function playback(tape, sound, onClose) {
     dirty = false
     const s = tape.sample(time)
     tape.show(pilot, s)
-    frameReplay(camera, s, view, rot, elev, floor, rockContact)
+    frameReplay(camera, s, view, rot, elev, floor, rockContact, tape.splash?.y)
     const crossed = (moment) => moment != null && prev < moment && time >= moment
     if (crossed(tape.deploy)) sound.event('deploy')
     if (crossed(tape.contact) && !tape.splash) sound.event('impact')
@@ -114,7 +114,7 @@ export function playback(tape, sound, onClose) {
     sound.update(s.speed, 0, playing, dt, {
       ...s,
       near: aboveLedges(s.x, s.y, s.z),
-      underwater: s.y < 0,
+      underwater: s.y < (tape.splash?.y ?? 0),
     })
     $('replayTitle').textContent =
       'Replay · ' +

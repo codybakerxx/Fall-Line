@@ -38,7 +38,7 @@ export function addWater(scene, world, maps, sky, lakes) {
       vec3 l=siteLight(q.xz);
       vec2 e=vec2(14.,0.);
       vec3 n=normalize(vec3(groundAt(q.xz-e.xy,false)-groundAt(q.xz+e.xy,false),28.,groundAt(q.xz-e.yx,false)-groundAt(q.xz+e.yx,false)));
-      g=mix(g,vec3(.040,.054,.026),smoothstep(.3,.8,l.z));
+      g=mix(g,vec3(.040,.054,.026),smoothstep(.12,.5,l.z));
       return g*(sunColor*max(dot(n,sunDir),0.)*l.x*cloudShade(q)+skyColor*l.y*(.5+.5*n.y));
     }
     void main(){

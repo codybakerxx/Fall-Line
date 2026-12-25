@@ -485,7 +485,13 @@ vec2 runSlope(vec2 p){vec2 g=vec2(runAt(p+vec2(2.,0.))-runAt(p-vec2(2.,0.)),runA
           g*=mix(vec3(1.),vec3(.76,.70,.62),smoothstep(-.05,.35,dust+cup*.5)*.7);
           float deep=1.-.9*high;
           // Sun cups: shallow bowls with sharp rims, a pace across.
-          if(high>.01){float near_=1.-smoothstep(40.,190.,dist),u=texture2D(drift,P.xz/15.).a,w=texture2D(drift,q/12.7+.3).b,rim=1.-abs(u-w)*5.;g*=1.+high*near_*.20*(smoothstep(.2,1.,rim)-.45);}
+          if(high>.01){
+            // It lies in soft waves, thaws in runnels straight down, and is grey with the dust of a summer.
+            vec2 down=normalize(s+1e-4),k=vec2(dot(P.xz,vec2(-down.y,down.x)),dot(P.xz,down)),e=P.xz+26.*texture2D(drift,P.xz/310.).rg;
+            float t=high*(1.-smoothstep(500.,1500.,dist)),run_=texture2D(drift,vec2(k.x/9.,k.y/140.)).a-.5;
+            vec2 wave=vec2(.8,.6)*cos(dot(e,vec2(.8,.6))/3.1)*.05+vec2(-.45,.89)*cos(dot(e,vec2(-.45,.89))/4.7+1.)*.06+vec2(.97,-.24)*cos(dot(e,vec2(.97,-.24))/7.9+2.)*.06;
+            n=normalize(n+vec3(wave.x,0.,wave.y)*t);g*=1.-t*(.20*smoothstep(-.05,.22,run_)*smoothstep(.12,.4,length(s))+.05);g*=mix(vec3(1.),vec3(.80,.73,.65),t*.75*smoothstep(.52,.70,texture2D(drift,P.xz/137.+.2).b+.25*run_));
+            float near_=1.-smoothstep(40.,190.,dist),u=texture2D(drift,P.xz/15.).a,w=texture2D(drift,q/12.7+.3).b,rim=1.-abs(u-w)*5.;g*=1.+high*near_*.20*(smoothstep(.2,1.,rim)-.45);}
           if(white>.01){
             // Fresh and soft: long wind-blown shapes instead of old summer dimples.
             float blown=texture2D(drift,mat2(.94,.34,-.34,.94)*P.xz*vec2(1.,.21)/57.).a-.5;g=mix(g,vec3(1.+.16*cup+.17*ridge+.26*blown)*mix(vec3(1.),vec3(.93,.97,1.03),smoothstep(0.,-.2,blown)),white);deep=mix(1.,.62,white);
@@ -528,19 +534,24 @@ vec2 runSlope(vec2 p){vec2 g=vec2(runAt(p+vec2(2.,0.))-runAt(p-vec2(2.,0.)),runA
         vec3 dry=vec3(1.20,1.02,.80),lush=vec3(.78,.94,.78);
         base*=mix(vec3(1.),mix(lush,dry,smoothstep(-.25,.25,a+h*.8+b*.4))*(1.+.42*b+.26*a),open*.85*(1.-red*(1.-turf))*(1.-white));base*=1.+red*(1.-turf)*(.20*b+.16*a);
         base=mix(base,vec3(dot(base,vec3(.3,.59,.11))),turf*.14);
-        if(high>.01&&mask.a>.54&&dist<1800.){
+        if(high>.01&&mask.a>.54&&dist<1500.){
           // Flowers past the last real one: drifts of colour, and in them single dots for as long as they can be told apart.
           float bed=clamp((mask.a-.55)/.20,0.,1.)*turf*high*smoothstep(14.,48.,dist)*(1.-smoothstep(1000.,1800.,dist)),apart=1.-smoothstep(60.,260.,dist);
           vec4 k=texture2D(drift,P.xz/137.),j=texture2D(drift,P.zx/71.+.4);
           float gold=smoothstep(.50,.66,k.g*.6+j.b*.4),lilac=smoothstep(.52,.68,k.b*.6+j.g*.4),rose=smoothstep(.56,.70,k.a*.4+j.r*.6),pale_=smoothstep(.48,.66,j.a*.5+k.r*.5);
-          float q=texture2D(drift,P.xz/3.7).a,u=texture2D(drift,P.zx/4.9+.3).a,o=texture2D(drift,mat2(.8,.6,-.6,.8)*P.xz/4.1+.6).a,w_=texture2D(drift,P.xz/3.1+.7).a;
-          #define DAB(n,many) mix(.16*many,smoothstep(.80-.16*many,.90-.16*many,n)*many,apart)
-          base=mix(base,vec3(.66,.63,.55),bed*.75*DAB(w_,pale_));
-          base=mix(base,vec3(.33,.32,.66),bed*.80*DAB(u,lilac));
-          base=mix(base,vec3(.80,.47,.04),bed*.85*DAB(q,gold));
-          base=mix(base,vec3(.62,.07,.16),bed*.80*DAB(o,rose));
+          // Every square foot has a flower head or none, and farther out every square yard a clump.
+          vec4 many=vec4(gold,lilac,rose,pale_)*vec4(1.,.9,.85,.8);float all_=dot(many,vec4(1.));
+          vec3 hue=(vec3(.80,.47,.04)*many.x+vec3(.33,.32,.66)*many.y+vec3(.62,.07,.16)*many.z+vec3(.66,.63,.55)*many.w)/max(all_,.01);
+          for(int l=0;l<2;l++){
+            float wide=l==0?.31:.86,seen=l==0?1.-smoothstep(40.,130.,dist):.5*smoothstep(50.,120.,dist)*(1.-smoothstep(130.,260.,dist));if(seen<.01||all_<.01)continue;
+            vec2 q=P.xz/wide,i=floor(q);vec4 r=fract(sin(vec4(dot(i,vec2(127.1,311.7)),dot(i,vec2(269.5,183.3)),dot(i,vec2(419.2,371.9)),dot(i,vec2(74.7,248.1))))*43758.5453);
+            float e=fwidth(q.x)+fwidth(q.y),size=.10+.09*fract(r.z*91.),head=(1.-smoothstep(size,size+.05+e*.6,length(fract(q)-.5-(r.xy-.5)*.62)))*step(r.z,min(.36,all_*.30))*(.5+.6*fract(r.z*37.));
+            float k=r.w*all_;vec3 c=k<many.x?vec3(.80,.47,.04):k<many.x+many.y?vec3(.33,.32,.66):k<many.x+many.y+many.z?vec3(.62,.07,.16):vec3(.66,.63,.55);
+            base=mix(base,c,bed*seen*head*.9);
+          }
+          base=mix(base,hue,bed*min(all_,1.)*.17*(1.-apart*.7));
         }
-        base=mix(base,min(base,mix(vec3(.60,.63,.68),vec3(.53,.57,.63),white)),snow);
+        base=mix(base,min(base,mix(mix(vec3(.60,.63,.68),vec3(.50,.53,.58),high),vec3(.53,.57,.63),white)),snow);
         base=mix(base,vec3(dot(base,vec3(.33)))*vec3(.98,1.,1.03),scree*white*.85);
         base=mix(base,base*vec3(.80,.90,1.),blue*.5);
         float hang=smoothstep(.34,.52,length(s))*(1.-smoothstep(.80,1.0,length(s)));

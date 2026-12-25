@@ -283,6 +283,11 @@ SHIELD = [(-900, 3500, 3830, 60), (-850, 3640, 4010, 330), (-815, 3800, 4130, 56
 # Lakes: x, z, level, half length along x and z, depth, turn. Round pads: x, z, radius, blend.
 LAKES = dict(sapphire=(-40, 2795, 3560, 112, 142, 26, .2), spruce=(-78, 4322, 2740, 78, 118, 11, .1), mirror=(-62, 7200, 1494, 172, 262, 13, -.12), columbine=(985, 3390, 3513, 66, 88, 12, .5), silver=(-1120, 2880, 3632, 48, 62, 8, .6), shield=(-1400, 4460, 3246, 58, 72, 9, .5),
     pond1=(150, 6975, 1498, 34, 26, 2.2, .3), pond2=(205, 7035, 1497, 26, 32, 2., .9), pond3=(255, 7080, 1496.4, 30, 22, 1.8, .2), pond4=(-60, 3560, 3166, 22, 30, 2.4, .7), pond5=(95, 3640, 3128, 17, 24, 2., .2))
+LOT = (177, 7999, 15)                                         # where they park: x, z, radius
+# Where no tree stands: round the tents, the old mill and the view of it, the mine.
+CLEAR = [(177, 7999, 42), (-130, 4440, 13), (893, 3412, 12), (-150, 6846, 13), (-158, 6875, 17), (-172, 6900, 19), (-190, 6930, 18), (-1240, 2812, 40)]
+PADS = [(-1249, 2838, 12), (-130, 4440, 7), (893, 3412, 7)]          # level ground: before the tunnel, and for the tents
+TAILINGS = [(-1218, 2782, 3716), (-1196, 2768, 3714)]        # the crest of the heap below the mine, with its height
 MEADOW = (120, 7815, 95)                                      # the landing field: x, z, radius
 # Footpaths by their stations. highland.py looks for the way between them that a walker would take.
 paths_high = dict(
@@ -290,4 +295,5 @@ paths_high = dict(
     silver=[(110, 3820), (-250, 3680), (-560, 3480), (-900, 3130), (-1150, 2960), (-1250, 3260), (-1330, 3620), (-1010, 3905)],
     columbine=[(70, 4300), (330, 4170), (560, 3800), (840, 3560), (1060, 3240), (1230, 2960), (1060, 3060)],
     aspen=[(190, 7200), (420, 6980), (700, 6700), (930, 6480), (700, 6080), (180, 5700)],
+    road=[(168, 8001), (205, 8062), (238, 8190), (262, 8330), (285, 8452)],          # a gravel road for cars, up to the trailhead
     shield=[(60, 5050), (-420, 5010), (-760, 4900), (-1120, 4640), (-1380, 4540)])

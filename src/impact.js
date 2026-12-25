@@ -184,6 +184,7 @@ export class Impact {
     this.sound = 0
     this.splash = false
     this.water = false
+    this.sea = run.sea?.(run.x, run.z) ?? 0
     this.finished = false
     const f = run.f
     const origin = (this.origin = new V(run.x, run.contactY ?? run.y, run.z))
@@ -313,7 +314,7 @@ export class Impact {
       const { body, mass } = part
       limitJoint(part)
       const com = body.worldCom()
-      const immersed = clamp(0.48 - (com.y + this.origin.y) / 0.29)
+      const immersed = clamp(0.48 - (com.y + this.origin.y - this.sea) / 0.29)
       if (immersed > 0) {
         this.splash = !this.water || this.splash
         this.water = true
