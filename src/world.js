@@ -196,6 +196,10 @@ export async function openWorld(read, quality = 2) {
     const inner = cubic(near, CELLS, (x - X0) / cell - 0.5, (z - Z0) / cell - 0.5) + hummock(x, z)
     return mix(outer, inner, smooth(0, 80, rim))
   }
+  // The same without the hummocks: what a board and bent knees make of it.
+  function base(x, z) {
+    return top(x, z) - (inside(x, z) ? hummock(x, z) * smooth(0, 80, SPAN / 2 - Math.max(Math.abs(x - X0 - SPAN / 2), Math.abs(z - Z0 - SPAN / 2))) : 0)
+  }
   // The ground under anybody who is at height y. Beneath the roof of a tunnel
   // that is the floor of the tunnel, above it the snow on top.
   function surface(x, z, y = Infinity) {
@@ -213,5 +217,5 @@ export async function openWorld(read, quality = 2) {
     const d = hollows.depth(x, z)
     return y < t - d - 1 || (d > 0 && y > t - d + hollows.room(x, z))
   }
-  return { near, far, height, top, surface, buried, hollows, onIce: hollows.sheet, inside, starts, quality, low: quality < 2, shade: () => 1 }
+  return { near, far, height, top, base, surface, buried, hollows, onIce: hollows.sheet, inside, starts, quality, low: quality < 2, shade: () => 1 }
 }

@@ -1,0 +1,194 @@
+import * as T from 'three'
+import { uniforms as air, glsl as airGLSL } from './air.js'
+
+// What riders leave in the snow, and what they throw up out of it.
+//
+// A track is a ribbon laid over the ground that only makes it lighter or
+// darker: across its width it knows how deep the groove is and how high the
+// snow is piled beside it, and lights that slope with the sun. So it sits in
+// whatever snow is under it, groomed or deep.
+const { hypot, max } = Math
+const ACROSS = [-1, 1]
+
+function ribbonMaterial() {
+  return new T.ShaderMaterial({
+    uniforms: { ...air },
+    transparent: true,
+    depthWrite: false,
+    blending: T.CustomBlending,
+    // Twice the product: a half leaves the snow as it is.
+    blendSrc: T.DstColorFactor,
+    blendDst: T.SrcColorFactor,
+    blendEquation: T.AddEquation,
+    blendSrcAlpha: T.ZeroFactor,
+    blendDstAlpha: T.OneFactor,
+    vertexShader: `
+      attribute vec3 lie;attribute vec4 mark;varying vec3 P,N;varying vec4 m;varying float far;
+      void main(){
+        P=position;N=lie;m=mark;far=distance(P,cameraPosition);
+        // Towards the eye by a little, so that coarser ground far off cannot hide it.
+        vec3 p=P+normalize(cameraPosition-P)*min(far*.5,.05+far*.012);
+        gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
+      }`,
+    // mark: across (-1 to 1), metres along, how deep (0 to 1), 0 a board or 1 a pair of skis.
+    fragmentShader: `
+      varying vec3 P,N;varying vec4 m;varying float far;${airGLSL}
+      float groove(float c){float a=abs(c);return -smoothstep(.62,.34,a)+.42*smoothstep(.36,.62,a)*smoothstep(1.,.66,a);}
+      float pair(float c){float a=abs(abs(c)-.45)/.45;return -.8*smoothstep(.6,.3,a)+.25*smoothstep(.3,.6,a)*smoothstep(1.,.62,a);}
+      float shape(float c,float k){return k>.5?pair(c):groove(c);}
+      void main(){
+        float fade=1.-smoothstep(260.,520.,far);if(fade*m.z<.01)discard;
+        vec3 n=normalize(N),side;
+        // Which way across is, from the ribbon itself.
+        vec3 px=dFdx(P),py=dFdy(P);float cx=dFdx(m.x),cy=dFdy(m.x);vec3 a=px*cx+py*cy;side=normalize(a-n*dot(a,n)+1e-6);
+        float rough=(texture2D(drift,P.xz*1.7).a-.5)*.5+(texture2D(drift,P.xz*.43).g-.5)*.5,c=m.x+rough*.16*m.z,e=.05+fwidth(m.x)*.6;
+        float tilt=(shape(c+e,m.w)-shape(c-e,m.w))/(2.*e),deep=m.z;
+        float loose=clamp(rough*1.6+.5,0.,1.);
+        vec3 s=siteLight(P.xz);
+        vec3 d=normalize(n-side*tilt*deep*1.15);
+        float flatly=max(dot(n,sunDir),.06),now=max(dot(d,sunDir),0.);
+        float bottom=max(0.,-shape(c,m.w));
+        float lit=mix(1.,mix(.40,1.,clamp(now/flatly,0.,1.35)),s.x*(.35+.65*deep));
+        lit*=1.-.24*bottom*deep;lit*=1.+(loose-.5)*.22*deep*smoothstep(1.,.7,abs(m.x));
+        lit=mix(1.,lit,fade*smoothstep(1.,.86,abs(m.x))*min(1.,deep*3.));
+        // Shade in the snow is blue.
+        vec3 k=mix(vec3(lit),pow(vec3(max(lit,.02)),vec3(1.16,1.04,.88)),step(lit,1.));
+        gl_FragColor=vec4(clamp(k*.5,0.,1.),1.);
+      }`,
+  })
+}
+const CROSS = ACROSS.length
+
+// A growing track for whoever is alive, or a finished one laid at once.
+export class Track {
+  constructor(size, material) {
+    this.size = size
+    this.n = 0
+    this.total = 0
+    const g = (this.geometry = new T.BufferGeometry())
+    this.at = new T.BufferAttribute(new Float32Array(size * CROSS * 3), 3)
+    this.lie = new T.BufferAttribute(new Float32Array(size * CROSS * 3), 3)
+    this.mark = new T.BufferAttribute(new Float32Array(size * CROSS * 4), 4)
+    for (const a of [this.at, this.lie, this.mark]) a.setUsage(T.DynamicDrawUsage)
+    g.setAttribute('position', this.at)
+    g.setAttribute('lie', this.lie)
+    g.setAttribute('mark', this.mark)
+    const index = []
+    for (let i = 0; i < size; i++) {
+      const j = (i + 1) % size,
+        a = i * CROSS,
+        b = j * CROSS
+      index.push(a, b, a + 1, a + 1, b, b + 1)
+    }
+    g.setIndex(size * CROSS > 65535 ? new T.Uint32BufferAttribute(index, 1) : new T.Uint16BufferAttribute(index, 1))
+    this.mesh = new T.Mesh(g, material)
+    this.mesh.frustumCulled = false
+    this.mesh.renderOrder = 2
+    this.last = null
+    this.run = 0
+  }
+  // Another cross-section: where, which way on, how wide, how deep. A depth of
+  // nothing leaves a gap.
+  add(x, y, z, dx, dz, nx, ny, nz, wide, deep, kind = 0) {
+    const i = this.n
+    if (this.last) this.run += hypot(x - this.last[0], z - this.last[2])
+    this.last = [x, y, z]
+    // Across, in the plane of the snow.
+    let sx = -dz * ny,
+      sy = dz * nx - dx * nz,
+      sz = dx * ny
+    const l = hypot(sx, sy, sz) || 1
+    ACROSS.forEach((c, k) => {
+      const v = i * CROSS + k,
+        w = (c * wide) / 2 / l
+      this.at.setXYZ(v, x + sx * w, y + sy * w + 0.012, z + sz * w)
+      this.lie.setXYZ(v, nx, ny, nz)
+      this.mark.setXYZW(v, c, this.run, deep, kind)
+    })
+    // The piece from the newest back to the oldest must not be drawn.
+    const j = (i + 1) % this.size
+    if (this.total >= this.size - 1) for (let k = 0; k < CROSS; k++) this.mark.setZ(j * CROSS + k, 0)
+    this.n = j
+    this.total++
+    this.dirty = true
+  }
+  flush() {
+    if (!this.dirty) return
+    for (const a of [this.at, this.lie, this.mark]) a.needsUpdate = true
+    // Only as far as it has got.
+    this.geometry.setDrawRange(0, this.total >= this.size ? this.size * 6 : max(0, this.total - 1) * 6)
+    this.dirty = false
+  }
+  clear() {
+    this.n = this.total = this.run = 0
+    this.last = null
+    this.mark.array.fill(0)
+    this.dirty = true
+    this.flush()
+  }
+}
+
+// Powder in the air. Every grain knows when and where it was thrown and how
+// fast; the rest happens on the graphics card.
+export function spray(count) {
+  const g = new T.BufferGeometry(),
+    at = new T.BufferAttribute(new Float32Array(count * 4), 4),
+    go = new T.BufferAttribute(new Float32Array(count * 4), 4)
+  at.setUsage(T.DynamicDrawUsage)
+  go.setUsage(T.DynamicDrawUsage)
+  for (let i = 0; i < count; i++) at.array[i * 4 + 3] = -99
+  g.setAttribute('position', new T.BufferAttribute(new Float32Array(count * 3), 3))
+  g.setAttribute('at', at)
+  g.setAttribute('go', go)
+  const uniforms = { ...air, now: { value: 0 }, tall: { value: 1 } }
+  const mesh = new T.Points(
+    g,
+    new T.ShaderMaterial({
+      uniforms,
+      transparent: true,
+      depthWrite: false,
+      vertexShader: `attribute vec4 at,go;uniform float now,tall;varying float see,grain;varying vec3 P;
+        void main(){
+          float t=now-at.w,big=go.w,life=.55+1.1*big;if(t<0.||t>life){gl_Position=vec4(2.,2.,2.,1.);gl_PointSize=0.;return;}
+          float u=t/life,drag=2.6-1.2*big;
+          vec3 p=at.xyz+go.xyz*(1.-exp(-drag*t))/drag;p.y-=mix(3.4,1.1,big)*t*t;p.xz+=vec2(.8,.35)*t*t*big;
+          P=p;vec4 v=viewMatrix*vec4(p,1.);float d=length(v.xyz);
+          gl_Position=projectionMatrix*v;float size=mix(.05,.62,big*big)*(.45+1.9*u*big+.35);
+          float px=size*projectionMatrix[1][1]*tall*.5/max(d,.3);gl_PointSize=clamp(px,1.,tall*.22);
+          see=smoothstep(0.,.06,u)*pow(1.-u,1.3)*mix(.85,.34,big)*min(1.,px)*smoothstep(.4,1.6,d);grain=big;
+        }`,
+      fragmentShader: `varying float see,grain;varying vec3 P;${airGLSL}
+        void main(){vec2 q=gl_PointCoord*2.-1.;float r=length(q);if(r>1.)discard;
+          float n=texture2D(drift,q*.12+P.xz*.07).a*.6+texture2D(drift,q*.31-P.xz*.05).b*.5;
+          float a=see*mix(1.-smoothstep(.5,1.,r),1.-smoothstep(.0,1.,r+(n-.55)*.9),grain);if(a<.01)discard;
+          vec3 s=siteLight(P.xz),c=vec3(.80,.84,.90)*(skyColor*.95+sunColor*.46*s.x*cloudShade(P));
+          gl_FragColor=vec4(haze(c,P,cameraPosition),a);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+        }`,
+    }),
+  )
+  mesh.frustumCulled = false
+  mesh.renderOrder = 7
+  mesh.onBeforeRender = (renderer) => {
+    const target = renderer.getRenderTarget()
+    uniforms.tall.value = target ? target.height : renderer.domElement.height
+  }
+  let next = 0,
+    dirty = false
+  return {
+    mesh,
+    puff(time, x, y, z, vx, vy, vz, big) {
+      at.setXYZW(next, x, y, z, time)
+      go.setXYZW(next, vx, vy, vz, big)
+      next = (next + 1) % count
+      dirty = true
+    },
+    update(time) {
+      uniforms.now.value = time
+      if (dirty) at.needsUpdate = go.needsUpdate = true
+      dirty = false
+    },
+  }
+}
+export { ribbonMaterial }

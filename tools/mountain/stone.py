@@ -387,7 +387,7 @@ def pack():
     def open_(x, z, r):
         """Is there room here, off the runs and out of the line through any arch?"""
         if abs(cell_(off, x, z)) < 17 + r or np.hypot(x + 3420, z + 4340) < 150 + r or ground(x, z) < 6 or not snow(x, z, r) or any(np.hypot(x - a, z - b) < 30 + r for a, b, _ in cabins): return False
-        if abs(x - CHAIR[0][0]) < 16 + r and CHAIR[0][1] - 40 < z < CHAIR[1][1] + 40: return False
+        if any(abs(x - np.interp(z, (a[1], b[1]), (a[0], b[0]))) < 14 + r and a[1] - 40 < z < b[1] + 40 for a, b in lifts) or any(abs(x - a) < p + r and abs(z - b) < q + r for a, b, p, q in yards): return False
         for q in out[home:]:
             if np.hypot(x - q[1], z - q[3]) < half_w[q[0]] * q[5] * .8 + r + 2: return False
         for a, b, yaw, sc, x0 in way:
