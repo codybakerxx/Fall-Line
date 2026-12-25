@@ -217,6 +217,15 @@ vec3 highRock(vec3 p,vec3 n){
     vec3 m=vec3(.290,.274,.250)*(1.+.35*blot+.30*spot);
     m=mix(m,vec3(.345,.285,.215),.6*smoothstep(.02,.24,b+.6*blot));
     m=mix(m,vec3(.245,.250,.130),.55*smoothstep(.10,.28,spot+.5*blot)*(.35+.65*smoothstep(-.2,.5,-n.x)));
+    // It splits in tall plates. Each has its own shade, and dark cracks run between them.
+    vec2 away=vec2(texture2D(drift,p.xz/190.+p.y/900.).b,texture2D(drift,p.xz/83.+p.y/310.).a)-.5;
+    float lean=.10*p.y,s1=(p.x-p.z+lean)/210.+.09*away.x,s2=(p.x+p.z-lean)/260.+.05*away.y;
+    float j1=texture2D(drift,vec2(s1,p.y/1500.+.17)).r,j2=texture2D(drift,vec2(s2,p.y/1800.+.61)).g,j3=texture2D(drift,vec2(s1*1.3+.3,p.y/210.+s2*.8)).b;
+    // Cracks come and go, and here and there one opens into a chimney.
+    float open_=smoothstep(.36,.62,texture2D(drift,(p.xz+p.y*vec2(.45,-.35))/310.).g),gap=.004+.022*open_;
+    float crack=max(max(1.-smoothstep(.2*gap,gap,abs(j1-.5)),1.-smoothstep(.2*gap,.9*gap,abs(j2-.52))),.5*(1.-smoothstep(.1*gap,.6*gap,abs(j3-.5))));
+    crack*=smoothstep(.30,.56,texture2D(drift,(p.xz+p.y*vec2(-.6,.5))/97.).b);
+    m*=1.+.16*smoothstep(-.02,.02,j1-.5)-.13*smoothstep(-.02,.02,j2-.52)+.07*smoothstep(-.02,.02,j3-.5);m*=1.-.46*crack*wall;
     k=mix(k,m,at.y);
   }
   // Meltwater draws dark lines down every wall.
@@ -455,7 +464,7 @@ vec2 runSlope(vec2 p){vec2 g=vec2(runAt(p+vec2(2.,0.))-runAt(p-vec2(2.,0.)),runA
         if(high>.01){c=mix(c,vec3(1.),high*mix(.25,.42,rocksAt(P.xz).y));m=normalize(mix(m,n,high*.2));}
         // A sheer face reads like the rock that src/walls.js hangs on it up close.
         float face=sheer*faceAt(dist)*(here?1.:0.);
-        if(face>.01){vec3 k=flatN;float q;vec3 e=cliffStone(P,flatN,k,dist,q);c=mix(c,e,face);m=normalize(mix(m,k,face));cavity=mix(cavity,q,face);}
+        if(face>.01){vec3 k=flatN;float q;vec3 e=cliffStone(P,flatN,k,dist,q);if(high>.01)e=mix(e,vec3(1.),high*mix(.18,.55,rocksAt(P.xz).y));c=mix(c,e,face);m=normalize(mix(m,k,face));cavity=mix(cavity,q,face);}
         // Seen from above, a photograph smears down a wall. Read the beds there.
         base=mix(base,mix(textureLod(ground,st,3.).rgb*.35+strata(P,flatN)*.65,strata(P,flatN),smoothstep(.75,.5,flatN.y)),rock*smoothstep(.93,.78,flatN.y)*(here?1.:0.));
         tint=mix(tint,c,rock);n=normalize(mix(n,m,rock));
