@@ -49,7 +49,12 @@ export function addWater(scene, world, maps, sky, lakes) {
       float bed=groundAt(P.xz,false)-P.y;
       vec3 v=P-cameraPosition;float L=length(v);v/=L;
       // Far off the drawn land is coarser than the survey. Let depth decide.
+      #ifdef LAKE
+      // The sheet of a lake is lifted in front of the land, so its shore is where the survey says.
+      if(bed>.06)discard;
+      #else
       if(bed>.35+L*.004)discard;
+      #endif
       // Three moving octaves of measured slopes. The blue channel holds the
       // squared slope, which gives the lost detail its variance.
       float t=airTime;vec2 p=P.xz;
