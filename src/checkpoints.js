@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { clamp, fields, smooth, starts } from './world.js'
 import { rings } from './target.js'
+import { holes } from './holes.js'
 
 // Checkpoint runs. A gate hangs in a hole in the rock, named by its number in
 // docs/routes.md, or in the open: [x, z, metres above ground, heading, radius,
@@ -27,23 +28,21 @@ export const courses = [
     ],
   },
   {
-    name: 'Red Rim',
-    note: 'Down the canyon, over the bridge and the falls',
+    name: 'The Narrows',
+    note: 'Off Red Rim, down the main canyon, through six rocks to the beach',
     start: starts.findIndex((s) => s.name === 'Red Rim'),
     // Which landing field it ends on.
     goal: 1,
-    gates: [
-      [3129, 330, 380, -0.18, 17, 'Under the rim'],
-      [3009, -70, 336, -0.38, 16, 'The Choir'],
-      [2822, -480, 214, -0.41, 15, 'Into the canyon'],
-      [2712, -905, 124, -0.01, 15, 'Over the bridge'],
-      [2854, -1225, 133, 0.46, 15, 'Over the falls'],
-    ],
+    gates: [[3133, 640, 250, 0, 18, 'Under the rim'], 13, 15, 16, 18, 19, 20],
+  },
+  {
+    name: 'Blue Fork',
+    note: 'Past the Needles, through five rocks and down to the beach',
+    start: starts.findIndex((s) => s.name === 'The Needles'),
+    goal: 1,
+    gates: [[4185, -540, 100, 0.4, 18, 'Past the towers'], 34, 36, 37, 38, 39],
   },
 ]
-// Middle of each opening in its own shape's metres: across, up.
-const middle = { twin: [-17.5, 11.5], grand: [1, 14], mid: [2.5, 9], eye: [-2, 8.4], gate: [0, 12], bridge: [0, -14], window: [-3, 16], delicate: [0, 9] }
-
 // Where a gate hangs and how wide it may be: as wide as the rock lets it.
 export function hang(pick, arches, solid, height) {
   if (Array.isArray(pick)) {
@@ -51,7 +50,7 @@ export function hang(pick, arches, solid, height) {
     return { x, y: height(x, z) + up, z, nx: Math.sin(yaw), nz: -Math.cos(yaw), r, name }
   }
   const o = arches[pick],
-    [across, up] = middle[o.shape.name],
+    [, across, up] = holes[o.shape.name],
     side = across * o.flip * o.scale
   const g = {
     x: o.x + Math.cos(o.yaw) * side,

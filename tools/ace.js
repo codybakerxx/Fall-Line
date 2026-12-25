@@ -1,6 +1,8 @@
+import { holes } from '../src/holes.js'
+
 // An automatic pilot for tests and pictures. It follows a list of waypoints,
 // keeps a cushion over the ground and lines up with holes in the rock.
-export const CENTRES = { twin: [-17.5, 11.5], grand: [1, 14], mid: [2.5, 9], eye: [-2, 8.4], gate: [0, 12], bridge: [0, -14], window: [-3, 16], delicate: [0, 9] }
+export const CENTRES = Object.fromEntries(Object.entries(holes).map(([k, [, x, y]]) => [k, [x, y]]))
 
 // formations: the table in stone.json. picks: arch numbers, or [x, z, height
 // above ground] for a free waypoint.
@@ -70,3 +72,6 @@ export function land(s, field) {
 }
 // The line the pictures use: six arches from the cliff to the valley.
 export const LINE = [0, 1, [-180, -1350], 4, 5, 7, [-60, -3350, 40], 10, [60, -3850, 45], [180, -4200, 60], [255, -4640, 80]]
+// Down the two big canyons of Red Rim, and when to open.
+export const NARROWS = [[3135, 640, 200], [3010, 380, 90], [3040, 130, 60], [3150, -160, 45], 13, [2940, -780, 35], [2930, -1040, 35], [3060, -1330, 35], 15, [3190, -1640, 60], [3160, -1790, 60], [3120, -1910, 55], 16, [2905, -2440, 45], 18, 19, 20, [3150, -3440, 75], [3085, -3550, 75], [3000, -3720, 75], [2985, -3840, 75], [3030, -4090, 80], [3190, -4320, 80]]
+export const BLUE = [[4160, -520, 90], [4400, -760, 90], 34, [4215, -1420, 45], [4190, -1800, 45], 36, [4310, -2300, 45], [4290, -2560, 45], 37, 38, [4040, -3240, 45], [3900, -3560, 45], 39, [3430, -3960, 80], [3190, -4320, 80]]

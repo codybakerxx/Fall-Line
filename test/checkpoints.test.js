@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { Run } from '../src/run.js'
 import { Course, courses, hang } from '../src/checkpoints.js'
 import { fields } from '../src/world.js'
-import { LINE, land, route, steer } from '../tools/ace.js'
+import { BLUE, LINE, NARROWS, land, route, steer } from '../tools/ace.js'
 import { formations, scenery, world } from './mountain.js'
 
 const { stone, blocked } = await scenery(2)
@@ -60,16 +60,14 @@ test('the gorge can be flown too', () => {
   assert.equal(r.mode, 'landed', r.reason)
 })
 
-test('Red Rim runs down the canyon to the target on the river bar', () => {
-  const { r, c } = fly(
-    courses[2],
-    [[3130, 350, 330], [3010, -60, 290], [2830, -450, 215], [2716, -905, 100], [2790, -1100, 110], [2850, -1220, 90], [2900, -1390, 90], [2985, -1700, 60], [2885, -1905, 60]],
-    (r) => r.z < -1270 && r.clearance < 150,
-  )
-  assert.equal(c.made, courses[2].gates.length, JSON.stringify(c.marks))
-  assert.equal(r.mode, 'landed', r.reason)
-  assert.ok(c.goal().x > 2000 && Math.hypot(r.x - fields[1].x, r.z - fields[1].z) < 90)
-})
+for (const [k, picks, ready] of [[2, NARROWS, (r) => r.z < -3650 && r.clearance < 150], [3, BLUE, (r) => r.z < -3820 && r.clearance < 120]])
+  test(courses[k].name + ' can be flown clean, through every rock, to the target on the beach', () => {
+    const { r, c } = fly(courses[k], picks, ready)
+    assert.equal(c.made, courses[k].gates.length, JSON.stringify(c.marks))
+    assert.ok(r.threaded.length >= 5)
+    assert.equal(r.mode, 'landed', r.reason)
+    assert.ok(c.goal().x > 2000 && Math.hypot(r.x - fields[1].x, r.z - fields[1].z) < 60)
+  })
 
 test('a ring he flew past is lost, a later one still counts, and backwards does not', () => {
   const gates = [0, 1, 2].map((k) => ({ x: 0, y: 500 - 50 * k, z: -200 * k, nx: 0, nz: -1, r: 10, name: 'g' + k }))

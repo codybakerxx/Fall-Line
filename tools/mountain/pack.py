@@ -20,7 +20,7 @@ image(np.load('/tmp/mt/fargound.npy'), 'far-ground.webp', 84)
 # Four plain grey pictures on top of each other. WebP halves the resolution of
 # colour, which would leave blocky edges on snow and shade.
 def tiles(maps, name, q): cv2.imwrite(out + name, np.vstack([u8(a) for a in maps]), [cv2.IMWRITE_WEBP_QUALITY, q])
-tiles([m['rock'], np.maximum(m['scree'], m['bed']), m['snow']], 'cover.webp', 84)
+tiles([m['rock'], np.maximum(m['scree'], m['bed']), m['snow'], m['lush']], 'cover.webp', 80)          # `lush`: the green parts of the red country
 tiles([m['sun'], m['sky'], m['wood'], np.load('/tmp/mt/treeshade.npy')], 'light.webp', 86)          # sun, sky, forest, shade of single trees
 tiles([m['far_sun'], m['far_sky'], np.load('/tmp/mt/farwoods.npy')], 'far-light.webp', 80)
 # offset to the nearest trail or road, within 12 m, so its edges stay crisp up close

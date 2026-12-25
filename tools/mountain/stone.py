@@ -89,8 +89,8 @@ def cap(P, x0, y0, z0, r, h, seed, k=4.0):
     """A block of harder rock left on top: flat, squarish and worn."""
     x, y, z = (P - np.array([x0, y0, z0], np.float32)).T; w = 1 + .30 * value3(P, r * 1.5, seed + 80, 2); y = y + .12 * x
     return ((np.abs(x) / r) ** k + (np.abs(z) / (r * .84)) ** k + (np.abs(y) / h) ** 2.6 + 1e-6) ** (1 / k) * r * w * .8 - r * .8
-CORE = dict(delicate=(0, 0, 9.6, 20.5, 1.7), window=(-3, 17, 16.6, 13.6, 3.6), grand=(1, 14, 18.6, 23.4, 3.6), mid=(2.5, 9, 11.6, 14.6, 2.7), eye=(-2, 8.4, 7.9, 9.3, 2.2), gate=(0, 12, 15.4, 19.6, 3.4), twin=(-17.5, 11.5, 14.4, 18.4, 3.2))
-CORE2 = dict(twin=(17, 8.6, 9.6, 12.6, 2.6))
+CORE = dict(needle=(0, 33, 7.6, 12.0, 2.9), keyhole=(1, 20, 8.8, 23.6, 3.4), honeycomb=(-34, 15, 15.2, 15.2, 3.6), tunnel=(0, 13, 13.8, 15.0, 3.4), rainbow=(0, 0, 44, 50, 4.4), seaarch=(9, 13, 13.2, 16.4, 3.6), delicate=(0, 0, 9.6, 20.5, 1.7), window=(-3, 17, 16.6, 13.6, 3.6), grand=(1, 14, 18.6, 23.4, 3.6), mid=(2.5, 9, 11.6, 14.6, 2.7), eye=(-2, 8.4, 7.9, 9.3, 2.2), gate=(0, 12, 15.4, 19.6, 3.4), twin=(-17.5, 11.5, 14.4, 18.4, 3.2))
+CORE2 = dict(twin=(17, 8.6, 9.6, 12.6, 2.6), honeycomb=(25, 18, 12.0, 11.4, 3.0))
 def buttress(P, x0, r, h, z0=0):
     x, y, z = P.T; return (np.sqrt((x - x0) ** 2 + (z - z0) ** 2) - r * np.clip(1.15 - y / h, .05, 1.8)) * .85
 def keel(P, d, w, deep):
@@ -117,9 +117,17 @@ SHAPES = dict(
     trio=((-19, 19), (-9, 29), (-12, 12), .30, lambda P: smin(smin(smin(smin(post(P, [(-9, 8), (0, 6), (6, 3.8), (13, 2.8), (17.5, 2.0), (18.2, 2.0)], -7.5, -1, .8, 4), cap(P, -7.2, 20.2, -1, 4.2, 2.4, 5), .8), smin(post(P, [(-9, 7), (0, 5), (5, 3.4), (10, 2.4), (12.4, 2.1), (12.8, 2.1)], 3.4, 2.5, .7, 5), cap(P, 3.4, 14.5, 2.5, 3.7, 2.1, 6), .8), 2), smin(post(P, [(-9, 6.5), (0, 4.6), (4, 3.1), (7.4, 2.2), (8.6, 2.0), (9, 2.0)], 12, -1.5, .6, 6), cap(P, 12, 10.6, -1.5, 3.3, 2.0, 7), .8), 2), np.maximum(np.sqrt((P[:, 0] / 17) ** 2 + (P[:, 2] / 9.5) ** 2 + (np.minimum(P[:, 1] + 3, 0) / 9) ** 2 + (np.maximum(P[:, 1] + 3, 0) / 5) ** 2) - 1, -9) * 5, 2.5)),
     balanced=((-14, 14), (-10, 34), (-13, 13), .30, lambda P: smin(post(P, [(-10, 12), (0, 9.2), (4, 7.2), (5, 6.2), (10, 4.8), (11, 4.2), (16, 3.1), (18.4, 2.4), (19.6, 2.2)], 0, 0, .6, 7), cap(P, .8, 25.2, 0, 8.2, 6.4, 8, 3.2), .9)),
     blade=((-40, 40), (-12, 36), (-10, 10), .36, lambda P: slab(P, 66, 30, 11, 5.5, .02, 2.2, 12)),
+    # A pillar as high as a church tower, one with an eye in it, and walls with a slot, with five holes, with a tunnel.
+    tower=((-27, 27), (-22, 114), (-25, 25), .66, lambda P: smin(smin(post(P, [(-22, 21), (0, 17), (16, 14.2), (18, 12.8), (44, 12.4), (46, 10.8), (76, 10.2), (79, 8.6), (99, 7.6), (106, 5), (109, .6)], 0, 0, 2.4, 14), post(P, [(-22, 16), (0, 12), (30, 9), (33, 7.4), (58, 6), (63, 3), (65, .4)], 9, 4, 1.8, 15), 3), post(P, [(-22, 15), (0, 11), (20, 8.4), (23, 6.6), (37, 5), (42, 2), (43, .3)], -9, -5, 1.6, 16), 3)),
+    needle=((-22, 22), (-16, 82), (-20, 20), .46, lambda P: smax(post(P, [(-16, 18), (0, 14), (14, 11.8), (30, 12.2), (45, 11), (48, 9), (62, 6.4), (74, 3), (78, .5)], 0, 0, 1.0, 17), -hole(P, 0, 33, 5.6, 10, .03), 2)),
+    keyhole=((-38, 38), (-16, 64), (-17, 17), .46, lambda P: smax(smin(smin(slab(P, 60, 58, 17, 8, .02, 2, 14), buttress(P, -21, 11, 46, 2), 6), buttress(P, 22, 10, 40, -2), 6), -hole(P, 1, 20, 7.0, 21, .05), 3)),
+    honeycomb=((-72, 72), (-14, 56), (-18, 18), .52, lambda P: smax(smax(smax(smax(smin(smin(slab(P, 128, 49, 18, 9, .02, 1.6, 18), buttress(P, -54, 12, 34, 1), 7), buttress(P, 10, 11, 42, -2), 7), -hole(P, -34, 15, 13, 13, .05), 4), -hole(P, 25, 18, 10, 9.2, .05), 3), -hole(P, 49, 10, 5.4, 7, .06), 2), -hole(P, -6, 32, 4.6, 5.0, .06), 2)),
+    tunnel=((-39, 39), (-18, 50), (-34, 34), .52, lambda P: smax((lambda x, y, z: smax(smax(np.abs(x) - 31 + .16 * np.maximum(y, 0) - 3 * value3(P, 26, 91, 2), np.abs(z) - 27 + .14 * np.maximum(y, 0) - 3 * value3(P, 24, 92, 2), 9), y - 41 - 5 * value3(P, 30, 93, 2), 7))(*P.T), -hole(P, 0, 13, 12, 13, .012), 3)),
+    rainbow=((-64, 64), (-18, 64), (-17, 17), .56, lambda P: smin(smin(bow(P, 44, 50, 5.4, 12, .02), post(P, [(-18, 20), (0, 15), (8, 11), (16, 5), (22, .3)], -46, 0, .6, 19), 5), post(P, [(-18, 20), (0, 14), (7, 10), (13, 5), (18, .3)], 46, 1, .6, 20), 5)),
+    seaarch=((-42, 42), (-20, 47), (-19, 19), .48, lambda P: smax(smin(slab(P, 66, 40, 23, 13, .03, 2, 15), buttress(P, -24, 14, 32, 1), 6), -hole(P, 9, 13, 11, 14, .04), 3)),
     fin=((-26, 26), (-12, 30), (-11, 11), .32, lambda P: smin(slab(P, 40, 22, 9, 2.4, .16, 6, 6), buttress(P, -11, 6, 15, 1), 4)),
 )
-RED = ('delicate', 'window', 'hoodoo', 'trio', 'balanced', 'blade')
+RED = ('delicate', 'window', 'hoodoo', 'trio', 'balanced', 'blade', 'tower', 'needle', 'keyhole', 'honeycomb', 'tunnel', 'rainbow', 'seaarch')
 def sculpt(name):
     from skimage.measure import marching_cubes; from scipy.ndimage import gaussian_filter
     bx, by, bz, v, fn = SHAPES[name]; ax = [np.arange(a, b + v, v, dtype=np.float32) for a, b in (bx, by, bz)]; sh = tuple(len(a) for a in ax)
@@ -194,7 +202,7 @@ def pack():
         ao = np.zeros(len(V))
         for t in (.6, 1.4, 3.2, 6.5): p = ((V + nor * t) - o) / s; ao += np.clip(mc(d, p.T, order=1, mode='nearest') / t + .12, 0, 1)
         k = max(1, int(round(.95 / s))); lo = d[::k, ::k, ::k]; vol = np.clip(np.round(lo * 40), -127, 127)
-        tris = dict(grand=54000, twin=54000, mid=38000, eye=30000, gate=46000, bridge=40000, spire=13000, fin=13000, crag=9000, ledge=9000, face=10000, delicate=20000, window=44000, hoodoo=10000, trio=16000, balanced=11000, blade=20000)[name]; add(name, V, F, nor, .30 + .70 * ao / 4, (tris, tris // 7, tris // 40), (vol, o, s * k))
+        tris = dict(grand=54000, twin=54000, mid=38000, eye=30000, gate=46000, bridge=40000, spire=13000, fin=13000, crag=9000, ledge=9000, face=10000, delicate=20000, window=44000, hoodoo=10000, trio=16000, balanced=11000, blade=20000, tower=13000, needle=14000, keyhole=26000, honeycomb=44000, tunnel=30000, rainbow=24000, seaarch=24000)[name]; add(name, V, F, nor, .30 + .70 * ao / 4, (tris, tris // 7, tris // 40), (vol, o, s * k))
     for name, file, part, front, lv in SCANS:
         V, F = scan(file, part); c = np.array([(V[:, 0].min() + V[:, 0].max()) / 2, V[:, 1].min(), V[:, 2].min() if front else (V[:, 2].min() + V[:, 2].max()) / 2]); V = V - c; nor = vertex_normals(V, F)
         # A height field from the front, or from above, is enough to touch.
@@ -206,7 +214,8 @@ def pack():
     def along(c, t, side): i = int(np.clip(t, 0, .999) * (len(c) - 1)); d = c[min(i + 6, len(c) - 1), :2] - c[max(i - 6, 0), :2]; d /= np.linalg.norm(d); return c[i, 0] - d[1] * side, c[i, 1] + d[0] * side, np.arctan2(d[0], d[1])
     def stand(name, x, z, yaw, sc, sink, level=None):
         half = next(m for m in meta if m['name'] == name)['half']; c, s = np.cos(yaw), np.sin(yaw); w = half[0] * sc * .55; hs = [ground(x + c * w * k, z - s * w * k) for k in (-1, 0, 1)]
-        y = (min(hs) * .5 + hs[1] * .5) - sink * sc if level is None else level; out.append([name, round(x, 2), round(y, 2), round(z, 2), round(float(yaw), 4), sc, 0, 1 - 2 * (sum(q[0] == name for q in out) % 2)])      # every other one is mirrored
+        y = (min(hs) * .5 + hs[1] * .5) - sink * sc if level is None else level          # a tunnel falls the way he flies
+        out.append([name, round(x, 2), round(y, 2), round(z, 2), round(float(yaw), 4), sc, .34 if name == 'tunnel' else 0, 1 - 2 * (sum(q[0] == name for q in out) % 2)])      # every other one is mirrored
     def taken(x, z):
         """Leave air around the hut, the stations and the ropes of the lift."""
         if any(np.hypot(x - pads[k][0], z - pads[k][1]) < 105 for k in ('top', 'mid', 'hut')): return True
@@ -214,7 +223,7 @@ def pack():
             ax, az, bx, bz = *pads[a][:2], *pads[b][:2]; t = np.clip(((x - ax) * (bx - ax) + (z - az) * (bz - az)) / ((bx - ax) ** 2 + (bz - az) ** 2), 0, 1)
             if np.hypot(x - ax - (bx - ax) * t, z - az - (bz - az) * t) < 62: return True
         return False
-    def fly(n, x, z, a, sc, turns=(0, .5, 1)):
+    def fly(n, x, z, a, sc, turns=(0, .5, 1), red=False):
         """Move an arch a little so a pilot can dive in from above and pull out below."""
         x0, y0, rx, ry, _ = CORE[n]; x0 *= 1 - 2 * (sum(q[0] == n for q in out) % 2); best = (-1e9,); G2 = cv2.GaussianBlur(H.astype(np.float32), (0, 0), 6); gz2, gx2 = np.gradient(G2, cell)
         for ox in range(-120, 121, 8):
@@ -225,7 +234,7 @@ def pack():
                     yaw = a + mix_ * np.arctan2(np.sin(down - a), np.cos(down - a)); c, s = np.cos(yaw), np.sin(yaw); hx, hz = X + c * x0 * sc, Z - s * x0 * sc; g0 = ground(hx, hz)
                     w = half_w[n] * sc * .55; base = min(ground(X + c * w * k, Z - s * w * k) for k in (-1, 0, 1)) * .5 + ground(X, Z) * .5 - 3 * sc; eye = max(base + y0 * sc, g0 + 6); top = base + (y0 + ry * .8) * sc
                     room = top - max(g0, base + (y0 - ry) * sc)                               # opening left above the turf
-                    exit_ = min(eye - d / 3.0 - ground(hx + s * d, hz + c * d) for d in (12, 24, 36, 50, 70)); entry = min(eye + d / 1.7 - ground(hx - s * d, hz - c * d) for d in (12, 24, 40, 60, 85))
+                    exit_ = min(eye - d / 3.0 - ground(hx + s * d, hz + c * d) for d in (12, 24, 36, 50, 70)); entry = min(eye + d / 1.7 - ground(hx - s * d, hz - c * d) for d in (12, 24, 40, 60, 85) + ((120, 155, 200) if red else ()))
                     v = min(exit_, 14) + min(entry, 14) + 1.2 * min(room, 2 * ry * sc * .8) - .05 * np.hypot(ox, oz) - .10 * max(0, np.hypot(ox, oz) - 60)
                     if v > best[0]: best = (v, X, Z, yaw, exit_, entry, room)
         print('  %-6s moved %3.0f m  exit %4.1f entry %4.1f opening %4.1f' % (n, np.hypot(best[1] - x, best[2] - z), *best[4:])); return best[1:4]
@@ -243,22 +252,49 @@ def pack():
         if n in CORE: x, z, a = fly(n, x, z, np.arctan2(x, z), sc, (0,)); stand(n, x, z, a, sc, 3)
         else: stand(n, x, z, a + turn - 1.5708, sc, 9)
     # --- Red Rim ---
-    river = curve([(a, b, 0) for a, b, _ in json.load(open('public/world/places.json'))['river']], 2.0); home = len(out)
-    for n, x, z, a, sc in red_arches: x, z, a = fly(n, x, z, a, sc, (0, .25)); stand(n, x, z, a, sc, 3)
-    for n, z, sc, sink in red_river:
-        i = int(np.argmin(np.abs(river[:, 1] - z))); d = river[i + 12, :2] - river[i - 12, :2]; d /= np.linalg.norm(d); a = np.arctan2(d[0], d[1]); x, z = river[i, :2]; c, s = np.cos(a), np.sin(a)
-        if n == 'bridge': rim = np.mean([sorted(ground(x + c * w * k * sc, z - s * w * k * sc) for w in (38, 46, 54))[1] for k in (-1, 1)]); print('  bridge deck', rim - ground(x, z), 'm over the river'); stand(n, x, z, a, sc, 0, rim - 3)
-        else: flip = 1 - 2 * (sum(q[0] == n for q in out) % 2); x0 = CORE[n][0] * flip * sc; stand(n, x - c * x0, z + s * x0, a, sc, 0, ground(x, z) - sink)
-    for n, x, z, a, sc, sink in red_rocks: stand(n, x, z, a, sc, sink)
-    # The Choir: hoodoos by the dozen on the ledges under the headwall.
-    rng = np.random.default_rng(8); made = 0
-    while made < 34:
-        x, z = rng.uniform(2480, 3760), rng.uniform(-60, 640)
-        if min((x - q[1]) ** 2 + (z - q[3]) ** 2 for q in out) < 34 ** 2 or np.hypot(river[:, 0] - x, river[:, 1] - z).min() < 40: continue
-        g = [ground(x + a, z + b) for a, b in ((-9, 0), (9, 0), (0, -9), (0, 9))]
-        if max(g) - min(g) > 13: continue
-        stand(('hoodoo', 'hoodoo', 'trio')[made % 3], x, z, rng.uniform(0, 6.28), float(np.round(rng.uniform(.65, 1.35), 2)), 4); made += 1
-    print('red rocks', len(out) - home)
+    home = len(out); can = np.load('/tmp/mt/canyons.npz'); P = {k: can[k + '_P'] for k in ('narrows', 'fern', 'slot', 'blue')}; tree = {k: cKDTree(v) for k, v in P.items()}
+    def edge(x, z): return min((lambda dk: dk[0] - can[k + '_w'][dk[1]])(t.query([x, z])) for k, t in tree.items())          # metres beyond the floor of the nearest canyon
+    for k, n, z, sc in red_river:
+        c = P[k]; i0 = int(np.argmin(np.abs(c[:, 1] - z)))
+        def across(i): d = c[min(i + 14, len(c) - 1)] - c[max(i - 14, 0)]; d /= np.linalg.norm(d); a = np.arctan2(d[0], d[1]); return *c[i], a, np.cos(a), np.sin(a)
+        def rims(i): x, z, a, co, si = across(i); return [max(ground(x + co * w * q * sc, z - si * w * q * sc) for w in (36, 43, 48)) - ground(x, z) for q in (-1, 1)]
+        x, z, a, co, si = across(i0)
+        if n == 'bridge':                                  # where both rims are about as high
+            i = min(range(max(8, i0 - 90), min(len(c) - 8, i0 + 90), 3), key=lambda i: (lambda r: abs(r[0] - r[1]) + 2.5 * max(0, 46 - min(r)) + max(0, min(r) - 105) + .06 * abs(i - i0))(rims(i))); x, z, a, co, si = across(i); r = rims(i); print('  bridge %-8s %5.0f %5.0f' % (k, x, z), [round(v) for v in r]); stand(n, x, z, a, sc, 0, ground(x, z) + min(r) - 2)
+        else:                                              # where a straight dive at it clears the bend behind it and the floor beyond
+            def room(i):
+                x, z, a, co, si = across(i); eye = ground(x, z) + (CORE[n][1] - 3 + (16 if n == 'rainbow' else 0)) * sc
+                come = min(eye + d / 1.75 - max(ground(x - si * d + co * w, z - co * d - si * w) for w in (-7, 0, 7)) for d in (25, 50, 80, 115, 150, 185, 220)); go = min(eye - d / 3.0 - ground(x + si * d, z + co * d) for d in (12, 24, 36, 50, 70, 90)); return min(come, 16) + min(go, 12) - .05 * abs(i - i0)
+            i = max(range(max(90, i0 - 110), min(len(c) - 50, i0 + 110), 3), key=room); x, z, a, co, si = across(i); print('  over %-8s %-9s %5.0f %5.0f  %4.1f' % (k, n, x, z, room(i) + .05 * abs(i - i0)))
+            flip = 1 - 2 * (sum(q[0] == n for q in out) % 2); x0 = CORE[n][0] * flip * sc; stand(n, x - co * x0, z + si * x0, a, sc, 0, ground(x, z) - 3 * sc)
+    for n, x, z, a, sc in red_arches: x, z, a = fly(n, x, z, a, sc, (0, .3, .6), True); stand(n, x, z, a, sc, 3)
+    for n, x, z, a, sc, y in red_sea: stand(n, x, z, a, sc, 0, y)
+    rng = np.random.default_rng(8)
+    def free(x, z, r):
+        """Room for a rock of radius r that shuts no way through."""
+        if np.hypot(x - 3190, z + 4320) < 190 + r or ground(x, z) < 6: return False
+        for q in out[home:]:
+            sc = q[5]; dx, dz = x - q[1], z - q[3]; far_ = np.hypot(dx, dz)
+            if far_ < half_w[q[0]] * sc * .8 + r + 4: return False
+            if (q[0] in CORE or q[0] == 'bridge') and far_ < 190:
+                u, v = dx * np.cos(q[4]) - dz * np.sin(q[4]), dx * np.sin(q[4]) + dz * np.cos(q[4]); x0 = CORE[q[0]][0] * sc * q[7] if q[0] in CORE else 0
+                if abs(u - x0) < 24 + r and -170 < v < 110: return False
+        return True
+    def crowd(names, n, box, size, wet, sink=4, most=1.0):
+        """Rocks by the dozen: `wet` is how far beyond a canyon's floor they stand."""
+        made = 0
+        for _ in range(n * 80):
+            if made == n: break
+            m = names[made % len(names)]; sc = float(np.round(rng.uniform(*size), 2)); x, z = rng.uniform(*box[:2]), rng.uniform(*box[2:]); r = half_w[m] * sc * .7; e = edge(x, z)
+            if not wet[0] < e < wet[1] or not free(x, z, r): continue
+            g = [ground(x + a, z + b) for a, b in ((-r, 0), (r, 0), (0, -r), (0, r))]
+            if max(g) - min(g) > 2 * r * most: continue
+            i, j = int((x - X0) / cell), int((z - Z0) / cell); stand(m, x, z, float(np.arctan2(H[j, i - 2] - H[j, i + 2], H[j - 2, i] - H[j + 2, i]) + rng.normal(0, .5)), sc, sink); made += 1
+        print('  %-28s %d of %d' % ('/'.join(names), made, n))
+    # The Choir: hoodoos on the slope under the rim. Then towers to steer round, and stragglers all the way down.
+    crowd(('hoodoo', 'hoodoo', 'trio'), 46, (2460, 3800, 60, 700), (.65, 1.4), (12, 900)); crowd(('tower',), 16, (3700, 4300, -1800, 100), (.6, 1.35), (14, 900), 6, 1.2); crowd(('tower',), 22, (2380, 5000, -3900, 0), (.5, 1.25), (14, 900), 6, 1.2)
+    crowd(('tower', 'balanced', 'hoodoo'), 15, (2500, 4500, -3900, -400), (.30, .48), (-24, -4), 3, 1.3); crowd(('hoodoo', 'trio', 'balanced', 'hoodoo'), 64, (2380, 4900, -4050, 0), (.6, 1.7), (8, 900), 4, 1.1); crowd(('blade', 'fin'), 18, (2380, 4900, -3900, -200), (.7, 1.5), (16, 900), 7, 1.1)
+    print('red rocks', len(out) - home, 'with a way through', sum(q[0] in CORE or q[0] == 'bridge' for q in out[home:]))
     # Scanned crags dress the steep ground close to the route.
     rng = np.random.default_rng(3); gy, gx = np.gradient(H, cell); sl = np.hypot(gx, gy); D = np.load('/tmp/mt/maps.npz'); dp, dg = D['dp'], D['dg']; trail = D['trail']
     X, Z = np.meshgrid(X0 + (np.arange(N) + .5) * cell, Z0 + (np.arange(N) + .5) * cell); clad = []

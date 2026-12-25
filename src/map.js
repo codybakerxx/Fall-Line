@@ -198,8 +198,25 @@ export class MountainMap {
   // Marks are elements that keep to a place. `from` hides one until the map is
   // at least that close, in metres across the screen.
   mark(node, x, z, from = Infinity) {
-    this.marks.push({ node, x, z, from })
+    this.marks.push({ node, x, z, from, text: node.querySelector('b') ?? (/name|area/.test(node.className) ? node.firstElementChild : null) })
     return node
+  }
+  // Names that would lie on top of each other or on a button wait until he
+  // zooms in. The chosen one comes first, then in the order they were added.
+  tidy() {
+    const taken = this.marks
+      .filter((m) => !m.node.hidden && /start|goal/.test(m.node.className))
+      .map((m) => ({ m, l: m.px - 17, r: m.px + 17, t: m.py - 17, b: m.py + 17 }))
+    const rank = (m) => (m.node.classList.contains('chosen') ? 0 : /start/.test(m.node.className) ? 1 : 2)
+    for (const m of this.marks.filter((m) => m.text && !m.node.hidden).sort((a, b) => rank(a) - rank(b))) {
+      m.w ??= m.text.offsetWidth / 2 || null
+      if (!m.w) continue
+      const under = m.text.tagName === 'B' ? 18 : -8,
+        box = { m, l: m.px - m.w - 2, r: m.px + m.w + 2, t: m.py + under, b: m.py + under + 17 },
+        free = taken.every((o) => o.m === m || box.r < o.l || box.l > o.r || box.b < o.t || box.t > o.b)
+      m.text.style.visibility = free ? '' : 'hidden'
+      if (free) taken.push(box)
+    }
   }
   draw(dt = 0) {
     if (this.goal) {
@@ -215,8 +232,11 @@ export class MountainMap {
       const [px, py] = this.screenOf(m.x, m.z),
         seen = this.span <= m.from && px > -60 && py > -60 && px < this.el.clientWidth + 60 && py < this.el.clientHeight + 60
       m.node.hidden = !seen
+      m.px = px
+      m.py = py
       if (seen) m.node.style.transform = 'translate(' + px.toFixed(1) + 'px,' + py.toFixed(1) + 'px)'
     }
+    this.tidy()
     // The lines and the ruler follow in the same frame.
     const w = this.el.clientWidth,
       h = this.el.clientHeight,

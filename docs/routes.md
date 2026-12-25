@@ -4,7 +4,7 @@ Every formation here is invented. There is always a clear way round, and most of
 
 ## Arches
 
-Twenty formations can be flown through, thirteen of them on this side. The game shows a message when you make one and counts each arch once per run. Distances are measured on the map from Storegg.
+72 formations can be flown through, thirteen of them on this side. The game shows a message when you make one and counts each arch once per run. Distances are measured on the map from Storegg.
 
 | Arch | About how far down | Notes |
 | --- | ---: | --- |
@@ -22,17 +22,20 @@ Twenty formations can be flown through, thirteen of them on this side. The game 
 | 11 Ridge window | 2,140 m | Through the ridge itself, far left |
 | 12 Great arch | 2,550 m | Below the ridge window, on the far side |
 
-Seven more stand in the red country. Their distances are from Red Rim.
+## Red Rim
 
-| Arch | About how far down | Notes |
-| --- | ---: | --- |
-| 13 Rock window | 1,450 m | On the bench east of the canyon |
-| 14 Slender arch | 2,050 m | On the rim of the canyon |
-| 15 Rock window | 3,800 m | Out on the flats |
-| 16 Slender arch | 3,050 m | At the foot of the first butte |
-| 17 Rock window | 2,450 m | The river runs through it |
-| 18 Rock bridge | 1,950 m | Spans the narrows, 60 m over the water |
-| 19 Rock bridge | 4,100 m | Further down the canyon |
+The red country has 59, numbered from 13. Every one has room for a straight dive in and a way out below, and the trees in front of them are felled. They come in all sizes: a needle's eye is 12 to 16 m across, the largest rainbow arch about 70 m.
+
+| Arches | Where | Notes |
+| --- | --- | --- |
+| 13 to 20 | The Narrows, the main canyon | Rainbow, bridge, window, keyhole, bridge, honeycomb, rainbow, tunnel, in that order down the river |
+| 21 to 25 | Fern canyon | The tightest: keyhole, bridge, window, a small rainbow, tunnel |
+| 26 to 32 | The Slot | Three bridges, two keyholes, a window and a tunnel |
+| 33 to 39 | Blue Fork | Wide: two rainbows, two honeycombs, a bridge, a window and a tunnel |
+| 40 to 68 | On the open slopes between them | Eyes high up in the needles, slender arches, windows in the fins |
+| 69 to 71 | In the fjord off the beach | Sea arches |
+
+A tunnel falls with the slope, so dive into it at about the angle it lies. `tools/mountain/layout.py` lists them all; `stone.py` moves each to the best spot nearby.
 
 ## A line that links six
 
@@ -45,10 +48,11 @@ Tuck off the cliff for speed and take 0 and 1 straight ahead. Drift left past th
 | Run | Rings |
 | --- | --- |
 | Ridge line | Arches 0, 1, 4, 5, 7 and 10 |
-| Red Rim | Under the rim, past the Choir, into the canyon, over bridge 18 and the falls. Ends on the river bar |
+| The Narrows | A ring under the rim, then rocks 13, 15, 16, 18, 19 and 20. Ends on the beach |
+| Blue Fork | From the Needles: a ring past the towers, then rocks 34, 36, 37, 38 and 39. Ends on the beach |
 | The gorge | Arches 0 and 1, a bend in the stream, bridges 8 and 9, the slot below them and the edge of the fall |
 
-A ring is worth 100 points and up to 50 more for the middle. The landing target adds its own points, and a run without a miss adds 200. A ring he has flown past is lost and the marker moves on. A later ring still counts. `test/checkpoints.test.js` flies both runs clean with the automatic pilot.
+A ring is worth 100 points and up to 50 more for the middle. The landing target adds its own points, and a run without a miss adds 200. A ring he has flown past is lost and the marker moves on. A later ring still counts. `test/checkpoints.test.js` flies every run with the automatic pilot, three of the four without a miss.
 
 ## Trails, lift and village
 

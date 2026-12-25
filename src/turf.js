@@ -94,8 +94,8 @@ export function addTurf(scene, world, maps, shadows) {
           float bare=max(max(smoothstep(.34,.5,mask.r+grain*.55),smoothstep(.34,.5,mask.g+grain*.5)),smoothstep(.3,.45,mask.b+grain*.35));
           float path=length(way.rg*24.-12.05)+30.*step(3.2,length(texture2D(ways,st+vec2(1.5/10240.)).rg-way.rg)*24.);bare=max(bare,1.-smoothstep(way.b>.5?2.4:1.3,way.b>.5?3.2:2.4,path));
           bare=max(bare,smoothstep(.3,.75,light.b)*.75);
-          // A tuft here and there is all the red country has, except by the river.
-          float red=redland(at);if(red>.2&&r.w>mix(1.,.05+.95*smoothstep(.15,.45,light.b),smoothstep(.2,.6,red)))return;
+          // Where the red country is dry it has a tuft here and there.
+          float red=redland(at);if(red>.2&&r.w>mix(1.,.06+.94*smoothstep(.30,.58,mask.a+grain*.35),smoothstep(.2,.6,red)))return;
           float y=groundAt(at,true);if(y<.8)return;
           show*=step(bare,r.z);if(show<.02)return;
           vec4 mark=target(at,.15);

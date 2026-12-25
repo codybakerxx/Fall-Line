@@ -83,11 +83,11 @@ export async function loadMaps(quality) {
   sky.wrapS = T.RepeatWrapping
   return { ground, farGround, cover, light, farLight, ways, sky, detail, relief, trees, treesAlpha, treesNormal, boughs, boughsAlpha, horizon: horizonRing(sky.image) }
 }
-// Direct sun at a point on the ground, for things lit on the CPU.
-export function lightProbe({ image: { data, width: n } }) {
+// One channel of a map at a point on the ground, for things decided on the CPU.
+export function lightProbe({ image: { data, width: n } }, channel = 0) {
   return (u, v) => {
     const i = Math.max(0, Math.min(n - 1, Math.floor(u * n))),
       j = Math.max(0, Math.min(n - 1, Math.floor(v * n)))
-    return data[4 * (j * n + i)] / 255
+    return data[4 * (j * n + i) + channel] / 255
   }
 }

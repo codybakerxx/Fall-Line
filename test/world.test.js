@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Run } from '../src/run.js'
 import { decodeHeights, field, SPAN, starts, X0, Z0 } from '../src/world.js'
-import { planStream } from '../src/stream.js'
+import { planStream, waterside } from '../src/stream.js'
 import { places, scenery, world } from './mountain.js'
 
 const dt = 1 / 120
@@ -44,6 +44,22 @@ test('the mountain starts with a cliff and runs downhill to the fjord', () => {
   assert.ok((world.height(...line[0]) - last) / all > 1 / 2.65)
   assert.ok(steepest < 1.2)
   assert.ok(world.height(0, -5380) < -20, 'deep water')
+})
+
+test('Red Rim is steeper than he can glide, nearly everywhere and all the way down', () => {
+  const top = world.height(3124, 1124)
+  assert.ok(top > 2700 && (top - world.height(3190, -4320)) / 5444 > 0.48)
+  let flat = 0,
+    n = 0
+  for (let x = 2500; x < 4900; x += 40)
+    for (let z = -4000; z < 700; z += 40) {
+      // The fall over 120 m, so a ledge or a pool does not count.
+      const gx = world.height(x + 60, z) - world.height(x - 60, z),
+        gz = world.height(x, z + 60) - world.height(x, z - 60)
+      n++
+      if (Math.hypot(gx, gz) / 120 < 0.2) flat++
+    }
+  assert.ok(flat / n < 0.1, 'flat: ' + flat / n)
 })
 
 test('the detailed map joins the outer one without a step', () => {
@@ -128,13 +144,30 @@ test('every start stands on solid, open ground', async () => {
 })
 
 test('the stream only ever flows downhill and leaves the cliff as a waterfall', () => {
-  const { p, falls } = planStream(places.stream, world)
-  assert.ok(p.every(Number.isFinite))
-  let last = Infinity
-  // Seven points across; the fourth is midstream.
-  for (let i = 0; i < p.length; i += 21) {
-    assert.ok(p[i + 10] < last + 0.8, 'water runs uphill')
-    last = Math.min(last, p[i + 10])
-  }
-  assert.ok(falls.some((f) => f.top - f.to > 40), 'no high fall')
+  const all = [places.stream, places.river, ...places.creeks].map((course) => {
+    const { p, falls } = planStream(course, world)
+    assert.ok(p.every(Number.isFinite))
+    let last = Infinity
+    // Seven points across; the fourth is midstream.
+    for (let i = 0; i < p.length; i += 21) {
+      assert.ok(p[i + 10] < last + 0.8, 'water runs uphill')
+      last = Math.min(last, p[i + 10])
+    }
+    return falls
+  })
+  assert.ok(all[0].some((f) => f.top - f.to > 40), 'no high fall')
+  assert.ok(all.slice(1).flat().length > 100, 'the red country is full of falls')
+})
+
+test('a fall can be heard from far off, a stream only from its bank', () => {
+  const plans = [places.river, ...places.creeks].map((c) => planStream(c, world)),
+    hear = waterside(plans),
+    fall = plans.flatMap((p) => p.falls).sort((a, b) => b.top - b.to - a.top + a.to)[0]
+  assert.ok(fall.top - fall.to > 300, 'the first river comes over the rim')
+  const at = (d) => hear(fall.x + d, fall.to + 2, fall.z)
+  assert.ok(at(4).roar > 0.8 && at(60).roar < at(4).roar && at(60).roar > 0.15)
+  assert.deepEqual(hear(0, 2400, 0), { roar: 0, brook: 0 })
+  const [x, z] = places.river[400]
+  assert.ok(hear(x, world.height(x, z) + 1, z).brook > 0.4)
+  assert.ok(hear(x, world.height(x, z) + 120, z).brook < 0.05)
 })

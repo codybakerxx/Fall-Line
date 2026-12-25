@@ -3,6 +3,7 @@ import { SPAN, X0, Z0, gunzip, rng } from './world.js'
 import { uniforms as air, glsl as airGLSL } from './air.js'
 import { surfaceGLSL, surveyGLSL } from './ground.js'
 import { readPlants } from './forest.js'
+import { holes } from './holes.js'
 
 // Arches, spires, scanned cliff pieces and boulders. Each stands as an
 // instance of a baked shape, wears the mountain's own stone, and can be
@@ -76,8 +77,7 @@ export function readStone(bytes, table) {
   }
   // Formations with a way through. A pilot threads one by crossing its
   // middle plane with rock overhead and rock on both sides.
-  const holes = { grand: 'Great arch', twin: 'Twin arch', mid: 'Arch', eye: 'Needle\u2019s eye', gate: 'The Gate', bridge: 'Rock bridge', window: 'Rock window', delicate: 'Slender arch' }
-  const arches = all.filter((o) => holes[o.shape.name]).map((o) => ((o.label = holes[o.shape.name]), o))
+  const arches = all.filter((o) => holes[o.shape.name]).map((o) => ((o.label = holes[o.shape.name][0]), o))
   const a = new T.Vector3(),
     b = new T.Vector3()
   function thread([x, y, z], to) {
@@ -254,7 +254,8 @@ export async function addCrags(scene, world, maps, shadows, read) {
   const frustum = new T.Frustum(),
     m = new T.Matrix4(),
     ball = new T.Sphere()
-  const sharp = [26, 45, 70, 95][quality]
+  const sharp = [22, 36, 56, 95][quality],
+    dressing = new Set(['crag', 'ledge', 'face'])
   return {
     ...stone,
     uniforms,
@@ -263,12 +264,14 @@ export async function addCrags(scene, world, maps, shadows, read) {
       m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
       frustum.setFromProjectionMatrix(m)
       const eye = camera.position
-      for (const { items, levels } of groups) {
+      for (const { shape, items, levels } of groups) {
+        // Dressing on a cliff is the colour of the cliff and goes first.
+        const least = dressing.has(shape.name) ? 0.005 : 0.0016
         for (const l of levels) l.n = 0
         for (const o of items) {
           const d = Math.hypot(o.x - eye.x, o.y - eye.y, o.z - eye.z)
           // Drop anything smaller than about a pixel and a half.
-          if (o.r / d < 0.0016) continue
+          if (o.r / d < least) continue
           ball.center.set(o.x, o.y + o.shape.half[1] * o.scale * 0.5, o.z)
           ball.radius = o.r
           if (d > 90 + o.r && !frustum.intersectsSphere(ball)) continue
