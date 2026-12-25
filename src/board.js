@@ -1,4 +1,4 @@
-import { clamp, mix, smooth } from './world.js'
+import { clamp, frostland, mix, smooth } from './world.js'
 
 // Snowboarding. There are no trick buttons: the stick leans him, the jump
 // button bends his knees, and what comes of it is up to speed, timing and the
@@ -11,6 +11,30 @@ const wrap = (a) => a - TAU * Math.round(a / TAU)
 // The angle between two lines, when it does not matter which end is which.
 const across = (a) => a - PI * Math.round(a / PI)
 
+// How loose the snow is, 0 on a run and in the park, 1 where nobody has been
+// with a groomer. Off the winter side there is none.
+export function snowOf(places, world) {
+  const cell = 24,
+    grid = new Map()
+  const near = (points, half) => {
+    for (const [x, z] of points)
+      for (let i = -2; i <= 2; i++)
+        for (let j = -2; j <= 2; j++) {
+          const k = Math.floor(x / cell + i) * 65536 + Math.floor(z / cell + j)
+          if (!grid.has(k)) grid.set(k, [])
+          grid.get(k).push([x, z, half])
+        }
+  }
+  for (const p of places.pistes) near(p.points, p.half)
+  near(places.park.points, places.park.half)
+  return (x, z) => {
+    let on = 0
+    for (const [a, b, half] of grid.get(Math.floor(x / cell) * 65536 + Math.floor(z / cell)) ?? []) on = max(on, 1 - smooth(half - 1.5, half + 1.5, hypot(x - a, z - b)))
+    const cold = frostland(x, z)
+    if (!cold || on > 0.99) return 0
+    return cold * (1 - on) * (world.onIce?.(x, z) ? 0.25 : 1)
+  }
+}
 export const fresh = (yaw = 0) => ({
   vx: 0, vy: 0, vz: 0,
   // How far he leans (-1 left to 1 right), how low he crouches, how much of a
@@ -34,11 +58,11 @@ const POP = 2.7, // metres a second off a standing start, and as much again woun
   SPIN = 7.6,
   FLIP = 6.6
 
-// `ground(x, z)` is the snow without its ripples, `land(x, z)` with them,
-// `powder(x, z)` how loose it is, 0 to 1. `park` may be null.
+// `ground(x, z)` is the snow without its ripples, `powder(x, z)` how loose it
+// is, 0 to 1. `park` may be null.
 export class Ride {
-  constructor({ ground, land, powder, park, blocked }) {
-    Object.assign(this, { ground, land, powder, park, blocked })
+  constructor({ ground, powder, park, blocked }) {
+    Object.assign(this, { ground, powder, park, blocked })
   }
   normal(b, x, z, e = 0.55) {
     const { ground: h } = this,

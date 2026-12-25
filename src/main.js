@@ -32,6 +32,11 @@ import { loadOutfit, tailor } from './outfit.js'
 import { MAX_BANK, bodyPitch, bodyRoll, stuntReady, turnsSoFar } from './flight.js'
 import { Run } from './run.js'
 import { Sound } from './audio.js'
+import { gunzip } from './world.js'
+import { planPark } from './park.js'
+import { Ride, snowOf } from './board.js'
+import { unpack } from './riders.js'
+import { addKit, poise, posture } from './kit.js'
 
 const $ = (id) => document.getElementById(id)
 const stage = $('stage'),
@@ -109,6 +114,8 @@ let atlas,
   course = null,
   lights = null
 let hearWater
+// The ski resort: its lifts and people, the terrain park, his board.
+let slopes, park, kit
 let run, renderer, camera, scene, pilot, world, ground, dome, sunlight, skylight, hearth, probe
 let impact = null,
   Impact = null,
@@ -119,7 +126,9 @@ let impact = null,
 const impactEye = new T.Vector3()
 const startEye = new T.Vector3()
 let mist
-let stuntTouch = null
+let stuntTouch = null,
+  // The finger that bends his knees on the board.
+  jumpTouch = null
 let mode = 'loading',
   elapsed = 0,
   head = false,
@@ -165,7 +174,7 @@ function resize() {
 }
 function clear() {
   keys.clear()
-  stuntTouch = null
+  stuntTouch = jumpTouch = null
   $('stunt').classList.remove('held')
   sx = sy = 0
   stick = mouse = pinch = null
@@ -177,7 +186,7 @@ function screen(name) {
   $('home').hidden = name !== 'home'
   $('replay').hidden = name !== 'replay'
   $('hud').hidden = name !== 'play' || !!impact
-  $('after').hidden = name !== 'play' || !impact
+  $('after').hidden = name !== 'play' || !impact || !!run.b
   $('results').hidden = !impact?.finished
   $('overlay').hidden = !['pause', 'select', 'result', 'graphics'].includes(name)
   document.querySelector('.tools').hidden = name !== 'home' && name !== 'play'
@@ -201,6 +210,9 @@ function place(start = run.start, home = false) {
   run.reset(start, home)
   cheered = alarm = chained = 0
   resort.cabins.take(-1)
+  slopes.take(null)
+  kit.reset()
+  combo = null
   eyeLevel = run.y
   $('thread').classList.remove('show')
   screen(home ? 'home' : 'play')
@@ -387,7 +399,13 @@ function drawChart() {
   for (const o of sights[0].arches) chart.mark(node('arch', icon('ring')), o.x, o.z, 4200)
   for (const f of fields) chart.mark(node('goal', icon('ring') + '<b>Landing target</b>'), f.x, f.z)
   for (const [name, x, z] of resort.lift.stations.map((t, i) => [['Top station', '', 'Valley station'][i], t.x, t.z]).filter((q) => q[0])) chart.mark(node('name', name), x, z, 3000)
-  for (const [name, x, z] of [['The gorge', 300, -3250], ['Fjord', 700, -5500], ['Bike trails', -150, -2150], ['The Narrows', 3010, -2560], ['Glacier', -3900, -700], ['Frost gorge', -4620, -2050], ['Ski runs', -3200, -1900]]) chart.mark(node('area', name), x, z, 7000)
+  for (const [name, x, z] of [['The gorge', 300, -3250], ['Fjord', 700, -5500], ['Bike trails', -150, -2150], ['The Narrows', 3010, -2560], ['Glacier', -3900, -700], ['Frost gorge', -4620, -2050], ['Ski resort', -3060, -1900]]) chart.mark(node('area', name), x, z, 7000)
+  // The runs by name, once he looks close enough to choose one.
+  for (const p of [...resort.places.pistes, ...resort.places.powder, { name: 'Terrain park', points: resort.places.park.points }]) {
+    if (p.name === 'Park out') continue
+    const [x, z] = p.points[Math.floor(p.points.length * 0.45)]
+    chart.mark(node('name', p.name), x, z, 2600)
+  }
   starts.forEach((s) => {
     const b = node('start ' + (s.air ? 'air' : s.foot ? 'foot' : 'cliff'), icon(s.air ? 'chute' : s.foot ? 'boot' : 'wings') + '<b>' + s.name + '</b>', 'button')
     b.onclick = () => chosen(s)
@@ -402,14 +420,16 @@ function drawChart() {
   // Roads, trails and the lift as lines that keep their width.
   const path = (points) => 'M' + points.map(([x, z]) => x.toFixed(0) + ' ' + z.toFixed(0)).join('L'),
     line = (cls, d) => '<path class="' + cls + '" d="' + d + '"/>',
-    { roads, trails, stream, river, creeks, melt, pistes, chair, tunnels, cabins, buildings } = resort.places
+    { roads, trails, stream, river, creeks, melt, pistes, powder, lifts, tunnels, cabins, buildings } = resort.places
   $('lines').innerHTML =
     line('stream', path(stream)) +
     line('stream', path(river)) +
     [...creeks, ...melt].map((c) => line('stream', path(c))).join('') +
     Object.values(tunnels).map((t) => line('tunnel', path(t))).join('') +
+    powder.map((p) => line('piste powder', path(p.points))).join('') +
     pistes.map((p) => line('piste ' + p.colour, path(p.points))).join('') +
-    line('rope', path(chair)) +
+    line('piste park', path(resort.places.park.points)) +
+    lifts.map((l) => line('rope', path(l))).join('') +
     roads.map((q) => line('road', path(q))).join('') +
     trails.map((t) => line('trail', path(t.points))).join('') +
     line('rope', path(resort.lift.up.map((t) => [t.x, t.z]))) +
@@ -686,6 +706,7 @@ function result() {
   )
 }
 function action() {
+  if (mode === 'play' && run.b && !impact) return
   if (mode === 'home') {
     place()
     return
@@ -696,7 +717,8 @@ function action() {
   }
   if (mode !== 'play') return
   if (impact) {
-    place()
+    if (run.b) impact.time > 0.7 && upAgain()
+    else place()
     return
   }
   if (run.mode === 'hop') {
@@ -712,7 +734,9 @@ function action() {
 }
 // Arms out: into the wind, or flat on the chest. In the air, the canopy.
 function dive() {
-  if (mode !== 'play' || impact || !run.action()) return
+  if (mode !== 'play' || impact) return
+  if (run.mode === 'chair') return leaveChair()
+  if (run.mode === 'board' ? !run.spreadWings() : !run.action()) return
   controlTime = elapsed
   // Preserve the held stick and the free-look angles during the leap.
   if (!run.f.opening) {
@@ -755,7 +779,66 @@ function boardCabin(car) {
   currentHelp = ''
   sound.event('step')
 }
+// Into the bindings and out of them again.
+function strap() {
+  if (run.mode === 'board' ? !run.stepOff() : !run.strapIn()) return
+  sound.event('strap')
+  kit.reset()
+  controlTime = elapsed
+  currentHelp = ''
+}
+// The next chair takes him, whatever he has on his feet.
+function takeLift(lift) {
+  curtain(() => {
+    const { k, wait } = lift.next(elapsed)
+    // Nobody wants to stand and wait for it.
+    elapsed += wait
+    run.sitDown(lift, k)
+    slopes.take(lift, k)
+    run.rig = run.yaw = Math.atan2(lift.ux, -lift.uz)
+    run.carriedUp(elapsed)
+    kit.reset()
+  })
+}
+function leaveChair() {
+  run.jumpDown()
+  slopes.take(null)
+  sound.event('step')
+  controlTime = elapsed
+  currentHelp = ''
+  eyeLevel = run.y
+}
+// Out of the snow after a fall, right where he lies.
+function upAgain() {
+  const { x, z } = impact.center
+  impact.dispose()
+  impact = null
+  tape.reset()
+  mist.visible = false
+  run.getUp(x, z)
+  eyeLevel = run.y
+  look.reset()
+  kit.reset()
+  combo = null
+  controlTime = elapsed
+  currentHelp = ''
+  screen('play')
+}
+const snowy = () => frostland(run.x, run.z) > 0.5 && !run.start.inside && ice.shade(run.x, run.y, run.z) < 0.1
 function within() {
+  if (run.mode === 'chair') return { label: 'Skip to the top', hint: '', act: () => curtain(() => {
+    const { lift, k } = run.perch
+    while (!run.carriedUp(elapsed) && elapsed < 1e7) elapsed += 0.25
+    void lift
+    void k
+    leaveChair()
+  }) }
+  if (run.mode === 'board') {
+    if (run.b.air || run.b.rail) return null
+    const lift = run.speed < 7 && slopes.lift(run.x, run.z)
+    if (lift) return { label: 'Ride the lift', hint: '', act: () => takeLift(lift) }
+    return run.b.stood > 0.5 ? { label: 'Step off', hint: '', act: strap } : null
+  }
   if (run.mode === 'ride') {
     const { car } = run
     if (car.stop >= 0) return car.door > 0.6 ? { label: 'Step out', act: () => run.alightFrom() && left() } : null
@@ -764,8 +847,10 @@ function within() {
   if (run.mode !== 'walk') return null
   const door = resort?.homes.door(run.x, run.y, run.z)
   if (door) return { label: door.want ? 'Close door' : 'Open door', hint: '', act: () => swing(door) }
+  const lift = slopes.lift(run.x, run.z)
+  if (lift) return { label: 'Ride the lift', hint: 'To go up, ', act: () => takeLift(lift) }
   const stop = resort?.stop(run.x, run.z)
-  if (!stop) return null
+  if (!stop) return snowy() ? { label: 'Snowboard', hint: '', act: strap } : null
   const [u] = resort.sideOf(stop.k, run.x, run.z),
     up = stop.k === 2 ? true : stop.k === 0 ? false : u > 0
   return {
@@ -842,7 +927,7 @@ function pollPad(dt) {
     look.drag(dx, dy)
     if (p.pressed(11)) look.center()
     if (p.pressed(0)) action()
-    if (p.pressed(1)) roll()
+    if (p.pressed(1)) run.mode === 'board' ? strap() : roll()
     if (p.pressed(7)) dive()
     if (p.pressed(2)) reach()
     if (p.pressed(9)) pause()
@@ -934,9 +1019,10 @@ function controls() {
     if (k === 'KeyF' && mode === 'play') look.center()
     if (k === 'KeyC' && mode === 'play') switchCam()
     if (k === 'KeyE') reach()
+    if (k === 'KeyB' && mode === 'play' && !impact && (run.mode === 'board' || (run.mode === 'walk' && snowy()))) strap()
     if (k === 'KeyX') dive()
     if (k === 'KeyQ') roll()
-    if (k === 'Space' || k === 'Enter') {
+    if ((k === 'Space' || k === 'Enter') && !(k === 'Space' && mode === 'play' && run.mode === 'board' && !impact)) {
       action()
       return
     }
@@ -983,8 +1069,20 @@ function controls() {
     ['roll', roll],
     ['ride', reach],
   ]) {
-    $(id).onpointerdown = (e) => e.button || act()
+    $(id).onpointerdown = (e) => {
+      if (e.button) return
+      // On the board it is held: knees bend, and letting go is the jump.
+      if (id === 'jump' && run.mode === 'board' && !impact) {
+        jumpTouch = e.pointerId
+        $(id).setPointerCapture(e.pointerId)
+        return
+      }
+      act()
+    }
     $(id).onclick = (e) => e.detail || act()
+  }
+  $('jump').onpointercancel = $('jump').onlostpointercapture = $('jump').onpointerup = (e) => {
+    if (e.pointerId === jumpTouch) jumpTouch = null
   }
   const trick = $('stunt')
   trick.onpointerdown = (e) => {
@@ -1110,7 +1208,54 @@ const pushing = () => [
   clamp(sx + padState.x + press('KeyD', 'ArrowRight') - press('KeyA', 'ArrowLeft'), -1, 1),
   clamp(sy + padState.y + press('KeyW', 'ArrowUp') - press('KeyS', 'ArrowDown'), -1, 1),
 ]
+// What he has done since he last stood quietly on the snow: names, points, and
+// how long ago the last of it was.
+let combo = null
+function tally(told) {
+  const { b } = run
+  if (told === 'air' && b.popped) sound.event('pop', 0.6 + b.crouch)
+  if (told === 'off') sound.event('pop', 0.5)
+  if (told === 'rail') {
+    sound.event('clank')
+    kick = 0.25
+  }
+  if (told === 'land') {
+    const hard = b.squash
+    sound.event('stomp', 0.35 + hard)
+    kick = Math.min(0.7, hard * 0.8)
+    if (b.done?.air > 0.35) kit.burst(run, elapsed, clamp(0.3 + hard) * (0.5 + 0.7 * b.deep))
+  }
+  if (b.parts.length) {
+    combo ??= { names: [], points: 0, quiet: 0 }
+    for (const p of b.parts) {
+      combo.names.push(p.name)
+      combo.points += p.points
+    }
+    b.parts = []
+    combo.quiet = 0
+  }
+  b.done = null
+}
+function settleTricks(dt) {
+  if (!combo) return
+  if (run.b?.air || run.b?.rail) combo.quiet = 0
+  else if ((combo.quiet += dt) > 0.4) {
+    // More things in one go are worth more than the sum of them.
+    const n = combo.names.length,
+      total = Math.round((combo.points * (1 + 0.25 * (n - 1))) / 10) * 10
+    if (total >= 60) {
+      const best = record('trick', total)
+      banner(combo.names.slice(-3).join(' + '), '+' + fmt(total) + (best.fresh && best.last ? ' · your best' : run.b?.sketchy ? ' · sketchy' : ''))
+      sound.pulse(0.2, 0.18, 620 + Math.min(500, total * 0.3))
+    }
+    combo = null
+  }
+}
 function tick(dt) {
+  if (impact?.finished && run.b) {
+    if ((settled -= dt) <= 0) upAgain()
+    return
+  }
   if (impact?.finished) {
     if (look.x || look.y || look.range !== 1) settled = Infinity
     if ((settled -= dt) <= 0) result()
@@ -1129,20 +1274,29 @@ function tick(dt) {
       thudAt = impact.time + 0.11
     }
     if (look.x || look.y) settled = Infinity
-    if (impact.finished) $('results').hidden = false
+    if (impact.finished) {
+      $('results').hidden = !!run.b
+      if (run.b) settled = 0.5
+    }
+    if (run.b && impact.time > 3.2) upAgain()
     return
   }
   // Only a stick has a rim to push to. Keys sprint with Shift.
   const analog = !!(sx || sy || padState.x || padState.y)
   const [turn, forward] = pushing()
-  const modifier = padState.bumper || !!press('ShiftLeft', 'ShiftRight')
+  const modifier = padState.bumper || !!press('ShiftLeft', 'ShiftRight'),
+    load = jumpTouch !== null || !!press('Space') || !!(padState.mask & 1)
   // Wherever the camera points when he sets off is the way he goes.
   if (run.onFoot && Math.hypot(turn, forward) > 0.05) run.rig += look.release()
   acc += dt
   while (acc >= 1 / 120) {
     const before = run.mode,
       from = [run.x, run.y, run.z]
-    run.step(1 / 120, { turn, forward, analog, run: modifier, stunt: modifier || stuntTouch !== null })
+    run.step(1 / 120, { turn, forward, analog, run: modifier, stunt: modifier || stuntTouch !== null, load })
+    if (run.b && run.mode === 'board') {
+      if (run.told || run.b.parts.length) tally(run.told)
+      kit.ride(run, elapsed, 1 / 120)
+    }
     if (run.mode !== before) changed(before)
     if (run.mode === 'walk' && run.speed > 0.3 && resort.stop(run.x, run.z)) {
       const car = resort.cabins.entered(run.x, run.y, run.z)
@@ -1155,11 +1309,19 @@ function tick(dt) {
     if (run.f && run.mode === 'air') chain(run.f)
     acc -= 1 / 120
   }
+  if (run.mode === 'chair' && run.carriedUp(elapsed)) leaveChair()
+  settleTricks(dt)
+  kit.flush()
   if (run.mode === 'crashed' && Impact) {
     // Keep the final animated pose, then let rigid bodies take control.
-    pilot.root.position.set(run.x, run.contactY ?? run.y, run.z)
-    pilot.root.rotation.set(bodyPitch(run.f), -run.yaw, -bodyRoll(run.f), 'YXZ')
-    pilot.update({
+    if (run.b) {
+      run.b.air ||= 0
+      poise(run, pilot.root.quaternion, pilot.root.position)
+      pilot.update({ time: elapsed, airspeed: run.speed, snow: posture(run) })
+      kit.show(pilot.root, false)
+    } else pilot.root.position.set(run.x, run.contactY ?? run.y, run.z)
+    if (!run.b) pilot.root.rotation.set(bodyPitch(run.f), -run.yaw, -bodyRoll(run.f), 'YXZ')
+    if (!run.b) pilot.update({
       time: elapsed,
       cycle: run.cycle,
       walk: run.walk,
@@ -1260,6 +1422,15 @@ function changed(from) {
     left()
     return
   }
+  if (from === 'board') {
+    if (run.mode === 'air') {
+      tape.reset(elapsed)
+      tape.record(run, true)
+      sound.event('jump')
+      controlTime = elapsed
+    } else if (run.mode === 'crashed') combo = null
+    return
+  }
   if (from === 'landed') {
     cheered = 0
     controlTime = elapsed
@@ -1310,13 +1481,24 @@ const stuntName = (f, own) => {
     (n > 1 ? ' ×' + n : '')
   )
 }
+const boardStatus = () => {
+  const { b } = run
+  if (b.rail) return b.rail.name
+  if (!b.air) return b.tuck > 0.6 ? 'Tuck' : b.brake > 0.5 && run.speed > 1 ? 'Braking' : b.deep > 0.6 ? 'Powder' : 'Snowboard'
+  const half = Math.round(Math.abs(b.spin) / Math.PI) * 180,
+    flips = Math.round(Math.abs(b.flip) / (Math.PI * 2) + 0.2)
+  return [flips ? (b.flip > 0 ? 'Backflip' : 'Front flip') : '', half ? half + '°' : '', b.held > 0.15 ? b.grab : ''].filter(Boolean).join(' ') || 'Air'
+}
 function hud(clearance) {
   const f = run.mode === 'air' ? run.f : null,
     air = !!f,
     open = f?.opening > 0,
     leap = run.leap,
     riding = run.mode === 'ride',
-    landed = run.touch
+    landed = run.touch,
+    boarding = run.mode === 'board',
+    sitting = run.mode === 'chair',
+    wings = boarding && run.b.air > 0 && run.height > 14
   const h = air ? clearance : run.y - 0.96
   const danger = air && !open && f.time > 3.2 && outOfSlope()
   setText(
@@ -1341,6 +1523,10 @@ function hud(clearance) {
                   : 'Wingsuit'
       : run.mode === 'flop'
         ? 'Belly flop'
+        : run.mode === 'board'
+          ? boardStatus()
+        : run.mode === 'chair'
+          ? 'Chairlift · ' + clock(Math.max(0, (run.perch.lift.L - run.perch.at.s) / run.perch.lift.pace)).replace(/\.\d$/, '')
         : riding
           ? 'Gondola ' + (run.car.i + 1) + ' · ' + (run.car.stop >= 0 ? ['Top station', 'Middle station', 'Valley station'][run.car.stop] : clock(ahead(run.car).at - elapsed).replace(/\.\d$/, ''))
         : run.mode === 'tumble'
@@ -1379,6 +1565,16 @@ function hud(clearance) {
   use = air ? null : within()
   const message = run.mode === 'flop'
     ? ''
+    : boarding
+    ? wings
+      ? (touch ? 'Tap Wings' : 'X') + ' to fly'
+      : elapsed - controlTime < 7
+        ? touch
+          ? 'Stick leans, down brakes · Hold Jump, let go to pop'
+          : 'A D lean · S brake · Hold Space, let go to pop'
+        : ''
+    : sitting
+    ? elapsed - controlTime < 5 ? 'Enjoy the ride. Look around' : ''
     : landed
     ? landed.fall === 1 && landed.pull < 0.5
       ? (touch ? 'Push the stick' : 'Hold W') + ' to pack faster'
@@ -1427,7 +1623,8 @@ function hud(clearance) {
   const stuntsAvailable = stuntReady(f)
   hint.classList.toggle('above', !!use)
   hint.classList.toggle('clear', !stuntsAvailable && !use && !run.onFoot)
-  $('stunt').hidden = !stuntsAvailable
+  $('stunt').hidden = !stuntsAvailable && !boarding
+  setText($('stunt'), boarding ? 'Grab' : 'Stunt')
   const gamepad = padState.connected
   const controlsHint =
     stuntsAvailable && stuntHeld && !f.stunt
@@ -1458,12 +1655,12 @@ function hud(clearance) {
     open && !stuntsAvailable ? 'Canopy opening' : !danger && f?.stunt ? '' : displayedHint,
   )
   hint.classList.toggle('urgent', !!danger)
-  $('jump').hidden = open || run.mode === 'flop' || !!landed || riding
+  $('jump').hidden = open || run.mode === 'flop' || !!landed || riding || sitting
   $('roll').hidden = !run.onFoot
   // Out of the door halfway up is an exit like any other.
   const exit = riding && run.car.stop < 0 && run.y - floor(run.x, run.z) > 12
-  $('dive').hidden = !run.onFoot && !exit
-  setText($('dive').lastChild, exit ? 'Jump out' : 'Dive')
+  $('dive').hidden = !run.onFoot && !exit && !wings && !sitting
+  setText($('dive').lastChild, exit ? 'Jump out' : sitting ? 'Jump off' : wings ? 'Wings' : 'Dive')
   // What the big button does next: jump, flip, dive, and later the canopy.
   const next = air ? 'Deploy' : !leap ? 'Jump' : leap.flips && (run.ready || run.clearance > 3) ? 'Dive' : 'Flip'
   setText($('jump').lastElementChild, next)
@@ -1476,6 +1673,10 @@ function hud(clearance) {
     ? use.label
     : open
     ? 'canopy'
+    : boarding
+      ? 'boarding'
+    : sitting
+      ? 'sitting'
     : air
       ? 'flying'
       : run.exploring && !run.ready
@@ -1496,18 +1697,22 @@ function hud(clearance) {
             ['W A S D', 'Move'],
             ...(riding ? [] : [['Shift', 'Sprint']]),
           ]
+    if (boarding) items.splice(0, 9, ['A D', 'Lean, spin'], ['W', 'Tuck'], ['S', 'Brake'], ['Space', 'Hold, let go: pop'], ['Shift', 'Grab'], ['B', 'Step off'])
+    if (sitting) items.length = 0
     if (stuntsAvailable) items.push(['Shift', 'Stunt'])
-    if (!open && !landed && !riding) items.push(['Space', air ? 'Deploy' : 'Jump'])
+    if (!open && !landed && !riding && !boarding && !sitting) items.push(['Space', air ? 'Deploy' : 'Jump'])
     if (riding) exit && items.push(['X', 'Jump out'])
-    else if (!air && !landed) items.push(['X', 'Dive'], ['Q', 'Roll'])
+    else if (sitting) items.push(['X', 'Jump off'])
+    else if (!air && !landed && !boarding) items.push(['X', 'Dive'], ['Q', 'Roll'], ...(snowy() ? [['B', 'Snowboard']] : []))
     if (use) items.push(['E', use.label])
     else if (state === 'exploring') items.push(['R', 'Return'])
     if (gamepad && !landed) {
       items.length = 0
       items.push(['L', air ? 'Fly' : 'Move'], ['R', 'Look'], ['Y', 'View'])
-      if (stuntsAvailable) items.push(['LB', 'Stunt'])
-      if (!open) items.push(['A', air ? 'Deploy' : 'Jump'])
-      if (!air) items.push(['RT', 'Dive'], ['B', 'Roll'])
+      if (stuntsAvailable || boarding) items.push(['LB', boarding ? 'Grab' : 'Stunt'])
+      if (!open && !sitting) items.push(['A', boarding ? 'Hold, let go: pop' : air ? 'Deploy' : 'Jump'])
+      if (boarding) items.push(['B', 'Step off'])
+      else if (!air) items.push(['RT', sitting ? 'Jump off' : 'Dive'], ...(sitting ? [] : [['B', 'Roll']]))
       if (use) items.push(['X', use.label])
     }
     $('help').innerHTML = items
@@ -1525,7 +1730,7 @@ function hud(clearance) {
   }
   // In the air the marker shows the landing field, on foot the nearest lift.
   const label = $('course'),
-    goal = air || !run.exploring ? goalOf(run.start) : resort.nearest(run.x, run.z),
+    goal = air || !run.exploring ? goalOf(run.start) : nearestLift(),
     dist = Math.hypot(run.x - goal.x, run.z - goal.z)
   landing.set(goal.x, goal.level + 15, goal.z).project(camera)
   beacon()
@@ -1533,6 +1738,8 @@ function hud(clearance) {
     !!course ||
     !(air || run.exploring) ||
     riding ||
+    sitting ||
+    (boarding && run.speed > 3) ||
     indoors > 0.5 ||
     dist < (air ? 71 : 26) ||
     landing.z >= 1 ||
@@ -1544,8 +1751,14 @@ function hud(clearance) {
   if (!label.hidden) {
     label.style.left = 50 + landing.x * 50 + '%'
     label.style.top = 50 - landing.y * 50 + '%'
-    setText(label.lastElementChild, (air ? '' : 'Gondola ') + fmt(dist) + ' m')
+    setText(label.lastElementChild, (air ? '' : goal.chair ? 'Lift ' : 'Gondola ') + fmt(dist) + ' m')
   }
+}
+// On the winter side that is the foot of a chairlift.
+function nearestLift() {
+  if (!snowy()) return resort.nearest(run.x, run.z)
+  const l = slopes.lifts.reduce((a, b) => (Math.hypot(b.x0 - run.x, b.z0 - run.z) < Math.hypot(a.x0 - run.x, a.z0 - run.z) ? b : a))
+  return { x: l.x0 + l.ux * 3, z: l.z0 + l.uz * 3, level: l.masts[0].ground, chair: true }
 }
 // Points at the next ring. Past the rim of the picture it sticks to the edge
 // and turns into an arrow.
@@ -1588,13 +1801,21 @@ function beacon() {
   setText(tally.lastElementChild, clock(course.time))
 }
 // Camera easing that carries over from one frame to the next.
+let steep = 0
+const snowline = (x, z) => Math.max(floor(x, z), park.top(x, z))
 function follow(dt) {
-  look.update(dt, !!mouse || run.mode === 'ride', run.onFoot && run.push > 0.05)
+  look.update(dt, !!mouse || run.mode === 'ride' || run.mode === 'chair', run.onFoot && run.push > 0.05)
   if (run.mode === 'ride') rideSounds(run.car)
   kick *= Math.exp(-dt * 7)
   // Uneven ground moves the boots, not the camera, and a jump lifts him up the
   // picture. In flight it stays with him and only makes up what it is behind.
-  if (run.mode === 'ride') eyeLevel = run.y
+  if (run.mode === 'ride' || run.mode === 'chair') eyeLevel = run.y
+  else if (run.mode === 'board') {
+    // Bumps stay in his knees. A drop is allowed to leave the camera behind for a moment.
+    behind = eyeLevel - run.y + run.b.vy * dt
+    behind = (Math.abs(behind) > 5 ? 0 : behind) * Math.exp(-dt * (run.b.air ? 5 : 13))
+    eyeLevel = run.y + behind
+  }
   else if (run.mode === 'air') {
     behind = (Math.abs(behind) > 3 ? 0 : behind) * Math.exp(-dt * 4)
     eyeLevel = run.y + behind
@@ -1604,8 +1825,8 @@ function follow(dt) {
     else eyeLevel = mix(eyeLevel, level, 1 - Math.exp(-dt * (run.mode === 'hop' ? 6 : 9)))
     behind = eyeLevel - run.y
   }
-  hurry = mix(hurry, run.mode === 'air' || run.mode === 'ride' ? 0 : smooth(4.2, 7.4, run.speed), 1 - Math.exp(-dt * 4))
-  zoom = mix(zoom, run.mode === 'ride' ? 0 : smooth(16, 104, run.speed), 1 - Math.exp(-3.1 * dt))
+  hurry = mix(hurry, run.mode === 'air' || run.mode === 'ride' || run.mode === 'chair' ? 0 : run.mode === 'board' ? 0.8 * smooth(6, 22, run.speed) : smooth(4.2, 7.4, run.speed), 1 - Math.exp(-dt * 4))
+  zoom = mix(zoom, run.mode === 'ride' || run.mode === 'chair' ? 0 : smooth(16, 104, run.speed), 1 - Math.exp(-3.1 * dt))
 }
 function render(dt, clearance = aboveLedges(run.x, run.y, run.z)) {
   if (impact) {
@@ -1629,14 +1850,19 @@ function render(dt, clearance = aboveLedges(run.x, run.y, run.z)) {
     pos.z - Math.cos(run.yaw) * run.nudge,
   )
   const swing = t ? Math.exp(-9 * t.age) : 0,
-    leap = run.leap
-  pilot.root.rotation.set(
+    leap = run.leap,
+    boarding = run.mode === 'board',
+    sitting = run.mode === 'chair'
+  if (boarding) poise(run, pilot.root.quaternion, pilot.root.position)
+  else pilot.root.rotation.set(
     f ? bodyPitch(f) : t ? t.pitch * swing : (leap?.loop ?? run.tumble?.loop ?? 0),
     -run.yaw,
     f ? -bodyRoll(f) : t ? -t.roll * swing : -(leap?.roll ?? 0),
     'YXZ',
   )
-  pilot.update({
+  kit.show(pilot.root, boarding || (sitting && run.perch.kit))
+  if (boarding || sitting) pilot.update({ time: elapsed, airspeed: run.speed, snow: boarding ? posture(run) : null, chair: sitting ? { time: elapsed, board: run.perch.kit } : null })
+  else pilot.update({
     time: elapsed,
     dt,
     touch: t,
@@ -1669,13 +1895,17 @@ function render(dt, clearance = aboveLedges(run.x, run.y, run.z)) {
   const introSwing = home ? Math.sin(elapsed * 0.133) * 0.027 : 0
   // Step aside while he packs, or his back would hide it all.
   const aside = t && !t.wait ? 0.62 * smooth(0.5, 1, t.fall) * (1 - smooth(0.45, 1, t.stow)) : 0
-  const yaw = run.rig + look.yaw + aside + introSwing - (home ? 0.18 * narrow : 0)
+  // Down a steep face the camera looks down it with him.
+  const fallen = boarding ? Math.atan2(run.b.vy, Math.max(3, Math.hypot(run.b.vx, run.b.vz))) : 0
+  steep = dt > 0.5 ? fallen : mix(steep, fallen, 1 - Math.exp(-dt * (run.b?.air ? 1.6 : 4)))
+  const yaw = run.rig + look.yaw + aside + introSwing - (home ? 0.18 * narrow : 0) - (sitting ? 0.5 : 0)
   const dy = home
     ? -0.378 - 0.078 * narrow + Math.sin(elapsed * 0.17) * 0.012
     : (head ? -0.16 : -0.39) +
       pitch * (head ? 0.91 : 0.71 + 0.18 * smooth(0.2, 1.15, -pitch)) -
       0.105 * fly +
-      look.pitch
+      look.pitch +
+      (boarding ? 0.12 + 0.62 * steep : sitting ? 0.12 : 0)
   if (!home) pos.y = eyeLevel
   camera.fov = home ? 66 + 9 * narrow : (head ? 79 : tight ? 71 : 63) + zoom * 19 + 14 * narrow + 5 * hurry
   camera.updateProjectionMatrix()
@@ -1689,6 +1919,7 @@ function render(dt, clearance = aboveLedges(run.x, run.y, run.z)) {
       ? 3.72 + 1.05 * narrow
       : 4.2 -
         1.08 * fly +
+        (boarding ? 0.7 + 0.055 * Math.min(24, run.speed) : sitting ? 1.6 : 0) +
         chute * 5.55 +
         // Room to watch the canopy come in over the grass.
         (t ? 1.5 * (1 - chute) * (1 - smooth(0.6, 1, t.pull)) : 0) +
@@ -1700,13 +1931,13 @@ function render(dt, clearance = aboveLedges(run.x, run.y, run.z)) {
       // From outside the cabin when he rides, clear of its walls.
       const riding = run.mode === 'ride',
         afoot = run.mode !== 'air' && !riding,
-        room = chase(camera, target, yaw, dy, dist * (1 - 0.36 * indoors) * look.range + (riding ? 3.6 : 0), floor, afoot ? walls : rockContact)
+        room = chase(camera, target, yaw, dy, dist * (1 - 0.36 * indoors) * look.range + (riding ? 3.6 : 0), boarding ? snowline : floor, afoot ? walls : rockContact)
       // Close in at once when something is in the way, ease out again after.
       boom = dt && afoot ? Math.min(room, mix(boom, room, 1 - Math.exp(-dt * 5))) : room
       if (boom < room) camera.position.lerp(target, 1 - boom / room)
       // With his back to a wall, look out of his eyes instead of at the weave
       // of his suit.
-      tight = afoot && !t && boom < (tight ? 1.4 : 0.95)
+      tight = afoot && !t && !boarding && !sitting && boom < (tight ? 1.4 : 0.95)
       if (tight) {
         camera.position.copy(pos)
         camera.position.y += 0.68
@@ -1738,6 +1969,7 @@ function render(dt, clearance = aboveLedges(run.x, run.y, run.z)) {
     camera.rotateX(force * (Math.sin(elapsed * 32) + 0.57 * Math.sin(elapsed * 65)))
     camera.rotateY(force * (Math.sin(elapsed * 25) + 0.4 * Math.sin(elapsed * 41)))
   }
+  if (boarding && !head) camera.rotateZ(-run.b.edge * 0.05 * smooth(3, 14, run.speed))
   if (kick > 0.01) camera.rotateX(kick * 0.05 * Math.sin(elapsed * 41))
   camera.updateMatrixWorld()
   if (mode === 'play') hud(clearance)
@@ -1806,6 +2038,7 @@ function simulate(dt) {
     elapsed += dt
     // The cabin he stands in has to be where it is now, not a frame ago.
     if (run.mode === 'ride') resort.move(elapsed)
+    if (run.mode === 'chair') run.carriedUp(elapsed)
     if (mode === 'play') tick(dt)
   }
 }
@@ -1843,6 +2076,7 @@ function loop(now) {
       indoors: Math.max(indoors, 0.35 * buried),
       ice: buried,
       snow: frostland(run.x, run.z),
+      board: run.mode === 'board' ? { speed: run.b.air ? 0 : run.speed, scrape: run.b.scrape, loose: run.b.deep, rail: !!run.b.rail } : null,
       ...hearWater?.(run.x, run.y, run.z),
       underwater: !!impact && impact.center.y < 0,
     })
@@ -1920,6 +2154,9 @@ function testControls() {
     ride: run.car ? { cabin: run.car.i + 1, stop: run.car.stop, door: run.car.door, height: run.y - floor(run.x, run.z) } : null,
     gates: course ? { next: course.i, made: course.made, points: course.points } : null,
     impact: impact ? impact.time : null,
+    board: run.b ? { air: run.b.air, spin: run.b.spin, flip: run.b.flip, rail: run.b.rail?.name ?? '', edge: run.b.edge, deep: run.b.deep, scrape: run.b.scrape, sink: run.b.sink } : null,
+    chair: run.perch ? { s: run.perch.at?.s, L: run.perch.lift.L } : null,
+    combo: combo ? { names: combo.names, points: combo.points } : null,
     recorded: tape.duration,
   })
   return {
@@ -1960,6 +2197,24 @@ function testControls() {
       return { calls, triangles, geometries: renderer.info.memory.geometries, textures: renderer.info.memory.textures }
     },
     race,
+    lifts: () => slopes.lifts.map(({ x0, z0, x1, z1, ux, uz, L }) => ({ x0, z0, x1, z1, ux, uz, L })),
+    park: () => ({ jumps: park.pieces.filter((p) => p.jump).map((p) => ({ size: p.size, x: p.x, z: p.z })), at: (s, u) => park.park(s, u) }),
+    parkAt: (s, u) => park.park(s, u),
+    // Put him on the board somewhere, moving.
+    board({ x, z, yaw, speed = 0 }) {
+      run.moveTo({ x, z, yaw })
+      run.speed = 0
+      run.strapIn()
+      run.b.vx = Math.sin(yaw) * speed
+      run.b.vz = -Math.cos(yaw) * speed
+      eyeLevel = run.y
+    },
+    load(on) {
+      jumpTouch = on ? -1 : null
+    },
+    grab(on) {
+      stuntTouch = on ? -1 : null
+    },
     move(to) {
       Object.assign(run, to)
     },
@@ -2108,7 +2363,10 @@ async function start() {
   sights.push(addWalls(scene, world, shadows, sights[0], tier))
   sights.push((ice = addIce(scene, world, maps, shadows)))
   sights.push((resort = await addResort(scene, world, maps, shadows, read)))
-  sights.push(addSlopes(scene, world, resort, shadows, ice))
+  park = planPark(resort.places, world.base)
+  park.loose = snowOf(resort.places, world)
+  const [people, table] = await Promise.all([read('riders.bin').then(gunzip), read('riders.json')])
+  sights.push((slopes = addSlopes(scene, world, resort, shadows, ice, { park, crew: unpack(people, JSON.parse(new TextDecoder().decode(table))) })))
   const brooks = [addStream(scene, world, resort.places.stream)]
   const red = [resort.places.river, ...resort.places.creeks]
   brooks.push(addStream(scene, world, red, [0.02, 0.105, 0.1]))
@@ -2126,7 +2384,13 @@ async function start() {
   const rocks = sights[0]
   arches = rocks.arches.length
   run = new Run(world, blocked, rocks.thread)
-  run.deck = resort.level
+  // The snow of the park counts as a floor, and there is no walking into it.
+  run.deck = (x, z, feet) => {
+    const h = park.over(x, z)
+    return Math.max(resort.level(x, z, feet), h > 0.04 ? world.height(x, z) + h : -Infinity)
+  }
+  run.ride = new Ride({ ground: (x, z) => Math.max(0, x < -3540 || x > -2800 ? world.height(x, z) : park.top(x, z)), powder: park.loose, park, blocked })
+  kit = addKit(scene, resort.skins, { park, dust: slopes.dust, ink: slopes.ink }, world.height, tier < 1)
   controls()
   place(
     starts[Number(presetURL.searchParams.get('site'))]

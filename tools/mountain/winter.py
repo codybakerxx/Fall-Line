@@ -50,7 +50,7 @@ def ice_sheet(m, x, z):
     y = lerp(zz, glacier_fall) + 9 * (1 - np.clip(d / w, 0, 1.2) ** 2) + 5 * fbm(x, z * .4, 120, 3, .5, 623) + 15 * fbm(x * .55, z, 240, 2, .5, 627); broken = np.exp(-((zz + 1000) / 130) ** 2) + np.exp(-((zz + 2195) / 130) ** 2)
     # Seracs: blocks that lean and stand at odds where the ice goes over a step.
     q = x / 23 + 1.4 * fbm(x, z, 70, 2, .5, 624), z / 15 + 1.2 * fbm(x, z, 60, 2, .5, 625); i, j = np.floor(q[0]), np.floor(q[1]); r = np.sin(i * 127.1 + j * 311.7) * 43758.5453; r = r - np.floor(r); u, v = np.abs(q[0] - i - .5) * 2, np.abs(q[1] - j - .5) * 2; y = y + broken * ss(20, -40, e) * ((r - .35) * 15 - 9 * ss(.62, .98, np.maximum(u, v)))
-    bank = y - 3 - 9 * np.exp(-((e - 26) / 15) ** 2) * -1 - 7 * np.exp(-((e - 6) / 7) ** 2); wall = bank + 1.35 * np.maximum(e - 40, 0) + 9 * fbm(x, z, 60, 3, .5, 626) * ss(40, 90, e); floor_ = y - 6 - (.55 + 1.15 * ss(-3640, -3560, x) * ss(-2700, -1700, z)) * np.maximum(e, 0)          # the ski side hangs lower: a wall of ice and rock looks down on it
+    bank = y - 3 - 9 * np.exp(-((e - 26) / 15) ** 2) * -1 - 7 * np.exp(-((e - 6) / 7) ** 2); wall = bank + 1.35 * np.maximum(e - 40, 0) + 9 * fbm(x, z, 60, 3, .5, 626) * ss(40, 90, e); floor_ = y - 6 - (.55 + 2.1 * ss(-3640, -3560, x) * ss(-2700, -1700, z)) * np.maximum(e, 0)          # the ski side hangs lower: a wall of ice and rock looks down on it
     inside = ss(8, -8, e); near_ = ss(-3300, -3110, z) * ss(1150, 900, z); g = m + (np.clip(m, floor_, wall) - m) * near_; g = g + (y - g) * inside
     return g, inside, e, broken * inside
 def spine(x, z):
@@ -100,11 +100,19 @@ def joined(y, c, L, laid, cap):
     # Two that run side by side for a while may not stand one over the other like steps.
     for c0, y0 in laid:
         d, k = cKDTree(c0).query(c); room = .42 * np.maximum(d - 9, 0) + .3; y = y + (np.clip(y, y0[k] - room, y0[k] + room) - y) * (1 - ss(45, 130, d))
-    y = gentle(y, cap); laid.append((c, y)); return y
+    y = np.minimum.accumulate(gentle(y, cap)); laid.append((c, y)); return y
 def terrace(h, x, z):
     """Level ground for the lodge and the ends of the lifts, banked up below and cut in above."""
     for a, b, p, q in yards:
         d = np.hypot(np.maximum(np.abs(x - a) - p, 0), np.maximum(np.abs(z - b) - q, 0)); k = 1 - ss(0, 46, d); inside = d <= 0; h = h + (h[inside].mean() - .035 * (b - z) * (d < 60) - h) * k          # with a little fall for the melt
+    return h
+def loose(h, x, z, q, most, tell=False):
+    """Powder keeps its swells, but nothing in it that a board could not get out of again."""
+    for name, half, P in powder:
+        c, L, _ = along([(a, b, 0) for a, b in P]); y = np.minimum.accumulate(gaussian_filter1d(SAMPLE(gaussian_filter(h, 3), x, z, c), 26, mode='nearest')); y = np.minimum.accumulate(gaussian_filter1d(gentle(y, .85), 20, mode='nearest'))
+        if tell: log('  %-10s %4d m, slope %.2f' % (name, L[-1], (y[0] - y[-1]) / L[-1]))
+        d, k = cKDTree(c).query(q, workers=2, distance_upper_bound=half + 60); ok = np.isfinite(d); k = np.minimum(k, len(c) - 1); d = np.where(ok, d, 999.).reshape(x.shape); yy = y[k].reshape(x.shape)
+        rest = 3 * np.tanh((h - gaussian_filter(h, 5)) / 5); h = h + (yy + rest - h) * (1 - ss(half * .7, half + 46, d)) * (1 - ss(0, .6, most))
     return h
 def ski_runs(h, x, z):
     """Level each run across its width, so that it reads as a road of snow. The snow beside it stands higher."""
@@ -114,19 +122,16 @@ def ski_runs(h, x, z):
     c, L, _ = along([(a, b, 0) for a, b in PARK['line']]); y0, y1 = SAMPLE(H, x, z, c[[0, -1]]); e = PARK['runin']; rest = (y0 - PARK['steep'] * e * .8 - y1) / (L[-1] - e); s = L; steep = lambda s: np.where(s < e * .6, PARK['steep'], PARK['steep'] + (rest - PARK['steep']) * ss(e * .6, e * 1.35, s)); y = y0 - np.r_[0, np.cumsum(steep(s[1:]) * np.diff(s))]; y = y - (y[-1] - y1) * s / L[-1]
     log('park: %d m long, slope %.2f' % (L[-1], (y[80] - y[-20]) / (L[-20] - L[80]))); park = (c, y, L); laid.append((c, y))
     runs = [(n, col, half, steep_, P) for n, col, half, steep_, P in pistes] + [('Park out', 'red', 14, .6, PARKOUT)]
-    # Powder keeps its swells, but nothing in it that a board could not get out of again.
-    for name, half, P in powder:
-        c, L, _ = along([(a, b, 0) for a, b in P]); y = np.minimum.accumulate(gaussian_filter1d(SAMPLE(H, x, z, c), 26, mode='nearest')); y = gentle(y, .85); y = gaussian_filter1d(np.minimum(y, np.maximum.accumulate((y + .20 * L)[::-1])[::-1] - .20 * L + 6), 20, mode='nearest'); log('  %-10s %4d m, slope %.2f' % (name, L[-1], (y[0] - y[-1]) / L[-1]))
-        d, k = cKDTree(c).query(q, workers=2, distance_upper_bound=half + 60); ok = np.isfinite(d); k = np.minimum(k, len(c) - 1); d = np.where(ok, d, 999.).reshape(x.shape); yy = y[k].reshape(x.shape)
-        rest = np.clip(h - gaussian_filter(h, 6), -4, 4); h = h + (yy + 1.15 * rest - h) * (1 - ss(half * .7, half + 46, d))
-    H = gaussian_filter(h, 3)
+    h = loose(h, x, z, q, 0 * h, True); H = gaussian_filter(h, 3)
     for name, colour, half, cap, P in [('Park', 'park', PARK['half'], 9, None)] + runs:
         if P is None: c, y, L = park; soft = 74
-        else: c, L, _ = along([(a, b, 0) for a, b in P]); y = np.minimum.accumulate(gaussian_filter1d(gaussian_filter1d(SAMPLE(H, x, z, c), 18, mode='nearest'), 18, mode='nearest')); y = joined(gentle(y, cap), c, L, laid, cap); soft = 26; g = np.gradient(y, 2); log('  %-10s %4d m down %3d, slope %.2f, steepest %.2f' % (name, L[-1], y[0] - y[-1], (y[0] - y[-1]) / L[-1], -g.min()))
+        else: c, L, _ = along([(a, b, 0) for a, b in P]); y = np.minimum.accumulate(gaussian_filter1d(gaussian_filter1d(SAMPLE(H, x, z, c), 18, mode='nearest'), 18, mode='nearest')); y = joined(gentle(y, cap), c, L, laid, cap); soft = 48 if colour == 'blue' else 34; g = np.gradient(y, 2); log('  %-10s %4d m down %3d, slope %.2f, steepest %.2f' % (name, L[-1], y[0] - y[-1], (y[0] - y[-1]) / L[-1], -g.min()))
         d, k = cKDTree(c).query(q, workers=2, distance_upper_bound=half + soft + 8); ok = np.isfinite(d); k = np.minimum(k, len(c) - 1); t = np.gradient(c, axis=0); side = np.sign((q[:, 0] - c[k, 0]) * t[k, 1] - (q[:, 1] - c[k, 1]) * t[k, 0]); d = np.where(ok, d, 999.).reshape(x.shape); yy = y[k].reshape(x.shape)
         k = 1 - ss(half + 3, half + soft, d); u = k * np.exp(-np.maximum(d - half * .7, 0) / 3.5); most = np.maximum(most, k); total += u; level += u * (yy - .45)          # where two meet, the nearer one decides
         s = (np.where(ok, d.ravel() * side, 99.)).reshape(x.shape) * 14 / half; off = np.where(np.abs(s) < np.abs(off), s, off)
-    return h + (level / total - h) * most, off
+    # The ground on either side goes up or down with a run, or every traverse would be a ditch or a dam.
+    move = (level / total - h) * most; near_ = gaussian_filter(move * most, 13) / (gaussian_filter(most * most, 13) + .06); h = h + move + near_ * (1 - most) * ss(-3530, -3470, x) * ss(-2900, -2960, x)
+    return loose(h, x, z, q, gaussian_filter(most, 2)), off
 def SAMPLE(a, x, z, c):
     u, v = (c[:, 0] - x[0, 0]) / cell, (c[:, 1] - z[0, 0]) / cell; return cv2.remap(a.astype(np.float32), u.astype(np.float32).reshape(1, -1), v.astype(np.float32).reshape(1, -1), cv2.INTER_LINEAR)[0].astype(np.float64)
 def horns(C):

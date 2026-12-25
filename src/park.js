@@ -241,5 +241,5 @@ export function planPark(places, height) {
     out.dz = (b[2] - a[2]) / l
     return out
   }
-  return { ...park, park: inPark, JUMPS, pieces, rails, over, top, rail, on, from }
+  return { ...park, loose: () => 0, park: inPark, JUMPS, pieces, rails, over, top, rail, on, from }
 }

@@ -1,4 +1,4 @@
-import { clamp, rng } from './world.js'
+import { clamp } from './world.js'
 import { fresh } from './board.js'
 
 // Everybody else on the mountain. They ride the very snow he does: each of a
@@ -6,7 +6,10 @@ import { fresh } from './board.js'
 // then followed again and again by riders who set out a little apart.
 const { abs, atan2, cos, hypot, max, min, sin, PI } = Math
 const wrap = (a) => a - 2 * PI * Math.round(a / (2 * PI))
-export const RATE = 20 // frames kept for every second
+export const RATE = 10 // frames kept for every second
+const turned = (a) => Math.max(-3.1415, Math.min(3.1415, wrap(a)))
+// What is kept of each frame: name, steps per unit, middle of its range.
+export const FORM = [['x', 20, -3300], ['y', 18, 1200], ['z', 14, -2250], ['yaw', 10000, 0], ['pitch', 10000, 0], ['roll', 10000, 0], ['deep', 100, 0]]
 
 // Steers down a line of points. `weave` metres to either side, once in `wave`
 // metres, no faster than `most`. At a lip he springs, with `turns` halves of a
@@ -101,7 +104,9 @@ export function record(ride, line, how = {}, { seconds = 400, dt = 1 / 120 } = {
         k = b.air ? max(0, 1 - b.air * 1.2) : 1,
         pitch = atan2(flat[0] * s - flat[2] * c, flat[1]) * k - b.flip,
         roll = atan2(flat[0] * c + flat[2] * s, flat[1]) * k
-      frames.push([r.x, r.y - b.sink, r.z, r.yaw, pitch, roll + (b.air || b.rail ? 0 : b.edge * 0.55), b.air || b.rail ? 0 : 1, hypot(b.vx, b.vz)])
+      // In the air his somersault goes over the way he flies, whatever way he faces.
+      const face = b.air ? cos(b.base + b.spin - b.way) : 1
+      frames.push([r.x, r.y - b.sink, r.z, turned(r.yaw), turned((b.air ? pitch + b.flip - b.flip * face : pitch)), turned(roll + (b.air || b.rail ? 0 : b.edge * 0.55)), b.air || b.rail ? 0 : 0.3 + 0.35 * abs(b.edge) + 0.35 * b.deep, hypot(b.vx, b.vz)])
     }
     const what = ride.step(r, dt, pilot.drive(r))
     if (r.b.done) {
@@ -117,4 +122,35 @@ export function record(ride, line, how = {}, { seconds = 400, dt = 1 / 120 } = {
   }
   return { frames, tricks, why, along: pilot.along, long: pilot.long, r }
 }
-export { rng }
+
+// Undo what tools/riders.mjs packed.
+export function unpack(bytes, table) {
+  const C = FORM.length,
+    { n } = table,
+    size = n * C,
+    data = new Float32Array(size)
+  FORM.forEach(([, k, zero], c) => {
+    let v = 0
+    for (let i = 0; i < n; i++) {
+      const z = bytes[c * n + i] | (bytes[size + c * n + i] << 8)
+      v = ((v + ((z >>> 1) ^ -(z & 1))) << 16) >> 16
+      data[i * C + c] = v / k + zero
+    }
+  })
+  return { data, rate: table.rate, lines: table.lines }
+}
+// Where somebody on line `l` is, `t` seconds after he set out.
+export function follow({ data, rate }, l, t, out = {}) {
+  const C = FORM.length,
+    f = clamp(t * rate, 0, l.n - 1.001),
+    i = Math.floor(f),
+    u = f - i,
+    a = (l.from + i) * C,
+    b = a + C
+  for (let c = 0; c < C; c++) {
+    const p = data[a + c],
+      q = data[b + c]
+    out[FORM[c][0]] = c > 2 && c < 6 ? p + wrap(q - p) * u : p + (q - p) * u
+  }
+  return out
+}

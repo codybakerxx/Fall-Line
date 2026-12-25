@@ -2,6 +2,7 @@ import { makeCanopy } from './canopy.js'
 import * as T from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { absorb, blank, blend, curled, flopped, onFoot, packing, springing } from './gait.js'
+import { riding, seated } from './stance.js'
 
 const { sin, cos, PI, max, min, abs } = Math
 const mix = (a, b, k) => a + (b - a) * k

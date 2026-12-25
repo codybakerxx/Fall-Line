@@ -1,18 +1,22 @@
 import * as T from 'three'
 import { clamp, frostland, mix, rng } from './world.js'
+import { follow } from './riders.js'
+import { buildPark } from './parkview.js'
+import { Track, ribbonMaterial, spray } from './tracks.js'
 import { uniforms as air } from './air.js'
-import { BOARDS, Builder, GLASS, MATTE, PAINT, PLAIN, STEEL, dark, hex, steel, wood } from './build.js'
+import { BOARDS, Builder, CLOTH, GLASS, MATTE, PAINT, PLAIN, STEEL, dark, hex, steel, wood } from './build.js'
 import { person, skinTones } from './people.js'
 import { meshOf } from './skins.js'
 import { ropeMesh } from './resort.js'
 
-// Life on the winter side: a chairlift that runs, skiers on their way down,
-// the poles beside the runs, and snow in the air.
+// Life on the winter side: chairlifts that run, skiers and snowboarders on
+// their way down and the tracks they leave, the poles beside the runs, the
+// terrain park, and snow in the air.
 const { abs, atan2, cos, floor, hypot, max, min, sin, PI } = Math
 const ARM = 2.7, // how far each rope hangs from the middle of the line
   DROP = 2.75, // from the rope down to the seat
-  GAP = 25, // between chairs
-  PACE = 2.7,
+  GAP = 34, // between chairs
+  PACE = 5,
   SAG = 1.5
 
 // The line of the lift: masts, how high the rope runs, where a chair is.
@@ -67,7 +71,18 @@ export function planChair([[x0, z0], [x1, z1]], height) {
     out.y = rope(clamp(s, 0, L))
     out.yaw = turn
     out.up = l < L
+    out.s = s
     return out
+  }
+  // The chair that comes past the loading line first, and when.
+  function next(time, line = 5) {
+    let best = null
+    for (let k = 0; k < count; k++) {
+      const l = (((k * loop) / count + time * PACE) % loop + loop) % loop,
+        wait = ((line - l + loop) % loop) / PACE
+      if (!best || wait < best.wait) best = { k, wait }
+    }
+    return best
   }
   // Masts and ropes, for whoever flies too low.
   function collide(x, y, z) {
@@ -84,7 +99,7 @@ export function planChair([[x0, z0], [x1, z1]], height) {
     if (m.end && abs(s - m.s) < 5 && abs(e) < 3.6 && y > m.y + 0.1 && y < m.y + 2.7) return true
     return s > 0 && s < L && abs(abs(e) - ARM) < 0.3 && abs(y - rope(s)) < 0.3
   }
-  return { L, ux, uz, yaw, masts, rope, chair, count, collide, x0, z0 }
+  return { L, ux, uz, yaw, masts, rope, chair, next, count, collide, x0, z0, x1, z1, pace: PACE }
 }
 const red = hex(0xb3261e),
   iron = hex(0x3c4448),
@@ -136,6 +151,51 @@ export function skier(k) {
   person(b, { pose: 'work', coat: jackets[k % 8], legs: trousers[k % 4], tone: skinTones[k % 4], height: 0.96 })
   gear(b, [0, 0, 0.12], false, k)
   for (const e of [-1, 1]) b.tube([e * 0.2, 1.02, 0.42], [e * 0.42, 0.12, -0.38], 0.012, 0.01, hex(0xc8ccd0), STEEL, 5)
+  return b
+}
+// Standing sideways, knees bent, arms out: feet on a board that points along z.
+function boarder(k) {
+  const b = new Builder(),
+    coat = jackets[(k * 3 + 2) % 8],
+    legs = trousers[(k + 2) % 4],
+    tone = jackets[(k * 5 + 4) % 8]
+  const tube = (p, q, r, t, c) => b.tube(p, q, r, t, c, CLOTH, 9),
+    ball = (p, r, c, l = CLOTH) => b.ball(...p, ...(Array.isArray(r) ? r : [r, r, r]), c, l, 10)
+  // The deck, with its ends turned up.
+  const deck = [[-0.8, 0.13, 0.1], [-0.7, 0.05, 0.13], [-0.55, 0.018, 0.135], [0, 0.014, 0.122], [0.55, 0.018, 0.135], [0.7, 0.05, 0.13], [0.8, 0.13, 0.1]]
+  for (let i = 1; i < deck.length; i++) {
+    const [z0, y0, w0] = deck[i - 1],
+      [z1, y1, w1] = deck[i]
+    b.face([[-w0, y0, z0], [-w1, y1, z1], [w1, y1, z1], [w0, y0, z0]], tone, PAINT)
+    b.face([[w0, y0 - 0.012, z0], [w1, y1 - 0.012, z1], [-w1, y1 - 0.012, z1], [-w0, y0 - 0.012, z0]], dark, PAINT)
+  }
+  const hip = [-0.05, 0.72, 0],
+    chest = [0.1, 1.12, -0.02]
+  for (const e of [-1, 1]) {
+    const foot = [0, 0.1, e * 0.27],
+      knee = [0.2, 0.46, e * 0.25]
+    b.box(0.03, 0.02, e * 0.27, 0.29, 0.16, 0.12, hex(0x1b1d20), PLAIN)
+    tube(foot, knee, 0.065, 0.075, legs)
+    ball(knee, 0.078, legs)
+    tube(knee, [hip[0], hip[1], e * 0.09], 0.078, 0.1, legs)
+    // One arm ahead, one behind, both low.
+    const shoulder = [0.1, 1.22, e * 0.2],
+      elbow = [0.2, 1.02, e * (0.42 + 0.04 * (k % 3))],
+      hand = [0.3, 1.0 + 0.08 * ((k + (e > 0 ? 1 : 0)) % 3), e * 0.64]
+    ball(shoulder, 0.082, coat)
+    tube(shoulder, elbow, 0.07, 0.058, coat)
+    tube(elbow, hand, 0.056, 0.045, coat)
+    ball(hand, 0.056, dark, PLAIN)
+  }
+  ball(hip, [0.13, 0.13, 0.17], legs)
+  tube(hip, chest, 0.16, 0.18, coat)
+  ball(chest, [0.14, 0.18, 0.21], coat)
+  tube(chest, [0.13, 1.34, -0.03], 0.13, 0.07, coat)
+  const head = [0.14, 1.46, -0.04]
+  ball(head, [0.085, 0.11, 0.09], skinTones[k % 4], PLAIN)
+  b.ball(head[0] - 0.005, head[1] + 0.025, head[2], 0.115, 0.125, 0.12, jackets[(k * 7 + 1) % 8], PAINT, 12)
+  // Goggles, turned downhill.
+  b.box(head[0] + 0.05, head[1] - 0.03, head[2] + 0.07, 0.13, 0.07, 0.1, hex(0x20262c), GLASS, 1)
   return b
 }
 function riders(k) {
@@ -203,80 +263,44 @@ function pole(colour) {
   }
   return b
 }
-// Skiers and where they are at any moment: wide turns down the groomed snow.
-export function planSkiers(pistes, height, each = [13, 10, 4]) {
+// Lines ridden beforehand, and who is on them. Each has somebody every so many
+// seconds, some of them a couple of metres to the side.
+export function planCrew(crew, low) {
   const all = []
-  pistes.forEach(({ points, half }, p) => {
-    const s = [0]
-    for (let i = 1; i < points.length; i++) s.push(s[i - 1] + hypot(points[i][0] - points[i - 1][0], points[i][1] - points[i - 1][1]))
-    const L = s.at(-1),
-      place = (d, side, out) => {
-        d = clamp(d, 0, L - 0.01)
-        let lo = 0,
-          hi = s.length - 1
-        while (hi - lo > 1) {
-          const m = (lo + hi) >> 1
-          if (s[m] <= d) lo = m
-          else hi = m
-        }
-        const u = (d - s[lo]) / (s[hi] - s[lo]),
-          [ax, az] = points[lo],
-          [bx, bz] = points[hi],
-          [cx, cz] = points[min(points.length - 1, hi + 1)],
-          l = hypot(bx - ax, bz - az),
-          k = hypot(cx - bx, cz - bz) || 1,
-          tx = mix((bx - ax) / l, (cx - bx) / k, u),
-          tz = mix((bz - az) / l, (cz - bz) / k, u)
-        out.x = mix(ax, bx, u) + tz * side
-        out.z = mix(az, bz, u) - tx * side
-        return out
-      }
-    for (let k = 0; k < each[p]; k++) {
-      const pace = 11 + ((k * 7) % 5) * 1.5,
-        wide = (half - 4) * (0.45 + 0.13 * (k % 5)),
-        wave = 8 + ((k * 3) % 4) * 3,
-        lag = ((k + 0.3 * p) * L) / each[p],
-        from = {},
-        to = {}
-      all.push((time, out = {}) => {
-        const d = (lag + time * pace) % L,
-          turn = d / wave + k
-        place(d, wide * sin(turn), out)
-        place(d - 0.6, wide * sin(turn - 0.6 / wave), from)
-        place(d + 0.6, wide * sin(turn + 0.6 / wave), to)
-        out.y = height(out.x, out.z)
-        out.yaw = atan2(to.x - from.x, to.z - from.z)
-        out.pitch = atan2(height(from.x, from.z) - height(to.x, to.z), hypot(to.x - from.x, to.z - from.z))
-        out.lean = 0.42 * sin(turn) * min(1, (pace * pace * wide) / (wave * wave * 9))
-        return out
-      })
-    }
+  crew.lines.forEach((l, i) => {
+    const count = low ? Math.ceil(l.riders / 2) : l.riders,
+      T_ = l.n / crew.rate
+    for (let k = 0; k < count; k++) all.push({ l, kind: l.kind, T: T_, lag: (T_ * (k + ((i * 0.37) % 1))) / count, aside: k ? (k % 2 ? 2.4 : -2.4) * Math.ceil(k / 2) : 0, seed: i * 7 + k })
   })
   return all
 }
 
-export function addSlopes(scene, world, { skins, places, size, built }, shadows, ice) {
+export function addSlopes(scene, world, { skins, places, size, built }, shadows, ice, { park, crew }) {
   const { fleet } = skins,
     H = world.height,
-    lift = planChair(places.chair, H),
+    lifts = places.lifts.map((l) => planChair(l, H)),
     low = world.quality < 1
   // --- Things that stand still.
   const house = new Builder()
-  for (const m of [lift.masts[0], lift.masts.at(-1)]) built.add(terminal(house, m, lift.yaw, H))
-  const huts = new T.Mesh(meshOf(house), skins.still)
-  huts.matrixAutoUpdate = false
-  scene.add(huts)
-  shadows.add(huts, skins.stillShade, 2)
-  const between = lift.masts.slice(1, -1),
+  for (const lift of lifts) for (const m of [lift.masts[0], lift.masts.at(-1)]) built.add(terminal(house, m, lift.yaw, H))
+  const parts = [house, ...buildPark(park, H)].map((b) => {
+    const mesh = new T.Mesh(meshOf(b), skins.still)
+    mesh.matrixAutoUpdate = false
+    scene.add(mesh)
+    shadows.add(mesh, skins.stillShade, 2)
+    return mesh
+  })
+  const between = lifts.flatMap((l) => l.masts.slice(1, -1).map((m) => [m, l.yaw])),
     row = fleet(mast(), between.length)
-  between.forEach((m, i) => row.spot.setXYZW(i, m.x, m.y, m.z, lift.yaw))
+  between.forEach(([m, yaw], i) => row.spot.setXYZW(i, m.x, m.y, m.z, yaw))
   row.spot.needsUpdate = true
   const strands = []
-  for (const e of [-ARM, ARM])
-    for (let s = 0; s < lift.L - 1; s += 11) {
-      const [a, b] = [s, min(lift.L, s + 11)].map((v) => ({ x: lift.x0 + lift.ux * v + lift.uz * e, y: lift.rope(v), z: lift.z0 + lift.uz * v - lift.ux * e }))
-      strands.push([a, b])
-    }
+  for (const lift of lifts)
+    for (const e of [-ARM, ARM])
+      for (let s = 0; s < lift.L - 1; s += 11) {
+        const [a, b] = [s, min(lift.L, s + 11)].map((v) => ({ x: lift.x0 + lift.ux * v + lift.uz * e, y: lift.rope(v), z: lift.z0 + lift.uz * v - lift.ux * e }))
+        strands.push([a, b])
+      }
   const rope = ropeMesh(strands, size)
   scene.add(rope)
   for (const [name, colour] of Object.entries(colours)) {
@@ -291,7 +315,7 @@ export function addSlopes(scene, world, { skins, places, size, built }, shadows,
         }),
       )
       // Not in the middle of another run.
-      .filter(([x, z]) => places.pistes.every((q) => q.colour === name || q.points.every(([a, b]) => hypot(a - x, b - z) > q.half + 1)))
+      .filter(([x, z]) => [...places.pistes, places.park].every((q) => q.points.every(([a, b]) => hypot(a - x, b - z) > q.half + 1)))
     if (!at.length) continue
     const f = fleet(pole(name), at.length, { shadow: false })
     at.forEach(([x, z, yaw], i) => f.spot.setXYZW(i, x, H(x, z), z, yaw))
@@ -299,68 +323,155 @@ export function addSlopes(scene, world, { skins, places, size, built }, shadows,
     f.mesh.userData.colour = colour
   }
   // --- Things that move.
-  const wheels = fleet(wheel(), 2),
-    chairs = fleet(bench(), lift.count),
+  const count = lifts.reduce((n, l) => n + l.count, 0),
+    wheels = fleet(wheel(), 2 * lifts.length),
+    chairs = fleet(bench(), count),
     seats = 14,
     crowd = [0, 1, 2, 3].map((k) => fleet(riders(k), seats)),
-    people = planSkiers(places.pistes, H, low ? [9, 7, 3] : undefined),
-    kinds = 6,
-    packs = Array.from({ length: kinds }, (_, k) => fleet(skier(k), Math.ceil(people.length / kinds))),
-    middle = new T.Vector3(lift.x0 + (lift.ux * lift.L) / 2, 0, lift.z0 + (lift.uz * lift.L) / 2)
-  const c = {}
-  let shown = true
-  let eye = middle
+    people = planCrew(crew, low),
+    looks = [...[0, 1, 2, 3, 4].map((k) => ['ski', skier(k)]), ...[0, 1, 2, 3].map((k) => ['board', boarder(k)])].map(([kind, b]) => ({ kind, mine: [], b }))
+  for (const kind of ['ski', 'board']) {
+    const own = looks.filter((l) => l.kind === kind)
+    people.filter((p) => p.kind === kind).forEach((p, i) => own[i % own.length].mine.push(p))
+  }
+  const packs = looks.filter((l) => l.mine.length).map((l) => ({ ...l, ...fleet(l.b, l.mine.length) })),
+    middle = new T.Vector3(-3300, 0, -2250)
+  // --- Tracks, one for everybody, laid when the camera first comes near.
+  const ink = ribbonMaterial(),
+    dust = spray(low ? 260 : 900)
+  scene.add(dust.mesh)
+  const normal = (x, z, e = 0.6) => {
+      const nx = (park.top(x - e, z) - park.top(x + e, z)) / (2 * e),
+        nz = (park.top(x, z - e) - park.top(x, z + e)) / (2 * e),
+        l = hypot(nx, 1, nz)
+      return [nx / l, 1 / l, nz / l]
+    },
+    c = {},
+    was = {}
+  const spot = (p, t, out) => {
+    follow(crew, p.l, t, out)
+    if (p.aside && out.deep > 0) {
+      out.x += cos(out.yaw) * p.aside
+      out.z += sin(out.yaw) * p.aside
+      out.y = park.top(out.x, out.z)
+    } else if (p.aside) {
+      out.x += cos(out.yaw) * p.aside
+      out.z += sin(out.yaw) * p.aside
+    }
+    return out
+  }
+  const LONG = 110,
+    bits = people
+      .filter((p, i) => !low || i % 2 === 0)
+      .flatMap((p) => Array.from({ length: Math.ceil(p.l.n / LONG) }, (_, i) => {
+        const at = spot(p, ((i + 0.5) * LONG) / crew.rate, {})
+        return { p, i, x: at.x, y: at.y, z: at.z, track: null, seen: 0 }
+      }))
+  function lay({ p, i }) {
+    const n = min(LONG + 1, p.l.n - i * LONG),
+      track = new Track(n + 1, ink),
+      ski = p.kind === 'ski' ? 1 : 0
+    for (let k = 0; k < n; k++) {
+      const t = (i * LONG + k) / crew.rate
+      spot(p, t, c)
+      spot(p, t + 0.12, was)
+      const dx = was.x - c.x,
+        dz = was.z - c.z,
+        l = hypot(dx, dz) || 1,
+        soft = park.loose(c.x, c.z),
+        deep = c.deep > 0.05 ? mix(0.34, 1, soft) * min(1, k ? 1 : 1) : 0
+      track.add(c.x, H(c.x, c.z) + max(0, park.over(c.x, c.z)), c.z, dx / l, dz / l, ...normal(c.x, c.z), mix(ski ? 0.62 : 0.4, ski ? 0.95 : 0.85, soft), deep, ski)
+    }
+    track.flush()
+    return track
+  }
+  let shown = true,
+    eye = middle,
+    taken = null,
+    clock = null
   function move(time) {
     if (!shown) return
-    ;[lift.masts[0], lift.masts.at(-1)].forEach((m, i) => wheels.spot.setXYZW(i, m.x, m.y, m.z, (-time * PACE) / ARM))
+    const dt = clock === null ? 0 : clamp(time - clock, 0, 0.1)
+    clock = time
+    lifts.flatMap((l) => [l.masts[0], l.masts.at(-1)]).forEach((m, i) => wheels.spot.setXYZW(i, m.x, m.y, m.z, (-time * PACE) / ARM))
     wheels.spot.needsUpdate = true
     // Nobody can tell a skier from a kilometre away.
-    const n = packs.map(() => 0)
-    people.forEach((p, i) => {
-      p(time, c)
-      if (hypot(c.x - eye.x, c.z - eye.z) > (low ? 500 : 1000)) return
-      const f = packs[i % kinds],
-        k = n[i % kinds]++
-      f.spot.setXYZW(k, c.x, c.y, c.z, c.yaw)
-      f.tilt.setXYZ(k, c.pitch, c.lean, 0)
-    })
-    packs.forEach((f, k) => {
-      f.mesh.geometry.instanceCount = n[k]
+    for (const f of packs) {
+      let n = 0
+      for (const p of f.mine) {
+        spot(p, (time + p.lag) % p.T, c)
+        const far = hypot(c.x - eye.x, c.z - eye.z)
+        if (far > (low ? 500 : 1000)) continue
+        f.spot.setXYZW(n, c.x, c.y, c.z, PI - c.yaw)
+        f.tilt.setXYZ(n++, c.pitch, c.roll, 0)
+        // Snow comes off the edge, most of it in the powder.
+        if (dt && far < 110 && c.deep > 0.55 && Math.random() < dt * (low ? 9 : 26) * c.deep) {
+          const side = Math.sign(c.roll) || 1,
+            soft = park.loose(c.x, c.z),
+            s = sin(c.yaw),
+            q = cos(c.yaw),
+            out = -side * (1 + 2.2 * Math.random())
+          dust.puff(time, c.x - s * 0.5, c.y + 0.12, c.z + q * 0.5, s * 3 + q * out, 1.2 + 2 * Math.random(), -q * 3 + s * out, mix(0.35, 1, soft) * (0.5 + 0.5 * Math.random()))
+        }
+      }
+      f.mesh.geometry.instanceCount = n
       f.spot.needsUpdate = f.tilt.needsUpdate = true
-    })
+    }
   }
   const flakes = snowfall(low ? 1300 : 3600)
   scene.add(flakes.mesh)
   return {
-    lift,
-    collide: lift.collide,
+    lifts,
+    dust,
+    ink,
+    collide: (x, y, z) => lifts.some((l) => l.collide(x, y, z)),
     solid: () => false,
     move,
+    // The chair he sits in has nobody else in it.
+    take: (lift, k) => (taken = lift ? [lift, k] : null),
+    // The foot of a lift within reach, or its head.
+    lift: (x, z, reach = 15) => lifts.find((l) => hypot(x - l.x0 - l.ux * 3, z - l.z0 - l.uz * 3) < reach),
     update(camera, time, point) {
       eye = camera.position
       const away = hypot(eye.x - middle.x, eye.z - middle.z)
-      shown = away < 3600
-      for (const f of [row, wheels, chairs, ...packs]) f.mesh.visible = shown
-      for (const f of crowd) f.mesh.visible = shown
+      shown = away < 4200
+      for (const f of [row, wheels, chairs, ...packs, ...crowd]) f.mesh.visible = shown
+      for (const m of parts) m.visible = m.geometry.boundingSphere.center.distanceTo(eye) < 2600 + m.geometry.boundingSphere.radius
+      dust.mesh.visible = shown
       if (shown) {
         move(time)
+        dust.update(time)
         const n = [0, 0, 0, 0]
-        for (let k = 0; k < lift.count; k++) {
-          lift.chair(k, time, c)
-          const sway = 0.02 * sin(time * 1.2 + k * 2.1)
-          chairs.spot.setXYZW(k, c.x, c.y, c.z, c.yaw)
-          chairs.tilt.setXYZ(k, sway, 0, 0)
-          const kind = (k * 7) % 5
-          if (c.up && kind < 4 && n[kind] < seats && hypot(c.x - eye.x, c.y - eye.y, c.z - eye.z) < (low ? 260 : 420)) {
-            crowd[kind].spot.setXYZW(n[kind], c.x, c.y, c.z, c.yaw)
-            crowd[kind].tilt.setXYZ(n[kind]++, sway, 0, 0)
+        let i = 0
+        for (const lift of lifts)
+          for (let k = 0; k < lift.count; k++) {
+            lift.chair(k, time, c)
+            const sway = 0.02 * sin(time * 1.2 + k * 2.1)
+            chairs.spot.setXYZW(i, c.x, c.y, c.z, c.yaw)
+            chairs.tilt.setXYZ(i++, sway, 0, 0)
+            const kind = (k * 7) % 5
+            if (taken?.[0] === lift && taken[1] === k) continue
+            if (c.up && kind < 4 && n[kind] < seats && hypot(c.x - eye.x, c.y - eye.y, c.z - eye.z) < (low ? 260 : 420)) {
+              crowd[kind].spot.setXYZW(n[kind], c.x, c.y, c.z, c.yaw)
+              crowd[kind].tilt.setXYZ(n[kind]++, sway, 0, 0)
+            }
           }
-        }
         crowd.forEach((f, k) => {
           f.mesh.geometry.instanceCount = n[k]
           f.spot.needsUpdate = f.tilt.needsUpdate = true
         })
         chairs.spot.needsUpdate = chairs.tilt.needsUpdate = true
+      }
+      // One new stretch of track a frame is plenty.
+      let work = 1
+      for (const b of bits) {
+        const d = shown ? hypot(b.x - eye.x, b.y - eye.y, b.z - eye.z) : Infinity,
+          near = d < (low ? 420 : 620)
+        if (near && !b.track && work-- > 0) {
+          b.track = lay(b)
+          scene.add(b.track.mesh)
+        }
+        if (b.track) b.track.mesh.visible = near
       }
       const cold = frostland(eye.x, eye.z) * (1 - ice.shade(eye.x, eye.y, eye.z))
       flakes.update(eye, time, cold)
