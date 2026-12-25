@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { MIRRORED } from './mirror.js'
+import { release } from './thrift.js'
 import { uniforms as air, glsl as airGLSL } from './air.js'
 
 // The mountain stream: a ribbon that hugs its bed, foams where it steepens
@@ -178,7 +179,7 @@ export function addStream(scene, world, courses, tint = [0.012, 0.044, 0.042], b
     for (let i = 0; i < own.length; i += 3) ball.expandByPoint(v.fromArray(plan.p, own[i] * 3))
     part.boundingSphere = ball.getBoundingSphere(new T.Sphere())
     part.boundingSphere.radius += 6
-    const water = new T.Mesh(part, material)
+    const water = new T.Mesh(release(part), material)
     water.name = 'Stream'
     water.renderOrder = 4
     water.matrixAutoUpdate = false

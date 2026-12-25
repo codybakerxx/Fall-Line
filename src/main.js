@@ -2561,7 +2561,8 @@ async function start() {
   })
   mirror.lakes = lakes
   addWater(scene, world, maps, maps.sky, lakes, mirror)
-  sights.push(...brooks)
+  // Only what hides the far stretches: the plans themselves can go.
+  for (const { update } of brooks) sights.push({ update })
   world.water = waterLevels(resort.places)
   hearWater = waterside(brooks)
   sights.push(addTurf(scene, world, maps, shadows))

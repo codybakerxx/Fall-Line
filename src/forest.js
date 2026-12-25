@@ -36,12 +36,15 @@ export function readPlants(bytes) {
 
 // How far the land drawn from a kilometre or two off, on a net of 40 m, runs
 // below the survey here. It cuts the point off every sharp crest, and a tree up
-// there would hang in the sky.
+// there would hang in the sky. The net can lie one way or another over the
+// land: the most it cuts off, and what it does on the average.
+const cut = [0, 0]
 function cutOff(near, x, z, y) {
   const N = 8,
     u = ((x - X0) / SPAN) * CELLS - 0.5,
     v = ((z - Z0) / DEEP) * ROWS - 0.5
-  let low = Infinity
+  let low = Infinity,
+    all = 0
   for (const p of [0, N / 2])
     for (const q of [0, N / 2]) {
       const i = clamp(Math.floor((u - p) / N) * N + p, 0, CELLS - 1 - N),
@@ -49,9 +52,13 @@ function cutOff(near, x, z, y) {
         a = (u - i) / N,
         b = (v - j) / N,
         k = j * CELLS + i
-      low = Math.min(low, (near[k] * (1 - a) + near[k + N] * a) * (1 - b) + (near[k + N * CELLS] * (1 - a) + near[k + N * CELLS + N] * a) * b)
+      const h = (near[k] * (1 - a) + near[k + N] * a) * (1 - b) + (near[k + N * CELLS] * (1 - a) + near[k + N * CELLS + N] * a) * b
+      low = Math.min(low, h)
+      all += h / 4
     }
-  return Math.max(0, y - (low * NEAR_STEP - 512))
+  cut[0] = Math.max(0, y - (low * NEAR_STEP - 512))
+  cut[1] = Math.max(0, y - (all * NEAR_STEP - 512))
+  return cut
 }
 
 // Shared by the flight probe and by physics. A tree is a trunk and a cone.
@@ -84,8 +91,8 @@ export function plantForest(world, bytes, quality) {
       // The willows of the high creeks have no trunk to show: thickets, round and low.
       const low = p.kind[i] === 3 && size < 4.5 && highland(x, z) > 0.5 ? 0.3 * size : 0,
         y = world.height(x, z) - 0.012 * size - 0.1 - low,
-        over = world.near ? cutOff(world.near, x, z, y) : 0
-      if (over > 7 && highland(x, z) > 0.5) continue
+        [most, over] = world.near ? cutOff(world.near, x, z, y) : cut
+      if (most > 7 && highland(x, z) > 0.5) continue
       data[o] = x
       data[o + 1] = y
       data[o + 2] = z
