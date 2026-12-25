@@ -6,6 +6,7 @@ import { readPlants } from './forest.js'
 import { iceGLSL } from './ice.js'
 import { holes } from './holes.js'
 import { release } from './thrift.js'
+import { MIRRORED } from './mirror.js'
 
 // Arches, spires, scanned cliff pieces and boulders. Each stands as an
 // instance of a baked shape, wears the mountain's own stone, and can be
@@ -232,10 +233,13 @@ export async function addCrags(scene, world, maps, shadows, read) {
   const fragment = `
     varying vec3 P,N;varying float cave,foot,rise;uniform sampler2D ground;
     #ifdef WALL
-    varying vec3 S;varying float proud;
+    varying vec3 S;varying float proud,seen;
     #endif
     ${airGLSL}${surfaceGLSL}${iceGLSL}${shadows.glsl}
     void main(){
+      #ifdef WALL
+      if(seen<-.05)discard;
+      #endif
       vec3 n=normalize(N);float dist=distance(P,cameraPosition),cavity=.5;
       #ifndef WALL
       // The simpler a copy, the more of its faces lie folded over, with a normal
@@ -339,6 +343,8 @@ export async function addCrags(scene, world, maps, shadows, read) {
       g.setAttribute('pose', new T.InterleavedBufferAttribute(list, 4, 4))
       release(g, ['place', 'pose'])
       const mesh = new T.Mesh(g, material)
+      mesh.name = 'Stone ' + shape.name
+      mesh.layers.enable(MIRRORED)
       mesh.frustumCulled = false
       mesh.renderOrder = 0
       scene.add(mesh)

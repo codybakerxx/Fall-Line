@@ -1,4 +1,4 @@
-import { CLOTH, hex } from './build.js'
+import { Builder, CLOTH, hex } from './build.js'
 import { noise, riverside, scatter, sow } from './plants.js'
 import { DEEP, SPAN, X0, Z0, clamp, fields, highland, rng, smooth } from './world.js'
 
@@ -74,12 +74,15 @@ function disc(b, at, n, r, rim, middle, sides = 6, dome = 0.3) {
     b.face([top, c(i), c(i + 1)], [middle, rim, rim], CLOTH)
   }
 }
-function tuft(b, seed, n, long, w, low, tip, spread = 1) {
+// The plain copy is every other blade of the fine one, twice as wide, so that
+// nothing jumps when one takes over from the other.
+function tuft(b, seed, n, long, w, low, tip, fine) {
   const r = rng(seed)
   for (let i = 0; i < n; i++) {
     const a = i * TURN + r(),
-      k = sqrt((i + 0.5) / n)
-    leaf(b, 0.05 * k * cos(a), -0.03, 0.05 * k * sin(a), a, 1.5 - 0.75 * k * spread, long * (0.65 + 0.5 * r()), w * (0.8 + 0.5 * r()), low, mixed(tip, straw, r() * 0.45), { bend: 0.5 + 0.9 * k, steps: 2, fat: 0.2 })
+      k = sqrt((i + 0.5) / n),
+      [p, q, s] = [r(), r(), r()]
+    if (fine || !(i & 1)) leaf(b, 0.05 * k * cos(a), -0.03, 0.05 * k * sin(a), a, 1.5 - 0.75 * k, long * (0.65 + 0.5 * p), w * (fine ? 1 : 1.9) * (0.8 + 0.5 * q), low, mixed(tip, straw, s * 0.45), { bend: 0.5 + 0.9 * k, steps: 2, fat: 0.2 })
   }
 }
 // Leaves of columbine: three round lobes on a thin stalk.
@@ -102,7 +105,7 @@ function columbine(b, seed, fine) {
     pale = hex(0xb9c3f0),
     white = hex(0xf4f3ec),
     gold = hex(0xe9c13c)
-  lobes(b, r, fine ? 22 : 12, 0.30, 0.17, hex(0x6f8f5c), fine)
+  lobes(b, rng(seed + 500), fine ? 22 : 12, 0.30, 0.17, hex(0x6f8f5c), fine)
   for (let i = 0; i < 9; i++) {
     const a = i * TURN + 0.6 * r(),
       out = 0.05 + 0.27 * sqrt(i / 9),
@@ -110,6 +113,7 @@ function columbine(b, seed, fine) {
       at = [cos(a) * out, h, sin(a) * out],
       n = [cos(a) * 0.55 + 0.5, 0.75, sin(a) * 0.55 - 0.3]
     stem(b, [at[0] * 0.4, 0.02, at[2] * 0.4], at, 0.0035, stalk, fine)
+    b.heads?.push([at, i % 3 ? mixed(blue, pale, 0.45) : white, 0.05])
     if (fine) {
       petals(b, at, n, 5, 0.062, 0.017, 0.12, pale, blue, { point: 0.5 })
       petals(b, at, n, 5, 0.036, 0.014, 0.75, white, white, { turn: 0.63, point: 0.7, back: 0.003 })
@@ -135,6 +139,7 @@ function paintbrush(b, seed, colors, fine) {
       c = colors[floor(r() * colors.length)],
       deep = mixed(c, hex(0x6a2030), 0.35)
     stem(b, [x * 0.5, 0, z * 0.5], [x, h, z], 0.004, hex(0x7a7a44), fine)
+    b.heads?.push([[x, h - 0.01, z], c, 0.036])
     for (let k = 0; k < (fine ? 4 : 2); k++) leaf(b, x * (0.55 + 0.1 * k), h * (0.15 + 0.17 * k), z * (0.55 + 0.1 * k), a + k * 2.2, 0.9, 0.09, 0.008, greens[2], greens[1], { bend: 0.4, steps: 1 })
     const rows = fine ? 4 : 2,
       n = fine ? 5 : 3
@@ -151,10 +156,11 @@ function sunflowers(b, seed, n, tall, size, fine) {
   const r = rng(seed),
     gold = hex(0xf2b417),
     light = hex(0xf7cf3f)
+  const r2 = rng(seed + 500)
   for (let i = 0; i < (fine ? 16 : 9); i++) {
     const a = i * TURN,
       k = 0.05 + 0.25 * sqrt(i / 16)
-    leaf(b, cos(a) * k * 0.5, 0, sin(a) * k * 0.5, a, 1.15 - 0.4 * k, tall * (0.4 + 0.25 * r()), 0.03 * (fine ? 1 : 1.4), greens[2], greens[1], { bend: 0.9, steps: fine ? 3 : 2, fat: 0.4 })
+    leaf(b, cos(a) * k * 0.5, 0, sin(a) * k * 0.5, a, 1.15 - 0.4 * k, tall * (0.4 + 0.25 * r2()), 0.03 * (fine ? 1 : 1.4), greens[2], greens[1], { bend: 0.9, steps: fine ? 3 : 2, fat: 0.4 })
   }
   for (let i = 0; i < n; i++) {
     const a = i * TURN + r() * 0.8,
@@ -164,6 +170,7 @@ function sunflowers(b, seed, n, tall, size, fine) {
       look = [0.75 + 0.35 * (r() - 0.5), 0.62, -0.42 + 0.35 * (r() - 0.5)],
       s = size * (0.8 + 0.35 * r())
     stem(b, [at[0] * 0.45, 0, at[2] * 0.45], at, 0.0055, stalk, fine)
+    b.heads?.push([at, r2() < 0.5 ? gold : light, s * 0.85])
     if (fine) petals(b, at, look, 12, s, s * 0.15, -0.06, gold, light, { point: 0.6 })
     else petals(b, at, look, 8, s, s * 0.2, -0.05, gold, light, { point: 0.6 })
     // Green behind, for whoever comes from the west.
@@ -185,17 +192,19 @@ function spires(b, seed, colors, tall, fine) {
       x = cos(a) * out,
       z = sin(a) * out
     stem(b, [x * 0.5, 0, z * 0.5], [x, h, z], 0.0045, stalk, fine)
-    const n = fine ? 13 : 6
+    const n = fine ? 13 : 6,
+      rk = rng(seed * 31 + i)
     for (let k = 0; k < n; k++) {
       const t = k / n,
         q = k * TURN,
         y = h * (0.46 + 0.56 * t),
         s = 0.03 * (1.05 - 0.75 * t) * (fine ? 1 : 1.6),
-        c = colors[floor(r() * colors.length)],
+        c = colors[floor(rk() * colors.length)],
         g = [cos(q), 0.35, sin(q)],
         lean = 0.5 + 0.5 * (0.46 + 0.56 * t),
         p = [x * lean + cos(q) * s * 0.6, y, z * lean + sin(q) * s * 0.6]
-      petals(b, p, g, fine ? 4 : 3, s, s * 0.45, 0.35, mixed(c, hex(0xe8e4f4), 0.25), c, { turn: r() * 3 })
+      petals(b, p, g, fine ? 4 : 3, s, s * 0.45, 0.35, mixed(c, hex(0xe8e4f4), 0.25), c, { turn: rk() * 3 })
+      if (k % 3 === 1) b.heads?.push([p, mixed(c, hex(0xe8e4f4), 0.22), 0.034 * (1.05 - 0.4 * t)])
     }
   }
 }
@@ -212,6 +221,7 @@ function daisies(b, seed, ray, n, tall, size, fine) {
       look = [cos(a) * 0.35 + 0.35, 1, sin(a) * 0.35 - 0.2],
       s = size * (0.85 + 0.3 * r())
     stem(b, [at[0] * 0.5, 0, at[2] * 0.5], at, 0.003, stalk, false)
+    b.heads?.push([at, ray, s])
     petals(b, at, look, fine ? 13 : 6, s, s * (fine ? 0.12 : 0.34), 0.06, mixed(ray, hex(0xffffff), 0.35), ray, { point: 0.65 })
     disc(b, at.map((v, k) => v + look[k] * 0.004), look, s * 0.34, gold, hex(0xf0c445), fine ? 6 : 4, 0.5)
   }
@@ -228,6 +238,7 @@ function parsnip(b, seed, fine) {
       top = [cos(a) * out, h, sin(a) * out],
       m = fine ? 11 : 5
     stem(b, [0, 0, 0], top, 0.009, hex(0x7f9550), true)
+    b.heads?.push([[top[0], top[1] + 0.045, top[2]], mixed(cream, hex(0xa9b98a), 0.2), 0.1])
     for (let k = 0; k < m; k++) {
       const q = k * TURN,
         d = 0.095 * sqrt(k / m),
@@ -247,22 +258,71 @@ function hellebore(b, seed, fine) {
   }
   stem(b, [0, 0, 0], [0.02, 0.95, 0], 0.013, hex(0x7f9a45), true)
 }
-// Willow: a grey-green thicket of narrow leaves on red-brown twigs.
+// Willow: a dense grey-green mound of narrow leaves, dark inside, with hardly a
+// twig to be seen.
 function willow(b, seed, fine) {
   const r = rng(seed),
-    twig = hex(0x7a5236)
-  const n = fine ? 230 : 70
+    n = fine ? 420 : 150,
+    wide = (a) => 0.78 * (0.84 + 0.17 * sin(a * 3 + seed) + 0.09 * sin(a * 7 + seed * 2)),
+    tall = (a) => 0.72 + 0.1 * sin(a * 2 + seed * 3)
+  // The shade between the leaves is a dome of its own.
+  const inside = [hex(0x2c3a20), hex(0x3c4c2a)],
+    sides = fine ? 11 : 8,
+    rows = fine ? [0, 0.32, 0.7, 1.08] : [0, 0.45, 1],
+    at = (up, i) => {
+      const a = ((i % sides) / sides) * 2 * PI,
+        q = 0.8 * (0.94 + 0.12 * sin(i * 5.1 + up * 4))
+      return [cos(a) * cos(up) * wide(a) * q, -0.06 + sin(up) * tall(a) * q + 0.06, sin(a) * cos(up) * wide(a) * q]
+    }
+  for (let j = 0; j < rows.length; j++)
+    for (let i = 0; i < sides; i++) {
+      if (j === rows.length - 1) b.face([at(rows[j], i), [0, 0.6, 0], at(rows[j], i + 1)], [inside[1], inside[1], inside[1]], CLOTH)
+      else b.face([at(rows[j], i), at(rows[j + 1], i), at(rows[j + 1], i + 1), at(rows[j], i + 1)], [inside[0], inside[1], inside[1], inside[0]], CLOTH)
+    }
   for (let i = 0; i < n; i++) {
     const a = i * TURN,
       k = (i + 0.5) / n,
-      up = Math.asin(1 - k * 0.97),
-      q = 0.72 + 0.34 * r(),
-      wide = 0.78 * (0.85 + 0.25 * sin(a * 3 + seed)),
-      p = [cos(a) * cos(up) * wide * q, 0.03 + sin(up) * 0.78 * q, sin(a) * cos(up) * wide * q],
-      c = mixed(hex(0x6f8456), hex(0x9fae7c), r())
-    leaf(b, ...p, a + (r() - 0.5) * 2, up * 0.6 + 0.3 + 0.5 * r(), fine ? 0.115 : 0.19, fine ? 0.017 : 0.038, mixed(c, greens[2], 0.5 - 0.3 * q), c, { bend: 0.5, steps: 1, fat: 0.4 })
+      up = Math.asin(1 - k * 0.98),
+      q = 0.8 + 0.24 * r(),
+      w = wide(a),
+      p = [cos(a) * cos(up) * w * q, 0.01 + sin(up) * tall(a) * q, sin(a) * cos(up) * w * q],
+      c = mixed(hex(0x74895a), hex(0xaab98a), r())
+    leaf(b, ...p, a + (r() - 0.5) * 2.2, up * 0.6 + 0.25 + 0.55 * r(), fine ? 0.12 : 0.17, fine ? 0.02 : 0.036, mixed(c, greens[2], 0.55 - 0.35 * q), c, { bend: 0.5, steps: 1, fat: 0.4 })
   }
-  for (let i = 0; i < (fine ? 14 : 5); i++) stem(b, [0, -0.05, 0], [0.6 * cos(i * TURN), 0.35 + 0.35 * r(), 0.6 * sin(i * TURN)], 0.007, twig, false)
+}
+// Bracken: fronds that arch out of one root, knee to waist high.
+function fern(b, seed, fine) {
+  const r = rng(seed),
+    low = hex(0x46632a)
+  for (let i = 0; i < 11; i++) {
+    const a = i * TURN + 0.4 * r(),
+      rise = 1.25 - 0.55 * (i / 11),
+      long = 0.62 * (0.75 + 0.4 * r()),
+      tip = mixed(hex(0x6f8f38), hex(0x8a9f4c), r()),
+      dx = cos(a),
+      dz = sin(a),
+      steps = fine ? 9 : 4
+    let p = [0.03 * dx, -0.02, 0.03 * dz],
+      up = rise
+    if (!fine) {
+      leaf(b, ...p, a, rise, long, long * 0.2, low, tip, { bend: 1.15, steps: 3, fat: 0.42 })
+      continue
+    }
+    for (let k = 0; k <= steps; k++) {
+      const t = k / steps,
+        half = long * 0.27 * sin(PI * Math.min(1, 0.16 + 0.84 * t) ** 0.8) * (k === steps ? 0.4 : 1),
+        q = [p[0] + (dx * cos(up) * long) / steps, p[1] + (sin(up) * long) / steps, p[2] + (dz * cos(up) * long) / steps],
+        c = mixed(low, tip, 0.3 + 0.7 * t)
+      if (k > 1)
+        for (const e of [-1, 1]) {
+          const o = [p[0] - dz * e * half + dx * half * 0.45, p[1] - 0.16 * half + 0.02, p[2] + dx * e * half + dz * half * 0.45]
+          b.face([p, q, o], [mixed(c, low, 0.4), mixed(c, low, 0.2), c], CLOTH)
+        }
+      else stem(b, p, q, 0.005, stalk, false)
+      p = q
+      up -= 1.15 / steps
+    }
+  }
 }
 function marigold(b, seed, fine) {
   const r = rng(seed),
@@ -336,40 +396,47 @@ function log(b, seed, fine) {
   }
   b.loft(rings, (i) => [mixed(grey, dark, 0.2 + 0.45 * r()), CLOTH], { crease: 0.7 })
   b.face([...rings[0]].reverse(), mixed(hex(0xa58c66), dark, 0.25), CLOTH)
-  for (let i = 0; i < (fine ? 12 : 5); i++) {
-    const t = 0.25 + 0.7 * r(),
+  const r2 = rng(seed + 500)
+  for (let i = 0; i < 9; i++) {
+    const t = 0.25 + 0.7 * r2(),
       a = i * TURN,
       x = (t - 0.5) * LOG,
-      l = 0.25 + 0.5 * r()
-    b.tube([x, 0.15, 0], [x + 0.18, max(0.02, 0.15 + cos(a) * l), sin(a) * l], 0.022, 0.006, dark, CLOTH, 3)
+      l = 0.2 + 0.4 * r2()
+    b.tube([x, 0.15, 0], [x + 0.18, max(0.02, 0.15 + cos(a) * l), sin(a) * l], 0.024, 0.006, dark, CLOTH, fine ? 4 : 3)
   }
   // It does not sway: plants.js.
   b.n = b.n.map((v) => v * 0.5)
 }
-// From some way off a plant is a few leaves and dabs of colour.
-function dabs(b, seed, colors, n, wide, low, tall, size, plate = false, leaves = greens) {
-  const r = rng(seed)
-  n = Math.round(n * 1.4)
-  size *= 0.8
-  for (let i = 0; i < 4; i++) leaf(b, 0.1 * cos(i * TURN), 0, 0.1 * sin(i * TURN), i * TURN, 0.9, low * 1.1 + 0.08, 0.03 + 0.25 * low * wide, leaves[2], leaves[i % leaves.length], { bend: 1, steps: 1, fat: 0.5 })
-  for (let i = 0; i < n; i++) {
-    const a = i * TURN,
-      k = wide * sqrt((i + 0.4) / n),
-      s = size * (0.8 + 0.4 * r()),
-      [f, u, v] = across([cos(a * 1.7) * 0.8 + 0.5, 0.75, sin(a * 1.7) * 0.8 - 0.25]),
-      at = [cos(a) * k, low + (tall - low) * r(), sin(a) * k]
-    // Plates of flowers look up, whatever side he comes from.
-    if (plate) disc(b, at, [cos(a) * 0.3, 1, sin(a) * 0.3], s, colors[i % colors.length], colors[i % colors.length], 6, 0.3)
-    else b.face([[1, 0], [0, 1], [-1, 0], [0, -1]].map(([p, q]) => at.map((m, j) => m + (u[j] * p + v[j] * q) * s + f[j] * 0)), colors[i % colors.length], CLOTH)
-  }
+// The plainest copy keeps the flowers where they are, one dab of colour for
+// each. A dab grows with the distance, so that it never gets lost between two
+// pixels: plants.js.
+function far(b, build) {
+  const probe = new Builder()
+  probe.heads = []
+  build(probe)
+  for (let i = 0; i < 4; i++) leaf(b, 0.1 * cos(i * TURN), 0, 0.1 * sin(i * TURN), i * TURN, 1, 0.16 + 0.5 * Math.min(0.5, probe.heads[0][0][1]) * 0.8, 0.045, greens[2], greens[i], { bend: 1, steps: 1, fat: 0.5 })
+  b.puff = new Array(b.p.length).fill(0)
+  probe.heads.forEach(([at, c, s], i) => {
+    const [, u, v] = across([cos(i * 4.1) * 0.7 + 0.45, 0.85, sin(i * 4.1) * 0.7 - 0.25]),
+      way = [[1, 0], [0, 1], [-1, 0], [0, -1]].map(([p, q]) => u.map((m, j) => (m * p + v[j] * q) * s * 0.82)),
+      from = b.p.length
+    // Between the flowers there is always some green.
+    b.face(way.map((o) => at.map((m, j) => m + o[j])), mixed(c, greens[1], 0.24), CLOTH)
+    // Which way every corner of it lies from its middle.
+    for (let k = from; k < b.p.length; k += 3) {
+      const d = [0, 1, 2].map((j) => b.p[k + j] - at[j])
+      b.puff.push(...d)
+    }
+  })
 }
 // Cobbles or plates of talus, a few that lie together. Worn round by water, or
 // broken off a cliff: `edge` is how sharp their corners stay.
 function stones(b, seed, colors, n, wide, flat, edge, fine) {
-  const r = rng(seed),
-    sides = fine ? 9 : 6,
+  const sides = fine ? 9 : 6,
     rows = fine ? [[-0.2, 0.86], [0.16, 1.02], [0.5, 0.93], [0.82, 0.6], [0.97, 0.22]] : [[-0.2, 0.86], [0.3, 1.02], [0.8, 0.6]]
   for (let i = 0; i < n; i++) {
+    const r = rng(seed * 57 + i)
+    r()
     const a = i * TURN + r(),
       k = wide * sqrt((i + 0.2) / n),
       s = (0.07 + 0.17 * r() * r()) * (i ? 1 : 1.5),
@@ -399,7 +466,7 @@ function stones(b, seed, colors, n, wide, flat, edge, fine) {
 const greys = [0x8f8a82, 0x7a7671, 0xa09a90, 0x8f8174, 0x686663].map(hex)
 const both = (f, ...rest) => (b, fine) => f(b, ...rest, fine)
 // The same with a plainest version made of dabs.
-const three = (f, args, ...plain) => (b, fine) => (fine === null ? dabs(b, args[0], plain[0].map(hex), ...plain.slice(1)) : f(b, ...args, fine))
+const three = (f, args) => (b, fine) => (fine === null ? far(b, (q) => f(q, ...args, false)) : f(b, ...args, fine))
 
 const REACH = { low: [30, 40, 52, 70], tall: [44, 58, 74, 100] }
 export const kinds = [
@@ -408,38 +475,38 @@ export const kinds = [
   // wave: how wide its drifts are; clump: how much it keeps to them.
   {
     name: 'grass', flat: true, step: 0.52, share: 0.95, reach: [17, 20, 22, 26], size: [0.6, 1.45], clump: 0.2, steep: 1.0, wave: 17, far: 5,
-    where: (g, wet, h) => g.meadow * (1.05 - 0.45 * smooth(3400, 3800, h)),
-    builds: [11, 12, 13, 14].map((s, i) => (b, fine) => tuft(b, s, fine ? 15 : 7, [0.3, 0.36, 0.25, 0.42][i], fine ? 0.0065 : 0.014, hex(0x5a7430), [0x8fa348, 0x9aa850, 0xa8a65e, 0x86a044].map(hex)[i])),
+    where: (g, wet, h) => max(g.meadow * (1.05 - 0.45 * smooth(3400, 3800, h)), g.grove),
+    builds: [11, 12, 13, 14].map((s, i) => (b, fine) => tuft(b, s, 15, [0.3, 0.36, 0.25, 0.42][i], 0.007, hex(0x5a7430), [0x8fa348, 0x9aa850, 0xa8a65e, 0x86a044].map(hex)[i], fine)),
   },
   {
     name: 'columbine', flat: true, step: 0.84, share: 0.85, reach: REACH.low, size: [0.7, 1.3], clump: 0.98, steep: 0.95, wave: 13, far: 6, least: 17,
-    where: (g, wet, h) => g.lush * smooth(2050, 2500, h) * (1 - smooth(3640, 3800, h)),
-    builds: [21, 22].map((s) => three(columbine, [s], [0x8fa0e6, 0xf2f1ea, 0xa9b5ec], 9, 0.3, 0.3, 0.52, 0.042)),
+    where: (g, wet, h) => max(g.lush * smooth(2050, 2500, h) * (1 - smooth(3640, 3800, h)), 0.75 * g.grove),
+    builds: [21, 22].map((s) => three(columbine, [s])),
   },
   {
     name: 'paintbrush', flat: true, step: 0.8, share: 0.85, reach: REACH.low, size: [0.7, 1.35], clump: 0.98, steep: 0.95, wave: 11, far: 6, least: 17,
     where: (g) => g.lush,
-    builds: [[31, [0xd8265e, 0xc92a7a]], [32, [0xe0452a, 0xd23a22]], [33, [0xe58ab0, 0xf0d9a8]]].map(([s, c]) => three(paintbrush, [s, c.map(hex)], c, 9, 0.24, 0.22, 0.4, 0.036)),
+    builds: [[31, [0xd8265e, 0xc92a7a]], [32, [0xe0452a, 0xd23a22]], [33, [0xe58ab0, 0xf0d9a8]]].map(([s, c]) => three(paintbrush, [s, c.map(hex)])),
   },
   {
     name: 'sunflower', flat: true, step: 0.95, share: 0.8, reach: REACH.tall, size: [0.75, 1.3], clump: 0.98, steep: 1.0, wave: 24, far: 7, least: 20,
-    where: (g, wet, h) => max(g.lush, 0.6 * g.meadow) * (1 - smooth(3350, 3600, h)),
-    builds: [three(sunflowers, [41, 9, 0.62, 0.052], [0xf2b81c, 0xe8a512], 8, 0.27, 0.42, 0.66, 0.048), three(sunflowers, [42, 6, 0.44, 0.066], [0xf2b81c], 6, 0.27, 0.3, 0.48, 0.06)],
+    where: (g, wet, h) => max(g.lush, 0.6 * (g.meadow - g.grove)) * (1 - smooth(3350, 3600, h)),
+    builds: [three(sunflowers, [41, 9, 0.62, 0.052]), three(sunflowers, [42, 6, 0.44, 0.066])],
   },
   {
     name: 'larkspur', flat: true, step: 1.0, share: 0.75, reach: REACH.tall, size: [0.7, 1.35], clump: 0.98, steep: 0.95, wave: 16, far: 7, least: 19,
     where: (g, wet, h) => g.lush * (1 - smooth(3500, 3700, h)) * (0.7 + 0.6 * smooth(24, 4, wet)),
-    builds: [three(spires, [51, [0x3c44a8, 0x5148b4, 0x6a4fb0].map(hex), 0.66], [0x4a4cb2, 0x6552b6], 12, 0.2, 0.32, 0.7, 0.036), three(spires, [52, [0x5a7fd4, 0x7f9ae0].map(hex), 0.5], [0x6a8ad8], 11, 0.2, 0.26, 0.54, 0.034)],
+    builds: [three(spires, [51, [0x5560c4, 0x6a62ca, 0x7f66c4].map(hex), 0.66]), three(spires, [52, [0x6a8cdc, 0x8aa3e6].map(hex), 0.5])],
   },
   {
     name: 'daisy', flat: true, step: 0.7, share: 0.85, reach: REACH.low, size: [0.75, 1.3], clump: 0.96, steep: 0.95, wave: 9, far: 5, least: 14,
-    where: (g) => max(g.lush * 0.95, g.meadow * 0.4),
-    builds: [[61, 0xb79be0, 13, 0.26, 0.026], [62, 0xf3f0ea, 15, 0.22, 0.022], [63, 0xeec22e, 12, 0.2, 0.021]].map(([s, c, n, h, q]) => three(daisies, [s, hex(c), n, h, q], [c], 9, 0.24, h * 0.7, h, q * 1.05)),
+    where: (g) => max(g.lush * 0.95, (g.meadow - g.grove) * 0.4),
+    builds: [[61, 0xb79be0, 13, 0.26, 0.026], [62, 0xf3f0ea, 15, 0.22, 0.022], [63, 0xeec22e, 12, 0.2, 0.021]].map(([s, c, n, h, q]) => three(daisies, [s, hex(c), n, h, q])),
   },
   {
     name: 'parsnip', flat: true, step: 1.7, share: 0.7, reach: REACH.tall, size: [0.75, 1.35], clump: 0.96, steep: 0.9, wave: 26, far: 9, least: 24,
-    where: (g, wet, h) => g.lush * (1 - smooth(3050, 3300, h)) * (0.3 + 0.8 * smooth(26, 4, wet)),
-    builds: [three(parsnip, [71], [0xdfe0c8, 0xd3d8b8], 4, 0.2, 0.8, 1.0, 0.1, true)],
+    where: (g, wet, h) => max(g.lush * (1 - smooth(3050, 3300, h)) * (0.3 + 0.8 * smooth(26, 4, wet)), 0.6 * g.grove),
+    builds: [three(parsnip, [71])],
   },
   {
     name: 'hellebore', flat: true, step: 1.6, share: 0.42, reach: REACH.tall, size: [0.75, 1.3], clump: 1, steep: 0.9, wave: 33, far: 9,
@@ -472,8 +539,13 @@ export const kinds = [
     builds: [151, 152, 153].map((s) => both(stones, s, greys, 4, 0.5, 0.75, 0.24)),
   },
   {
+    name: 'fern', flat: true, step: 1.05, share: 0.95, reach: [44, 56, 70, 88], size: [0.75, 1.7], clump: 0.62, steep: 1.0, wave: 23, far: 10,
+    where: (g, wet, h) => max(g.grove, 0.12 * g.woods) * (1 - smooth(2500, 2750, h)),
+    builds: [161, 162].map((s) => both(fern, s)),
+  },
+  {
     name: 'understory', flat: true, step: 1.1, share: 0.75, reach: [26, 32, 40, 52], size: [0.8, 1.7], clump: 0.6, steep: 1.0, wave: 21, far: 7,
-    where: (g) => g.woods,
+    where: (g) => max(g.woods, 0.7 * g.grove),
     builds: [121, 122].map((s) => both(understory, s)),
   },
   {
@@ -484,16 +556,18 @@ export const kinds = [
 ]
 // The fourth channel of the cover map says what the ground is like up here, in
 // one number: 0 nothing grows, to 0.4 more and more stones, 0.45 the floor of
-// the forest, from 0.5 up meadow, the higher the more flowers.
+// the forest, 0.53 that of an aspen grove, above it meadow, the higher the more flowers.
 export function groundOf(v) {
   return {
     stones: clamp(v / 0.36, 0, 1) * (1 - smooth(0.38, 0.43, v)),
     woods: smooth(0.4, 0.44, v) * (1 - smooth(0.47, 0.51, v)),
-    meadow: smooth(0.48, 0.53, v),
-    lush: clamp((v - 0.55) / 0.2, 0, 1),
+    meadow: smooth(0.48, 0.515, v),
+    // The floor of an aspen grove: tall grass, bracken, cow parsnip.
+    grove: smooth(0.5, 0.515, v) * (1 - smooth(0.535, 0.547, v)),
+    lush: clamp((v - 0.56) / 0.2, 0, 1),
   }
 }
-export function planted(kind, k, i, j, world, river, ground) {
+export function planted(kind, k, i, j, world, river, ground, coarse = world.quality < 1) {
   const r = scatter(i, j, k + 201),
     x = (i + r()) * kind.step,
     z = (j + r()) * kind.step,
@@ -501,7 +575,7 @@ export function planted(kind, k, i, j, world, river, ground) {
   if (luck > kind.share * 1.6 || z < 800 || highland(x, z) < 0.75) return null
   const v = ground(x, z)
   if (v < 0.04 && !kind.banks) return null
-  const g = groundOf(v + (r() - 0.5) * 0.03),
+  const g = groundOf(v + (r() - 0.5) * 0.02),
     wet = river.near(x, z)
   if (wet < (kind.banks ? -9 : 0.25)) return null
   const y = world.height(x, z),
@@ -515,8 +589,11 @@ export function planted(kind, k, i, j, world, river, ground) {
     sz = (world.height(x, z + e) - world.height(x, z - e)) / (2 * e)
   if (hypot(sx, sz) > kind.steep || y < world.water(x, z) + 0.15) return null
   for (const f of fields) if (z > 6000 && hypot(x - f.x, z - f.z) < 40) return null
-  const [a, b] = kind.size
-  return { x, y: y - 0.015, z, yaw: r() * 6.283, size: a + (b - a) * r() ** 1.4, pick: floor(r() * kind.builds.length), tone: 0.84 + 0.32 * r(), sx, sz }
+  const [a, b] = kind.size,
+    // On a phone the ground is drawn with a point every three metres. On a crest
+    // it runs a little lower than the survey, and what stands there with it.
+    crest = coarse ? max(0, y - (world.height(x + 1.7, z) + world.height(x - 1.7, z) + world.height(x, z + 1.7) + world.height(x, z - 1.7)) / 4) : 0
+  return { x, y: y - 0.015 - 1.1 * crest, z, yaw: r() * 6.283, size: a + (b - a) * r() ** 1.4, pick: floor(r() * kind.builds.length), tone: 0.84 + 0.32 * r(), sx, sz }
 }
 // Points along lines, no more than `step` apart.
 export const dense = (lines, step) =>

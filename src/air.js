@@ -70,7 +70,7 @@ vec3 horizonColor(vec3 d){
   vec3 h=texture2D(horizon,vec2(atan(d.z,d.x)/6.2831853+.5,.5)).rgb;
   float s=max(dot(d,sunDir),0.);
   h=mix(vec3(dot(h,vec3(.33))),h,.8)*vec3(1.02,1.08,1.16);
-  h=mix(h,vec3(.40,.60,.88)*(.45+.9*dot(h,vec3(.33))),alpine*.75);
+  h=mix(h,vec3(.46,.66,.92)*(.56+.9*dot(h,vec3(.33))),alpine*.80);
   return h+vec3(.42,.33,.21)*pow(s,5.);
 }
 // The row of the photographed sky for a height in degrees. Textures.py packs
@@ -85,7 +85,8 @@ vec3 haze(vec3 c,vec3 p,vec3 eye){
   // Mean density of a layer that thins with altitude.
   float a=exp(-max(eye.y,0.)/1050.),b=exp(-max(p.y,0.)/1050.);
   float dust=(abs(p.y-eye.y)<1.)?a:(a-b)/((p.y-eye.y)/1050.);
-  vec3 depth=L*(vec3(7.5e-6,14.e-6,26.e-6)+vec3(4.8e-5,4.8e-5,4.9e-5)*dust*(1.-.25*alpine));
+  // High up the air is dry: no milk in it, but every ridge behind another is a shade bluer.
+  vec3 depth=L*(vec3(7.5e-6,14.e-6,26.e-6)*(1.+1.5*alpine)+vec3(4.8e-5,4.8e-5,4.9e-5)*dust*(1.-.25*alpine));
   vec3 keep=exp(-depth);
   return c*keep+horizonColor(d)*(1.-keep);
 }

@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { MIRRORED } from './mirror.js'
 import { uniforms as air, glsl as airGLSL } from './air.js'
 
 // The mountain stream: a ribbon that hugs its bed, foams where it steepens
@@ -164,6 +165,7 @@ export function addStream(scene, world, courses, tint = [0.012, 0.044, 0.042], b
   )
   water.renderOrder = 4
   water.matrixAutoUpdate = false
+  water.layers.enable(MIRRORED)
   scene.add(water)
   // Spray drifting off the foot of each fall.
   const puffs = []

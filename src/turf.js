@@ -106,6 +106,8 @@ export function addTurf(scene, world, maps, shadows) {
           // Rank growth in patches, cropped turf between.
           float lush=texture2D(drift,at/37.).g,up=highland(at),high=mix(smoothstep(900.,2000.,y),smoothstep(3200.,3800.,y),up);
           float tall=(.13+.38*smoothstep(.42,.72,lush)*(1.-.6*high))*(.65+.7*r.w)*${size.toFixed(2)};
+          // Under the aspens it stands knee high.
+          tall*=1.+1.1*up*smoothstep(.50,.515,mask.a)*(1.-smoothstep(.535,.55,mask.a));
           // The target is mown, so its paint shows from the ground too.
           tall=mix(tall,min(tall,.05),step(.01,mark.a));
           float b=position.z,a=r.x*6.28+b*2.399+e.x*3.;vec2 d=vec2(cos(a),sin(a));

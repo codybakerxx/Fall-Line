@@ -22,6 +22,7 @@ import { uniforms as air, glsl as airGLSL, driftMap, airOnMaterials, sun } from 
 import { addSky } from './sky.js'
 import { addGround, surveyMaps } from './ground.js'
 import { addWater } from './water.js'
+import { addMirror, MIRRORED } from './mirror.js'
 import { addForest } from './forest.js'
 import { addCrags } from './crags.js'
 import { addWalls } from './walls.js'
@@ -90,6 +91,8 @@ const opened = () => {
 }
 addEventListener('pagehide', opened)
 let lens,
+  mirror,
+  forest,
   shadows,
   statsVisible = preference('perf', '0') === '1'
 const counter = $('counter')
@@ -2179,6 +2182,7 @@ function drawWorld(point, time, speed = impact ? 0 : run.speed) {
   pilot.lod(camera.position.distanceTo(pilot.root.position))
   shadow.draw()
   shadows.draw(point)
+  mirror.draw(camera, held)
   lens.render(smooth(26, 104, speed))
 }
 function showReplay(dt) {
@@ -2496,6 +2500,7 @@ async function start() {
   // Follows him from house to house and is out everywhere else.
   hearth = new T.PointLight(0xffb070, 0, 12, 1.4)
   scene.add(skylight, sunlight, hearth)
+  for (const l of [skylight, sunlight, hearth]) l.layers.enable(MIRRORED)
   const loading = Promise.all([createPilot(tier), loadOutfit(tier)])
   mist = createSplash(tier < 2)
   scene.add(mist)
@@ -2548,7 +2553,14 @@ async function start() {
   brooks.push(addStream(scene, world, red, [0.02, 0.105, 0.1]))
   brooks.push(addStream(scene, world, resort.places.melt, [0.03, 0.13, 0.17]))
   brooks.push(addStream(scene, world, resort.places.high.creeks, [0.022, 0.05, 0.042], true))
-  addWater(scene, world, maps, maps.sky, lakesOf(resort.places))
+  const lakes = lakesOf(resort.places)
+  mirror = addMirror(renderer, scene, tier, (camera, on) => {
+    ground.update(camera)
+    dome(camera)
+    forest?.mirrored(on)
+  })
+  mirror.lakes = lakes
+  addWater(scene, world, maps, maps.sky, lakes, mirror)
   world.water = waterLevels(resort.places)
   hearWater = waterside(brooks)
   sights.push(addTurf(scene, world, maps, shadows))
@@ -2556,7 +2568,7 @@ async function start() {
   sights.push(addAlpine(scene, world, maps, shadows, resort.places.high))
   sights.push((wilds = addBackcountry(scene, world, maps, shadows, resort)))
   await next()
-  sights.push(await addForest(scene, world, maps, shadows, read))
+  sights.push((forest = await addForest(scene, world, maps, shadows, read)))
   await next()
   // Last, because the room it needs would only be in the way until now.
   sights.push(addWalls(scene, world, shadows, sights[0], tier))
@@ -2565,6 +2577,8 @@ async function start() {
   await ready
   await next()
   scene.add(pilot.root)
+  // Whoever stands on the shore stands in the lake as well.
+  pilot.root.traverse((o) => o.isMesh && o.layers.isEnabled(0) && o.layers.enable(MIRRORED))
   pilot.wear(tailor(prints, maps, maps.sky, reflections, tier))
   const rocks = sights[0]
   arches = rocks.arches.length

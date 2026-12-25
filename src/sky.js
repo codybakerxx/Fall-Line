@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { uniforms, glsl } from './air.js'
+import { MIRRORED } from './mirror.js'
 
 // A photographed sky, re-lit so its sun sits where the mountain's shadows
 // say it should. Rows are packed towards the horizon by textures.py.
@@ -41,6 +42,7 @@ export function addSky(scene, map) {
   const dome = new T.Mesh(new T.IcosahedronGeometry(9, 5), material)
   dome.frustumCulled = false
   dome.renderOrder = 5
+  dome.layers.enable(MIRRORED)
   scene.add(dome)
   return (camera) => dome.position.copy(camera.position)
 }

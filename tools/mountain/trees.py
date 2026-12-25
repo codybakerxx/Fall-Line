@@ -51,7 +51,7 @@ KINDS = [
     dict(name='birch-broad', b=['l1', 'l0'], base=.12, r=.25, pw=.42, seed=12, trunk=.0112, round=1, limbs=27, rise=(.80, .62), droop=.20, bend=.018, crown=.84),
     dict(name='snag', b=['s0', 's1'], base=.16, r=.085, pw=.55, lift=(-.45, .2), n=60, seed=11, trunk=.0125, patchy=.6, bare=1),
     # Quaking aspen: a pale pole, bare for almost half its height, under a narrow, airy crown.
-    dict(name='aspen', b=['q0'], base=.36, r=.165, pw=.45, seed=23, trunk=.0098, round=1, limbs=52, rise=(.95, .30), droop=.12, bend=.007, crown=.95, oval=1, tumble=.42),
+    dict(name='aspen', b=['q0'], base=.30, r=.178, pw=.45, seed=23, trunk=.0098, round=1, limbs=56, rise=(.95, .30), droop=.12, bend=.010, crown=.95, oval=1, tumble=.42),
 ]
 pale = lambda k: k['name'].startswith(('birch', 'aspen'))
 def stem(k, t):
@@ -63,7 +63,9 @@ def limbs(k):
     for i in range(n):
         t = (i + .5) / n; z = k['base'] + (k['crown'] - k['base']) * t ** .92 + g.normal(0, .008); az += 2.399963 + g.normal(0, .42)
         L = k['r'] * (1.42 * (1 - t) ** .66 * (.66 + .34 * min(1, t / .3)) + .10) * g.uniform(.66, 1.16) * (1 + .18 * np.cos(az - side))
-        if k.get('oval'): L = k['r'] * (.22 + .82 * np.sin(np.pi * (.15 + .78 * t)) ** .8) * g.uniform(.62, 1.14) * (1 + .15 * np.cos(az - side))
+        if k.get('oval'):          # lopsided, in clumps with sky between them: turned each its own way, no two trees of a grove look alike
+            clump = 1 + .46 * np.sin(2 * az + 11 * z + side) + .30 * np.sin(3 * az - 19 * z + 2.1 * side) + .16 * np.sin(23 * z + side)
+            L = k['r'] * (.24 + .82 * np.sin(np.pi * (.16 + .74 * t)) ** .8) * np.clip(clump, .30, 1.62) * g.uniform(.72, 1.12) * (1 + .22 * np.cos(az - side - 2.2 * z))
         if g.random() < .16: L *= g.uniform(.35, .6)
         up = k['rise'][0] + .25 * t + g.normal(0, .12); p = np.array([*stem(k, z)[:1], z, *stem(k, z)[1:]]); pts = [p]; a = az
         for j in range(6): e = up * (1 - k['rise'][1] * (j / 5) ** 1.2); a += g.normal(0, .13); p = p + L / 6 * np.array([np.cos(e) * np.cos(a), np.sin(e), np.cos(e) * np.sin(a)]); pts.append(p)

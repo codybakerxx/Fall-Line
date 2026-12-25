@@ -4,6 +4,7 @@ import { targetGLSL } from './target.js'
 import { DEEP, SPAN, X0, Z0, CELLS, ROWS, FAR_CELLS, FAR_STEP, MICRO, MICRO_CELL, NEAR_STEP, micro } from './world.js'
 import { uniforms as air, glsl as airGLSL } from './air.js'
 import { ICE } from './hollows.js'
+import { MIRRORED } from './mirror.js'
 
 // How far off the insides of the glacier are drawn.
 export const ICE_REACH = 1500
@@ -429,7 +430,7 @@ vec2 runSlope(vec2 p){vec2 g=vec2(runAt(p+vec2(2.,0.))-runAt(p-vec2(2.,0.)),runA
         float crag=smoothstep(.80,1.08,length(s)),up=P.y+500.*(texture2D(drift,P.xz/5200.).g-.5);
         base=mix(base,high>.5?highRock(P,n):red>.01?mix(vec3(.115,.112,.108),sandstone(P,normalize(vec3(-s.x,1.,-s.y))),red):vec3(.115,.112,.108)*(1.+.8*(texture2D(drift,P.xz/390.).a-.5)),crag*.85*(1.-woods));
         float cold=dot(normalize(vec3(s.x,0.,s.y)+1e-4),normalize(vec3(sunDir.x,0.,sunDir.z)))*90.;
-        base=mix(base,vec3(.74,.79,.87),smoothstep(mix(1420.,3330.,high),mix(1960.,3900.,high),up+cold*(1.+2.*high))*(1.-red)*(1.-smoothstep(.72,1.02,length(s)+.35*(texture2D(drift,P.xz/470.).a-.5))));
+        base=mix(base,vec3(.74,.79,.87),smoothstep(mix(1420.,3060.,high),mix(1960.,3560.,high),up+cold*(1.+2.6*high))*(1.-red)*(1.-smoothstep(.72,1.02,length(s)+.35*(texture2D(drift,P.xz/470.).a-.5))));
       }
       float fine=1.-smoothstep(500.,1900.,dist);
       float cavity=.5,rough=1.,ao=1.;
@@ -636,6 +637,7 @@ vec2 runSlope(vec2 p){vec2 g=vec2(runAt(p+vec2(2.,0.))-runAt(p-vec2(2.,0.)),runA
   mesh.frustumCulled = false
   mesh.renderOrder = 1
   mesh.name = 'Mountain'
+  mesh.layers.enable(MIRRORED)
   scene.add(mesh)
 
   // Height bounds per 80 m block, then per parent.

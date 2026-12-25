@@ -8,7 +8,7 @@ def soft(shape, cell, g, stretch=(1, 1)):
 def paint():
     g = np.random.default_rng(5); n = 256; sheet = np.zeros((2 * n, 2 * n, 3), np.float32)
     # Four leaves: fresh, darker, yellowish, and the pale side that shows when it trembles.
-    for i, c in enumerate(((118, 141, 44), (98, 124, 38), (146, 150, 44), (152, 164, 100))):
+    for i, c in enumerate(((112, 134, 55), (94, 118, 47), (136, 143, 56), (148, 160, 104))):
         y, x = np.mgrid[0:n, 0:n].astype(np.float32) / n; v = np.abs(y - .5); im = np.ones((n, n, 3), np.float32) * np.array(c, np.float32)
         im *= (1 + .05 * soft((n, n), 60, g) + .03 * soft((n, n), 9, g))[..., None]
         ribs = np.zeros((n, n), np.float32); cv2.line(ribs, (0, n // 2), (int(n * .97), n // 2), 1., 4, cv2.LINE_AA)

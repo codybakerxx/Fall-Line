@@ -5,7 +5,7 @@ import { surveyGLSL } from './ground.js'
 // The fjord, and with `lakes` the lakes of the high country, each at its own
 // level. Ripples are summed as slopes; whatever a pixel cannot resolve becomes
 // roughness, so distant water shimmers softly instead of sparkling.
-export function addWater(scene, world, maps, sky, lakes) {
+export function addWater(scene, world, maps, sky, lakes, mirror) {
   const geo = lakes ? lakeMesh(lakes) : new T.CircleGeometry(1, 96).rotateX(-Math.PI / 2)
   const low = world.quality < 1
   const material = new T.ShaderMaterial({
@@ -16,6 +16,7 @@ export function addWater(scene, world, maps, sky, lakes) {
       farGround: { value: maps.farGround },
       sky: { value: sky },
       waves: { value: waveMap() },
+      ...mirror?.uniforms,
     },
     defines: { STEPS: [14, 22, 34, 46][world.quality], ...(lakes ? { LAKE: 1 } : {}) },
     vertexShader: lakes
@@ -45,6 +46,20 @@ export function addWater(scene, world, maps, sky, lakes) {
       g=mix(g,mix(vec3(.040,.054,.026),vec3(.115,.155,.040),gay*.85),smoothstep(.12,.5,l.z));
       return g*(sunColor*max(dot(n,sunDir),0.)*l.x*cloudShade(q)+skyColor*l.y*(.5+.5*n.y));
     }
+    #ifdef LAKE
+    uniform sampler2D mirror;uniform mat4 mirrorAt;uniform vec4 mirrorLake;uniform float mirrorOn;
+    // The far shore, drawn from below (src/mirror.js), drawn out by the ripples.
+    vec3 mirrored(vec2 s,vec3 v,float lost){
+      vec4 q=mirrorAt*vec4(P,1.);vec2 at=q.xy/q.w,tall=vec2(textureSize(mirror,0)),ahead=normalize(v.xz+1e-5);
+      // A tilt towards him moves the picture up or down, one to the side hardly at all.
+      vec2 k=vec2(dot(s,vec2(-ahead.y,ahead.x))*abs(v.y)*.5,dot(s,ahead)*.62);
+      float wide=min(.05,sqrt(lost)*.75+.0016*length(k)/.01+.0012);vec3 c=vec3(0.);
+      float grain=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))-.5;
+      for(int i=0;i<5;i++){float o=(float(i)-2.+grain*.9)/2.;
+        c+=min(texture2D(mirror,clamp(at+k+vec2(0.,o*wide),1.5/tall,1.-1.5/tall)).rgb,vec3(5.))*(i==2?.30:i==1||i==3?.22:.13);}
+      return c;
+    }
+    #endif
     void main(){
       float bed=groundAt(P.xz,false)-P.y;
       vec3 v=P-cameraPosition;float L=length(v);v/=L;
@@ -79,7 +94,11 @@ export function addWater(scene, world, maps, sky, lakes) {
       F=mix(min(F,.36),min(1.,F*1.35+.05),smoothstep(.45,.15,K.w));
       #endif
       vec3 r=reflect(v,n);r.y=abs(r.y)+.004;r=normalize(r);
-      vec3 up=skyAt(normalize(r+vec3(0.,.05+lost*3.,0.)));
+      vec3 up=skyAt(normalize(r+vec3(0.,.05+lost*3.,0.)));float seen=0.;
+      #ifdef LAKE
+      seen=abs(P.y-mirrorLake.w)<.05&&distance(P.xz,mirrorLake.xy)<mirrorLake.z?mirrorOn:0.;
+      #endif
+      if(seen<.995){
       // March the reflected ray over the survey to mirror the real skyline.
       float d=18.,far=0.;
       bool hit=false;vec3 q=P,near=P;float last=0.,gap=1e3;
@@ -94,6 +113,10 @@ export function addWater(scene, world, maps, sky, lakes) {
         q=P+r*d;vec3 m=haze(landColor(q),q,P);up=mix(m,up,clamp(.22+lost*9.,0.,.5));}
       // Ripples smear a shoreline or ridge: rays that just miss still carry some of it.
       else{float w=1.-smoothstep(0.,.045+lost*4.,gap);if(w>0.)up=mix(up,haze(landColor(near),near,P),w*.8);}
+      }
+      #ifdef LAKE
+      if(seen>0.)up=mix(up,mirrored(s,v,lost),seen);
+      #endif
       // Green glacial water over a pale shelf.
       vec3 site=siteLight(P.xz);float depth=max(-bed,0.);
       float day=site.x*cloudShade(P);

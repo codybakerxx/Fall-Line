@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { smooth } from './world.js'
+import { highland, smooth } from './world.js'
 
 // The survey has a height every five metres, so a cliff in it is a smooth
 // sheet. Around the camera this hangs real rock on every steep face: beds that
@@ -103,6 +103,8 @@ export function relief(x, y, z, coarse = 0) {
 // Only what is too steep to stand on becomes a wall.
 const STEEP = [1.12, 1.75]
 export const steepness = (s) => smooth(STEEP[0], STEEP[1], s)
+// The Fourteeners shed scree: what lies at this angle there is still loose.
+const loose = (x, z) => 0.32 * smooth(0.3, 0.7, highland(x, z))
 
 const RIM = 2.6,
   rim = (above) => smooth(0.8, 5, above)
@@ -150,14 +152,15 @@ function survey(world, x0, z0, wide = 1) {
     }
   // The steps of the glacier are ice, not rock.
   if (world.onIce(x0 + (SLAB / 2) * wide, z0 + (SLAB / 2) * wide)) steep = 0
-  return { h, lo, hi, steep, ways, x0, z0, wide }
+  const soft = loose(x0 + (SLAB / 2) * wide, z0 + (SLAB / 2) * wide)
+  return { h, lo, hi, steep: steep - soft, soft, ways, x0, z0, wide }
 }
 // Fill one patch: a net over the wall that hangs in the plane of height and
 // one map axis. `way` is that axis, 0 or 1, plus 2 for the side that climbs
 // along it: a ridge has two sides at one height, and a net over both would hop
 // from one to the other. Returns how many indices it wrote.
 export function weave(tile, k, way, n, out) {
-  const { h, x0, z0, wide: size = 1 } = tile,
+  const { h, x0, z0, wide: size = 1, soft = 0 } = tile,
     axis = way & 1,
     climbs = way > 1,
     grid = GRID * size,
@@ -239,7 +242,7 @@ export function weave(tile, k, way, n, out) {
     const o = e * 8
     if (!P[o + 7]) continue
     const s = P[o + 6],
-      w = steepness(s) * rim(P[o + 5]),
+      w = steepness(s - soft) * rim(P[o + 5]),
       L = sqrt(1 + s * s),
       nx = P[o + 3] / L,
       nz = P[o + 4] / L,
@@ -327,15 +330,16 @@ export function touchWall(world) {
     if (y - h > 40 || world.onIce(x, z)) return false
     const sx = (world.top(x + 1.2, z) - world.top(x - 1.2, z)) / 2.4,
       sz = (world.top(x, z + 1.2) - world.top(x, z - 1.2)) / 2.4,
-      s = hypot(sx, sz)
-    if (s < STEEP[0]) return false
+      s = hypot(sx, sz),
+      firm = s - loose(x, z)
+    if (firm < STEEP[0]) return false
     const L = sqrt(1 + s * s),
       out = (y - h) / L
     if (out > 3) return false
     const above = world.top(x + (sx / s) * RIM, z + (sz / s) * RIM) - y
     if (above < 0.8) return false
     // Foot of the perpendicular, near enough.
-    return out < relief(x + (sx / L) * out, y - out / L, z + (sz / L) * out) * steepness(s) * rim(above) * 0.85
+    return out < relief(x + (sx / L) * out, y - out / L, z + (sz / L) * out) * steepness(firm) * rim(above) * 0.85
   }
 }
 
@@ -390,7 +394,7 @@ function hang(scene, world, shadows, stone, quality, { level, reach, inner, most
     viewer: { value: new T.Vector3() } }
   const vertexShader = `
     attribute vec3 push;attribute vec4 facing;uniform vec4 span;uniform vec3 viewer;
-    varying vec3 P,N,S;varying float cave,foot,rise,proud;
+    varying vec3 P,N,S;varying float cave,foot,rise,proud,seen;
     void main(){
       // Grow out of the hill as he comes closer, so nothing appears at once.
       float d=distance(position,viewer),k=smoothstep(span.y,span.x,d)${inner ? '*smoothstep(span.z,span.w,d)' : ''};
@@ -399,6 +403,9 @@ function hang(scene, world, shadows, stone, quality, { level, reach, inner, most
       proud=(push.y<0.?-1.:1.)*length(push)*k;
       S=dot(push,push)>1e-9?normalize(push)*(push.y<0.?-1.:1.):facing.xyz;
       gl_Position=projectionMatrix*viewMatrix*vec4(P,1.);
+      // Seen from behind it would stand over the edge like a battlement, where
+      // the drawn hill is coarser than the survey: only its front is there.
+      seen=dot(S,normalize(viewer-P));
     }`
   const material = new T.ShaderMaterial({
     uniforms,

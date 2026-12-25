@@ -75,9 +75,18 @@ export function riverside(points, cell = 60, half = false) {
 // soft: thin petals and blades, seen from both sides, that move in the wind.
 export function sow(scene, world, maps, shadows, { kinds, planted, away, soft = false }) {
   const level = world.quality,
-    uniforms = { ...air, ...shadows.uniforms, detail: { value: maps.detail }, relief: { value: maps.relief }, slopes: { value: null } },
-    vertexShader = `attribute vec3 paint;attribute vec4 spot,more;varying vec3 P,N,C;varying float up;${soft ? 'uniform sampler2D drift;uniform float airTime;' : ''}
-      void main(){float c=cos(spot.w),s=sin(spot.w);vec3 v=position*more.x;v=vec3(c*v.x+s*v.z,v.y,-s*v.x+c*v.z);N=vec3(c*normal.x+s*normal.z,normal.y,-s*normal.x+c*normal.z);
+    // Where he looks from (in a shadow pass cameraPosition is the sun's), and how
+    // many metres a pixel covers one metre off.
+    viewer = { value: new T.Vector3() },
+    pixel = { value: 0.002 },
+    uniforms = { ...air, ...shadows.uniforms, detail: { value: maps.detail }, relief: { value: maps.relief }, slopes: { value: null }, viewer, pixel },
+    vertexShader = `attribute vec3 paint;attribute vec4 spot,more;varying vec3 P,N,C;varying float up;uniform vec3 viewer;uniform float pixel;${soft ? 'attribute vec3 puff;uniform sampler2D drift;uniform float airTime;' : ''}
+      // The turn of a plant also carries how far its kind is drawn. Towards that
+      // edge it shrinks into the ground, so none ever pops up.
+      void main(){float R=floor(spot.w/8.),yaw=spot.w-8.*R,away=distance(spot.xz,viewer.xz),c=cos(yaw),s=sin(yaw);
+      vec3 v=position*more.x*(1.-smoothstep(R*.72,R*.97,away));
+      ${soft ? 'float leaf=length(puff)*more.x;if(leaf>0.)v+=puff*more.x*max(0.,min(3.,1.15*pixel*distance(spot.xyz,viewer)/leaf)-1.);' : ''}
+      v=vec3(c*v.x+s*v.z,v.y,-s*v.x+c*v.z);N=vec3(c*normal.x+s*normal.z,normal.y,-s*normal.x+c*normal.z);
       up=position.y;
       ${
         soft
@@ -94,7 +103,7 @@ export function sow(scene, world, maps, shadows, { kinds, planted, away, soft = 
       side: soft ? T.DoubleSide : T.FrontSide,
       vertexShader,
       fragmentShader: `varying vec3 P,N,C;varying float up;${airGLSL}${surfaceGLSL}${shadows.glsl}
-        void main(){vec3 n=normalize(N),v=normalize(cameraPosition-P);if(dot(n,v)<0.)n=-n;float dist=distance(P,cameraPosition);
+        void main(){float dist=distance(P,cameraPosition);if(dist<.42)discard;vec3 n=normalize(N),v=(cameraPosition-P)/dist;if(dot(n,v)<0.)n=-n;
         vec3 site=siteLight(P.xz);float shadow=ridgeShade(P,n,dist);
         vec3 c=C*(.86+.28*texture2D(drift,P.xz*.7+P.y*.31).a);
         ${
@@ -118,9 +127,11 @@ export function sow(scene, world, maps, shadows, { kinds, planted, away, soft = 
   const crowd = (build, most, cast, reach) => {
     const b = new Builder()
     build(b)
+    if (b.puff) b.puff = new Float32Array(b.puff)
     const g = new T.InstancedBufferGeometry().copy(meshOf(b)),
       spot = new T.InstancedBufferAttribute(new Float32Array(most * 4), 4).setUsage(T.DynamicDrawUsage),
       more = new T.InstancedBufferAttribute(new Float32Array(most * 4), 4).setUsage(T.DynamicDrawUsage)
+    if (b.puff) g.setAttribute('puff', new T.BufferAttribute(b.puff, 3))
     g.setAttribute('spot', spot)
     g.setAttribute('more', more)
     g.instanceCount = 0
@@ -165,10 +176,10 @@ export function sow(scene, world, maps, shadows, { kinds, planted, away, soft = 
     }
     return list
   }
-  const put = (c, p, size) => {
+  const put = (c, p, reach) => {
     if (c.n >= c.most) return false
-    c.spot.setXYZW(c.n, p.x, p.y, p.z, p.yaw)
-    c.more.setXYZW(c.n++, size, p.tone, p.sx ?? 0, p.sz ?? 0)
+    c.spot.setXYZW(c.n, p.x, p.y, p.z, p.yaw + 8 * Math.round(reach))
+    c.more.setXYZW(c.n++, p.size, p.tone, p.sx ?? 0, p.sz ?? 0)
     return true
   }
   let first = true,
@@ -177,6 +188,8 @@ export function sow(scene, world, maps, shadows, { kinds, planted, away, soft = 
   function update(camera) {
     const { x, y, z } = camera.position,
       none = away(x, z)
+    viewer.value.copy(camera.position)
+    pixel.value = 2 / (camera.projectionMatrix.elements[5] * (scene.userData.size?.y ?? 720))
     if (none) {
       for (const s of sets) {
         if (s.at[0] < 1e8) for (const v of s.versions) for (const c of v.crowds) c.mesh.visible = false
@@ -214,11 +227,9 @@ export function sow(scene, world, maps, shadows, { kinds, planted, away, soft = 
             for (const p of chunk(s, a, b)) {
               const d = hypot(p.x - x, p.z - z)
               if (d > reach) continue
-              // They are smaller towards the edge, so none pops up.
-              const size = d > reach * 0.8 ? p.size * (1 - smooth(reach * 0.8, reach, d) * 0.9) : p.size
               let v = 0
               while (v < versions.length - 1 && d > versions[v + 1].from) v++
-              while (v < versions.length && !put(versions[v].crowds[p.pick], p, size)) v++
+              while (v < versions.length && !put(versions[v].crowds[p.pick], p, reach)) v++
             }
           }
       for (const v of versions)

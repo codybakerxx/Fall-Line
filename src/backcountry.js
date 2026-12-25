@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { MIRRORED } from './mirror.js'
 import { BOARDS, Builder, CLOTH, DIRT, LOGS, MATTE, PAINT, PLAIN, RUBBLE, STEEL, hex } from './build.js'
 import { eagle, elk, goat, herd, hiker, marmot } from './creatures.js'
 import { person } from './people.js'
@@ -645,6 +646,7 @@ export function addBackcountry(scene, world, maps, shadows, resort) {
     const mesh = new T.Mesh(release(meshOf(c)), skins.still)
     mesh.matrixAutoUpdate = false
     mesh.userData.range = c.range
+    mesh.layers.enable(MIRRORED)
     scene.add(mesh)
     shadows.add(mesh, skins.stillShade, 2)
     return mesh
