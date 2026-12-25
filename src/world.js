@@ -32,7 +32,7 @@ export const fields = [
   { x: 255, z: -4640, level: 13, name: 'Landing target' },
   { x: 3190, z: -4320, level: 6.5, name: 'Red beach target' },
   { x: -3420, z: -4340, level: 6, name: 'Snow field target' },
-  { x: 120, z: 7815, level: 1476.9, name: 'Meadow target' },
+  { x: 205, z: 7345, level: 1514.8, name: 'Meadow target' },
 ]
 export const field = fields[0]
 // Which one a start leads to.
@@ -76,9 +76,19 @@ export const starts = [
   { name: 'Frozen falls', route: 'On foot · at the bottom of the frost gorge', x: -4586, z: -2190, yaw: 0.77, foot: true },
   { name: 'Snow field', route: 'On foot · landing target by the bay', x: -3420, z: -4290, yaw: 0, foot: true },
   { name: 'White sky', route: 'Out of a plane, 1,500 m over the crest', x: -3860, z: 1900, yaw: 0, air: 1500 },
-  { name: 'Monarch Peak', route: 'Off the top of the Rockies, 7 km down to the meadow', x: -400, z: 2130, yaw: 3.14, altitude: 4393 },
-  { name: 'Mirror Lake', route: 'On foot · the whole range stands on its head in the water', x: 60, z: 7480, yaw: 0, foot: true },
   { name: 'Saw teeth', route: 'Off the long ridge onto the lower glacier', x: -4260, z: -2228, yaw: 0.9, altitude: 1360 },
+  { name: 'Monarch Peak', route: 'Off the top of the Rockies, 6 km down to the meadow', x: -400, z: 2210, yaw: 2.5, altitude: 4275 },
+  { name: 'The Shield', route: '600 m of sheer granite over the valley', x: -877, z: 4056, yaw: 1.9, altitude: 4160 },
+  { name: 'Knife Edge', route: 'Off the east ridge, over Columbine Basin', x: 1180, z: 3558, yaw: 4.45, altitude: 3996 },
+  { name: 'North face', route: 'The biggest drop of all, 9 km back to the fjord', x: -446, z: 2143, yaw: 0.25, altitude: 4334, goal: 0 },
+  { name: 'Osprey ledge', route: 'A quick one, over the aspens to the target', x: 480, z: 6605, yaw: 3.43, altitude: 2008, short: true },
+  { name: 'Rocky sky', route: 'Out of a plane, 1,500 m over the peaks', x: 0, z: 1500, yaw: 3.14, air: 1500 },
+  { name: 'Flower basin', route: 'On foot · columbine, paintbrush and sunflowers by the creek', x: 74, z: 3560, yaw: 0, foot: true },
+  { name: 'Sapphire Lake', route: 'On foot · the blue lake under the summits', x: 60, z: 2958, yaw: -0.45, foot: true },
+  { name: 'Silver Basin', route: 'On foot · the old mine and its ore tramway', x: -1238, z: 2842, yaw: -1.4, foot: true },
+  { name: 'Old mill', route: 'On foot · the footbridge under the falls', x: -172, z: 6864, yaw: 0.9, foot: true },
+  { name: 'Mirror Lake', route: 'On foot · the whole valley stands on its head in the water', x: 60, z: 7490, yaw: 0, foot: true },
+  { name: 'Trailhead', route: 'On foot · 5.8 miles and 9,500 feet to the top', x: 150, z: 7992, yaw: 0, foot: true },
 ]
 
 // The Fourteeners, the high Rockies in the south: 0 outside, 1 inside. The same

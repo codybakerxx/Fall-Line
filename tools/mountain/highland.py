@@ -8,7 +8,7 @@ spruce, aspens, and a meadow with a lake in which it all stands on its head.
 Works on what winter.py and ice.py left in /tmp/mt and changes only the ground
 south of `highland()` in layout.py. It also makes the detailed map longer, from
 2048 to 3072 rows:
-    python3 tools/mountain/highland.py base shape join paint plant places
+    python3 tools/mountain/highland.py base shape join paint stones plant places
 """
 import sys, os, shutil, heapq, json
 sys.path.insert(0, 'tools/mountain')
@@ -179,8 +179,9 @@ def ranges():
 def join():
     """One detailed map of 3072 rows, and the outer one around it, with one shared edge."""
     f, new = ranges(); old = np.load(T + 'winter_stage2.npz')['h'].astype(np.float64); x, z = lattice(X0, Z0, N, ROWS, C5); g = np.empty((ROWS, N)); g[:N] = old; g[N:] = new[N - J0:]; b = np.s_[J0:N]; k = ss(-130, 560, z[b] - 900 - 880 * ss(700, 2500, np.abs(x[b])) - 70 * np.sin(x[b] / 430 + .6) - 40 * np.sin(x[b] / 171)); g[b] = old[J0:] + (new[:N - J0] - old[J0:]) * k
-    fx, fz = lattice(fx0, fz0, N, N, fc); inner = (np.abs(fx - (X0 + SPAN / 2)) < SPAN / 2 - 300) & (fz > Z0 + J0 * C5) & (fz < Z0 + ROWS * C5 - 300); small = cv2.resize(g.astype(np.float32), (N // 5 * 5 // 5, ROWS // 5), interpolation=cv2.INTER_AREA); s = cv2.remap(cv2.GaussianBlur(g.astype(np.float32), (0, 0), 2.2), ((fx - X0) / C5 - .5).astype(np.float32), ((fz - Z0) / C5 - .5).astype(np.float32), cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE); f = np.where(inner, s, f)
-    e = np.minimum(np.minimum(x - X0, X0 + SPAN - x), Z0 + ROWS * C5 - z); up = cv2.remap(f.astype(np.float32), ((x - fx0) / fc - .5).astype(np.float32), ((z - fz0) / fc - .5).astype(np.float32), cv2.INTER_LINEAR).astype(np.float64); w = np.where(z > 1500, ss(0, 320, e), 1); g = np.where(z > 1500, up + (g - up) * w, g)
+    # Towards its edges the detailed map turns into the outer one. In the west and the east, where that is still the older, lower land, it takes its time.
+    e = np.minimum(np.minimum(x - X0, X0 + SPAN - x), Z0 + ROWS * C5 - z); up = cv2.remap(f.astype(np.float32), ((x - fx0) / fc - .5).astype(np.float32), ((z - fz0) / fc - .5).astype(np.float32), cv2.INTER_CUBIC).astype(np.float64); side = np.minimum(x - X0, X0 + SPAN - x); wide = 320 + 1500 * ss(1200, 1700, z) * (1 - ss(3200, 4600, z)); w = np.minimum(ss(0, wide, side), ss(0, 320, Z0 + ROWS * C5 - z)); w = w * (1 - ss(60, 25, e)) ; g = np.where(z > 1500, up + (g - up) * w, g + (up - g) * (1 - w) * ss(1100, 1500, z))
+    fx, fz = lattice(fx0, fz0, N, N, fc); rim = np.where(fz > 1500, 20, 300); inner = (np.abs(fx - (X0 + SPAN / 2)) < SPAN / 2 - rim) & (fz > Z0 + J0 * C5) & (fz < Z0 + ROWS * C5 - 20); s = cv2.remap(cv2.GaussianBlur(g.astype(np.float32), (0, 0), 2.2), ((fx - X0) / C5 - .5).astype(np.float32), ((fz - Z0) / C5 - .5).astype(np.float32), cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE); f = np.where(inner, s, f)
     np.savez(T + 'stage3.npz', h=g.astype(np.float32), far=f.astype(np.float32)); log('joined', g.shape, g.min(), g.max(), 'far', f.min(), f.max())
 col = lambda r, g, b: np.array([r, g, b], np.float32)
 def lay(img, c, a): img += (c - img) * np.clip(a, 0, 1)[..., None].astype(np.float32)
@@ -250,7 +251,10 @@ def plant():
     old = np.load(T + 'winter_trees.npy'); edge = highland(old[:, 0], old[:, 1]) + .25 * noise(old[:, 0], old[:, 1], 140, 861); sets = [old[(edge < rng.uniform(.2, .55, len(old))) & (highland(old[:, 0], old[:, 1]) < .9)]]
     core = lambda x, z: (np.abs(x) < 1250) & (z > 3700); end = Z0 + ROWS * C5 - 20
     # The last pass fills up the aspen groves, where the trunks stand close together.
-    free = lambda x, z: np.logical_and.reduce([np.hypot(x - a, z - b) > r for a, b, r in CLEAR])
+    from stone import CORE
+    ways_ = [q for q in json.load(open('public/world/stone.json'))['formations'] if q[0] in CORE and q[3] > 2300]          # no trees in the air a pilot needs before a hole in the rock
+    def lane(x, z, q): dx, dz = x - q[1], z - q[3]; u, v = dx * np.cos(q[4]) - dz * np.sin(q[4]) - CORE[q[0]][0] * q[5] * q[7], dx * np.sin(q[4]) + dz * np.cos(q[4]); return (np.abs(u) < 17 + .06 * np.maximum(-v, 0)) & (v > -170) & (v < 75)
+    free = lambda x, z: np.logical_and.reduce([np.hypot(x - a, z - b) > r for a, b, r in CLEAR] + [~lane(x, z, q) for q in ways_])
     for step, box, inside in ((7.4, (-1250, 1250, 3700, end), True), (14.5, (X0 + 20, X0 + SPAN - 20, 950, end), False), (6.8, (-1100, 1100, 5700, 7700), None)):
         x, z = scatter(step, *box); ok = part('aspen', x, z) > .6 if inside is None else core(x, z) == inside; x, z = x[ok], z[ok];
         w = whole('wood', x, z) / .84; y = sample(q, x, z, X0, Z0, C5); sl = part('hslope', x, z); land = highland(x, z); asp = part('aspen', x, z); dp, dc, dl = part('dpath', x, z), part('dcreek', x, z), part('dlake', x, z); top = ss(2350, 3000, y); g = noise(x, z, 95, 862); g2 = noise(x, z, 30, 863)
@@ -288,7 +292,48 @@ def places():
             a = b
     walks = {k[5:]: [[round(float(v), 1) for v in r[:2]] for r in hi[k][::3]] for k in hi.files if k.startswith('walk_')}
     P = json.load(open('public/world/places.json')); P['high'] = dict(creeks=creeks, walks=walks, lakes=[[k] + [round(float(v), 2) for v in l] for k, l in LAKES.items()]); json.dump(P, open('public/world/places.json', 'w'), separators=(',', ':')); log('places', len(creeks), {k: len(v) for k, v in walks.items()})
+def stones():
+    """Rocks from the pack of stone.py: some with a hole to fly through, teeth along the ridges, scanned crags on the walls."""
+    from stone import CORE
+    S = json.load(open('public/world/stone.json')); half = {m['name']: m['half'] for m in S['shapes']}; far_ = lambda q, i, j: highland(np.float64(q[i]), np.float64(q[j])) < .5; out = [q for q in S['formations'] if far_(q, 1, 3)]; clad = [q for q in S['crags'] if far_(q, 1, 3)]; n0 = len(out), len(clad)
+    H = np.load(T + 'stage3.npz')['h'].astype(np.float64); at_ = lambda x, z: sample(H, x, z, X0, Z0, C5); G2 = gaussian_filter(H, 6); hi = np.load(T + 'high.npz'); W = cKDTree(np.vstack([hi[k][:, :2] for k in hi.files if k.startswith('walk_')])); B = cKDTree(np.vstack([hi[k][:, :2] for k in hi.files if k.startswith('creek_')]))
+    lakes = lambda x, z: min(np.hypot(x - l[0], z - l[1]) - max(l[3], l[4]) for l in LAKES.values())
+    def stand(n, x, z, yaw, sc, sink):
+        flip = 1 - 2 * (sum(q[0] == n for q in out) % 2); out.append([n, round(float(x), 2), round(float(at_(x, z)) - sink * sc, 2), round(float(z), 2), round(float(yaw), 4), round(float(sc), 3), 0, flip])
+    for n, x, z, a, sc in HOLES:
+        # Move it a little, so that a pilot can dive in from above and pull out below.
+        cx, cy, rx, ry, _ = CORE[n]; cx *= 1 - 2 * (sum(q[0] == n for q in out) % 2); best = (-1e9,); w = half[n][0] * sc * .55
+        for ox in range(-140, 141, 10):
+            for oz in range(-170, 171, 10):
+                X, Z = x + ox, z + oz; c, s = np.cos(a), np.sin(a)
+                for yaw in (a - .35, a, a + .35):
+                    c, s = np.cos(yaw), np.sin(yaw); hx, hz = X + c * cx * sc, Z - s * cx * sc; g0 = at_(hx, hz); base = float(at_(X, Z)) * .5 + min(at_(X + c * w * k, Z - s * w * k) for k in (-1, 0, 1)) * .5 - 3 * sc; eye = max(base + cy * sc, g0 + 6); d1, d2 = np.array([12, 24, 36, 50, 70, 95, 130.]), np.array([12, 24, 40, 60, 85, 120, 155, 200, 260.])
+                    gone, come = (eye - d1 / 2.6 - at_(hx + s * d1, hz + c * d1)).min(), (eye + d2 / 1.6 - np.maximum(at_(hx - s * d2 - c * 7, hz - c * d2 + s * 7), at_(hx - s * d2 + c * 7, hz - c * d2 - s * 7))).min(); room = base + (cy + ry * .8) * sc - max(g0, base + (cy - ry) * sc); dw, db = W.query([X, Z])[0], B.query([hx, hz])[0]
+                    v = 1.4 * min(gone, 20) + min(come, 22) + 1.2 * min(room, 1.6 * ry * sc) - .05 * np.hypot(ox, oz) - 2 * max(0, 9 - dw) - 60 * (lakes(X, Z) < w + 12)
+                    if v > best[0]: best = (v, X, Z, yaw, gone, come, room)
+        print('  %-8s at %5.0f %5.0f  way out %5.1f in %5.1f opening %5.1f' % (n, *best[1:3], *best[4:])); stand(n, *best[1:4], sc, 3)
+    rng = np.random.default_rng(41); holes_ = [q for q in out[n0[0]:]]
+    def shut(x, z, r):
+        for q in holes_:
+            dx, dz = x - q[1], z - q[3]; u, v = dx * np.cos(q[4]) - dz * np.sin(q[4]), dx * np.sin(q[4]) + dz * np.cos(q[4]); u -= CORE[q[0]][0] * q[5] * q[7]
+            if abs(u) < 24 + r and -230 < v < 150: return True
+        return False
+    for (ax, az), (bx, bz), n, size in TEETH:
+        L = np.hypot(bx - ax, bz - az); nx, nz = (bz - az) / L, -(bx - ax) / L
+        for i in range(n):
+            t = (i + rng.uniform(.15, .85)) / n; o = np.arange(-120, 121, 6.); x, z = ax + (bx - ax) * t + nx * o, az + (bz - az) * t + nz * o; k = int(np.argmax(sample(G2, x, z, X0, Z0, C5))); x, z = x[k] + rng.normal(0, 4), z[k] + rng.normal(0, 4); m = ('spire', 'fin', 'blade', 'spire', 'trio')[rng.integers(5)]; sc = rng.uniform(*size) * (.75 if m == 'blade' else 1)
+            if W.query([x, z])[0] < 9 + half[m][0] * sc or shut(x, z, 14): continue
+            stand(m, x, z, np.arctan2(bx - ax, bz - az) + rng.normal(0, .3) + (1.57 if m in ('fin', 'blade') else 0), sc, 9)
+    print('  teeth', len(out) - n0[0] - len(HOLES))
+    # Crags on the steep ground along the valley and round the Shield.
+    gy, gx = np.gradient(H, C5); sl = np.hypot(gx, gy); x, z = lattice(X0, Z0, N, ROWS, C5); mid = np.minimum(segment(x, z, (-40, 2500), (60, 4700)), segment(x, z, (60, 4700), (-100, 6900))); mid = np.minimum(mid, segment(x, z, (-860, 3560), (-860, 4300)) * 2); want = np.clip((sl - 1.0) / .6, 0, 1) * (mid < 520) * (z > 2300) * (highland(x, z) > .95); a_, b_ = np.where(rng.random(want.shape) < want * .045); order = rng.permutation(len(a_)); new = []
+    for q in order:
+        a, b = a_[q], b_[q]; X, Z = x[a, b], z[a, b]
+        if len(new) >= 900 or W.query([X, Z])[0] < 13 or B.query([X, Z])[0] < 10 or shut(X, Z, 6) or any((X - c[1]) ** 2 + (Z - c[3]) ** 2 < (9 + 3.2 * c[5]) ** 2 for c in new): continue
+        yaw = np.arctan2(-gx[a, b], -gy[a, b]) + rng.normal(0, .22); n = ('crag', 'ledge', 'face')[rng.choice(3, p=[.45, .35, .2])]; sc = min(float(np.exp(rng.normal(0, .35)) * dict(crag=.85, ledge=.75, face=.85)[n] * np.clip(sl[a, b] / 1.5, .7, 1.5)), 1.25); lean = -float(np.clip(1.57 - np.arctan(sl[a, b]), 0, .75)) * .8; back = half[n][2] * sc * .34; X, Z = X - np.sin(yaw) * back, Z - np.cos(yaw) * back
+        new.append([n, round(float(X), 2), round(float(at_(X, Z)) - half[n][1] * sc * .42, 2), round(float(Z), 2), round(float(yaw), 3), round(sc, 3), round(lean, 3)])
+    json.dump(dict(shapes=S['shapes'], formations=out, crags=clad + new), open('public/world/stone.json', 'w'), separators=(',', ':')); log('stones', len(out), n0[0], 'crags', len(new))
 def base():
     for f in ('stage2.npz', 'maps.npz', 'ground.npy', 'fargound.npy', 'farwoods.npy', 'trees.npy', 'rocks.npy', 'treeshade.npy', 'ways.npz'): shutil.copy(T + f, T + 'winter_' + f)
 if __name__ == '__main__':
-    for step in sys.argv[1:]: {'base': base, 'shape': shape, 'join': join, 'paint': paint, 'plant': plant, 'places': places}[step]()
+    for step in sys.argv[1:]: {'base': base, 'shape': shape, 'join': join, 'paint': paint, 'plant': plant, 'places': places, 'stones': stones}[step]()

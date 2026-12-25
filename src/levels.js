@@ -1,12 +1,13 @@
 import { courses } from './checkpoints.js'
-import { fields, frostland, redland, starts } from './world.js'
+import { fields, frostland, highland, redland, starts } from './world.js'
 
-// What the menus offer: the ways to play, the three sides of the mountain, and
+// What the menus offer: the ways to play, the four sides of the mountain, and
 // which places belong to which. Knows nothing about the page.
 export const areas = [
   { id: 'fjord', name: 'Fjord side', note: 'Green slopes, forest and the fjord', main: 'Storegg' },
   { id: 'red', name: 'Red Rim', note: 'Canyons, arches and waterfalls', main: 'Red Rim' },
   { id: 'ice', name: 'North Icefall', note: 'Glacier, ice tunnels and the ski resort', main: 'North Icefall' },
+  { id: 'high', name: 'Fourteeners', note: 'High peaks, wildflowers and hiking trails', main: 'Monarch Peak' },
 ]
 export const modes = [
   { id: 'free', name: 'Free play', note: 'Fly, walk or ride anywhere' },
@@ -17,7 +18,7 @@ export const modes = [
   { id: 'foot', name: 'Explore on foot', note: 'Villages, canyons, ice halls' },
 ]
 export const modeOf = (id) => modes.find((m) => m.id === id) ?? modes[0]
-export const areaOf = ({ x, z }) => (redland(x, z) > 0.5 ? 'red' : frostland(x, z) > 0.5 ? 'ice' : 'fjord')
+export const areaOf = ({ x, z }) => (highland(x, z) > 0.5 ? 'high' : redland(x, z) > 0.5 ? 'red' : frostland(x, z) > 0.5 ? 'ice' : 'fjord')
 export const kinds = {
   cliff: { name: 'Jump from a cliff', tag: 'Wingsuit' },
   sky: { name: 'Jump from a plane', tag: 'Sky drop' },
@@ -29,11 +30,11 @@ export const slug = (name) => name.toLowerCase().replace(/[^a-z0-9]+/g, '-')
 
 // Straight over a landing target, for nothing but the landing.
 const over = fields.map((f, i) => ({
-  name: ['Over the village', 'Over the red beach', 'Over the snow field'][i],
+  name: ['Over the village', 'Over the red beach', 'Over the snow field', 'Over the meadow'][i],
   route: 'Out of a plane, 900 m above the target',
-  x: f.x + [60, -40, 30][i],
-  z: f.z + 620,
-  yaw: 0,
+  x: f.x + [60, -40, 30, -30][i],
+  z: f.z + (i === 3 ? -620 : 620),
+  yaw: i === 3 ? Math.PI : 0,
   air: 900,
   goal: i,
 }))
@@ -47,7 +48,7 @@ export function levels(mode) {
     mode === 'rings' || mode === 'clock'
       ? courses.map(course)
       : mode === 'target'
-        ? [...over, ...['Last cliff', 'Last wall', 'Frost step'].map(named)].map(place)
+        ? [...over, ...['Last cliff', 'Last wall', 'Frost step', 'Osprey ledge'].map(named)].map(place)
         : mode === 'board'
           ? ['Resort summit', 'Terrain park', 'The Bowl', 'Ski village'].map(named).map(place)
           : starts.filter((s) => mode !== 'foot' || kindOf(s) === 'foot').map(place)

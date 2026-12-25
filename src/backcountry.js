@@ -646,8 +646,8 @@ export function addBackcountry(scene, world, maps, shadows, resort) {
         return { x, z, y: land(x, z) - 0.02, yaw, pitch: -Math.atan(slope), when: r() * 40, up: r() }
       })
   const herds = [
-    { show: herd(scene, world, maps, shadows, (b) => elk(b, false), 14, 700), list: [...grazing(150, 7345, 9, 26, 1.2), ...grazing(-300, 7560, 5, 18, 2.6)], low: 1.35, fast: 0.05 },
-    { show: herd(scene, world, maps, shadows, (b) => elk(b, true), 2, 700), list: [...grazing(172, 7318, 1, 1, 2.2), ...grazing(-322, 7540, 1, 1, 1)], low: 1.3, fast: 0.035 },
+    { show: herd(scene, world, maps, shadows, (b) => elk(b, false), 14, 700), list: [...grazing(110, 7800, 9, 30, 1.2), ...grazing(-300, 7560, 5, 18, 2.6)], low: 1.35, fast: 0.05 },
+    { show: herd(scene, world, maps, shadows, (b) => elk(b, true), 2, 700), list: [...grazing(140, 7776, 1, 1, 2.2), ...grazing(-322, 7540, 1, 1, 1)], low: 1.3, fast: 0.035 },
     { show: herd(scene, world, maps, shadows, (b) => goat(b, false), 16, 520), list: [...grazing(paths.silver.at(-60).x, paths.silver.at(-60).z - 16, 5, 12, 1.4), ...grazing(-250, 2700, 5, 14, 2), ...grazing(1125, 3190, 5, 12, 2.4)], low: 1.0, fast: 0.07 },
     { show: herd(scene, world, maps, shadows, (b) => goat(b, true), 6, 420), list: [...grazing(paths.silver.at(-60).x + 3, paths.silver.at(-60).z - 13, 2, 4, 1), ...grazing(-246, 2704, 2, 4, 1.6)], low: 0.9, fast: 0.12 },
     { show: herd(scene, world, maps, shadows, marmot, 24, 130), list: Object.values(paths).slice(0, 4).flatMap((p) => p.filter((_, i) => i % 97 === 41).filter((q) => land(q.x, q.z) > 2950).slice(0, 9).map((q, i) => {
