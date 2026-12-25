@@ -7,6 +7,7 @@
     "dev": "vite --host 0.0.0.0",
     "build": "vite build --base=./",
     "play": "node tools/play.mjs",
+    "memory": "node tools/memory.mjs",
     "test": "node --test",
     "build:cloudflare": "npm test && npm run build && node tools/check-cloudflare.mjs",
     "check:cloudflare": "npm run build:cloudflare && wrangler deploy --dry-run",

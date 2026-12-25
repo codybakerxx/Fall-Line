@@ -2,6 +2,7 @@ import * as T from 'three'
 import { uniforms as air, glsl as airGLSL } from './air.js'
 import { Builder } from './build.js'
 import { LAMPS, PANES, meshOf } from './skins.js'
+import { release } from './thrift.js'
 import { UP, doorLeaf, planHouse, shell } from './house.js'
 import { furnish } from './rooms.js'
 import { furnishLodge, lodgeShell, planLodge } from './lodge.js'
@@ -11,7 +12,8 @@ import { furnishLodge, lodgeShell, planLodge } from './lodge.js'
 const { abs, cos, sin, hypot, min, max, floor } = Math
 
 export function planHomes(places, land, built, halls, chunks) {
-  const homes = [],
+  const own = chunks.length,
+    homes = [],
     doors = [],
     near = new Map(),
     fresh = (range) => {
@@ -27,7 +29,10 @@ export function planHomes(places, land, built, halls, chunks) {
   for (const [k, [x, z, yaw]] of (places.cabins ?? []).entries()) list.push([x, z, yaw, 901 + k * 37])
   let main
   list.forEach(([x, z, yaw, seed], i) => {
-    if (i % 9 === 0 || i === list.length - 1) main = fresh()
+    if (i % 9 === 0 || i === list.length - 1) {
+      main?.seal()
+      main = fresh()
+    }
     // Neighbours share a batch of small things.
     const key = floor(x / 90) + ',' + floor(z / 90)
     if (!near.has(key)) near.set(key, fresh(150))
@@ -39,6 +44,8 @@ export function planHomes(places, land, built, halls, chunks) {
     }
     halls.push({ x, z, w: H.hw + 0.1, d: H.hd + 0.1, cos: H.cos, sin: H.sin })
     homes.push(H)
+    main.flush()
+    near.get(key).flush()
   })
   if (places.lodge) {
     const [x, z] = places.lodge,
@@ -53,6 +60,7 @@ export function planHomes(places, land, built, halls, chunks) {
     halls.push({ x, z, w: H.hw + 0.1, d: H.hd + 0.1, cos: H.cos, sin: H.sin })
     homes.push(H)
   }
+  for (const b of chunks.slice(own)) b.seal()
   return { homes, doors }
 }
 const fit = (plan) => (plan.grand ? furnishLodge(plan) : furnish(plan))
@@ -116,7 +124,7 @@ export function addHomes(scene, { homes, doors }, skins, built) {
     slot.used = performance.now()
     for (const [mesh, part] of [[slot.solid, room.solid], [slot.glass, room.clear]]) {
       mesh.geometry.dispose()
-      mesh.geometry = meshOf(part)
+      mesh.geometry = release(meshOf(part))
     }
     indoor.lampAt.value.forEach((v, k) => {
       const l = room.lamps[k]

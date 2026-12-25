@@ -192,6 +192,22 @@ vec3 strata(vec3 p,vec3 n){
   if(cold>.01){float g=dot(c,vec3(.33));vec3 d=vec3(.62,.64,.68)*g;d=mix(d,vec3(.23,.225,.22),.5*smoothstep(.60,.72,texture2D(drift,vec2(bed/33.,(p.x-p.z)/160.)).b));c=mix(c,d,cold);}
   return red>.01?mix(c,sandstone(p,n),red):c;
 }
+// Grass or snow where a bed leaves a ledge in a wall, 0 to 1. The ground and
+// the rock of src/walls.js in front of it ask the same question, so the one can
+// take over from the other without a change of colour. \`lift\` is how far the
+// surface itself turns upward out of the wall.
+float grainAt(vec2 p){return (texture2D(drift,p/23.).b-.5)*1.25+(texture2D(drift,p/5.1).a-.5)*.9;}
+float shelfAt(vec3 p,float flatness,float lift,float grain,float red,float white){
+  float bed=p.y+(.34*p.x+.15*p.z)*(1.-red)+26.*(texture2D(drift,p.xz/610.).r-.5),shelf=smoothstep(.62,.95,sin(bed/6.7)*.5+.5+grain*.55)*smoothstep(.30,.55,flatness)*(1.-smoothstep(1650.,2100.,p.y)*(1.-red))*smoothstep(.40,.62,texture2D(drift,p.xz/137.).b);
+  if(white<=.01)return shelf;
+  // Snow lies on ledges of every size, thick and thin, never in even rows.
+  float up=p.y+.22*p.x+.10*p.z,a=texture2D(drift,vec2(up/83.,.41)+p.xz/1900.).g-.5,b=texture2D(drift,vec2(up/23.,.83)+p.xz/700.).b-.5,c=texture2D(drift,p.xz/61.+p.y/97.).r-.5;
+  return mix(shelf,smoothstep(.44,.74,.30+1.5*a+.9*b+1.1*c+grain*.5+flatness*.42+lift*.8),white);
+}
+vec3 shelfTone(float grain,float white){return mix(vec3(.074,.092,.034)*(1.+grain),vec3(.60,.65,.72),white);}
+float shelfCover(float red,float white){return mix(mix(.85,.62,red),.96,white);}
+// How much a sheer face shows one photograph at its true size.
+float faceAt(float dist){return 1.-smoothstep(190.,340.,dist);}
 vec3 lit(vec3 albedo,vec3 n,vec3 p,vec3 site,float shadow,float occlusion,vec3 eye,float rough){
   float s=site.x*shadow*cloudShade(p);
   float l=max(dot(n,sunDir),0.);
@@ -346,7 +362,7 @@ vec2 runSlope(vec2 p){vec2 g=vec2(runAt(p+vec2(2.,0.))-runAt(p-vec2(2.,0.)),runA
       float cavity=.5,rough=1.,ao=1.;
       vec3 tint=vec3(1.);
       // Up close each cover breaks along the grain of the photographed ground.
-      float grain=(texture2D(drift,P.xz/23.).b-.5)*1.25+(texture2D(drift,P.xz/5.1).a-.5)*.9;
+      float grain=grainAt(P.xz);
       float knit=dist<240.?(tone(4.,P.xz/8.5).g-1.)*.30*(1.-smoothstep(90.,240.,dist)):0.;
       float hard=mix(.14,.05,fine);
       float rock=smoothstep(.5-hard,.5+hard,mask.r+grain*.55*fine+knit);
@@ -370,19 +386,14 @@ vec2 runSlope(vec2 p){vec2 g=vec2(runAt(p+vec2(2.,0.))-runAt(p-vec2(2.,0.)),runA
       if(rock>.01){
         vec3 m=n;vec3 c=stone(P,m,dist,cavity);
         // A sheer face reads like the rock that src/walls.js hangs on it up close.
-        float face=sheer*(1.-smoothstep(190.,340.,dist))*(here?1.:0.);
+        float face=sheer*faceAt(dist)*(here?1.:0.);
         if(face>.01){vec3 k=flatN;float q;vec3 e=cliffStone(P,flatN,k,dist,q);c=mix(c,e,face);m=normalize(mix(m,k,face));cavity=mix(cavity,q,face);}
         // Seen from above, a photograph smears down a wall. Read the beds there.
         base=mix(base,mix(textureLod(ground,st,3.).rgb*.35+strata(P,flatN)*.65,strata(P,flatN),smoothstep(.75,.5,flatN.y)),rock*smoothstep(.93,.78,flatN.y)*(here?1.:0.));
         tint=mix(tint,c,rock);n=normalize(mix(n,m,rock));
         // Grass holds on where a bed leaves a ledge, below the bare summits.
-        float bed=P.y+(.34*P.x+.15*P.z)*(1.-red)+26.*(texture2D(drift,P.xz/610.).r-.5),shelf=smoothstep(.62,.95,sin(bed/6.7)*.5+.5+grain*.55)*smoothstep(.30,.55,flatN.y)*(1.-smoothstep(1650.,2100.,P.y)*(1.-red))*smoothstep(.40,.62,texture2D(drift,P.xz/137.).b);
-        if(white>.01){
-          // Snow lies on ledges of every size, thick and thin, never in even rows.
-          float up=P.y+.22*P.x+.10*P.z,a=texture2D(drift,vec2(up/83.,.41)+P.xz/1900.).g-.5,b=texture2D(drift,vec2(up/23.,.83)+P.xz/700.).b-.5,c=texture2D(drift,P.xz/61.+P.y/97.).r-.5;
-          shelf=mix(shelf,smoothstep(.44,.74,.30+1.5*a+.9*b+1.1*c+grain*.5+flatN.y*.42+(n.y-flatN.y)*.8),white);
-        }
-        base=mix(base,mix(vec3(.074,.092,.034)*(1.+grain),vec3(.60,.65,.72),white),shelf*rock*mix(mix(.85,.62,red),.96,white));tint=mix(tint,vec3(1.),shelf*rock*white*.8);n=normalize(mix(n,vec3(0.,1.,0.),shelf*rock*.35));ao=mix(ao,.52+.85*cavity,rock);rough=mix(rough,.72,rock);
+        float shelf=shelfAt(P,flatN.y,n.y-flatN.y,grain,red,white);
+        base=mix(base,shelfTone(grain,white),shelf*rock*shelfCover(red,white));tint=mix(tint,vec3(1.),shelf*rock*white*.8);n=normalize(mix(n,vec3(0.,1.,0.),shelf*rock*.35));ao=mix(ao,.52+.85*cavity,rock);rough=mix(rough,.72,rock);
       }
       if(blue>.01){
         // Dimples the size of a plate, and bands of clear and cloudy ice.

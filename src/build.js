@@ -207,14 +207,47 @@ export class Builder {
   }
   // What a GPU wants, and what a worker can hand over without copying.
   arrays() {
-    const n = this.p.length / 3
-    return {
-      position: new Float32Array(this.p),
-      normal: new Float32Array(this.n),
-      paint: new Float32Array(this.c),
-      skin: new Float32Array(this.s),
-      index: n > 65535 ? new Uint32Array(this.i) : new Uint16Array(this.i),
+    this.seal()
+    return { position: this.p, normal: this.n, paint: this.c, skin: this.s, index: this.i }
+  }
+  // Between two things: pack what is there, since a growing list of numbers
+  // takes several times the room.
+  flush() {
+    if (!this.p.length) return
+    const { p, n, c, s, i } = this
+    ;(this.packed ??= []).push({ p: new Float32Array(p), n: new Float32Array(n), c: new Float32Array(c), s: new Float32Array(s), i: new Uint32Array(i) })
+    for (const k of ['p', 'n', 'c', 's', 'i']) this[k] = []
+  }
+  // Nothing more will be added.
+  seal() {
+    if (this.packed) {
+      this.flush()
+      const all = this.packed,
+        sum = (k) => all.reduce((n, b) => n + b[k].length, 0),
+        count = sum('p')
+      this.packed = null
+      for (const k of ['p', 'n', 'c', 's']) {
+        this[k] = new Float32Array(count)
+        let at = 0
+        for (const b of all) {
+          this[k].set(b[k], at)
+          at += b[k].length
+          b.count = b[k].length / 3
+          b[k] = null
+        }
+      }
+      this.i = new (count / 3 > 65535 ? Uint32Array : Uint16Array)(sum('i'))
+      let at = 0,
+        from = 0
+      for (const b of all) {
+        for (const v of b.i) this.i[at++] = v + from
+        from += b.count
+      }
+      return this
     }
+    for (const k of ['p', 'n', 'c', 's']) if (Array.isArray(this[k])) this[k] = new Float32Array(this[k])
+    if (Array.isArray(this.i)) this.i = this.p.length / 3 > 65535 ? new Uint32Array(this.i) : new Uint16Array(this.i)
+    return this
   }
 }
 const linear = (v) => (v < 0.04045 ? v * 0.0773993808 : Math.pow(v * 0.9478672986 + 0.0521327014, 2.4))

@@ -4,6 +4,7 @@ import { surfaceGLSL } from './ground.js'
 import { GLASS, PLAIN } from './build.js'
 import { PANE } from './house.js'
 import { DIGIT, paintSigns } from './signs.js'
+import { release } from './thrift.js'
 
 // A builder's faces, or the arrays a worker made of them, on the GPU.
 export function meshOf(b) {
@@ -22,10 +23,11 @@ export function meshOf(b) {
 export const LAMPS = 7,
   PANES = 8
 export async function makeSkins(scene, world, maps, shadows) {
-  const signs = new T.CanvasTexture(await paintSigns())
+  const signs = new T.CanvasTexture(await paintSigns(world.low ? 0.5 : 1))
   signs.colorSpace = T.SRGBColorSpace
   signs.flipY = false
   signs.anisotropy = 8
+  maps.give?.(signs)
   const uniforms = {
     ...air,
     ...shadows.uniforms,
@@ -193,6 +195,7 @@ export async function makeSkins(scene, world, maps, shadows) {
     g.setAttribute('spot', spot)
     g.setAttribute('tilt', tilt)
     g.instanceCount = count
+    release(g, ['spot', 'tilt'])
     const mesh = new T.Mesh(g, clear ? movingGlass : moving)
     mesh.frustumCulled = false
     if (clear) mesh.renderOrder = 8
