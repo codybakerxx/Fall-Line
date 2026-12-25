@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { X0, Z0, gunzip, rng } from './world.js'
+import { X0, Z0, gunzip, highland, rng } from './world.js'
 import { uniforms as air, glsl as airGLSL } from './air.js'
 import { surfaceGLSL, surveyGLSL } from './ground.js'
 import { readPlants } from './forest.js'
@@ -152,12 +152,12 @@ export function readStone(bytes, table) {
 export function addBoulders(stone, plants, world) {
   const p = readPlants(plants),
     random = rng(613),
-    names = ['b0', 'b1', 'b2', 'b3', 'b4', 'b5'],
     out = []
   for (let i = 0; i < p.n; i++) {
-    const shape = stone.shapes.get(names[p.kind[i] % 6]),
-      x = X0 + p.x[i] / 6,
-      z = Z0 + p.z[i] / 4
+    const x = X0 + p.x[i] / 6,
+      z = Z0 + p.z[i] / 4,
+      // Round and mossy in the old valleys, broken off the cliffs in the high ones.
+      shape = stone.shapes.get((highland(x, z) > 0.5 ? 'g' : 'b') + (p.kind[i] % 6))
     const scale = p.s[i] / 256 / (2 * shape.half[0]),
       yaw = random() * 6.283
     const h = shape.half[1] * scale
@@ -222,16 +222,19 @@ export async function addCrags(scene, world, maps, shadows, read) {
   }
   const vertex = `
     attribute vec4 place,pose;attribute vec3 facing;attribute float cavityAt;
-    varying vec3 P,N;varying float cave,foot,rise;
+    varying vec3 P,N;varying float cave,foot,rise,small;
     ${surveyGLSL}
     vec3 swing(vec3 v){float c=cos(pose.y),s=sin(pose.y);v=vec3(v.x,c*v.y-s*v.z,s*v.y+c*v.z);c=cos(pose.x);s=sin(pose.x);return vec3(c*v.x+s*v.z,v.y,-s*v.x+c*v.z);}
     uniform vec3 halfSize;
     void main(){
-      vec3 side=vec3(pose.z,1.,1.),v=position*halfSize*side;P=place.xyz+swing(v)*place.w;N=swing(facing*side);rise=P.y-groundAt(P.xz,false);cave=cavityAt;foot=v.y*place.w;
+      vec3 side=vec3(pose.z,1.,1.),v=position*halfSize*side;P=place.xyz+swing(v)*place.w;N=swing(facing*side);rise=P.y-groundAt(P.xz,false);cave=cavityAt;foot=v.y*place.w;small=smoothstep(12.,7.,length(halfSize)*place.w);
       gl_Position=projectionMatrix*viewMatrix*vec4(P,1.);
     }`
   const fragment = `
     varying vec3 P,N;varying float cave,foot,rise;uniform sampler2D ground;
+    #ifndef WALL
+    varying float small;
+    #endif
     #ifdef WALL
     varying vec3 S;varying float proud,seen;
     #endif
@@ -265,7 +268,7 @@ export async function addCrags(scene, world, maps, shadows, read) {
       if(face>0.)grain=cliffStone(P,wall,n,dist,cavity);
       if(face<1.){vec3 m=flatN;float q;vec3 e=stone(P,m,dist,q);grain=mix(e,grain,face);n=normalize(mix(m,n,face));cavity=mix(q,cavity,face);}
       #else
-      vec3 grain=brokenStone(P,n,dist,cavity),base=strata(P,flatN);
+      vec3 grain=brokenStone(P,n,dist,small,cavity),base=strata(P,flatN);
       #endif
       float alp=highAt(P.xz);
       #ifdef WALL

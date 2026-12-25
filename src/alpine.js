@@ -413,8 +413,10 @@ function far(b, build) {
 // Cobbles or plates of talus, a few that lie together. Worn round by water, or
 // broken off a cliff: `edge` is how sharp their corners stay.
 function stones(b, seed, colors, n, wide, flat, edge, fine) {
-  const sides = fine ? 9 : 6,
-    rows = fine ? [[-0.2, 0.86], [0.16, 1.02], [0.5, 0.93], [0.82, 0.6], [0.97, 0.22]] : [[-0.2, 0.86], [0.3, 1.02], [0.8, 0.6]]
+  // Broken stone has few sides, a level top and a bevel round it.
+  const broken = edge > 0.15,
+    sides = broken ? (fine ? 7 : 5) : fine ? 9 : 6,
+    rows = broken ? (fine ? [[-0.2, 0.9], [0.52, 1.02], [0.88, 0.84], [0.98, 0.7]] : [[-0.2, 0.92], [0.62, 1], [0.95, 0.76]]) : fine ? [[-0.2, 0.86], [0.16, 1.02], [0.5, 0.93], [0.82, 0.6], [0.97, 0.22]] : [[-0.2, 0.86], [0.3, 1.02], [0.8, 0.6]]
   for (let i = 0; i < n; i++) {
     const r = rng(seed * 57 + i)
     r()
@@ -513,7 +515,7 @@ export const kinds = [
     // In the bed itself, for the water to break on.
     name: 'boulder', step: 1.7, share: 0.7, reach: [60, 80, 105, 135], size: [1.5, 4.2], clump: 0.3, steep: 2.2, wave: 13, far: 24, banks: true,
     where: (g, wet) => smooth(1.1, -0.2, wet),
-    builds: [146, 147, 148].map((s) => both(stones, s, greys, 2, 0.24, 1.0, 0.13)),
+    builds: [146, 147, 148].map((s) => both(stones, s, greys, 2, 0.24, 0.95, 0.2)),
   },
   {
     name: 'talus', step: 1.25, share: 0.7, reach: [34, 44, 54, 68], size: [0.8, 2.6], clump: 0.5, steep: 1.1, wave: 15, far: 11,

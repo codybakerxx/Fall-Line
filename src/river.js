@@ -107,20 +107,26 @@ const fragmentShader = `varying vec4 S,D;varying vec3 P;${airGLSL}
     // Waves stand across the current and break backwards. These stay where the rocks below them are.
     vec2 way=normalize(D.xz+vec2(1e-4,0.)),side=vec2(-way.y,way.x),q=vec2(dot(P.xz,side)/5.2,dot(P.xz,way)/2.5);
     float w0=texture2D(drift,q*.31+vec2(0.,airTime*.012)).b,w1=texture2D(drift,q*.83+vec2(.4,-airTime*.030)).a,line=max(crest(w0),.75*crest(w1))*wild;
-    float froth=a*.44+b*.34+k*.27+.16*line+.10*(c-.5),low=mix(.90,.30,wild);
-    float foam=smoothstep(low,low+.34,froth);
+    // Lumps of foam ride on the current. Two copies take turns, so none is ever drawn out into a streak.
+    float quick=1.5+8.5*min(1.12,sqrt(max(S.z,0.))),f0=fract(airTime*.55+c*.35),f1=fract(f0+.5),mixed=abs(f0*2.-1.);
+    vec2 o0=P.xz-way*quick*(f0-.5)*1.6,o1=P.xz-way*quick*(f1-.5)*1.6+3.7;
+    float g0=texture2D(drift,o0/2.7).b*.5+texture2D(drift,o0/.95).a*.5,g1=texture2D(drift,o1/2.7).b*.5+texture2D(drift,o1/.95).a*.5,lump=mix(g0,g1,mixed),near_=1.-smoothstep(40.,170.,dist);
+    lump=.5+(lump-.5)*1.25;
+    float froth=mix(a*.44+b*.34+k*.27,a*.30+b*.22+lump*.53,near_*(1.-fall))+.16*line+.10*(c-.5),low=mix(.90,.33,wild);
+    float foam=smoothstep(low,low+mix(.34,.24,near_),froth);
     // Water full of air is milky green long before it is white.
     float milk=clamp(wild*(.35+.9*smoothstep(.35,.62,a*.6+c*.4))+foam*.4,0.,1.);
     // Falling: ropes that stretch, tear into clumps and drift apart.
-    float rope=texture2D(drift,vec2(u*.30+.17,t*.12)).a,strand=texture2D(drift,vec2(u*1.05,t*.25+.4)).b,clump=texture2D(drift,vec2(u*.19+.6,t*.66)).g,spit=texture2D(drift,vec2(u*2.6,t*1.4)).a;
-    float veil=rope*.42+strand*.34+clump*.32+spit*.18;
+    float clump=texture2D(drift,vec2(u*.13+.6,t*.55)).g,sway=u+1.5*(clump-.5)+.9*(texture2D(drift,vec2(u*.31,t*.9+.3)).r-.5);
+    float rope=texture2D(drift,vec2(sway*.16+.17,t*.20)).a,strand=texture2D(drift,vec2(sway*.52,t*.46+.4)).b,spit=texture2D(drift,vec2(sway*1.9,t*1.9)).a;
+    float veil=rope*.40+strand*.30+clump*.34+spit*.24;
     foam=mix(foam,smoothstep(.40,.74,veil),fall);
     float ragged=abs(S.x)+(b-.5)*.16+(k-.5)*.10;
     float edge=mix(1.-smoothstep(.80,.97,ragged),1.-smoothstep(.62,1.02,abs(S.x)+(rope-.5)*.55+(clump-.5)*.4),fall);
     vec3 v=(cameraPosition-P)/dist,n=normalize(D.xyz);
     vec3 site=siteLight(P.xz);float sunny=site.x*cloudShade(P);
     float ripple=mix(.35,1.25,wild)*(1.-.6*smoothstep(80.,420.,dist));
-    vec3 m=normalize(n+vec3((w0-.5)*way.x*2.2+(a-.5)*.8+(k-.5)*.35,0.,(w0-.5)*way.y*2.2+(b-.5)*.8+(w1-.5)*.6)*ripple*(1.-.5*fall));
+    vec3 m=normalize(n+vec3((w0-.5)*way.x*2.2+(a-.5)*.8+(lump-.5)*1.1*near_,0.,(w0-.5)*way.y*2.2+(b-.5)*.8+(w1-.5)*.6)*ripple*(1.-.5*fall));
     vec3 r=reflect(-v,m);r.y=abs(r.y);float F=.02+.98*pow(1.-max(dot(m,v),0.),5.);
     vec3 light=sunColor*sunny*(.26+.58*max(dot(m,sunDir),0.)+.16*fall)+skyColor*(.42+.55*site.y);
     // Stones on the bed show through where it is shallow, green over the deep middle.
@@ -128,7 +134,7 @@ const fragmentShader = `varying vec4 S,D;varying vec3 P;${airGLSL}
     vec3 body=mix(mix(vec3(.105,.092,.058)*(.55+stones),vec3(.022,.082,.074),.35+.55*deep),vec3(.120,.260,.245),milk*.85)*light;
     vec3 mirror=mix(vec3(.030,.052,.034)*light,mix(horizonColor(r)*.55,skyColor*vec3(.55,.80,1.05),smoothstep(.1,.6,r.y)),smoothstep(.10,.42,r.y+(a-.5)*.4));
     // Foam has light and shade of its own, or it would be paint.
-    vec3 white=vec3(.80,.86,.88)*light*mix(.62+.50*smoothstep(.34,.66,b*.55+k*.45),.60+.52*smoothstep(.34,.66,strand*.6+spit*.4),fall);
+    vec3 white=vec3(.80,.86,.88)*light*mix(.50+.68*smoothstep(.34,.66,mix(b*.55+k*.45,lump,near_)),.60+.52*smoothstep(.34,.66,strand*.6+spit*.4),fall);
     vec3 col=mix(body+mirror*min(F,.55)*mix(.45,1.,site.y)*(1.-.5*milk),white,foam);
     col+=sunColor*sunny*pow(max(dot(m,normalize(v+sunDir)),0.),140.)*1.5*(1.-foam)*(1.-fall);
     float al=edge*mix(mix(mix(.52,.90,deep),.96,max(foam,milk)),.16+.80*foam,fall);

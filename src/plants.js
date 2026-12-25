@@ -111,7 +111,7 @@ export function sow(scene, world, maps, shadows, { kinds, planted, away, soft = 
             ? // A blade is lit much like the meadow it stands in, and glows when the sun is behind it.
               `bool stiff=dot(N,N)<.5;if(!stiff)n=normalize(n*.6+vec3(0.,.8,0.));else{
           // Stone and dead wood have a grain of their own.
-          vec3 w=pow(abs(n),vec3(5.));w/=w.x+w.y+w.z;float q;vec3 e=wrapStone(0.,P/1.1+C.r*7.,w,n,.9,q);c*=clamp(e,vec3(.42),vec3(1.7))*(.62+.76*q)*(.7+.6*texture2D(drift,P.xz*.9+P.y*vec2(.7,-.6)).a);}
+          vec3 plane=cross(dFdx(P),dFdy(P));plane*=sign(dot(plane,v))/max(length(plane),1e-9);n=normalize(mix(n,plane,.75));vec3 w=pow(abs(n),vec3(5.));w/=w.x+w.y+w.z;float q;vec3 e=wrapStone(1.,P/1.35+C.r*7.,w,n,.7,q);c*=clamp(e,vec3(.5),vec3(1.7))*(.68+.62*q)*(.75+.5*texture2D(drift,P.xz*.9+P.y*vec2(.7,-.6)).a);}
         c=lit(c,n,P,site,shadow,.35+.75*smoothstep(0.,.30,up),cameraPosition,.9);
         if(!stiff)c+=C*sunColor*site.x*shadow*cloudShade(P)*(.10+.75*pow(max(dot(-v,sunDir),0.),2.))*smoothstep(.02,.3,up);`
             : `c=lit(c,normalize(n+vec3(0.,.25,0.)),P,site,shadow,.45+.55*smoothstep(0.,.35,up),cameraPosition,.9);

@@ -171,12 +171,12 @@ vec3 cliffStone(vec3 p,vec3 wall,inout vec3 n,float dist,out float cavity){
   n=m;return c;
 }
 // Rock that stands free: broken along its joints. The same photograph at two
-// sizes, blocks as wide as a car and the stones they break into, then grit. The
-// vertices of src/crags.js are moved by the larger one, so it is real relief.
+// sizes, blocks as wide as a car and the stones they break into, then grit.
 const float BLOCKS=11.;
-vec3 brokenStone(vec3 p,inout vec3 n,float dist,out float cavity){
+// small: 1 on a boulder. It is one block, and what shows on it is its grain.
+vec3 brokenStone(vec3 p,inout vec3 n,float dist,float small,out float cavity){
   float q=mod(atan(n.z,n.x)/.78539816,8.);vec4 way=vec4(floor(q),smoothstep(.32,.68,fract(q)),0.,0.);
-  float top=smoothstep(.62,.80,abs(n.y)),a,b=.6;vec3 m=n,c=roundStone(0.,p/BLOCKS,way,top,m,1.05,a);
+  float top=smoothstep(.62,.80,abs(n.y)),a,b=.6;vec3 m=n,c=roundStone(0.,p/BLOCKS,way,top,m,1.05-.55*small,a);c=mix(c,vec3(1.),small*.62);a=mix(a,.62,small*.6);
   // From far off only the great joints are left of it.
   float far=smoothstep(160.,620.,dist);if(far>0.){vec3 k=n;float g;vec3 e=roundStone(0.,p/37.+.3,way,top,k,1.1,g);c=mix(c,e,far*.7);m=normalize(mix(m,k,far*.7));a=mix(a,g,far*.7);}
   if(dist<300.){float f=1.-smoothstep(110.,300.,dist);vec3 k=m;vec3 e=roundStone(1.,p/4.3+.6,way,top,k,.85,b);c*=mix(vec3(1.),clamp(e,vec3(.35),vec3(1.8)),f*.75);m=normalize(mix(m,k,f*.85));b=mix(.6,b,f);}
@@ -185,8 +185,8 @@ vec3 brokenStone(vec3 p,inout vec3 n,float dist,out float cavity){
   #else
   const float hand=48.;
   #endif
-  if(dist<hand){float f=1.-smoothstep(hand*.35,hand,dist),g;vec3 k=m;vec3 e=roundStone(0.,p/2.1+.27,way,top,k,.75,g);c*=mix(vec3(1.),clamp(e,vec3(.4),vec3(1.6)),f*.6);m=normalize(mix(m,k,f*.7));b=mix(b,g,f*.4);}
-  cavity=a*.62+b*.38;c*=mix(.52,1.16,smoothstep(.22,.74,cavity));n=m;return c;
+  if(dist<hand){float f=1.-smoothstep(hand*.35,hand,dist),g;vec3 k=m;vec3 e=roundStone(small>.5?1.:0.,p/(small>.5?1.15:2.1)+.27,way,top,k,.75,g);c*=mix(vec3(1.),clamp(e,vec3(.4),vec3(1.6)),f*.6);m=normalize(mix(m,k,f*.7));b=mix(b,g,f*.4);}
+  cavity=a*.62+b*.38;c*=mix(.66,1.18,smoothstep(.22,.74,cavity));n=m;return c;
 }
 // How red it is here, with a frayed edge.
 float redAt(vec2 p){float r=redland(p);return r<=.01?0.:r>=.99?1.:smoothstep(.36,.64,r+(texture2D(drift,p/520.).g-.5)*.55+(texture2D(drift,p/71.).a-.5)*.25);}
@@ -221,7 +221,7 @@ vec3 highRock(vec3 p,vec3 n){
   // Old lava and ash in thick tilted flows, grey-brown, burnt orange where iron comes through.
   float y=p.y+.26*p.x-.17*p.z+70.*bend;
   float a=texture2D(drift,vec2(y/900.,.21)+o).r-.5,b=texture2D(drift,vec2(y/240.,.47)+o).g-.5,c=texture2D(drift,vec2(y/47.,.71)+o*3.).b-.5;
-  vec3 k=vec3(.198,.176,.154)*(1.+.8*a+.9*b+.5*c+.30*blot);
+  vec3 k=vec3(.226,.202,.178)*(1.+.8*a+.9*b+.5*c+.30*blot);
   k=mix(k,vec3(.275,.170,.098)*(1.+.6*c+.5*blot),at.z*smoothstep(-.12,.22,blot+.8*b+.3*spot));
   if(at.x>.01){
     // Level beds, one on the other: maroon mudstone, pale ledges, dark shale.
@@ -249,7 +249,7 @@ vec3 highRock(vec3 p,vec3 n){
   }
   // Meltwater draws dark lines down every wall.
   float line=texture2D(drift,vec2((p.x-p.z)/59.,p.y/390.)).a,fine=texture2D(drift,vec2((p.x+p.z)/23.,p.y/210.+.3)).b;
-  k*=1.-(.50*smoothstep(.54,.72,line)+.25*smoothstep(.58,.74,fine))*wall*(.4+.6*texture2D(drift,(p.xz+p.y*.6)/260.).g);
+  k*=1.-(.36*smoothstep(.54,.72,line)+.18*smoothstep(.58,.74,fine))*wall*(.4+.6*texture2D(drift,(p.xz+p.y*.6)/260.).g);
   return k;
 }
 // Tilted beds of pale and dark limestone, iron stains and seepage. Ground and
