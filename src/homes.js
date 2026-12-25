@@ -4,6 +4,7 @@ import { Builder } from './build.js'
 import { LAMPS, PANES, meshOf } from './skins.js'
 import { UP, doorLeaf, planHouse, shell } from './house.js'
 import { furnish } from './rooms.js'
+import { furnishLodge, lodgeShell, planLodge } from './lodge.js'
 
 // The village at home: every house with its doors, the few near him furnished
 // and lit, fires burning, smoke over the roofs.
@@ -39,8 +40,22 @@ export function planHomes(places, land, built, halls, chunks) {
     halls.push({ x, z, w: H.hw + 0.1, d: H.hd + 0.1, cos: H.cos, sin: H.sin })
     homes.push(H)
   })
+  if (places.lodge) {
+    const [x, z] = places.lodge,
+      runs = [...places.pistes.map((p) => ({ colour: p.colour, points: p.points.filter((_, k) => k % 4 === 0) })), ...places.lifts.map((points) => ({ lift: true, points }))],
+      H = planLodge(homes.length, places.lodge, land, runs)
+    lodgeShell(fresh(), fresh(170), H, built, land, doors)
+    H.glow = (y) => {
+      const high = y > H.top + H.up,
+        [u, v] = H.site.world(0, high ? -7 : 2.5)
+      return [u, H.top + (high ? H.up + 2.2 : 2.4), v]
+    }
+    halls.push({ x, z, w: H.hw + 0.1, d: H.hd + 0.1, cos: H.cos, sin: H.sin })
+    homes.push(H)
+  }
   return { homes, doors }
 }
+const fit = (plan) => (plan.grand ? furnishLodge(plan) : furnish(plan))
 
 const vec4s = (n) => Array.from({ length: n }, () => new T.Vector4()),
   vec3s = (n) => Array.from({ length: n }, () => new T.Vector3())
@@ -113,7 +128,8 @@ export function addHomes(scene, { homes, doors }, skins, built) {
       if (p) v.set(...p.at, p.area), indoor.paneFace.value[k].set(...p.face)
       else v.set(0, 0, 0, 0)
     })
-    slot.fire.position.set(room.fire[0], H.top + 0.14, room.fire[1])
+    slot.fire.position.set(room.fire[0], H.top + (room.hearth ?? 0.14), room.fire[1])
+    slot.fire.material.uniforms.blaze.value = room.blaze ?? 1
     slot.fire.material.uniforms.turn.value.set(H.cos, H.sin)
     slot.fire.updateMatrix()
     // Furniture stays solid once it has been seen.
@@ -125,13 +141,13 @@ export function addHomes(scene, { homes, doors }, skins, built) {
   function furnishSoon(i, held) {
     const { site, glow, ...plan } = homes[i]
     asked = i
-    if (held || typeof Worker === 'undefined') return settle(i, furnish(plan))
+    if (held || typeof Worker === 'undefined') return settle(i, fit(plan))
     if (!worker) {
       worker = new Worker(new URL('./rooms.worker.js', import.meta.url), { type: 'module' })
       worker.onmessage = ({ data }) => settle(data.i, data.room)
       // Some browsers have none to give. Then it is done here, once.
       worker.onerror = () => {
-        worker = { postMessage: (p) => settle(p.i, furnish(p)) }
+        worker = { postMessage: (p) => settle(p.i, fit(p)) }
         if (asked >= 0) worker.postMessage(homes[asked])
       }
     }
@@ -153,7 +169,7 @@ export function addHomes(scene, { homes, doors }, skins, built) {
     }
     // Nobody looks in through a window at two hundred kilometres an hour.
     if (asked < 0 && speed < 16) {
-      const from = (H) => min(hypot(H.x - point.x, H.z - point.z), hypot(H.x - camera.position.x, H.z - camera.position.z))
+      const from = (H) => min(hypot(H.x - point.x, H.z - point.z), hypot(H.x - camera.position.x, H.z - camera.position.z)) - (H.far ? H.far - REACH : 0)
       let best = null,
         away = REACH
       for (const H of homes) {
@@ -171,7 +187,7 @@ export function addHomes(scene, { homes, doors }, skins, built) {
     for (const { mesh, mine } of leaves) mesh.visible = mine.some((d) => abs(d.x - eye.x) < 700 && abs(d.z - eye.z) < 700)
     for (const r of rooms) {
       const H = homes[r.i],
-        seen = !!H && hypot(H.x - eye.x, H.z - eye.z) < 75 && abs(H.top - eye.y) < 60
+        seen = !!H && hypot(H.x - eye.x, H.z - eye.z) < (H.far ? H.far + 30 : 75) && abs(H.top - eye.y) < 60
       r.solid.visible = r.glass.visible = r.fire.visible = seen
       skins.uniforms.live.value.setComponent(r.k, seen ? r.i : -1)
       if (seen) r.indoor.flicker.value = 1 + 0.16 * sin(time * 9.1 + r.i) + 0.1 * sin(time * 23.7) + 0.08 * sin(time * 14.3 + 2)
@@ -195,7 +211,7 @@ export function addHomes(scene, { homes, doors }, skins, built) {
   // Whose house is this point in, if anybody's?
   function inside(x, y, z) {
     for (const H of homes) {
-      if (abs(H.x - x) > 9 || abs(H.z - z) > 9 || y < H.top - 0.3) continue
+      if (abs(H.x - x) > (H.reach ?? 9) || abs(H.z - z) > (H.reach ?? 9) || y < H.top - 0.3) continue
       const [u, v] = H.site.local(x, z)
       if (abs(u) < H.hw - 0.05 && abs(v) < H.hd - 0.05 && y < H.top + H.e + H.rise * (1 - abs(u) / H.hw) + 0.1) return H
     }
@@ -266,7 +282,7 @@ export function addHomes(scene, { homes, doors }, skins, built) {
       const H = inside(x, y, z)
       if (!H) return 0
       const [u, v] = H.site.local(x, z)
-      return max(0.12, 1 - hypot(u, v + H.B - 0.4, y - 0.96 - H.top) / 9)
+      return max(0.12, 1 - hypot(u, H.stack ? v - H.stack[0] - 1 : v + H.B - 0.4, y - 0.96 - H.top) / (H.stack ? 14 : 9))
     },
   }
 }
@@ -290,14 +306,14 @@ function flames() {
   const mesh = new T.Mesh(
     g,
     new T.ShaderMaterial({
-      uniforms: { ...air, turn: { value: new T.Vector2(1, 0) } },
+      uniforms: { ...air, turn: { value: new T.Vector2(1, 0) }, blaze: { value: 1 } },
       transparent: true,
       depthWrite: false,
       side: T.DoubleSide,
       blending: T.AdditiveBlending,
-      vertexShader: `attribute vec4 sheet;uniform vec2 turn;varying vec3 q;
-        void main(){vec3 o=modelMatrix[3].xyz,c=o+vec3(turn.x*position.x+turn.y*position.z,position.y,-turn.y*position.x+turn.x*position.z);
-        vec2 d=normalize(cameraPosition.xz-c.xz);c.xz+=vec2(d.y,-d.x)*sheet.x;q=vec3(sheet.w,sheet.y,sheet.z);
+      vertexShader: `attribute vec4 sheet;uniform vec2 turn;uniform float blaze;varying vec3 q;
+        void main(){vec3 o=modelMatrix[3].xyz,c=o+vec3(turn.x*position.x+turn.y*position.z,position.y*.5*(1./blaze+1.),-turn.y*position.x+turn.x*position.z)*blaze;
+        vec2 d=normalize(cameraPosition.xz-c.xz);c.xz+=vec2(d.y,-d.x)*sheet.x*blaze;q=vec3(sheet.w,sheet.y,sheet.z);
         gl_Position=projectionMatrix*viewMatrix*vec4(c,1.);}`,
       fragmentShader: `varying vec3 q;uniform sampler2D drift;uniform float airTime;
         void main(){float t=airTime*1.15+q.z*3.7;vec2 p=q.xy;

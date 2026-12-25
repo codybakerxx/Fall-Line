@@ -119,7 +119,7 @@ export function poise(run, q, at) {
   q.multiply(turn.setFromAxisAngle(Z, -(lean + heel)))
   up.set(0, 1, 0).applyQuaternion(q)
   at.set(sole.x, sole.y, sole.z).addScaledVector(up, HIPS)
-  at.y -= b.sink
+  at.y += (b.ripple ?? 0) - b.sink
   return at
 }
 // What stance.js needs to bend him.
@@ -128,6 +128,7 @@ export function posture(run) {
     v = hypot(b.vx, b.vz)
   return {
     crouch: b.crouch,
+    give: b.air ? 0 : (b.ripple ?? 0),
     edge: b.rail ? 0 : b.edge,
     air: smooth(0, 0.25, b.air),
     grab: b.grab,
@@ -193,7 +194,7 @@ export function addKit(scene, skins, { park, dust, ink }, height, low) {
         const dx = v > 0.5 ? b.vx / v : s,
           dz = v > 0.5 ? b.vz / v : -c
         // Deep and round in powder, a pencil line when it carves, a wide scrape when it skids.
-        const wide = mix(mix(0.2, 1.35, aslant), mix(0.78, 1.7, aslant), soft),
+        const wide = mix(mix(0.2, 1.35, aslant), mix(1.05, 1.9, aslant), soft),
           deep = mix(clamp(0.22 + 0.55 * abs(b.edge) - 0.3 * aslant, 0.12, 0.8), 1, soft)
         last = [sole.x, height(sole.x, sole.z) + park.over(sole.x, sole.z), sole.z, dx, dz, b.nx, b.ny, b.nz, wide]
         if (gap) track.add(...last, 0, 0)
@@ -201,16 +202,17 @@ export function addKit(scene, skins, { park, dust, ink }, height, low) {
         track.add(...last, deep, 0)
       }
       // Grains by the second: more of them the harder he scrapes and the deeper it is.
-      const rate = (b.scrape * (60 + 170 * soft) * smooth(2, 9, v) + 70 * soft * smooth(4, 12, v)) * (low ? 0.4 : 1)
+      const plume = soft * smooth(3, 11, v),
+        rate = (b.scrape * (70 + 300 * soft) * smooth(2, 9, v) + 200 * plume) * (low ? 0.4 : 1)
       owed = min(12, owed + rate * dt)
       const out = -(sign(b.edge) || 1)
       while (owed >= 1) {
         owed--
-        const u = (random() - 0.5) * 1.3,
+        const u = (random() - 0.55) * 1.5,
           far = 0.12 + 0.25 * random(),
           kick = (0.8 + 2.6 * random()) * (0.5 + 0.09 * v) * (0.45 + b.scrape),
           big = clamp(mix(0.12 + 0.35 * random(), 0.45 + 0.55 * random(), soft))
-        dust.puff(time, sole.x + s * u + c * out * far, sole.y + 0.06, sole.z - c * u + s * out * far, b.vx * 0.42 + c * out * kick, 0.7 + kick * (0.4 + 0.5 * random()), b.vz * 0.42 + s * out * kick, big)
+        dust.puff(time, sole.x + s * u + c * out * far, sole.y + 0.06 + (b.ripple ?? 0), sole.z - c * u + s * out * far, b.vx * (0.42 - 0.14 * soft) + c * out * kick, 0.7 + kick * (0.4 + 0.5 * random()) + plume * (0.4 + 1.5 * random()) * (0.6 + abs(b.edge)), b.vz * (0.42 - 0.14 * soft) + s * out * kick, big)
       }
     },
     // Down out of the air, or over on his face.

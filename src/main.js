@@ -1905,7 +1905,7 @@ function render(dt, clearance = aboveLedges(run.x, run.y, run.z)) {
       pitch * (head ? 0.91 : 0.71 + 0.18 * smooth(0.2, 1.15, -pitch)) -
       0.105 * fly +
       look.pitch +
-      (boarding ? 0.12 + 0.62 * steep : sitting ? 0.12 : 0)
+      (boarding ? 0.06 + 0.62 * steep + 0.5 * Math.min(0, steep + 0.5) : sitting ? 0.12 : 0)
   if (!home) pos.y = eyeLevel
   camera.fov = home ? 66 + 9 * narrow : (head ? 79 : tight ? 71 : 63) + zoom * 19 + 14 * narrow + 5 * hurry
   camera.updateProjectionMatrix()
@@ -2033,7 +2033,7 @@ function simulate(dt) {
     const before = impact.time
     tick(dt)
     // The world goes on while he lies there.
-    elapsed += impact.finished ? dt : impact.time - before
+    elapsed += !impact || impact.finished ? dt : impact.time - before
   } else {
     elapsed += dt
     // The cabin he stands in has to be where it is now, not a frame ago.
@@ -2389,7 +2389,9 @@ async function start() {
     const h = park.over(x, z)
     return Math.max(resort.level(x, z, feet), h > 0.04 ? world.height(x, z) + h : -Infinity)
   }
-  run.ride = new Ride({ ground: (x, z) => Math.max(0, x < -3540 || x > -2800 ? world.height(x, z) : park.top(x, z)), powder: park.loose, park, blocked })
+  const outside = (x) => x < -3540 || x > -2800
+  run.ride = new Ride({ ground: (x, z) => Math.max(0, outside(x) ? world.height(x, z) : park.top(x, z)), powder: park.loose, park, blocked })
+  run.ripple = (x, z) => (outside(x) ? 0 : world.height(x, z) - world.base(x, z))
   kit = addKit(scene, resort.skins, { park, dust: slopes.dust, ink: slopes.ink }, world.height, tier < 1)
   controls()
   place(

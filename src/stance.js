@@ -25,7 +25,7 @@ function within(p, dx, dy, dz) {
 }
 // Everything in the frame of the board: -z is its nose, y up out of its deck.
 // `crouch` 0 to 1, `edge` -1 (left, on his heels) to 1 (right, on his toes).
-export function riding(pose, { crouch = 0.2, edge = 0, air = 0, grab = '', held = 0, wind = 0, spin = 0, brake = 0, slide = 0, wobble = 0, tuck = 0, time = 0, back = false, speed = 0 }) {
+export function riding(pose, { crouch = 0.2, give = 0, edge = 0, air = 0, grab = '', held = 0, wind = 0, spin = 0, brake = 0, slide = 0, wobble = 0, tuck = 0, time = 0, back = false, speed = 0 }) {
   const sway = 0.02 * sin(time * 1.7) * smooth(6, 0, speed),
     shake = wobble * sin(time * 17) * 0.35,
     low = clamp(crouch)
@@ -34,7 +34,8 @@ export function riding(pose, { crouch = 0.2, edge = 0, air = 0, grab = '', held 
     out = edge * mix(0.06, 0.17, abs(edge)) + 0.05 * low - 0.03,
     lead = back ? 1 : -1
   pose.sway = out + shake * 0.12
-  pose.drop = drop + DECK
+  // What the snow does under the board stays in his knees.
+  pose.drop = clamp(drop - give, -0.62, -0.035) + DECK
   pose.slide = lead * (0.015 + 0.06 * tuck) + 0.06 * slide
   // Turned across the board, opened towards the way he goes.
   const open = mix(0.42, 0.24, air) * (back ? -1 : 1)
@@ -46,7 +47,7 @@ export function riding(pose, { crouch = 0.2, edge = 0, air = 0, grab = '', held 
   for (let i = 0; i < 2; i++) {
     const s = i * 2 - 1,
       z = i === 0 ? -FEET : FEET
-    const [dx, dy, dz] = within(pose.pelvis, 0.01 - pose.sway, SOLE - STAND + DECK - pose.drop, z - pose.slide)
+    const [dx, dy, dz] = within(pose.pelvis, -0.06 - pose.sway, SOLE - STAND + DECK - pose.drop, z - pose.slide)
     leg(solved, dx - s * HIP[0], dy - HIP[1], dz)
     // Knees out over the toes.
     pose.thigh[i][0] = solved.swing

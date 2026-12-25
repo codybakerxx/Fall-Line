@@ -242,7 +242,7 @@ export function shell(b, fine, H, built, land, doors) {
   return site
 }
 // Frame, sill, bars, glass and what hangs beside it.
-function opening(b, fine, H, W, h) {
+export function opening(b, fine, H, W, h) {
   const { trim } = H,
     lower = h.y < UP - 0.2,
     out = lower ? -0.06 : 0,
@@ -293,7 +293,7 @@ function opening(b, fine, H, W, h) {
     }
   }
 }
-function roof(b, fine, H, site) {
+export function roof(b, fine, H, site) {
   const { hw, hd, e, rise } = H,
     o = 0.95,
     oz = 1.05,
@@ -335,10 +335,11 @@ function roof(b, fine, H, site) {
   }
   b.tube([0, e + rise + th + 0.02, -hd - oz], [0, e + rise + th + 0.02, hd + oz], 0.09, 0.09, H.roof === 'turf' ? wood[3] : dark, PLAIN, 8)
   // The chimney goes up from the hearth, just inside the far gable.
-  const cz = -hd + 0.52,
-    high = e + rise + 1.05
-  b.box(0, e, cz, 0.86, high - e, 0.74, stoneTone, RUBBLE, 1.5)
-  b.box(0, high, cz, 1.04, 0.12, 0.92, stoneTone, RUBBLE, 1.5)
+  const [cz, cw, cd] = H.stack ?? [-hd + 0.52, 0.86, 0.74],
+    high = e + rise + 1.05,
+    from = H.stack ? high - 2.4 : e
+  b.box(0, from, cz, cw, high - from, cd, stoneTone, RUBBLE, 1.5)
+  b.box(0, high, cz, cw + 0.18, 0.12, cd + 0.18, stoneTone, RUBBLE, 1.5)
   for (const x of [-0.2, 0.2]) fine.lathe(x, high + 0.12, cz, [[0.14, 0], [0.12, 0.34], [0.15, 0.36], [0.15, 0.42], [0.09, 0.42], [0.08, 0.1]], hex(0x9a5238), MATTE, 10)
   const [wx, wz] = site.world(0, cz)
   H.chimney = [wx, H.top + high + 0.55, wz]

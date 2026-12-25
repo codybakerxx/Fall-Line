@@ -318,6 +318,8 @@ export class Run {
     this.max = Math.max(this.max, this.speed * 3.6)
     this.distance += Math.hypot(this.x - before[0], this.z - before[1])
     this.told = what
+    // The drawn snow has little waves in it. The board follows them, he does not.
+    b.ripple = (b.ripple ?? 0) + ((b.air || b.rail || !this.ripple ? 0 : this.ripple(this.x, this.z)) - (b.ripple ?? 0)) * (1 - Math.exp(-dt * 38))
     if (what && !['air', 'land', 'rail', 'off'].includes(what)) this.wipeOut(what)
     else if (this.y - 0.96 < 0.2 && this.world.height(this.x, this.z) < 0.3) this.wipeOut('Into the fjord')
   }

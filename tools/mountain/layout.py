@@ -228,7 +228,7 @@ powder = [
 ]
 # Level ground: x, z, half sizes along x and z. The terrace with the lodge, the top, the bottom.
 yards = [(-3262, -2262, 78, 32), (-3300, -386, 24, 18), (-3345, -4125, 44, 30)]
-LODGE = (-3192, -2266, 0.0)                                      # x, z, heading
+LODGE = (-3200, -2266, 0.0)                                      # x, z, heading
 lifts = [[(-3330, -4112), (-3258, -2292)], [(-3292, -2236), (-3298, -396)]]          # from foot to head
 BAY = (-3420, -4340, 95)                                      # the landing field on the frozen bay: x, z, radius
 RUNS = (-3700, -2940, -4360, 860)                             # the box around them: x from, to, z from, to

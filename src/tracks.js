@@ -15,6 +15,7 @@ function ribbonMaterial() {
     uniforms: { ...air },
     transparent: true,
     depthWrite: false,
+    side: T.DoubleSide,
     blending: T.CustomBlending,
     // Twice the product: a half leaves the snow as it is.
     blendSrc: T.DstColorFactor,
@@ -30,29 +31,39 @@ function ribbonMaterial() {
         vec3 p=P+normalize(cameraPosition-P)*min(far*.5,.05+far*.012);
         gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
       }`,
-    // mark: across (-1 to 1), metres along, how deep (0 to 1), 0 a board or 1 a pair of skis.
+    // mark: across (-1 to 1), metres along, how deep (0 to 1), how wide in metres, and 10 more for a pair of skis.
     fragmentShader: `
       varying vec3 P,N;varying vec4 m;varying float far;${airGLSL}
-      float groove(float c){float a=abs(c);return -smoothstep(.62,.34,a)+.42*smoothstep(.36,.62,a)*smoothstep(1.,.66,a);}
-      float pair(float c){float a=abs(abs(c)-.45)/.45;return -.8*smoothstep(.6,.3,a)+.25*smoothstep(.3,.6,a)*smoothstep(1.,.62,a);}
+      // The shape across: a flat floor, a wall on either hand, and what was thrown out of it lying on top.
+      float groove(float c){float a=abs(c);return -smoothstep(.66,.36,a)+.55*smoothstep(.44,.70,a)*smoothstep(1.,.72,a);}
+      float pair(float c){float a=abs(abs(c)-.45)/.45;return -.8*smoothstep(.62,.26,a)+.3*smoothstep(.3,.62,a)*smoothstep(1.,.64,a);}
       float shape(float c,float k){return k>.5?pair(c):groove(c);}
+      float lumps(vec2 q){return texture2D(drift,q*.21).a*.45+texture2D(drift,mat2(.8,.6,-.6,.8)*q*.83).g*.35+texture2D(drift,mat2(.6,-.8,.8,.6)*q*2.3).a*.20-.5;}
       void main(){
         float fade=1.-smoothstep(260.,520.,far);if(fade*m.z<.01)discard;
-        vec3 n=normalize(N),side;
+        float kind=step(5.,m.w),wide=m.w-10.*kind,powder=smoothstep(.62,1.,m.z);
+        vec3 n=normalize(N);
         // Which way across is, from the ribbon itself.
-        vec3 px=dFdx(P),py=dFdy(P);float cx=dFdx(m.x),cy=dFdy(m.x);vec3 a=px*cx+py*cy;side=normalize(a-n*dot(a,n)+1e-6);
-        float rough=(texture2D(drift,P.xz*1.7).a-.5)*.5+(texture2D(drift,P.xz*.43).g-.5)*.5,c=m.x+rough*.16*m.z,e=.05+fwidth(m.x)*.6;
-        float tilt=(shape(c+e,m.w)-shape(c-e,m.w))/(2.*e),deep=m.z;
-        float loose=clamp(rough*1.6+.5,0.,1.);
+        vec3 px=dFdx(P),py=dFdy(P);float cx=dFdx(m.x),cy=dFdy(m.x);vec3 a=px*cx+py*cy,side=normalize(a-n*dot(a,n)+1e-6),along=cross(n,side);
+        // Metres: half the ribbon, how deep it is cut, and one step for a slope.
+        float W=wide*.5,D=mix(.028,.30,powder)*mix(1.,.8,kind),e=max(.03,far*.0022);
+        float near_=1.-smoothstep(18.,70.,far),q0=lumps(P.xz),qa=lumps(P.xz+side.xz*e),qb=lumps(P.xz+along.xz*e);
+        float ragged=mix(.16,.85,powder)*near_,c0=m.x+q0*ragged,ca=m.x+e/W+qa*ragged,cb=m.x+qb*ragged;
+        float loose=mix(.5,1.5,powder)*near_;
+        float h0=shape(c0,kind)+q0*loose*smoothstep(1.,.6,abs(m.x)),ha=shape(ca,kind)+qa*loose*smoothstep(1.,.6,abs(m.x)),hb=shape(cb,kind)+qb*loose*smoothstep(1.,.6,abs(m.x));
+        float soften=1./(1.+e*e*30.);
+        vec3 d=normalize(n-(side*(ha-h0)+along*(hb-h0))*D/e*soften);
         vec3 s=siteLight(P.xz);
-        vec3 d=normalize(n-side*tilt*deep*1.15);
-        float flatly=max(dot(n,sunDir),.06),now=max(dot(d,sunDir),0.);
-        float bottom=max(0.,-shape(c,m.w));
-        float lit=mix(1.,mix(.40,1.,clamp(now/flatly,0.,1.35)),s.x*(.35+.65*deep));
-        lit*=1.-.24*bottom*deep;lit*=1.+(loose-.5)*.22*deep*smoothstep(1.,.7,abs(m.x));
-        lit=mix(1.,lit,fade*smoothstep(1.,.86,abs(m.x))*min(1.,deep*3.));
+        float level=max(dot(n,sunDir),.10),now=max(dot(d,sunDir),0.);
+        // The wall towards the sun keeps it off the floor.
+        float lean=dot(sunDir,side)/max(dot(sunDir,n),.12),dark=0.;
+        for(int i=1;i<3;i++){float t=.13*float(i)*(.35+wide);dark=max(dark,smoothstep(0.,.06,(shape(c0+sign(lean)*t/W,kind)-shape(c0,kind))*D-t/max(abs(lean),.05)));}
+        now*=1.-dark*mix(.5,.85,powder);
+        float open=clamp(1.+shape(c0,kind)*mix(.08,.24,powder)+q0*.3*near_,.5,1.2)*(.80+.20*d.y);
+        float sunny=.56*s.x,lit=(1.-sunny)*open+sunny*min(now/level,1.75);
+        lit=mix(1.,lit,fade*smoothstep(1.,.88,abs(m.x))*min(1.,m.z*3.2));
         // Shade in the snow is blue.
-        vec3 k=mix(vec3(lit),pow(vec3(max(lit,.02)),vec3(1.16,1.04,.88)),step(lit,1.));
+        vec3 k=lit<1.?pow(vec3(max(lit,.02)),vec3(1.14,1.03,.88)):vec3(lit);
         gl_FragColor=vec4(clamp(k*.5,0.,1.),1.);
       }`,
   })
@@ -103,7 +114,7 @@ export class Track {
         w = (c * wide) / 2 / l
       this.at.setXYZ(v, x + sx * w, y + sy * w + 0.012, z + sz * w)
       this.lie.setXYZ(v, nx, ny, nz)
-      this.mark.setXYZW(v, c, this.run, deep, kind)
+      this.mark.setXYZW(v, c, this.run, deep, wide + 10 * kind)
     })
     // The piece from the newest back to the oldest must not be drawn.
     const j = (i + 1) % this.size
@@ -153,15 +164,16 @@ export function spray(count) {
           float u=t/life,drag=2.6-1.2*big;
           vec3 p=at.xyz+go.xyz*(1.-exp(-drag*t))/drag;p.y-=mix(3.4,1.1,big)*t*t;p.xz+=vec2(.8,.35)*t*t*big;
           P=p;vec4 v=viewMatrix*vec4(p,1.);float d=length(v.xyz);
-          gl_Position=projectionMatrix*v;float size=mix(.05,.62,big*big)*(.45+1.9*u*big+.35);
+          gl_Position=projectionMatrix*v;float size=mix(.045,.66,big*big)*(.6+1.9*u*big);
           float px=size*projectionMatrix[1][1]*tall*.5/max(d,.3);gl_PointSize=clamp(px,1.,tall*.22);
-          see=smoothstep(0.,.06,u)*pow(1.-u,1.3)*mix(.85,.34,big)*min(1.,px)*smoothstep(.4,1.6,d);grain=big;
+          see=smoothstep(0.,.06,u)*pow(1.-u,1.3)*mix(.95,.66,big)*min(1.,px)*smoothstep(.4,1.6,d);grain=big;
         }`,
       fragmentShader: `varying float see,grain;varying vec3 P;${airGLSL}
         void main(){vec2 q=gl_PointCoord*2.-1.;float r=length(q);if(r>1.)discard;
-          float n=texture2D(drift,q*.12+P.xz*.07).a*.6+texture2D(drift,q*.31-P.xz*.05).b*.5;
+          float n=texture2D(drift,q*.12+P.xz*.07).a*.6+texture2D(drift,q*.31-P.xz*.05).b*.5,up=.5-.5*q.y;
           float a=see*mix(1.-smoothstep(.5,1.,r),1.-smoothstep(.0,1.,r+(n-.55)*.9),grain);if(a<.01)discard;
-          vec3 s=siteLight(P.xz),c=vec3(.80,.84,.90)*(skyColor*.95+sunColor*.46*s.x*cloudShade(P));
+          // Lit from above, blue underneath.
+          vec3 s=siteLight(P.xz),c=vec3(.86,.90,.95)*(skyColor*mix(.50,1.12,up)+sunColor*s.x*cloudShade(P)*mix(.03,.74,up*(.55+.9*n)));
           gl_FragColor=vec4(haze(c,P,cameraPosition),a);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>

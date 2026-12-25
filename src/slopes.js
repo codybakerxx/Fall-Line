@@ -380,7 +380,7 @@ export function addSlopes(scene, world, { skins, places, size, built }, shadows,
         l = hypot(dx, dz) || 1,
         soft = park.loose(c.x, c.z),
         deep = c.deep > 0.05 ? mix(0.34, 1, soft) * min(1, k ? 1 : 1) : 0
-      track.add(c.x, H(c.x, c.z) + max(0, park.over(c.x, c.z)), c.z, dx / l, dz / l, ...normal(c.x, c.z), mix(ski ? 0.62 : 0.4, ski ? 0.95 : 0.85, soft), deep, ski)
+      track.add(c.x, H(c.x, c.z) + max(0, park.over(c.x, c.z)), c.z, dx / l, dz / l, ...normal(c.x, c.z), mix(ski ? 0.62 : 0.4, ski ? 1.25 : 1.1, soft), deep, ski)
     }
     track.flush()
     return track
@@ -402,7 +402,9 @@ export function addSlopes(scene, world, { skins, places, size, built }, shadows,
         spot(p, (time + p.lag) % p.T, c)
         const far = hypot(c.x - eye.x, c.z - eye.z)
         if (far > (low ? 500 : 1000)) continue
-        f.spot.setXYZW(n, c.x, c.y, c.z, PI - c.yaw)
+        // On the drawn snow, and in it where it is deep.
+        const y = c.deep > 0 && far < 260 ? c.y + H(c.x, c.z) - world.base(c.x, c.z) - 0.15 * park.loose(c.x, c.z) : c.y
+        f.spot.setXYZW(n, c.x, y, c.z, PI - c.yaw)
         f.tilt.setXYZ(n++, c.pitch, c.roll, 0)
         // Snow comes off the edge, most of it in the powder.
         if (dt && far < 110 && c.deep > 0.55 && Math.random() < dt * (low ? 9 : 26) * c.deep) {

@@ -106,7 +106,7 @@ export class Ride {
     let speed = hypot(b.vx, b.vy, b.vz)
     b.deep += (loose - b.deep) * (1 - exp(-dt * 5))
     // Up on the snow at speed, down in it when slow.
-    b.sink += (b.deep * mix(0.24, 0.1, smooth(3, 15, speed)) - b.sink) * (1 - exp(-dt * 4))
+    b.sink += (b.deep * mix(0.3, 0.15, smooth(3, 15, speed)) - b.sink) * (1 - exp(-dt * 4))
     // Lean first. The board follows.
     const slow = 1 - smooth(1.2, 4, speed)
     b.edge += (x * (1 - 0.35 * b.brake) - b.edge) * (1 - exp(-dt * 7.5))
@@ -302,10 +302,10 @@ export class Ride {
     b.vx += hit * b.nx
     b.vy += hit * b.ny
     b.vz += hit * b.nz
-    if (hit > 11.5 * soft) return this.fall(r, 'Landed too hard')
+    if (hit > 13 * soft) return this.fall(r, 'Landed too hard')
     if (tip > 1.05) return this.fall(r, tip > 2.4 ? 'Landed on his head' : 'Not all the way round')
     if (off > 1.12 && speed > 4.5) return this.fall(r, 'Caught an edge')
-    const rough = max(smooth(0.35, 1.1, off) * smooth(2, 8, speed), smooth(0.4, 1.05, tip), smooth(7.5, 11.5, hit / soft))
+    const rough = max(smooth(0.35, 1.1, off) * smooth(2, 8, speed), smooth(0.4, 1.05, tip), smooth(8, 13, hit / soft))
     b.wobble = max(b.wobble, rough)
     b.squash = min(0.75, 0.12 + hit * 0.062)
     b.whole = Math.round(b.flip / TAU)
