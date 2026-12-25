@@ -108,12 +108,16 @@ export function stuntReady(f) {
   return !!f && (f.opening ? f.chute === 1 : f.spread > 0.95)
 }
 
-// Eight directions, each a slice as wide as the next.
+// Eight directions. Under wings only one of them leaves him upside down, and
+// that is straight down: every other trick ends the way it began.
 function read(turn, pitch, open) {
   const x = Math.abs(turn),
-    y = Math.abs(pitch)
-  if (Math.min(x, y) > 0.414 * Math.max(x, y)) return open ? 'cork' : pitch > 0 ? 'flip' : 'tornado'
-  return x > y ? 'roll' : pitch > 0 ? 'backflip' : 'frontflip'
+    y = Math.abs(pitch),
+    corner = Math.min(x, y) > 0.414 * Math.max(x, y)
+  if (open) return corner ? 'cork' : x > y ? 'roll' : pitch > 0 ? 'backflip' : 'frontflip'
+  if (x > y && !corner) return 'roll'
+  if (pitch < 0) return corner ? 'tornado' : 'frontflip'
+  return x < 0.5 * y ? 'flip' : 'backflip'
 }
 
 function maneuver(f, dt, stunt, turn, pitch, speed) {
@@ -161,7 +165,7 @@ function maneuver(f, dt, stunt, turn, pitch, speed) {
     else if (chord === 'cork') {
       roll = start('roll', 'roll', x, slow)
       loop = start('loop', y > 0 ? 'backflip' : 'frontflip', y, slow)
-    } else if (fresh && !f.rollTurn) settle(f, 'roll', f.roll + x * Math.PI, 0.88 - 0.25 * pressure, 'flip', x)
+    } else if (fresh && !f.rollTurn) settle(f, 'roll', f.roll + (x || side) * Math.PI, 0.88 - 0.25 * pressure, 'flip', x || side)
   }
   turnOver(f, 'roll', roll, dt)
   turnOver(f, 'loop', loop, dt)

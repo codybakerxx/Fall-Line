@@ -93,8 +93,8 @@ test('A running jump carries stride, momentum and steering through inflation', (
   assert.equal(r.f.spread, 1)
 })
 
-// Eight directions: these two are diagonals.
-const flip = { stunt: true, pitch: 1, turn: 1 }
+// Straight down turns him over. The tornado is a diagonal.
+const flip = { stunt: true, pitch: 1 }
 const tornado = { stunt: true, pitch: -1, turn: 1 }
 const rev = 2 * Math.PI
 
@@ -137,7 +137,7 @@ test('A flick is one barrel roll, holding on keeps rolling, and both end the rig
 test('Flips and rolls run into each other and overlap as one movement', () => {
   const f = cruise()
   const seen = new Set()
-  for (const [seconds, input] of [[1, { pitch: 1 }], [1.2, { turn: 1 }], [1, { pitch: -1 }], [2, {}]])
+  for (const [seconds, input] of [[1, { pitch: 1, turn: 1 }], [1.2, { turn: 1 }], [1, { pitch: -1 }], [2, {}]])
     for (let i = 0; i < seconds / dt; i++) {
       const { roll, loop } = f
       stepFlight(f, dt, { ...input, stunt: seconds < 2 })
@@ -259,6 +259,32 @@ test('A tornado started on the back exits on the same side and deployment then r
   assert.ok(Math.cos(f.roll) > 0.999)
 })
 
+test('only the stunt button with the stick straight down leaves him upside down', () => {
+  for (let k = 0; k < 32; k++) {
+    const a = (k / 32) * rev,
+      stick = { turn: Math.cos(a), pitch: Math.sin(a) },
+      down = Math.abs(a - Math.PI / 2) < 0.45
+    for (const held of [0.05, 0.3, 0.8, 1.7]) {
+      const f = cruise()
+      advance(f, held, { ...stick, stunt: true })
+      advance(f, 3)
+      assert.equal(f.stunt, '')
+      assert.equal(f.inverted, down, `${k}/32 held for ${held} s`)
+      // Without the button the stick flies him and nothing more.
+      const g = cruise()
+      advance(g, held, stick)
+      assert.ok(!g.inverted && g.roll === 0 && g.loop === 0)
+    }
+  }
+  // And the same again brings him back.
+  const f = cruise()
+  for (const over of [true, false, true]) {
+    advance(f, 0.4, flip)
+    advance(f, 1.2)
+    assert.equal(f.inverted, over)
+  }
+})
+
 test('Pressure changes roll duration and thumb stick jitter does not trigger repeated flips', () => {
   const slow = cruise()
   const fast = { ...slow }
@@ -272,12 +298,8 @@ test('Pressure changes roll duration and thumb stick jitter does not trigger rep
   const [quick, easy] = [roll(fast), roll(slow)]
   assert.ok(quick < easy * 0.95 && easy < 1.5, quick + ' ' + easy)
   // Onto his back, with a thumb that shakes around the threshold.
-  const k = Math.SQRT1_2
-  advance(slow, 1, { stunt: true, pitch: 0.58 * k, turn: 0.58 * k })
-  for (let i = 0; i < 250; i++) {
-    const a = (0.54 + 0.12 * Math.sin(i)) * k
-    stepFlight(slow, dt, { stunt: true, pitch: a, turn: a })
-  }
+  advance(slow, 1, { stunt: true, pitch: 0.58, turn: 0.05 })
+  for (let i = 0; i < 250; i++) stepFlight(slow, dt, { stunt: true, pitch: 0.54 + 0.12 * Math.sin(i), turn: 0.05 })
   assert.equal(slow.inverted, true)
   assert.ok(Math.abs(slow.roll - rev - Math.PI) < 1e-9)
 })

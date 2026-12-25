@@ -117,9 +117,14 @@ export function poise(run, q, at) {
   // Scraping to a stop he sits back against the hill.
   const heel = b.rail ? 0 : -b.brake * 0.42 * smooth(0.5, 3, v)
   q.multiply(turn.setFromAxisAngle(Z, -(lean + heel)))
+  // In loose snow he sits back and the tip of the board comes up out of it,
+  // whichever end that is.
+  const first = v > 1 && b.vx * sin(sole.yaw) - b.vz * cos(sole.yaw) < 0 ? -1 : 1
+  b.tip = mix(b.tip ?? first, first, 0.2)
+  if (!b.rail) q.multiply(turn.setFromAxisAngle(X, b.tip * b.deep * mix(0.05, 0.12, smooth(2, 11, v))))
   up.set(0, 1, 0).applyQuaternion(q)
   at.set(sole.x, sole.y, sole.z).addScaledVector(up, HIPS)
-  at.y += (b.ripple ?? 0) - b.sink
+  at.y += (b.ripple ?? 0) - b.sink + 0.05 * b.deep
   return at
 }
 // What stance.js needs to bend him.
@@ -201,6 +206,13 @@ export function addKit(scene, skins, { park, dust, ink }, height, low) {
         gap = false
         track.add(...last, deep, 0)
       }
+      // The end of it is always under the board, not somewhere behind.
+      const lead = 0.45,
+        dx = v > 0.5 ? b.vx / v : s,
+        dz = v > 0.5 ? b.vz / v : -c,
+        x = sole.x + dx * lead,
+        z = sole.z + dz * lead
+      track.tip(x, height(x, z) + park.over(x, z), z, dx, dz, b.nx, b.ny, b.nz, last[8] * mix(1, 0.7, soft), mix(clamp(0.16 + 0.5 * abs(b.edge), 0.12, 0.62), 0.9, soft))
       // Grains by the second: more of them the harder he scrapes and the deeper it is.
       const plume = soft * smooth(3, 11, v),
         rate = (b.scrape * (70 + 300 * soft) * smooth(2, 9, v) + 200 * plume) * (low ? 0.4 : 1)
@@ -208,7 +220,10 @@ export function addKit(scene, skins, { park, dust, ink }, height, low) {
       const out = -(sign(b.edge) || 1)
       while (owed >= 1) {
         owed--
-        const u = (random() - 0.55) * 1.5,
+        // Off the edge on a run. In deep snow most of it comes up behind the tail,
+        // where it does not hide the board.
+        const tail = random() < soft * 0.75,
+          u = tail ? -(b.tip ?? 1) * (0.85 + 0.6 * random()) : (random() - 0.55) * 1.5,
           far = 0.12 + 0.25 * random(),
           kick = (0.8 + 2.6 * random()) * (0.5 + 0.09 * v) * (0.45 + b.scrape),
           big = clamp(mix(0.12 + 0.35 * random(), 0.45 + 0.55 * random(), soft))

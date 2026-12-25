@@ -221,5 +221,17 @@ export async function openWorld(read, quality = 2) {
     const d = hollows.depth(x, z)
     return y < t - d - 1 || (d > 0 && y > t - d + hollows.room(x, z))
   }
-  return { near, far, height, top, base, surface, buried, hollows, onIce: hollows.sheet, inside, starts, quality, low: quality < 2, shade: () => 1 }
+  // For the camera, which must see out of a hollow and never through its ice.
+  const within = (x, y, z) => hollows.depth(x, z) > 0 && y < top(x, z) - 1.4
+  function frozen(x, y, z) {
+    const t = top(x, z)
+    if (y >= t) return false
+    const d = hollows.depth(x, z)
+    if (!d) return true
+    const low = t - d - hummock(x, z)
+    return y < low || y > low + hollows.room(x, z)
+  }
+  // The same with room for the corners of the picture.
+  const cramped = (x, y, z, r = 0.45) => frozen(x, y + r, z) || frozen(x + r, y, z) || frozen(x - r, y, z) || frozen(x, y, z + r) || frozen(x, y, z - r)
+  return { near, far, height, top, base, surface, buried, within, frozen, cramped, hollows, onIce: hollows.sheet, inside, starts, quality, low: quality < 2, shade: () => 1 }
 }

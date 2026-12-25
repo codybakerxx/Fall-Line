@@ -65,6 +65,8 @@ export function rider(ride, line, { weave = 0, wave = 40, most = 14, turns = () 
           over = flip(jumps - 1) * 2 * PI - b.flip,
           left = ride.left(r)
         load = 0
+        // Off the lip first. Only a fresh push counts.
+        if (b.air < 0.03) return { x: 0, y: 0, jump: false, grab: false }
         return { x: abs(togo) > 0.7 && left > 0.4 ? Math.sign(togo) : 0, y: abs(over) > 1.1 && left > 0.35 ? -Math.sign(over) : 0, jump: false, grab: b.air > 0.18 && left > 0.32 && grab(jumps - 1) }
       }
       if (b.rail) return { x: 0, y: 0, jump: false, grab: false }

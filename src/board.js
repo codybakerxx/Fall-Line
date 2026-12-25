@@ -42,6 +42,9 @@ export const fresh = (yaw = 0) => ({
   edge: 0, crouch: 0, load: 0, wind: 0, tuck: 0, brake: 0,
   // The board against the way it moves, how hard it scrapes, how deep it is in.
   slip: 0, scrape: 0, deep: 0, sink: 0,
+  // A direction he was already holding when he left the snow. It turns him only
+  // once he has let go of it.
+  stale: null,
   // Travel the camera follows, turning rate, and the ground under the board.
   way: yaw, rate: 0, nx: 0, ny: 1, nz: 0,
   // In the air: time, turned so far, somersault so far, their speeds.
@@ -113,19 +116,27 @@ export class Ride {
     const loose = this.powder(r.x, r.z)
     let speed = hypot(b.vx, b.vy, b.vz)
     b.deep += (loose - b.deep) * (1 - exp(-dt * 5))
-    // Up on the snow at speed, down in it when slow.
-    b.sink += (b.deep * mix(0.3, 0.15, smooth(3, 15, speed)) - b.sink) * (1 - exp(-dt * 4))
+    // Up on top of the snow at speed. Standing, the tail goes in, never the deck.
+    b.sink += (b.deep * mix(0.06, 0, smooth(1, 6, speed)) - b.sink) * (1 - exp(-dt * 4))
     // Lean first. The board follows.
     const slow = 1 - smooth(1.2, 4, speed)
-    b.edge += (x * (1 - 0.35 * b.brake) - b.edge) * (1 - exp(-dt * 7.5))
+    b.edge += (x * (1 - 0.35 * b.brake) - b.edge) * (1 - exp(-dt * 9))
     b.tuck += (clamp((y - 0.25) / 0.6) - b.tuck) * (1 - exp(-dt * 6))
     b.brake += (clamp((-y - 0.25) / 0.6) - b.brake) * (1 - exp(-dt * 9))
     const heading = speed > 0.4 ? atan2(b.vx, -b.vz) : r.yaw
     // Which end goes first.
     const back = speed > 0.8 && cos(heading - r.yaw) < 0 ? -1 : 1
-    const hold = mix(1.25, 0.95, b.deep) * G
-    const pull = b.edge * (0.5 + min(speed / 6.2, hold / max(1, speed)) + 1.3 * slow)
-    b.rate += (pull - b.rate) * (1 - exp(-dt * 12))
+    const hold = mix(1.5, 1.25, b.deep) * G
+    // As far as the stick says and no further: the board turns as fast as the
+    // edge can take him along. A nose that is ahead of the turn waits for him.
+    // Let go, and it swings back in line with the way he goes, so the turn ends
+    // when his thumb does.
+    const early = b.slip * (sign(b.edge) || 1),
+      fast = smooth(1, 4, speed),
+      held = min(1, abs(x) * 3)
+    let pull = b.edge * (0.25 + min(speed / 4.5, hold / max(1, speed)) + 1.5 * slow) * (1 - fast * smooth(0.16, 0.42, early))
+    pull -= clamp(b.slip, -0.8, 0.8) * 7 * fast * (1 - held) * (1 - b.brake)
+    b.rate += (pull - b.rate) * (1 - exp(-dt * 16))
     r.yaw += b.rate * dt
     // Gravity along the slope.
     const nx = b.nx, ny = b.ny, nz = b.nz
@@ -141,8 +152,8 @@ export class Ride {
         go = atan2(b.vx, -b.vz),
         slip = wrap(nose - go)
       b.slip = slip
-      const most = (hold * (0.55 + 0.45 * abs(b.edge)) * dt) / max(0.8, speed),
-        turn = clamp(slip * (1 - exp(-dt * 11)), -most, most)
+      const most = (hold * (0.6 + 0.4 * abs(b.edge)) * dt) / max(0.8, speed),
+        turn = clamp(slip * (1 - exp(-dt * 14)), -most, most)
       const vx = b.vx,
         vz = b.vz
       b.vx = vx * cos(turn) - vz * sin(turn)
@@ -231,6 +242,7 @@ export class Ride {
     b.start = [r.x, r.y, r.z]
     b.held = 0
     b.grab = ''
+    b.stale = null
     b.base = r.yaw
     b.scrape = 0
     // The slope he left is the one his board still lies along.
@@ -246,6 +258,13 @@ export class Ride {
   }
   fly(r, dt, x, y, grab) {
     const b = r.b
+    // Whatever he was steering or tucking when the snow fell away is no trick.
+    // Off a pop he has wound up for, the lean goes on into the spin.
+    if (!b.stale) b.stale = [b.popped && abs(b.wind) > 0.3 ? 0 : abs(x) > 0.15 ? sign(x) : 0, abs(y) > 0.3 ? sign(y) : 0]
+    if (b.stale[0] && x * b.stale[0] < 0.15) b.stale[0] = 0
+    if (b.stale[1] && y * b.stale[1] < 0.25) b.stale[1] = 0
+    if (b.stale[0]) x = 0
+    if (b.stale[1]) y = 0
     b.air += dt
     b.edge *= exp(-dt * 5)
     b.tuck *= exp(-dt * 5)
@@ -313,9 +332,9 @@ export class Ride {
     b.vy += hit * b.ny
     b.vz += hit * b.nz
     if (hit > 13 * soft) return this.fall(r, 'Landed too hard')
-    if (tip > 1.05) return this.fall(r, tip > 2.4 ? 'Landed on his head' : 'Not all the way round')
-    if (off > 1.12 && speed > 4.5) return this.fall(r, 'Caught an edge')
-    const rough = max(smooth(0.35, 1.1, off) * smooth(2, 8, speed), smooth(0.4, 1.05, tip), smooth(8, 13, hit / soft))
+    if (tip > 1.2) return this.fall(r, tip > 2.4 ? 'Landed on his head' : 'Not all the way round')
+    if (off > 1.3 && speed > 6) return this.fall(r, 'Caught an edge')
+    const rough = max(smooth(0.4, 1.3, off) * smooth(2, 8, speed), smooth(0.45, 1.2, tip), smooth(8, 13, hit / soft))
     b.wobble = max(b.wobble, rough)
     b.squash = min(0.75, 0.12 + hit * 0.062)
     b.whole = Math.round(b.flip / TAU)

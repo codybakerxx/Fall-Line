@@ -129,6 +129,14 @@ export class Run {
     this.exploring = this.roaming = true
     return true
   }
+  // Up again after a crash, a little shaken, where there is room to stand.
+  standUp({ x, z, y = Infinity }) {
+    this.yaw = this.rig = this.b?.way ?? this.yaw
+    Object.assign(this, { x, z, b: null, sole: null, reason: '', flop: null, lift: 0, nudge: 0, curl: 0, spring: 0 })
+    this.y = this.under(x, z, y) + 0.96
+    this.mode = 'landed'
+    this.afoot()
+  }
   afoot() {
     this.mode = 'walk'
     this.touch = this.leap = this.tumble = null
@@ -340,10 +348,11 @@ export class Run {
     this.contactY = null
     this.crash(reason)
   }
-  // Back on his feet where he came to rest, board and all.
-  getUp(x, z) {
+  // Back on his feet where he came to rest, board and all. The way he was going
+  // still counts, but he never faces the slope he fell down.
+  getUp(x, z, down = this.b.way) {
     Object.assign(this, { x, z, mode: 'walk', f: null, speed: 0, walk: 0, pace: 0, reason: '', leap: null, tumble: null })
-    this.yaw = this.rig = this.b.way
+    this.yaw = this.rig = down + clamp(wrap(this.b.way - down), -1, 1)
     this.y = this.under(x, z, Infinity) + 0.96
     this.probe()
     return this.strapIn()
@@ -484,7 +493,8 @@ export class Run {
   }
   step(dt, { turn = 0, forward = 0, run = false, brake = false, stunt = false, analog = false, load = false } = {}) {
     if (this.mode === 'board') {
-      this.glide(dt, turn, forward, load, stunt)
+      // Half the stick is a third of the lean: small corrections stay small.
+      this.glide(dt, turn * (0.5 + 0.5 * Math.abs(turn)), forward, load, stunt)
     } else if (this.mode === 'chair') {
       this.push = 0
     } else if (this.mode === 'walk') {
@@ -603,6 +613,8 @@ export class Run {
       pitch: bodyPitch(f),
       roll: bodyRoll(f),
       fall: 0,
+      // Arms up, if there is something to be glad about. Then he packs.
+      glee: points > 0 ? 0 : 1,
       pull: 0,
       stow: 0,
       // On the target the flight is over: the points come once he has packed.
@@ -630,7 +642,12 @@ export class Run {
     this.stride(dt)
     this.rig += wrap(this.yaw - this.rig) * (1 - Math.exp(-dt * 2.5))
     if (this.speed < 5) t.fall = Math.min(1, t.fall + dt / 1.6)
-    if (t.fall < 1 || this.speed > 0) return
+    if (t.glee < 1 && this.speed < 2.5) {
+      t.glee = Math.min(1, t.glee + (dt * (1 + 1.2 * push)) / 2.6)
+      const hop = clamp((t.glee - 0.16) / 0.6) * 3
+      this.lift = hop > 0 && hop < 3 ? 0.24 * Math.sin((hop % 1) * Math.PI) : 0
+    }
+    if (t.fall < 1 || t.glee < 1 || this.speed > 0) return
     if (t.pull < 1) t.pull = Math.min(1, t.pull + brisk / 4.4)
     else if (t.stow < 1) t.stow = Math.min(1, t.stow + brisk / 1.7)
     else if (!t.wait) this.afoot()

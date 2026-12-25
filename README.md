@@ -6,20 +6,31 @@
 
 ## First flight
 
-Choose **Storegg** and press **Start flight**. Run forward until the jump prompt appears, then jump. Hold forward for a few seconds to tuck and build speed, then let go and glide. The mountain keeps falling away in front of you, so steer for whatever looks fun: arches, dips, the trees along the gully, the gondola. Watch the clearance readout and open the parachute when the game suggests it, or earlier if you want to steer in to the rings by the village.
+Press **Quick start**, or choose **Free play** and press **Start here** under Storegg. Run forward until the jump prompt appears, then jump. Hold forward for a few seconds to tuck and build speed, then let go and glide. The mountain keeps falling away in front of you, so steer for whatever looks fun: arches, dips, the trees along the gully, the gondola. Watch the clearance readout and open the parachute when the game suggests it, or earlier if you want to steer in to the rings by the village.
 
-The other three starts are ready in the menu: **Ridge hut**, **Lift station** and **Fjord village**. Three more sides of the mountain are shown as locked placeholders for later.
+## Ways to play
+
+| | |
+| --- | --- |
+| **Free play** | Fly, walk or ride from any of the thirty-nine starts |
+| **Checkpoints** | Hit every ring on the way down, for points |
+| **Time trial** | The same six runs against the clock, with medals and your best time. A missed ring costs 5 seconds, a missed target 10 |
+| **Snowboard** | The resort summit, the terrain park, the Bowl and the ski village |
+| **Target landing** | Out of a plane above a target, or off a short cliff near one |
+| **Explore on foot** | Villages, canyons, ice halls and the ski lodge |
+
+Each side of the mountain has its own tab: **Fjord side**, **Red Rim** and **North Icefall**. The main drop point comes first. Only **Start here** starts a run, so scrolling past a place never does.
 
 ## Things to try
 
 - **Thread the arches.** 125 rocks and ice shapes have a hole you can fly through, from wide to tight, 13 of them on the green side. The game counts them, and the results show how many you made. The [route guide](docs/routes.md) has a line that links seven.
 - **Pull up.** After a long tuck, pull back and bank at the same time. The display switches from glide ratio to **m/s climb**. The results show **Biggest climb**.
-- **Checkpoint runs.** Hit glowing rings in the hardest gaps, one after another. The marker shows where the next one is and how far.
+- **Checkpoint runs.** Hit glowing rings in the hardest gaps, one after another. The marker shows where the next one is and how far. In a time trial every ring also shows how far ahead or behind your best run you are.
 - **Stunts.** Hold the stunt modifier and push a direction for rolls, flips and tornado dives. Keep holding to go round again, or move to another direction to chain tricks.
 - **Jump, flip, dive.** On foot, tap the big button three times: a jump, a flip and a dive off the edge in one go. Roll to stay low and keep your speed.
 - **Land on your feet.** Pull back just before the ground for a smooth landing. He runs it off, hauls in the canopy, packs it and walks on. Come in too fast, or turning hard, and it is a crash.
-- **Hit the target.** The rings by the village pay 100, 80, 60, 40, 20 and 10 points from the middle out. He packs the parachute, then the points come up.
-- **Walk around.** After landing, explore the village and the shore.
+- **Hit the target.** The rings by the village pay 100, 80, 60, 40, 20 and 10 points from the middle out. The ring lights up, he cheers and packs the parachute, then the points come up. **Walk around** in the results sets him back on his feet right there.
+- **Walk around.** After landing, explore the village and the shore. After a crash on ground he can stand on, **Get up** does the same.
 - **Fly the red country.** East of the ridge a second face falls 2,765 metres to its own beach, steeper than he can glide nearly everywhere. Four narrow canyons run down it with rivers and more than a hundred waterfalls. Between them stand towers, fins and hoodoos to steer round, tall fir woods, cactus slopes and 59 rocks with a hole, from an eye 12 metres across to an arch of 70. It has its own landing target and two checkpoint runs.
 - **Fly the winter side.** West of the ridge the mountain is under snow. It starts between rock horns more than 3,500 metres up, higher than anything else on the mountain, and drops steeply all the way to the fjord. Down the middle falls a glacier that rock ridges split into lanes, with hundreds of steep snow hills on it and eleven giant shapes of blue ice: cathedrals with a gate in them, frozen waves to fly through under the lip, walls full of holes, and towers of a hundred metres in between. Inside the glacier are 5.8 km of ice tunnels that split and meet again. Crevasses run across it, from two metres wide to twenty, and it breaks over two icefalls. To the west a gorge full of frozen waterfalls runs between black rock. To the east lie white forest and a ski resort. It ends at a snow field by the fjord with its own landing target, and has two checkpoint runs, one of them under the ice from end to end.
 - **Ride the resort.** Two chairlifts carry you 1,800 metres up from the frozen bay to a summit with eleven groomed runs and six fields of deep powder. Strap on a snowboard anywhere on the snow. Carve, pop off the tables in the terrain park, slide boxes and rails, ride the half pipe, and leave your own track in the powder. Halfway up stands North Fall Lodge, with a fire, a bar and a sun deck. The [snowboard guide](docs/snowboard.md) has the controls and the runs.
@@ -45,9 +56,11 @@ Use a mouse, a standard-layout gamepad or the touch controls. When using a contr
 | Bank | A/D | Left stick sideways | Stick sideways |
 | Tuck or pull up | W/S | Left stick up/down | Stick up/down |
 | Rolls in suit or canopy | Hold Shift + A/D | Hold bumper + left/right | Hold Stunt + left/right |
-| Front flips, backflips | Hold Shift + W/S | Hold bumper + up/down | Hold Stunt + up/down |
+| Front flip | Hold Shift + W | Hold bumper + up | Hold Stunt + up |
+| Backflip in the suit | Hold Shift + S + A/D | Hold bumper + a lower corner | Hold Stunt + a lower corner |
+| Backflip under canopy | Hold Shift + S | Hold bumper + down | Hold Stunt + down |
 | Suit tornado dive | Hold Shift + W + A/D | Hold bumper + an upper corner | Hold Stunt + an upper corner |
-| Suit onto the back, or recover | Shift + S + A/D | Bumper + a lower corner | Stunt + a lower corner |
+| Fly upside down, or turn back | Shift + S | Bumper + straight down | Stunt + straight down |
 | Canopy corkscrew | Hold Shift + two directions | Hold bumper + a corner | Hold Stunt + a corner |
 | Canopy dive or flare | W/S | Left stick up/down | Stick up/down |
 | Switch perspective | C | Y | Camera button |
@@ -56,7 +69,7 @@ Use a mouse, a standard-layout gamepad or the touch controls. When using a contr
 
 Look around whenever you like. On foot, forward is wherever the camera looks. In the air it does not change your course, and a moment after you let go the view drifts back behind the pilot. Jumping where there is no drop ends in a belly flop. He gets up again. On the ground the camera retracts near solid terrain. Turning the view leaves steering under your control. Use the D-pad, A and B to navigate menus.
 
-Give the wings 1.3 seconds to inflate. Hold the modifier and push one direction. Center the stick or release the modifier before starting another roll. A running exit with forward held goes into a dive. Release and press the modifier again for the tornado. Both steering and pitch reverse in inverted flight. A canopy maneuver needs a fresh input after inflation. The chase camera keeps the horizon readable while the helmet camera rolls with the pilot.
+Give the wings 1.3 seconds to inflate. Hold the modifier and push one direction. Center the stick or release the modifier before starting another roll. A running exit with forward held goes into a dive. Release and press the modifier again for the tornado. Flips and rolls always end the right way up. Only the modifier with straight down leaves him upside down, and the same again turns him back. Both steering and pitch reverse in inverted flight. A canopy maneuver needs a fresh input after inflation. The chase camera keeps the horizon readable while the helmet camera rolls with the pilot.
 
 ## Graphics and performance
 
