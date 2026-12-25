@@ -500,7 +500,7 @@ export class Run {
     this.exitStride = this.exitPace = 0
     return true
   }
-  step(dt, { turn = 0, forward = 0, run = false, brake = false, stunt = false, analog = false, load = false } = {}) {
+  step(dt, { turn = 0, forward = 0, run = false, brake = false, stunt = false, analog = false, load = false, tilt = 0 } = {}) {
     if (this.mode === 'board') {
       // Half the stick is a third of the lean: small corrections stay small.
       this.glide(dt, turn * (0.5 + 0.5 * Math.abs(turn)), forward, load, stunt)
@@ -523,7 +523,7 @@ export class Run {
       const yaw = f.yaw,
         pitch = bodyPitch(f),
         roll = bodyRoll(f)
-      stepFlight(f, dt, { turn, pitch: brake ? 1 : -forward, stunt })
+      stepFlight(f, dt, { turn, pitch: brake ? 1 : -forward, stunt, tilt })
       const kept = 1 - smooth(0, 0.44, f.time)
       this.walk = this.exitStride * kept
       this.pace = this.exitPace * kept

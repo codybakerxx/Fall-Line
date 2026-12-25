@@ -750,7 +750,38 @@ kbd {
   padding: 0 20px;
   border-radius: 24px;
 }
-#stunt.held {
+/* Halfway up the screen, one for each thumb. */
+.tilt {
+  position: absolute;
+  width: 66px;
+  height: 92px;
+  bottom: calc(var(--bottom) + max(238px, var(--stick) + 60px));
+  flex-direction: column;
+  gap: 9px;
+  border-radius: 24px;
+  border: 1px solid #ffffff8a;
+  background: #10202c8c;
+  font-size: 0.8rem;
+}
+#tiltLeft {
+  left: calc(var(--side) - 6px);
+}
+#tiltRight {
+  right: calc(var(--side) - 6px);
+}
+.tilt svg.brand {
+  width: 38px;
+  height: 20px;
+  margin-top: 8px;
+}
+#tiltLeft svg {
+  transform: rotate(-52deg);
+}
+#tiltRight svg {
+  transform: rotate(52deg);
+}
+#stunt.held,
+.tilt.held {
   background: #ff572d;
   color: white;
 }
@@ -770,6 +801,12 @@ kbd {
   #ride {
     bottom: calc(var(--bottom) + 160px);
     height: 42px;
+  }
+  .tilt {
+    height: 58px;
+    width: 76px;
+    gap: 3px;
+    bottom: calc(var(--bottom) + max(156px, var(--stick) + 8px));
   }
 }
 #counter {

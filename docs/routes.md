@@ -88,7 +88,7 @@ The high Rockies have twelve, numbered from 125. The first six lie one below the
 
 ## A line that links seven
 
-Tuck off the cliff for speed and take 0 and 1 straight ahead. Drift left to 3, the small eye on the slope, then past the hut to 4, follow the ridge down to 5, come back right for 7, then pass between the rocks and the barn, cross the trail and aim for the Gate. Turn right over the last trees and open the parachute above the village. It takes about two minutes. An automatic pilot flies this line in the tests and for pictures, steering with the same stick a player has, so it is known to be possible. It is tidier than a person will be.
+Tuck off the cliff for speed and take 0 and 1 straight ahead. Drift left to 3, the small eye on the slope, then past the hut to 4, follow the ridge down to 5, come back right for 7, then dip under the horn of the rock beside the barn, cross the trail and aim for the Gate. Turn right over the last trees and open the parachute above the village. It takes about two minutes. An automatic pilot flies this line in the tests and for pictures, steering with the same stick a player has, so it is known to be possible. It is tidier than a person will be.
 
 ## Checkpoint runs
 
@@ -96,7 +96,7 @@ Tuck off the cliff for speed and take 0 and 1 straight ahead. Drift left to 3, t
 
 | Run | Rings |
 | --- | --- |
-| Ridge line | Arches 0, 1, 3, 4, 5 and 7, the gap by the barn, then arch 10 |
+| Ridge line | Arches 0, 1, 3, 4, 5 and 7, the gap under the horn beside the barn, then arch 10 |
 | The Narrows | A ring under the rim, then rocks 13, 15, 16, 18, 19 and 20. Ends on the beach |
 | Blue Fork | From the Needles: a ring past the towers, then rocks 34, 36, 37, 38 and 39. Ends on the beach |
 | The blue tunnel | Cathedral 86, seven rings under the ice by way of east, cross, trunk, right and tail, then arch 85. Ends on the snow field |

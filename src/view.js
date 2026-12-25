@@ -110,6 +110,8 @@ export class Pad {
     const axes = gamepad?.axes || []
     stick(this, 'x', 'y', axes[0] || 0, -(axes[1] || 0))
     stick(this, 'rx', 'ry', axes[2] || 0, axes[3] || 0)
+    // The triggers, for tilting: how far each of them is pulled.
+    this.tilt = (gamepad?.buttons[7]?.value || 0) - (gamepad?.buttons[6]?.value || 0)
     let bits = 0
     gamepad?.buttons.forEach((b, i) => {
       if (b.pressed) bits |= 1 << i

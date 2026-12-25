@@ -26,6 +26,7 @@ Each side of the mountain has its own tab: **Fjord side**, **Red Rim**, **North 
 - **Thread the arches.** 137 rocks and ice shapes have a hole you can fly through, from wide to tight, 13 of them on the green side. The game counts them, and the results show how many you made. The [route guide](docs/routes.md) has a line that links seven.
 - **Pull up.** After a long tuck, pull back and bank at the same time. The display switches from glide ratio to **m/s climb**. The results show **Biggest climb**.
 - **Checkpoint runs.** Hit glowing rings in the hardest gaps, one after another. The marker shows where the next one is and how far. In a time trial every ring also shows how far ahead or behind your best run you are.
+- **Tilt.** Hold a side to lie over on it, almost on edge, without leaving your line.
 - **Stunts.** Hold the stunt modifier and push a direction for rolls, flips and tornado dives. Keep holding to go round again, or move to another direction to chain tricks.
 - **Jump, flip, dive.** On foot, tap the big button three times: a jump, a flip and a dive off the edge in one go. Roll to stay low and keep your speed.
 - **Land on your feet.** Pull back just before the ground for a smooth landing. He runs it off, hauls in the canopy, packs it and walks on. Come in too fast, or turning hard, and it is a crash.
@@ -57,6 +58,7 @@ Use a mouse, a standard-layout gamepad or the touch controls. When using a contr
 | Strap on the snowboard, step off | B | X, B | The button above Dive |
 | Bank | A/D | Left stick sideways | Stick sideways |
 | Tuck or pull up | W/S | Left stick up/down | Stick up/down |
+| Tilt, straight ahead | Hold Q / E | Hold a trigger | Hold Tilt on the left or right |
 | Rolls in suit or canopy | Hold Shift + A/D | Hold bumper + left/right | Hold Stunt + left/right |
 | Front flip | Hold Shift + W | Hold bumper + up | Hold Stunt + up |
 | Backflip in the suit | Hold Shift + S + A/D | Hold bumper + a lower corner | Hold Stunt + a lower corner |

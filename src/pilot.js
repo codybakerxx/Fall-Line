@@ -388,18 +388,21 @@ export async function createPilot(tier = 0) {
   const pose = blank(),
     ground = blank()
   // The pose in the air: arch, wings, dive, and hanging under the canopy.
-  function aloft(o, { time, trim, dive, flight, spread, bank, chute, twist, reach = 0 }) {
+  function aloft(o, { time, trim, dive, flight, spread, bank, chute, twist, reach = 0, tilt = 0 }) {
     const pull = max(0, trim) * flight
+    // Lying over on one side by hand: he looks where he is going, not at the
+    // ground, and holds the wings a little wider to stay there.
+    const lean = tilt * flight
     const breath = sin(time * 2.1)
     o.drop = o.sway = 0
     o.pelvis[0] = -flight * PI * 0.5 + 0.058 * chute
     o.pelvis[1] = o.pelvis[2] = 0
     o.torso[0] = 0.106 * flight + 0.095 * pull - 0.066 * dive + 0.008 * breath
-    o.torso[1] = 0.054 * bank * flight + 0.086 * twist
-    o.torso[2] = 0.038 * bank * flight
+    o.torso[1] = 0.054 * bank * flight + 0.086 * twist - 0.07 * lean
+    o.torso[2] = 0.038 * bank * flight + 0.075 * lean
     o.head[0] = 0.842 * flight + 0.115 * pull - 0.12 * dive + 0.02 * breath
-    o.head[1] = -0.255 * bank
-    o.head[2] = 0.043 * bank
+    o.head[1] = -0.255 * bank + 0.2 * lean
+    o.head[2] = 0.043 * bank - 0.34 * lean
     for (let i = 0; i < 2; i++) {
       const s = i * 2 - 1
       const steer = (bank + twist * 0.75) * s
@@ -461,6 +464,7 @@ export async function createPilot(tier = 0) {
     flight = 0,
     spread = 0,
     bank = 0,
+    tilt = 0,
     chute = 0,
     crashed = false,
     stuntRate = 0,
@@ -513,7 +517,7 @@ export async function createPilot(tier = 0) {
     const dive = min(1, max(0, tuck)) * flight
     // With no air below, the arms fly out for the landing.
     const flail = (t) => min(1, max(0, (t - 0.12) / 0.4)) * min(1, max(0, (1.7 - t) / 0.6))
-    aloft(pose, { time, trim, dive, flight, spread, bank, chute, twist, reach: hop ? flail(exitTime) : 0 })
+    aloft(pose, { time, trim, dive, flight, spread, bank, chute, twist, tilt, reach: hop ? flail(exitTime) : 0 })
     if (touch) {
       const settle = smoother(touch.age / 0.24)
       const busy = touch.fall === 1 ? 0.045 : 0

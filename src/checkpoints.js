@@ -5,14 +5,15 @@ import { holes } from './holes.js'
 
 // Checkpoint runs. A gate hangs in a hole in the rock, named by its number in
 // docs/routes.md, or in the open: [x, z, metres above ground, heading, radius,
-// name, true if it hangs in a tunnel under the ice]. The landing target is always the last one.
+// name, true if it hangs in a tunnel under the ice or 'rock' if in a gap that
+// has no number]. The landing target is always the last one.
 export const courses = [
   {
     name: 'Ridge line',
     par: 150,
-    note: 'Seven holes in the rock and the gap by the barn, then the target',
+    note: 'Seven holes in the rock and the gap under the horn, then the target',
     start: 0,
-    gates: [0, 1, 3, 4, 5, 7, [-125, -3282, 17, 0.3, 12, 'By the barn'], 10],
+    gates: [0, 1, 3, 4, 5, 7, [-117.4, -3321.7, 8.6, 0.3, 4, 'Under the horn', 'rock'], 10],
   },
   {
     name: 'The gorge',
@@ -93,7 +94,7 @@ export const courses = [
 export function hang(pick, arches, solid, height, under = height) {
   if (Array.isArray(pick)) {
     const [x, z, up, yaw, r, name, inside] = pick
-    return { x, y: (inside ? under : height)(x, z) + up, z, nx: Math.sin(yaw), nz: -Math.cos(yaw), r, name }
+    return { x, y: (inside === true ? under : height)(x, z) + up, z, nx: Math.sin(yaw), nz: -Math.cos(yaw), r, name, rock: inside === 'rock' }
   }
   const o = arches[pick],
     [, across, up] = holes[o.shape.name],

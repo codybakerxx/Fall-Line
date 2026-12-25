@@ -39,7 +39,7 @@ import { levels, medal, modeOf } from './levels.js'
 import { clock, face, headline, home as homeTiles, icon, rows, shelf, splits, tabs, tiles } from './menus.js'
 import { festivities } from './cheer.js'
 import { loadOutfit, tailor } from './outfit.js'
-import { MAX_BANK, bodyPitch, bodyRoll, stuntReady, turnsSoFar } from './flight.js'
+import { MAX_BANK, TILT, bodyPitch, bodyRoll, stuntReady, turnsSoFar } from './flight.js'
 import { Run } from './run.js'
 import { Sound } from './audio.js'
 import { gunzip } from './world.js'
@@ -165,6 +165,8 @@ let mist
 let stuntTouch = null,
   // The finger that bends his knees on the board.
   jumpTouch = null
+// The fingers on the two buttons that lay him over on one side.
+const tiltTouch = { left: null, right: null }
 let mode = 'loading',
   elapsed = 0,
   head = false,
@@ -210,8 +212,8 @@ function resize() {
 }
 function clear() {
   keys.clear()
-  stuntTouch = jumpTouch = null
-  $('stunt').classList.remove('held')
+  stuntTouch = jumpTouch = tiltTouch.left = tiltTouch.right = null
+  for (const id of ['stunt', 'tiltLeft', 'tiltRight']) $(id).classList.remove('held')
   sx = sy = 0
   stick = mouse = pinch = null
   $('stick').firstElementChild.style.transform = ''
@@ -506,9 +508,8 @@ function chosen(place_) {
 }
 // Behind a curtain: a new place needs a frame or two to grow its trees.
 function begin(start, then) {
-  course = null
-  screen('play')
   curtain(() => {
+    course = null
     place(start)
     then?.()
     render(0)
@@ -597,6 +598,7 @@ function pause() {
             ['Sprint', 'Left stick to the edge'],
             ['Jump, flip, dive / canopy', 'A'],
             ['Dive / roll', 'RT / B'],
+            ...(canopy ? [] : [['Tilt, straight ahead', 'LT / RT']]),
             ['View / center', 'Y / R3'],
             ...tricks('Bumper', canopy),
           ]
@@ -607,6 +609,7 @@ function pause() {
               ['Look around', 'Drag the view'],
               [canopy ? 'Dive / flare' : 'Tuck / pull up', 'Stick up / down'],
               ['Jump, flip, dive / canopy', 'Orange button'],
+              ...(canopy ? [] : [['Tilt, straight ahead', 'Hold Tilt, left or right']]),
               ...tricks('Stunt', canopy),
             ]
           : [
@@ -615,6 +618,7 @@ function pause() {
               [canopy ? 'Dive / flare' : 'Tuck / pull up', 'W / S'],
               ['Jump, flip, dive / canopy', 'Space'],
               ['Dive / roll', 'X / Q'],
+              ...(canopy ? [] : [['Tilt, straight ahead', 'Hold Q / E in the air']]),
               ['View / center / restart', 'C / F / R'],
               ...tricks('Shift', canopy),
             ],
@@ -818,20 +822,32 @@ function roll() {
 // One button, one key. `use` is what it would do now, or null.
 let use = null
 const reach = () => mode === 'play' && !impact && use?.act()
-// Behind a curtain, for steps that move him or the clock at once.
+// Behind a curtain, for steps that move him or the clock at once. While it
+// falls the game stands still in a screen of its own: a crash that has just
+// come to rest or a landing that is over would open the results otherwise, and
+// he would never get where he asked to go. The last one asked for counts.
+let asked = 0
 function curtain(act) {
   use = null
-  const veil = $('veil')
+  const veil = $('veil'),
+    mine = ++asked
+  screen('between')
+  // The last picture stays up until it is dark.
+  frozen = true
   veil.classList.add('drawn')
-  clear()
+  sound.update(0, 0, false, 0)
   setTimeout(() => {
-    if (mode === 'play') {
+    if (mine !== asked) return
+    screen('play')
+    try {
       act()
+    } finally {
       look.reset()
       controlTime = elapsed
       currentHelp = ''
+      last = performance.now()
+      veil.classList.remove('drawn')
     }
-    veil.classList.remove('drawn')
   }, held ? 0 : 420)
 }
 function boardCabin(car) {
@@ -995,7 +1011,8 @@ function pollPad(dt) {
     if (p.pressed(11)) look.center()
     if (p.pressed(0)) action()
     if (p.pressed(1)) run.mode === 'board' ? strap() : roll()
-    if (p.pressed(7)) dive()
+    // In the wings the triggers lay him over.
+    if (p.pressed(7) && run.mode !== 'air') dive()
     if (p.pressed(2)) reach()
     if (p.pressed(9)) pause()
     if (p.pressed(3)) switchCam()
@@ -1173,6 +1190,28 @@ function controls() {
         stuntTouch = null
         trick.classList.remove('held')
       }
+  // One on either side of the screen, for as long as it is held.
+  for (const [id, side] of [
+    ['tiltLeft', 'left'],
+    ['tiltRight', 'right'],
+  ]) {
+    const b = $(id)
+    b.onpointerdown = (e) => {
+      if (e.button) return
+      e.preventDefault()
+      tiltTouch[side] = e.pointerId
+      b.setPointerCapture(e.pointerId)
+      b.classList.add('held')
+    }
+    b.onpointercancel =
+      b.onlostpointercapture =
+      b.onpointerup =
+        (e) => {
+          if (e.pointerId !== tiltTouch[side]) return
+          tiltTouch[side] = null
+          b.classList.remove('held')
+        }
+  }
   let lastTap = 0,
     pressed = 0,
     downX,
@@ -1305,6 +1344,10 @@ function banner(title, note) {
 }
 const press = (...codes) => (codes.some((k) => keys.has(k)) ? 1 : 0)
 // Where the thumb, the pad or the keys point.
+// Until he has tried it once, he is told about it.
+let tilted = preference('tilted', '') !== ''
+// On which side he should lie: a finger, a key or a trigger. Both at once is level.
+const tilting = () => clamp((tiltTouch.right !== null) - (tiltTouch.left !== null) + press('KeyE') - press('KeyQ') + padState.tilt, -1, 1)
 const pushing = () => [
   clamp(sx + padState.x + press('KeyD', 'ArrowRight') - press('KeyA', 'ArrowLeft'), -1, 1),
   clamp(sy + padState.y + press('KeyW', 'ArrowUp') - press('KeyS', 'ArrowDown'), -1, 1),
@@ -1393,7 +1436,7 @@ function tick(dt) {
   while (acc >= 1 / 120) {
     const before = run.mode,
       from = [run.x, run.y, run.z]
-    run.step(1 / 120, { turn, forward, analog, run: modifier, stunt: modifier || stuntTouch !== null, load })
+    run.step(1 / 120, { turn, forward, analog, run: modifier, stunt: modifier || stuntTouch !== null, load, tilt: tilting() })
     if (run.b && run.mode === 'board') {
       if (run.told || run.b.parts.length) tally(run.told)
       kit.ride(run, elapsed, 1 / 120)
@@ -1408,6 +1451,10 @@ function tick(dt) {
       if (run.mode === 'air' && before === 'air') gatePassed(course.step(1 / 120, from, run))
     } else if (run.threaded.length > cheered) cheer()
     if (run.f && run.mode === 'air') chain(run.f)
+    if (!tilted && Math.abs(run.f?.tilt) > 1) {
+      tilted = true
+      save('tilted', 1)
+    }
     acc -= 1 / 120
   }
   if (run.mode === 'chair' && run.carriedUp(elapsed)) leaveChair()
@@ -1435,6 +1482,7 @@ function tick(dt) {
       flight: run.f.flight,
       spread: run.f.spread,
       bank: run.f.bank / MAX_BANK,
+      tilt: run.f.tilt / TILT,
       stuntRate: run.f.stuntRate,
       chute: run.f.chute,
     })
@@ -1646,6 +1694,8 @@ function hud(clearance) {
             ? stuntName(f, { roll: 'Barrel roll' })
             : f.inverted
               ? 'Inverted'
+              : Math.abs(f.tilt) > 0.7
+                ? 'Knife edge'
               : f.tuck > 0.68
                 ? 'Tucked dive'
                 : f.vy > 1
@@ -1749,7 +1799,13 @@ function hud(clearance) {
             : touch
               ? 'Stick up to dive · Down to pull up'
               : 'W to tuck · S to climb'
-          : ''
+          : !open && !tilted && f.time > 7 && f.time < 12
+            ? touch
+              ? 'Hold Tilt to fly on your side'
+              : padState.connected
+                ? 'Hold a trigger to fly on your side'
+                : 'Hold Q or E to fly on your side'
+            : ''
   const stuntHeld =
     stuntTouch !== null || padState.bumper || keys.has('ShiftLeft') || keys.has('ShiftRight')
   const stuntsAvailable = stuntReady(f)
@@ -1757,6 +1813,7 @@ function hud(clearance) {
   if (landed && landed.glee === 1 && landed.pull > 0.12) $('award').hidden = true
   hint.classList.toggle('clear', !stuntsAvailable && !use && !run.onFoot)
   $('stunt').hidden = !stuntsAvailable && !boarding
+  $('tiltLeft').hidden = $('tiltRight').hidden = !stuntsAvailable || open
   setText($('stunt'), boarding ? 'Grab' : 'Stunt')
   stage.classList.toggle('boarding', boarding)
   const gamepad = padState.connected
@@ -1833,7 +1890,7 @@ function hud(clearance) {
           ]
     if (boarding) items.splice(0, 9, ['A D', 'Lean, spin'], ['W', 'Tuck'], ['S', 'Brake'], ['Space', 'Hold, let go: pop'], ['Shift', 'Grab'], ['B', 'Step off'])
     if (sitting) items.length = 0
-    if (stuntsAvailable) items.push(['Shift', 'Stunt'])
+    if (stuntsAvailable) items.push(...(open ? [] : [['Q E', 'Tilt']]), ['Shift', 'Stunt'])
     if (!open && !landed && !riding && !boarding && !sitting) items.push(['Space', air ? 'Deploy' : 'Jump'])
     if (riding) exit && items.push(['X', 'Jump out'])
     else if (sitting) items.push(['X', 'Jump off'])
@@ -1843,6 +1900,7 @@ function hud(clearance) {
     if (gamepad && !landed) {
       items.length = 0
       items.push(['L', air ? 'Fly' : 'Move'], ['R', 'Look'], ['Y', 'View'])
+      if (stuntsAvailable && !open) items.push(['LT RT', 'Tilt'])
       if (stuntsAvailable || boarding) items.push(['LB', boarding ? 'Grab' : 'Stunt'])
       if (!open && !sitting) items.push(['A', boarding ? 'Hold, let go: pop' : air ? 'Deploy' : 'Jump'])
       if (boarding) items.push(['B', 'Step off'])
@@ -2038,6 +2096,7 @@ function render(dt, clearance = aboveLedges(run.x, run.y, run.z)) {
     spread: f?.spread || 0,
     stuntRate: f?.stuntRate || 0,
     bank: bank / MAX_BANK,
+    tilt: (f?.tilt || 0) / TILT,
     chute: f?.chute || 0,
     crashed: run.mode === 'crashed',
   })
@@ -2062,7 +2121,7 @@ function render(dt, clearance = aboveLedges(run.x, run.y, run.z)) {
     camera.position.copy(pos)
     // In a cabin he bends down to the windows.
     camera.position.y += (run.mode === 'ride' ? 0.44 : 0.71) * (1 - fly) + 0.18 * fly
-    camera.rotation.set(dy + (f?.loop || 0), -yaw, -bank * 0.65 - (f?.roll || 0), 'YXZ')
+    camera.rotation.set(dy + (f?.loop || 0), -yaw, -bank * 0.65 - (f?.roll || 0) - 0.62 * (f?.tilt || 0), 'YXZ')
   } else {
     const dist = home
       ? 3.72 + 1.05 * narrow
@@ -2126,7 +2185,7 @@ function render(dt, clearance = aboveLedges(run.x, run.y, run.z)) {
       camera.lookAt(target)
     }
     camera.rotateX(home ? 0.128 + 0.014 * narrow : 0.126 * (1 - chute) + 0.024 * fly)
-    camera.rotateZ(-bank * 0.24 - 0.093 * Math.sin(f?.roll || 0))
+    camera.rotateZ(-bank * 0.24 - 0.093 * Math.sin(f?.roll || 0) - 0.05 * (f?.tilt || 0))
   }
   if (f && !home) {
     // Small angular buffet, never displace the collision body.
@@ -2318,6 +2377,7 @@ function testControls() {
     yaw: run.yaw,
     look: look.yaw,
     bank: run.f?.bank ?? 0,
+    tilt: run.f?.tilt ?? 0,
     ahead: run.f?.speed ?? 0,
     arches: run.threaded.length,
     use: use?.label ?? null,
@@ -2385,6 +2445,10 @@ function testControls() {
     },
     load(on) {
       jumpTouch = on ? -1 : null
+    },
+    tilt(way) {
+      tiltTouch.left = way < 0 ? -1 : null
+      tiltTouch.right = way > 0 ? -1 : null
     },
     grab(on) {
       stuntTouch = on ? -1 : null

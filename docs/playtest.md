@@ -23,6 +23,7 @@ npm run play -- --help
 | `line` | An automatic pilot flies the arches from the cliff to a landing at the village |
 | `gondola` | Up the ramp, into a cabin, out of the window, and up to the top station |
 | `house` | Up the steps, a tap on the door, living room, kitchen, upstairs and out on the balcony |
+| `anywhere` | Start here from the air, a crash, the results, a replay, a landing, a checkpoint run, the snowboard and the chairlift, with the clock running |
 | `map` | The whole map, a pin, zooming in, standing there, dropping in from above |
 | `canyon` | Off Red Rim and down the Narrows through the rocks, opening over the beach, then on foot at four starts |
 | `winter` | Off the crest, through the ice cathedral and the whole tunnel, out below the glacier, then on foot at five starts |

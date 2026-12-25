@@ -10,6 +10,8 @@ const SINK = 5.6
 const CANOPY_TRIM = Math.hypot(CANOPY_SPEED, SINK)
 const CANOPY_DRAG = (G * SINK) / CANOPY_TRIM ** 3
 export const MAX_BANK = 1.23
+// Tilted by hand he lies on his side, close to upright on one wing.
+export const TILT = 1.4
 const REV = Math.PI * 2
 const limit = (x, min, max) => Math.max(min, Math.min(max, x))
 const smooth = (x) => {
@@ -37,6 +39,18 @@ function bankToward(f, target, speed, dt) {
   const decay = Math.exp(-omega * dt)
   f.bank = target + (error + v * dt) * decay
   f.bankRate = (f.bankRate - omega * v * dt) * decay
+}
+
+// A tilt is for looks and for tight places: the body lies over to one side and
+// the flight path knows nothing of it. He keeps his heading and his glide.
+function tiltToward(f, target, dt) {
+  const omega = 8.5,
+    error = f.tilt - target,
+    v = f.tiltRate + omega * error,
+    decay = Math.exp(-omega * dt)
+  f.tilt = target + (error + v * dt) * decay
+  f.tiltRate = (f.tiltRate - omega * v * dt) * decay
+  if (!target && Math.abs(f.tilt) < 1e-4 && Math.abs(f.tiltRate) < 1e-3) f.tilt = f.tiltRate = 0
 }
 
 // The body can turn over about two axes at once: `roll` along the flight and
@@ -208,6 +222,8 @@ export function launch(speed = 8) {
     pitch: 0,
     bank: 0,
     bankRate: 0,
+    tilt: 0,
+    tiltRate: 0,
     roll: 0,
     loop: 0,
     tuck: 0,
@@ -237,7 +253,7 @@ export function launch(speed = 8) {
   }
 }
 
-export function stepFlight(f, dt, { turn = 0, pitch = 0, deploy = false, stunt = false } = {}) {
+export function stepFlight(f, dt, { turn = 0, pitch = 0, deploy = false, stunt = false, tilt = 0 } = {}) {
   if (dt <= 0) return f
   f.time += dt
   // The pilot chute, line stretch and inflation are one irreversible sequence.
@@ -262,6 +278,7 @@ export function stepFlight(f, dt, { turn = 0, pitch = 0, deploy = false, stunt =
     !f.command || f.command === 'unarmed' ? side * finesse(turn, 0.5 - 0.12 * canopy) : 0
   const bankLimit = MAX_BANK * f.spread + 0.96 * canopy + 0.19 * (1 - wings)
   bankToward(f, steer * bankLimit, s, dt)
+  tiltToward(f, limit(tilt, -1, 1) * TILT * f.spread * (f.stunt || f.opening ? 0 : 1), dt)
 
   // Fabric inflation and the pilot pulling the limbs in are separate motions.
   // Use this same closure for silhouette, pressure and the drag polar.
@@ -362,5 +379,7 @@ export function bodyPitch(f) {
   return f.pitch + f.loop
 }
 export function bodyRoll(f) {
-  return f.bank * (1 - 0.32 * f.chute) + f.roll
+  const tilt = f.tilt || 0
+  // On his side already, a turn adds little to it, or he would end up on his back.
+  return f.bank * (1 - 0.32 * f.chute) * (1 - (0.72 * Math.abs(tilt)) / TILT) + f.roll + tilt
 }

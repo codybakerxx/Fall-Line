@@ -5,11 +5,17 @@ import { holes } from '../src/holes.js'
 export const CENTRES = Object.fromEntries(Object.entries(holes).map(([k, [, x, y]]) => [k, [x, y]]))
 
 // formations: the table in stone.json. picks: arch numbers, or [x, z, height
-// above ground] for a free waypoint. steep: how steeply he may dive.
+// above ground] for a free waypoint, or { gap: [x, y, z, yaw] } for an opening
+// that has no number. steep: how steeply he may dive.
 export function route(formations, picks, steep = 1.1) {
   const arches = formations.filter((f) => CENTRES[f[0]])
   return picks.flatMap((q) => {
     if (Array.isArray(q)) return [{ at: [q[0], q[1]], low: q[2] ?? 34, steep }]
+    if (q.gap) {
+      const [x, y, z, yaw] = q.gap,
+        dir = [Math.sin(yaw), -Math.cos(yaw)]
+      return [{ at: [x - dir[0] * 120, z - dir[1] * 120], low: 22, gate: true, steep }, { at: [x, z], y, dir, hole: true, steep }]
+    }
     const [name, x, y, z, yaw, k, , flip = 1] = arches[q],
       cx = CENTRES[name][0] * flip,
       cy = CENTRES[name][1],
@@ -71,7 +77,7 @@ export function land(s, field) {
   return [s.clearance < 7 ? turn * 0.2 : turn, s.clearance < 3.2 ? -0.8 : 0]
 }
 // The line the pictures use: seven arches from the cliff to the valley.
-export const LINE = [0, 1, [-210, -1240, 50], 3, 4, 5, 7, [-165, -3190, 20], [-120, -3300, 16], 10, [60, -3850, 45], [180, -4200, 60], [255, -4640, 80]]
+export const LINE = [0, 1, [-210, -1240, 50], 3, 4, 5, 7, { gap: [-117.4, 794.1, -3321.7, 0.3] }, 10, [60, -3850, 45], [180, -4200, 60], [255, -4640, 80]]
 // Down the two big canyons of Red Rim, and when to open.
 export const NARROWS = [[3135, 640, 200], [3010, 380, 90], [3040, 130, 60], [3150, -160, 45], 13, [2940, -780, 35], [2930, -1040, 35], [3060, -1330, 35], 15, [3190, -1640, 60], [3160, -1790, 60], [3120, -1910, 55], 16, [2905, -2440, 45], 18, 19, 20, [3150, -3440, 75], [3085, -3550, 75], [3000, -3720, 75], [2985, -3840, 75], [3030, -4090, 80], [3190, -4320, 80]]
 export const BLUE = [[4160, -520, 90], [4400, -760, 90], 34, [4215, -1420, 45], [4190, -1800, 45], 36, [4310, -2300, 45], [4290, -2560, 45], 37, 38, [4040, -3240, 45], [3900, -3560, 45], 39, [3430, -3960, 80], [3190, -4320, 80]]

@@ -426,6 +426,96 @@ const scenes = {
     await g.shot('dropping in')
     assert.equal(s.phase, 'air')
   },
+  // Whatever he is in the middle of, Start here takes him there. The clock of
+  // the game runs on while the button is pressed, as it does for a player.
+  async anywhere(g) {
+    const tab = { Storegg: 'fjord', 'Red Rim': 'red', 'Monarch Peak': 'high', 'Ridge hut': 'fjord' }
+    const there = async (name, from) => {
+      const s = await g.state(),
+        to = starts.find((q) => q.name === name)
+      assert.equal(s.site, name, 'Start here from ' + from + ' left him at ' + s.site)
+      assert.equal(s.screen, 'play', 'Start here from ' + from + ' ended on the screen ' + s.screen)
+      assert.equal(s.impact, null)
+      assert.ok(Math.hypot(s.x - to.x, s.z - to.z) < 60, 'Start here from ' + from + ' left him elsewhere')
+      console.log('     from ' + from + ' to ' + name)
+    }
+    const press = async (selector) => {
+      await g.page.evaluate(() => fallLineTest.hold(false))
+      await g.click(selector)
+      await g.page.waitForFunction(() => !document.getElementById('veil').classList.contains('drawn') && fallLineTest.state().screen !== 'between', null, { timeout: 60000 })
+      await g.page.evaluate(() => fallLineTest.hold(true))
+    }
+    const card = async (name, from) => {
+      if (await g.page.isVisible('[data-area=' + tab[name] + ']')) await g.click('[data-area=' + tab[name] + ']')
+      await press('[aria-label="Start at ' + name + '"]')
+      await there(name, from)
+    }
+    const button = (text) => g.click('#buttons button:has-text("' + text + '")')
+    const change = async (name, from) => {
+      if ((await g.state()).screen === 'play') await g.pause()
+      await button('Change place')
+      await card(name, from)
+    }
+    await g.click('[data-mode=free]')
+    await card('Ridge hut', 'the home screen')
+    await g.start('Storegg')
+    await g.takeoff()
+    await g.run(3)
+    await change('Red Rim', 'the air')
+    // Into the ground, and away while he lies there with the results due.
+    await g.takeoff()
+    let s = await g.run(200, (s) => s.impact !== null)
+    await g.run(12, (s) => !document.getElementById('results').hidden)
+    await change('Monarch Peak', 'where he fell')
+    await g.takeoff()
+    await g.run(200, (s) => s.impact !== null)
+    s = await g.run(40)
+    assert.equal(s.screen, 'result')
+    await change('Storegg', 'the results of a crash')
+    await g.takeoff()
+    await g.run(200, (s) => s.impact !== null)
+    await g.run(40)
+    await button('Watch replay')
+    await g.click('#finishReplay')
+    await change('Ridge hut', 'a replay')
+    // Down on the target, points on the screen.
+    await g.start('Storegg')
+    await g.takeoff()
+    await g.follow(LINE)
+    await g.fly(110)
+    await g.action()
+    await g.run(3)
+    s = await g.fly(200)
+    assert.equal(s.phase, 'landed', s.reason)
+    s = await g.run(30)
+    assert.equal(s.screen, 'result')
+    await g.page.evaluate(() => fallLineTest.stick(0, 0))
+    console.log('     ' + s.screen + ' ' + s.reason)
+    await change('Monarch Peak', 'a landing')
+    // On a run through the rings, by the map.
+    await g.page.evaluate(() => fallLineTest.race(0))
+    await g.page.waitForTimeout(200)
+    await g.takeoff()
+    await g.run(2)
+    await g.click('#chart')
+    await g.page.evaluate(() => fallLineTest.draw())
+    await g.page.evaluate(() => [...document.querySelectorAll('.mark.start')].find((b) => b.textContent.includes('Red Rim')).click())
+    await press('[data-go=start]')
+    await there('Red Rim', 'a checkpoint run, by the map')
+    assert.equal((await g.state()).gates, null)
+    // Strapped to a board, up on a lift, and in a cabin.
+    await g.start('The Bowl')
+    await g.run(1)
+    await change('Storegg', 'the snowboard')
+    await g.start('Ski village')
+    const [l] = await g.page.evaluate(() => fallLineTest.lifts())
+    await g.page.evaluate((l) => fallLineTest.move({ x: l.x0 + l.ux * 2, z: l.z0 + l.uz * 2, y: fallLineTest.height(l.x0 + l.ux * 2, l.z0 + l.uz * 2) + 0.96 }), l)
+    await g.use('Ride the lift')
+    await g.run(5)
+    assert.equal((await g.state()).phase, 'chair')
+    await change('Ridge hut', 'the chairlift')
+    await g.shot('arrived')
+  },
   // Off Red Rim, down the canyon and over the falls, then a walk by the river.
   async canyon(g) {
     await g.page.goto(g.url.replace(/site=\d+/, 'site=10'))
