@@ -8,8 +8,8 @@ import { pathToFileURL } from 'node:url'
 import { parseArgs } from 'node:util'
 import { chromium } from 'playwright-core'
 import { build, preview } from 'vite'
-import { starts } from '../src/world.js'
-import { LINE, NARROWS, TUNNEL, bore, burrow, land, route, steer } from './ace.js'
+import { fields, starts } from '../src/world.js'
+import { LINE, MONARCH, NARROWS, TUNNEL, bore, burrow, land, route, steer } from './ace.js'
 
 const sizes = {
   desktop: { viewport: { width: 960, height: 540 } },
@@ -497,6 +497,56 @@ const scenes = {
     await to(-4586, -2190, -4516, -2262, 'frozen falls')
     await to(-3420, -4270, -3420, -4340, 'snow field')
   },
+  // From the top of the Rockies through five holes in the rock to the target by
+  // the lake, then on foot: into the water, over a bridge, past the mill.
+  async fourteeners(g) {
+    await g.start('Monarch Peak')
+    await g.shot('monarch peak')
+    await g.takeoff()
+    await g.run(3)
+    await g.shot('off the summit')
+    await g.follow(MONARCH, 'south', 1.1)
+    let s
+    for (const [z, label] of [[2900, 'sapphire lake'], [3450, 'past the window'], [4300, 'spruce lake'], [5350, 'to the keyhole'], [5900, 'the great arch'], [6700, 'over the aspens']]) {
+      s = await g.fly(200, `(s) => s.z > ${z}`)
+      assert.equal(s.phase, 'air', label + ': ' + s.reason)
+      await g.shot(label)
+    }
+    assert.ok(s.arches >= 5, 'arches: ' + s.arches)
+    s = await g.fly(200, (s) => s.z > 6880)
+    await g.action()
+    await g.run(5)
+    await g.shot('canopy')
+    s = await g.fly(200)
+    assert.equal(s.phase, 'landed', s.reason)
+    await g.shot('landed')
+    const to = async (x, z, tx, tz, label) => {
+      await g.page.evaluate(([x, z, tx, tz]) => {
+        const yaw = Math.atan2(tx - x, z - tz)
+        fallLineTest.move({ x, z, y: fallLineTest.height(x, z) + 0.96, yaw, rig: yaw, speed: 0, mode: 'walk', f: null, touch: null, exploring: true, roaming: true })
+      }, [x, z, tx, tz])
+      await g.run(0.3)
+      if (label) await g.shot(label)
+    }
+    // Out along the landing stage, and off the end of it.
+    await g.page.evaluate(() => fallLineTest.stick(0, 0))
+    await to(74, 7470, 40, 7470)
+    await g.hold('KeyW')
+    s = await g.run(20, (s) => s.x < 57)
+    assert.ok(s.x < 57 && s.y > 1495.2, 'not on the boards: ' + s.x + ' ' + s.y)
+    await g.shot('on the landing stage')
+    await g.run(4)
+    await g.action()
+    s = await g.run(3, (s) => s.phase === 'crashed')
+    assert.equal(s.reason, 'Water landing')
+    await g.run(0.8)
+    await g.release('KeyW')
+    await g.shot('into the lake')
+    for (const name of ['Trailhead', 'Old mill', 'Flower basin', 'Columbine Lake', 'Silver Basin']) {
+      await g.start(name)
+      await g.shot(name.toLowerCase())
+    }
+  },
   // Down from the top on the snowboard: powder, a table, a rail, a fall.
   async snowboard(g) {
     await g.start('The Bowl')
@@ -910,7 +960,7 @@ function player(page, scene, shots) {
             return s.airtime >= window.stopAt || window.stopIf(s)
           }
         },
-        [route(formations, picks, steep), white ? { x: -3420, z: -4340 } : field, steer.toString(), land.toString()],
+        [route(formations, picks, steep), white === 'south' ? fields[3] : white ? { x: -3420, z: -4340 } : field, steer.toString(), land.toString()],
       ),
     // The same through the tunnels, named in the order he takes them.
     bore: (names) =>

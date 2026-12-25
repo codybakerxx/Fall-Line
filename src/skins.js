@@ -58,7 +58,7 @@ export async function makeSkins(scene, world, maps, shadows) {
     #ifdef INDOOR
     uniform vec4 lampAt[${LAMPS}];uniform vec3 lampTint[${LAMPS}];uniform vec4 paneAt[${PANES}];uniform vec3 paneFace[${PANES}];uniform float flicker;
     #endif
-    vec3 mirror(vec3 r){float e=degrees(asin(clamp(r.y,-1.,1.)));vec3 c=textureLod(sky,vec2(atan(r.z,r.x)/6.2831853+.5,pow(clamp((e+3.)/93.,0.,1.),.625)),3.).rgb;return mix(vec3(.05,.07,.05)*3.,mix(horizonColor(r),c*c*4.,smoothstep(-.6,7.5,e)),smoothstep(-.12,.06,r.y));}
+    vec3 mirror(vec3 r){float e=degrees(asin(clamp(r.y,-1.,1.)));vec3 c=textureLod(sky,vec2(atan(r.z,r.x)/6.2831853+.5,skyRow(e)),3.).rgb;c=skyTop(c,r,e);return mix(vec3(.05,.07,.05)*3.,mix(horizonColor(r),c*c*4.,smoothstep(-.6,7.5,e)),smoothstep(-.12,.06,r.y));}
     // Light on a surface: the open air, or a room.
     vec3 shine(vec3 albedo,vec3 n,vec3 site,float shadow,float occlusion,float rough){
       #ifdef INDOOR

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { Run } from '../src/run.js'
 import { Course, courses, hang } from '../src/checkpoints.js'
 import { fields } from '../src/world.js'
-import { BLUE, LINE, NARROWS, land, route, steer } from '../tools/ace.js'
+import { BLUE, KNIFE, LINE, MONARCH, NARROWS, land, route, steer } from '../tools/ace.js'
 import { formations, scenery, world } from './mountain.js'
 
 const { stone, blocked } = await scenery(2)
@@ -67,6 +67,15 @@ for (const [k, picks, ready] of [[2, NARROWS, (r) => r.z < -3650 && r.clearance 
     assert.ok(r.threaded.length >= 5)
     assert.equal(r.mode, 'landed', r.reason)
     assert.ok(c.goal().x > 2000 && Math.hypot(r.x - fields[1].x, r.z - fields[1].z) < 60)
+  })
+
+for (const [name, picks] of [['Monarch line', MONARCH], ['Knife Edge', KNIFE]])
+  test(name + ' can be flown clean, down to the target by the lake', () => {
+    const def = courses.find((c) => c.name === name),
+      { r, c } = fly(def, picks, (r) => r.z > 6800 && r.clearance < 200)
+    assert.equal(c.made, def.gates.length, JSON.stringify(c.marks))
+    assert.equal(r.mode, 'landed', r.reason)
+    assert.ok(Math.hypot(r.x - fields[3].x, r.z - fields[3].z) < 120)
   })
 
 test('a ring he flew past is lost, a later one still counts, and backwards does not', () => {

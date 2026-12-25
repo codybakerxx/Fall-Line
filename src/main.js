@@ -9,16 +9,20 @@ import { FlightTape } from './replay.js'
 import { playback } from './player.js'
 import { pilotShadow } from './shadow.js'
 import * as T from 'three'
+import { addAlpine } from './alpine.js'
+import { addBackcountry } from './backcountry.js'
 import { addDesert } from './desert.js'
+import { lakesOf, thinAir, waterLevels } from './highland.js'
 import { MountainMap } from './map.js'
 import { describe, downhill, fromAbove, onFoot, standing } from './spots.js'
-import { openWorld, starts, fields, goalOf, redland, frostland, clamp, mix, smooth, SPAN, X0, Z0 } from './world.js'
+import { openWorld, starts, fields, goalOf, highland, redland, frostland, clamp, mix, smooth, DEEP, SPAN, X0, Z0 } from './world.js'
 import { read, loadMaps } from './assets.js'
 import { handOver, thrift } from './thrift.js'
 import { uniforms as air, glsl as airGLSL, driftMap, airOnMaterials, sun } from './air.js'
 import { addSky } from './sky.js'
 import { addGround, surveyMaps } from './ground.js'
 import { addWater } from './water.js'
+import { addMirror, MIRRORED } from './mirror.js'
 import { addForest } from './forest.js'
 import { addCrags } from './crags.js'
 import { addWalls } from './walls.js'
@@ -87,6 +91,8 @@ const opened = () => {
 }
 addEventListener('pagehide', opened)
 let lens,
+  mirror,
+  forest,
   shadows,
   statsVisible = preference('perf', '0') === '1'
 const counter = $('counter')
@@ -427,7 +433,7 @@ function drawChart() {
   for (const o of sights[0].arches) chart.mark(node('arch', icon('ring')), o.x, o.z, 4200)
   for (const f of fields) chart.mark(node('goal', icon('ring') + '<b>Landing target</b>'), f.x, f.z)
   for (const [name, x, z] of resort.lift.stations.map((t, i) => [['Top station', '', 'Valley station'][i], t.x, t.z]).filter((q) => q[0])) chart.mark(node('name', name), x, z, 3000)
-  for (const [name, x, z] of [['The gorge', 300, -3250], ['Fjord', 700, -5500], ['Bike trails', -150, -2150], ['The Narrows', 3010, -2560], ['Glacier', -3900, -700], ['Frost gorge', -4620, -2050], ['Ski resort', -3060, -1900]]) chart.mark(node('area', name), x, z, 7000)
+  for (const [name, x, z] of [['The gorge', 300, -3250], ['Fjord', 700, -5500], ['Bike trails', -150, -2150], ['The Narrows', 3010, -2560], ['Glacier', -3900, -700], ['Frost gorge', -4620, -2050], ['Ski resort', -3060, -1900], ['Spruce Lake', -78, 4322], ['Columbine Basin', 960, 3400], ['Aspens', 480, 6250]]) chart.mark(node('area', name), x, z, 7000)
   // The runs by name, once he looks close enough to choose one.
   for (const p of [...resort.places.pistes, ...resort.places.powder, { name: 'Terrain park', points: resort.places.park.points }]) {
     if (p.name === 'Park out') continue
@@ -464,7 +470,7 @@ function drawChart() {
     line('house', [...buildings, ...cabins.map((c) => ['house', ...c])].map(([, x, z]) => 'M' + (x - 5).toFixed(0) + ' ' + (z - 5).toFixed(0) + 'h10v10h-10z').join(''))
 }
 function pin(x, z) {
-  if (Math.max(Math.abs(x - X0 - SPAN / 2), Math.abs(z - Z0 - SPAN / 2)) > SPAN / 2 - 60) return chosen(null)
+  if (Math.min(x - X0, X0 + SPAN - x, z - Z0, Z0 + DEEP - z) < 60) return chosen(null)
   const spot = standing(world, blocked, (a, b, y) => resort.level(a, b, y), x, z)
   chosen({ name: 'Drop point', x, z, spot, pin: true })
 }
@@ -534,7 +540,7 @@ function closeReplay() {
     pilot.root.getObjectByName('Container').scale.z = 1 - 0.42 * run.f.chute
     mist.visible = impact.water
     if (tape.splash) {
-      mist.position.set(tape.splash.x, 0.035, tape.splash.z)
+      mist.position.set(tape.splash.x, tape.splash.y + 0.035, tape.splash.z)
       mist.userData.start = tape.splash.t - tape.contact
     }
   } else mist.visible = false
@@ -1223,7 +1229,7 @@ function observeImpact(dt) {
   // Hold at the waterline as the pilot submerges. Looking below an opaque
   // surface would send the ground avoidance camera straight up.
   const point = target.copy(impact.center)
-  if (impact.water) point.y = Math.max(0.28, point.y)
+  if (impact.water) point.y = Math.max(impact.sea + 0.28, point.y)
   const u = smooth(0, 0.55, impact.age)
   // Hold it wherever he drags it. Nothing pulls it back while he watches.
   look.update(dt, true)
@@ -1362,7 +1368,7 @@ function tick(dt) {
     if (impact.splash) {
       mist.visible = true
       mist.userData.start = tape.splash.t - tape.contact
-      mist.position.set(tape.splash.x, 0.035, tape.splash.z)
+      mist.position.set(tape.splash.x, tape.splash.y + 0.035, tape.splash.z)
       sound.event('splash')
     } else if (impact.sound > 1.05 && impact.time > thudAt) {
       sound.event('impact', Math.min(1.4, 0.23 + impact.sound * 0.15))
@@ -1865,6 +1871,8 @@ function hud(clearance) {
   label.hidden =
     !!course ||
     !(air || run.exploring) ||
+    // No lift goes up the Fourteeners.
+    (!air && run.exploring && highland(run.x, run.z) > 0.5) ||
     riding ||
     sitting ||
     (boarding && run.speed > 3) ||
@@ -2136,6 +2144,7 @@ let adapted = 0,
   adaptedAt = -9
 function drawWorld(point, time, speed = impact ? 0 : run.speed) {
   air.airTime.value = time
+  air.alpine.value = thinAir(camera.position.x, camera.position.z)
   // Kilometres of haze and a glove in front of the lens share one depth
   // buffer, so the near plane moves out whenever nothing is close to it.
   const eye = camera.position,
@@ -2146,7 +2155,7 @@ function drawWorld(point, time, speed = impact ? 0 : run.speed) {
     camera.near = near
     camera.updateProjectionMatrix()
   }
-  const light = probe((point.x - X0) / SPAN, (point.z - Z0) / SPAN)
+  const light = probe((point.x - X0) / SPAN, (point.z - Z0) / DEEP)
   const lift = smooth(40, 400, point.y - floor(point.x, point.z, point.y))
   indoors = held ? +!!hall : mix(indoors, +!!hall, 1 - Math.exp(-Math.abs(time - adaptedAt) * 4))
   if (indoors < 0.002) indoors = 0
@@ -2173,6 +2182,7 @@ function drawWorld(point, time, speed = impact ? 0 : run.speed) {
   pilot.lod(camera.position.distanceTo(pilot.root.position))
   shadow.draw()
   shadows.draw(point)
+  mirror.draw(camera, held)
   lens.render(smooth(26, 104, speed))
 }
 function showReplay(dt) {
@@ -2181,7 +2191,7 @@ function showReplay(dt) {
   if (!frame) return
   mist.visible = !!tape.splash && frame.t >= tape.splash.t
   if (mist.visible) {
-    mist.position.set(tape.splash.x, 0.035, tape.splash.z)
+    mist.position.set(tape.splash.x, tape.splash.y + 0.035, tape.splash.z)
     animateSplash(frame.t - tape.splash.t)
   }
   drawWorld(pilot.root.position, frame.clock, frame.speed)
@@ -2237,7 +2247,7 @@ function loop(now) {
       snow: frostland(run.x, run.z),
       board: run.mode === 'board' ? { speed: run.b.air ? 0 : run.speed, scrape: run.b.scrape, loose: run.b.deep, rail: !!run.b.rail } : null,
       ...hearWater?.(run.x, run.y, run.z),
-      underwater: !!impact && impact.center.y < 0,
+      underwater: !!impact && impact.center.y < impact.sea,
     })
     if (buried > 0.4 && Math.random() < dt * 0.8) sound.event('drip')
     // Logs crackle as often as he is close to them.
@@ -2282,6 +2292,7 @@ function loop(now) {
 // Lets tools/play.mjs fly the real game without drawing every frame. Only
 // `vite build --mode harness` includes this. The public build drops it, and
 // tools/check-cloudflare.mjs stops a release that still contains it.
+let wilds = null
 function testControls() {
   const state = () => ({
     screen: mode,
@@ -2335,6 +2346,7 @@ function testControls() {
     },
     scene,
     cycle: () => run.cycle,
+    walkers: () => wilds.walkers.map(({ x, y, z, yaw }) => ({ x, y, z, yaw })),
     cabins: () => resort.cabins.all.map(({ i, x, z, floor, door, stop, yaw }) => ({ i, x, z, floor, door, stop, yaw })),
     homes: () => resort.homes.homes.map(({ i, x, z, yaw, top, m, hw, hd, A, B, e, rise, doorZ, theme, side, name, roof }) => ({ i, x, z, yaw, top, m, hw, hd, A, B, e, rise, doorZ, theme, side, name, roof })),
     doors: () => resort.homes.doors.map(({ house, kind, at, y, open, want }) => ({ house: house.i, kind, at, y, open, want })),
@@ -2488,6 +2500,7 @@ async function start() {
   // Follows him from house to house and is out everywhere else.
   hearth = new T.PointLight(0xffb070, 0, 12, 1.4)
   scene.add(skylight, sunlight, hearth)
+  for (const l of [skylight, sunlight, hearth]) l.layers.enable(MIRRORED)
   const loading = Promise.all([createPilot(tier), loadOutfit(tier)])
   mist = createSplash(tier < 2)
   scene.add(mist)
@@ -2539,11 +2552,25 @@ async function start() {
   const red = [resort.places.river, ...resort.places.creeks]
   brooks.push(addStream(scene, world, red, [0.02, 0.105, 0.1]))
   brooks.push(addStream(scene, world, resort.places.melt, [0.03, 0.13, 0.17]))
+  brooks.push(addStream(scene, world, resort.places.high.creeks, [0.022, 0.05, 0.042], true))
+  const lakes = lakesOf(resort.places)
+  mirror = addMirror(renderer, scene, tier, (camera, on) => {
+    ground.update(camera)
+    dome(camera)
+    forest?.mirrored(on, camera.position)
+  })
+  mirror.lakes = lakes
+  addWater(scene, world, maps, maps.sky, lakes, mirror)
+  // Only what hides the far stretches: the plans themselves can go.
+  for (const { update } of brooks) sights.push({ update })
+  world.water = waterLevels(resort.places)
   hearWater = waterside(brooks)
   sights.push(addTurf(scene, world, maps, shadows))
   sights.push(addDesert(scene, world, maps, shadows, red.flat()))
+  sights.push(addAlpine(scene, world, maps, shadows, resort.places.high))
+  sights.push((wilds = addBackcountry(scene, world, maps, shadows, resort)))
   await next()
-  sights.push(await addForest(scene, world, maps, shadows, read))
+  sights.push((forest = await addForest(scene, world, maps, shadows, read)))
   await next()
   // Last, because the room it needs would only be in the way until now.
   sights.push(addWalls(scene, world, shadows, sights[0], tier))
@@ -2552,6 +2579,8 @@ async function start() {
   await ready
   await next()
   scene.add(pilot.root)
+  // Whoever stands on the shore stands in the lake as well.
+  pilot.root.traverse((o) => o.isMesh && o.layers.isEnabled(0) && o.layers.enable(MIRRORED))
   pilot.wear(tailor(prints, maps, maps.sky, reflections, tier))
   const rocks = sights[0]
   arches = rocks.arches.length

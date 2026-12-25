@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { smooth } from './world.js'
+import { highland, smooth } from './world.js'
 
 // The survey has a height every five metres, so a cliff in it is a smooth
 // sheet. Around the camera this hangs real rock on every steep face: beds that
@@ -103,6 +103,13 @@ export function relief(x, y, z, coarse = 0) {
 // Only what is too steep to stand on becomes a wall.
 const STEEP = [1.12, 1.75]
 export const steepness = (s) => smooth(STEEP[0], STEEP[1], s)
+// The Fourteeners shed scree: what lies at this angle there is still loose.
+// Not on the granite: that is bare at any angle (rocksAt in src/ground.js).
+const granite = (x, z) => {
+  const t = max(0, min(1, ((x - 860) * 430 + (z - 2520) * 1200) / (430 * 430 + 1200 * 1200)))
+  return max(1 - smooth(480, 700, hypot(x + 960, z - 3930)), 1 - smooth(360, 560, hypot(x - 860 - 430 * t, z - 2520 - 1200 * t)))
+}
+const loose = (x, z) => 0.32 * smooth(0.3, 0.7, highland(x, z)) * (1 - 1.2 * granite(x, z))
 
 const RIM = 2.6,
   rim = (above) => smooth(0.8, 5, above)
@@ -130,24 +137,37 @@ function survey(world, x0, z0, wide = 1) {
   let lo = Infinity,
     hi = -Infinity,
     steep = 0
+  // The steepest climb and fall along x and along z.
+  const ways = [0, 0, 0, 0]
   for (let j = 0; j < SIDE; j++)
     for (let i = 0; i < SIDE; i++) {
       const v = (h[j * SIDE + i] = world.top(x0 + (i * GRID - PAD) * wide, z0 + (j * GRID - PAD) * wide))
       if (v < lo) lo = v
       if (v > hi) hi = v
       if (i > 1 && j > 1) {
-        const s = hypot(v - h[j * SIDE + i - 2], v - h[(j - 2) * SIDE + i]) / (2 * GRID * wide)
+        const a = (v - h[j * SIDE + i - 2]) / (2 * GRID * wide),
+          b = (v - h[(j - 2) * SIDE + i]) / (2 * GRID * wide),
+          s = hypot(a, b)
         if (s > steep) steep = s
+        ways[0] = max(ways[0], -a)
+        ways[1] = max(ways[1], -b)
+        ways[2] = max(ways[2], a)
+        ways[3] = max(ways[3], b)
       }
     }
   // The steps of the glacier are ice, not rock.
   if (world.onIce(x0 + (SLAB / 2) * wide, z0 + (SLAB / 2) * wide)) steep = 0
-  return { h, lo, hi, steep, x0, z0, wide }
+  const soft = loose(x0 + (SLAB / 2) * wide, z0 + (SLAB / 2) * wide)
+  return { h, lo, hi, steep: steep - soft, soft, ways, x0, z0, wide }
 }
 // Fill one patch: a net over the wall that hangs in the plane of height and
-// one map axis. Returns how many indices it wrote.
-export function weave(tile, k, axis, n, out) {
-  const { h, x0, z0, wide: size = 1 } = tile,
+// one map axis. `way` is that axis, 0 or 1, plus 2 for the side that climbs
+// along it: a ridge has two sides at one height, and a net over both would hop
+// from one to the other. Returns how many indices it wrote.
+export function weave(tile, k, way, n, out) {
+  const { h, x0, z0, wide: size = 1, soft = 0 } = tile,
+    axis = way & 1,
+    climbs = way > 1,
     grid = GRID * size,
     pad = PAD * size,
     y0 = k * SLAB * size,
@@ -185,7 +205,7 @@ export function weave(tile, k, axis, n, out) {
     for (let a = 0; a < SIDE - 1; a++) {
       const h0 = at(a, i0) * (1 - fc) + at(a, i0 + 1) * fc,
         h1 = at(a + 1, i0) * (1 - fc) + at(a + 1, i0 + 1) * fc
-      if (h0 === h1) continue
+      if (h0 === h1 || h1 > h0 !== climbs) continue
       const from = min(h0, h1),
         to = max(h0, h1)
       let q = Math.ceil((from - y0) / step) + 1
@@ -227,7 +247,7 @@ export function weave(tile, k, axis, n, out) {
     const o = e * 8
     if (!P[o + 7]) continue
     const s = P[o + 6],
-      w = steepness(s) * rim(P[o + 5]),
+      w = steepness(s - soft) * rim(P[o + 5]),
       L = sqrt(1 + s * s),
       nx = P[o + 3] / L,
       nz = P[o + 4] / L,
@@ -315,15 +335,16 @@ export function touchWall(world) {
     if (y - h > 40 || world.onIce(x, z)) return false
     const sx = (world.top(x + 1.2, z) - world.top(x - 1.2, z)) / 2.4,
       sz = (world.top(x, z + 1.2) - world.top(x, z - 1.2)) / 2.4,
-      s = hypot(sx, sz)
-    if (s < STEEP[0]) return false
+      s = hypot(sx, sz),
+      firm = s - loose(x, z)
+    if (firm < STEEP[0]) return false
     const L = sqrt(1 + s * s),
       out = (y - h) / L
     if (out > 3) return false
     const above = world.top(x + (sx / s) * RIM, z + (sz / s) * RIM) - y
     if (above < 0.8) return false
     // Foot of the perpendicular, near enough.
-    return out < relief(x + (sx / L) * out, y - out / L, z + (sz / L) * out) * steepness(s) * rim(above) * 0.85
+    return out < relief(x + (sx / L) * out, y - out / L, z + (sz / L) * out) * steepness(firm) * rim(above) * 0.85
   }
 }
 
@@ -337,6 +358,7 @@ export function addWalls(scene, world, shadows, stone, quality) {
   // `all` fills everything in reach at once, for pictures.
   function update(camera, time, point, all = false) {
     const eye = camera.position
+    for (const net of nets) net.mesh.userData.viewer.copy(eye)
     // Looking around for new ground is spread over the frames.
     turn++
     nets.forEach((net, i) => net.look(eye, all || turn % nets.length === i))
@@ -372,17 +394,23 @@ function hang(scene, world, shadows, stone, quality, { level, reach, inner, most
   geometry.setIndex(index)
   // Where it has grown out, where it starts to, and where it makes way for the
   // finer net, which is all the way out by then.
-  const uniforms = { ...stone.uniforms, span: { value: new T.Vector4(reach * 0.7, reach, inner * 0.42, inner * 0.68) } }
+  const uniforms = { ...stone.uniforms, span: { value: new T.Vector4(reach * 0.7, reach, inner * 0.42, inner * 0.68) },
+    // His eye. In a shadow pass `cameraPosition` would be the sun's.
+    viewer: { value: new T.Vector3() } }
   const vertexShader = `
-    attribute vec3 push;attribute vec4 facing;uniform vec4 span;
-    varying vec3 P,N,S;varying float cave,foot,rise;
+    attribute vec3 push;attribute vec4 facing;uniform vec4 span;uniform vec3 viewer;
+    varying vec3 P,N,S;varying float cave,foot,rise,proud,seen;
     void main(){
       // Grow out of the hill as he comes closer, so nothing appears at once.
-      float d=distance(position,cameraPosition),k=smoothstep(span.y,span.x,d)${inner ? '*smoothstep(span.z,span.w,d)' : ''};
+      float d=distance(position,viewer),k=smoothstep(span.y,span.x,d)${inner ? '*smoothstep(span.z,span.w,d)' : ''};
       P=position+push*k-facing.xyz*(1.-k)*${(0.5 * size).toFixed(1)};N=facing.xyz;cave=facing.w;foot=30.;rise=9.;
       // It is pushed out along the normal of the hill behind it.
+      proud=(push.y<0.?-1.:1.)*length(push)*k;
       S=dot(push,push)>1e-9?normalize(push)*(push.y<0.?-1.:1.):facing.xyz;
       gl_Position=projectionMatrix*viewMatrix*vec4(P,1.);
+      // Seen from behind it would stand over the edge like a battlement, where
+      // the drawn hill is coarser than the survey: only its front is there.
+      seen=dot(S,normalize(viewer-P));
     }`
   const material = new T.ShaderMaterial({
     uniforms,
@@ -392,10 +420,12 @@ function hang(scene, world, shadows, stone, quality, { level, reach, inner, most
     side: T.DoubleSide,
   })
   const mesh = new T.Mesh(geometry, material)
+  mesh.userData.viewer = uniforms.viewer.value
   mesh.name = 'Cliff faces ' + level
   mesh.frustumCulled = false
   scene.add(mesh)
-  if (level < 2) shadows.add(mesh, new T.ShaderMaterial({ uniforms, vertexShader, fragmentShader: 'void main(){gl_FragColor=vec4(1.);}', side: T.DoubleSide }), 2)
+  if (level < 2) shadows.add(mesh, new T.ShaderMaterial({ uniforms, vertexShader, // Its hem lies under the hill, but not everywhere under the coarser hill that is drawn.
+    fragmentShader: 'varying float seen,proud;void main(){if(seen<-.05||proud<.3)discard;gl_FragColor=vec4(1.);}', side: T.DoubleSide }), 2)
 
   const tiles = new Map(),
     slots = Array.from({ length: most }, (_, i) => ({ i, key: null, used: 0, count: 0, ball: new T.Sphere() })),
@@ -435,7 +465,7 @@ function hang(scene, world, shadows, stone, quality, { level, reach, inner, most
           // What he is moving towards comes before what he has passed.
           const ahead = (x0 + c / 2 - eye.x) * way.x + ((k + 0.5) * c - eye.y) * way.y + (z0 + c / 2 - eye.z) * way.z,
             turn = d - 0.5 * ahead
-          for (const axis of [0, 1]) wanted.push({ key: (id * 1024 + k) * 2 + axis, tile, k, axis, d, turn })
+          for (let axis = 0; axis < 4; axis++) if (tile.ways[axis] > STEEP[0] * 0.55) wanted.push({ key: (id * 1024 + k) * 4 + axis, tile, k, axis, d, turn })
         }
       }
     wanted.sort((a, b) => a.turn - b.turn)

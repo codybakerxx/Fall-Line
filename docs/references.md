@@ -25,6 +25,10 @@ The 71-second reference established the scale of the pilot in frame, the deep bl
 - [Romsdalshorn photo coverage, Fri Flyt](https://www.friflyt.no/skiprofiler/kilian-jornet/hvem-er-raskest-av-en-basehopper-og-kilian-jornet-paa-romsdalshorn) informed the relationship between the suit silhouette and rock walls.
 - [National Geographic’s Fly gallery](https://www.detpress.com/natgeo/shows/fly/photos/) supplied additional equipment and posture references from several locations.
 
+## Colorado photo study
+
+Photographs of the Maroon Bells, American Basin, Ice Lake Basin, Capitol Peak, the Crystal Mill and the trails between them, on Wikimedia Commons and the sites of the US Forest Service, informed the Fourteeners: level red beds with thin lines of snow, grey palisades cut by gullies, turquoise lakes with a pale shelf, aspens with a picket fence of trunks, single-track trails, and drifts of columbine, paintbrush and sunflowers. Peaks, lakes, trails and buildings in the game are invented and carry invented names.
+
 ## Software
 
 Three.js and its glTF loader render the game. [Rapier](https://github.com/dimforge/rapier) handles rigid-body contacts through `@dimforge/rapier3d-compat`, which includes WebAssembly. The [Apache 2.0 license](../public/licenses/Rapier-Apache-2.0.txt) ships with the game. Blender builds the pilot, the rock and the trees. The Fresnel function in `src/fresnel.glsl` comes from the MIT-licensed [shader-skills](https://github.com/gokayfem/shader-skills) library. Manrope and Barlow Condensed are self-hosted through Fontsource. Their notices and the Three.js and shader library notices ship in `public/licenses/`.

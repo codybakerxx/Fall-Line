@@ -1,11 +1,12 @@
 import * as T from 'three'
-import { SPAN, X0, Z0, gunzip, rng } from './world.js'
+import { X0, Z0, gunzip, rng } from './world.js'
 import { uniforms as air, glsl as airGLSL } from './air.js'
 import { surfaceGLSL, surveyGLSL } from './ground.js'
 import { readPlants } from './forest.js'
 import { iceGLSL } from './ice.js'
 import { holes } from './holes.js'
 import { release } from './thrift.js'
+import { MIRRORED } from './mirror.js'
 
 // Arches, spires, scanned cliff pieces and boulders. Each stands as an
 // instance of a baked shape, wears the mountain's own stone, and can be
@@ -156,7 +157,7 @@ export function addBoulders(stone, plants, world) {
   for (let i = 0; i < p.n; i++) {
     const shape = stone.shapes.get(names[p.kind[i] % 6]),
       x = X0 + p.x[i] / 6,
-      z = Z0 + p.z[i] / 6
+      z = Z0 + p.z[i] / 4
     const scale = p.s[i] / 256 / (2 * shape.half[0]),
       yaw = random() * 6.283
     const h = shape.half[1] * scale
@@ -232,10 +233,13 @@ export async function addCrags(scene, world, maps, shadows, read) {
   const fragment = `
     varying vec3 P,N;varying float cave,foot,rise;uniform sampler2D ground;
     #ifdef WALL
-    varying vec3 S;
+    varying vec3 S;varying float proud,seen;
     #endif
     ${airGLSL}${surfaceGLSL}${iceGLSL}${shadows.glsl}
     void main(){
+      #ifdef WALL
+      if(seen<-.05)discard;
+      #endif
       vec3 n=normalize(N);float dist=distance(P,cameraPosition),cavity=.5;
       #ifndef WALL
       // The simpler a copy, the more of its faces lie folded over, with a normal
@@ -255,20 +259,21 @@ export async function addCrags(scene, world, maps, shadows, read) {
       #else
       vec3 grain=stone(P,n,dist,cavity),base=strata(P,n);
       #endif
+      float alp=highAt(P.xz);grain=mix(grain,vec3(1.),alp>.01?alp*mix(.26,.52,rocksAt(P.xz).y):0.);
       vec3 albedo=base*grain;
       // Turf and moss settle where soil can lie.
-      vec2 st=(P.xz-NEAR0)/SPAN;vec3 soil=textureLod(ground,st,2.5).rgb;
+      vec2 st=nearAt(P.xz);vec3 soil=textureLod(ground,st,2.5).rgb;
       float speck=texture2D(drift,P.xz/7.).g-.5+(texture2D(drift,P.xz/1.7).a-.5)*.7;
       float k=smoothstep(.55,.95,mix(flatN.y,n.y,.6)+(cavity-.5)*.45+speck*.65);
-      float red=redAt(P.xz),green=step(soil.r,soil.g)*k*(1.-smoothstep(1700.,2100.,P.y))*(1.-red)*(1.-step(.3,frostland(P.xz)));
+      float red=redAt(P.xz),high=alp,green=step(soil.r,soil.g)*k*(1.-smoothstep(1700.+1500.*high,2100.+1500.*high,P.y))*(1.-red)*(1.-step(.3,frostland(P.xz)));
       albedo=mix(albedo,mix(soil,vec3(.085,.098,.040),.5)*tone(2.,P.xz/3.1),green*.8);
       // Soil, turf and rubble bank up against the foot of the rock.
       float bank=1.-smoothstep(.2,2.6,rise+speck*2.6);albedo=mix(albedo,soil*mix(vec3(1.),tone(4.,P.xz/6.),.6),bank*.85);n=normalize(mix(n,normalize(n+vec3(0.,.8,0.)),bank*.6));
-      albedo=mix(albedo,vec3(.8,.83,.88),k*(1.-red)*smoothstep(2080.,2260.,P.y+90.*(texture2D(drift,P.xz/70.).r-.5)));
+      albedo=mix(albedo,vec3(.8,.83,.88),k*(1.-red)*(1.-high)*smoothstep(2080.,2260.,P.y+90.*(texture2D(drift,P.xz/70.).r-.5)));
       float white=frostAt(P.xz);
       #ifdef WALL
-      float gr=grainAt(P.xz),shelf=shelfAt(P,wall.y,(n.y-flatN.y)+max(flatN.y-wall.y,0.)*.6,gr,red,white);
-      albedo=mix(albedo,shelfTone(gr,white)*mix(grain,vec3(1.),white*.8),shelf*shelfCover(red,white));n=normalize(mix(n,vec3(0.,1.,0.),shelf*.35));
+      float gr=grainAt(P.xz),lies=ledgeSnow(P,white),shelf=shelfAt(P,wall.y,(n.y-flatN.y)+max(flatN.y-wall.y,0.)*.6,gr,red,white);
+      albedo=mix(albedo,shelfTone(gr,lies)*mix(grain,vec3(1.),lies*.8),shelf*shelfCover(red,lies));n=normalize(mix(n,vec3(0.,1.,0.),shelf*.35));
       #endif
       if(white>.01){
         // Snow on every ledge, rime on the faces that look into the wind.
@@ -283,13 +288,21 @@ export async function addCrags(scene, world, maps, shadows, read) {
       vec3 site=siteLight(P.xz);
       #ifndef WALL
       // Tall stone stands clear of the canopy that shades the survey.
-      site.x=max(site.x,smoothstep(6.,16.,foot)*step(.5,texture2D(lightMap,st+sunDir.xz*.0012).x+smoothstep(14.,26.,foot)));
+      float up_=foot+9.*(texture2D(drift,(P.xz+P.y*vec2(.4,-.3))/31.).g-.5)+4.*(texture2D(drift,(P.xz+P.y*vec2(-.5,.6))/7.3).b-.5);
+      site.x=max(site.x,smoothstep(1.,18.,up_)*smoothstep(.15,.85,texture2D(lightMap,st+sunDir.xz*.0012).x+smoothstep(6.,27.,up_)));
       #endif
+      #ifdef WALL
+      // Where the net dips into the hill, the hill may not throw its shade on it.
+      float shadow=ridgeShade(P+normalize(S)*max(0.,1.1-proud),flatN,dist);
+      #else
       float shadow=ridgeShade(P,flatN,dist);
+      #endif
       float ao=mix(.32,1.,cave)*(.66+.62*cavity)*(.66+.34*smoothstep(-1.,5.,foot));
+      // Up here the walls are painted in full light, so the crags on them are too.
+      ao=mix(ao,.95*mix(.55,1.,cave)*(.7+.6*cavity),high*.75);
       #ifdef WALL
       // As bright as the painted face behind it, on the average.
-      ao=(.52+.85*cavity)*mix(.42,1.28,cave);
+      ao=(.52+.85*cavity)*mix(mix(.42,.72,high),1.28,cave);
       #endif
       float rough=.74;
       #ifdef ICY
@@ -331,6 +344,8 @@ export async function addCrags(scene, world, maps, shadows, read) {
       g.setAttribute('pose', new T.InterleavedBufferAttribute(list, 4, 4))
       release(g, ['place', 'pose'])
       const mesh = new T.Mesh(g, material)
+      mesh.name = 'Stone ' + shape.name
+      mesh.layers.enable(MIRRORED)
       mesh.frustumCulled = false
       mesh.renderOrder = 0
       scene.add(mesh)

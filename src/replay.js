@@ -83,7 +83,7 @@ export class FlightTape {
     const x = p.x + origin.x,
       y = p.y + origin.y,
       z = p.z + origin.z
-    if (impact.water && !this.splash) this.splash = { t, x, z }
+    if (impact.water && !this.splash) this.splash = { t, x, y: impact.sea, z }
     if (this.hits.length && (t <= this.duration || (!force && t < this.duration + 1 / 60 - 1e-6)))
       return
     const pose = new Float32Array(impact.parts.length * 4)
@@ -178,14 +178,14 @@ export class FlightTape {
 import { chase, canopyFocus } from './view.js'
 const aim = new Vector3()
 export const views = ['Chase', 'Side', 'Overhead', 'Front']
-export function frameReplay(camera, sample, view, turn, tilt, floor, rockContact) {
+export function frameReplay(camera, sample, view, turn, tilt, floor, rockContact, sea = 0) {
   const narrow = clamp(1.25 - camera.aspect)
   const canopy = sample.chute
   const yaw = sample.yaw + [0, Math.PI * 0.47, 0, Math.PI][view] + turn
   const elevation =
     [sample.hit ? 0.44 : 0.32 - (sample.pitch || 0) * 0.64, 0.16, 1.44, 0.17][view] + tilt
   const range = ([4.1, 4.9, 8.5, 4.8][view] + canopy * 6.5) * (1 + narrow * 0.45)
-  aim.set(sample.x, Math.max(0.28, sample.y + 0.13), sample.z)
+  aim.set(sample.x, Math.max(sea + 0.28, sample.y + 0.13), sample.z)
   if (canopy) canopyFocus(aim, sample)
   chase(camera, aim, yaw, -elevation, range, floor, rockContact)
   camera.fov = 52 + narrow * 13 + canopy * 9

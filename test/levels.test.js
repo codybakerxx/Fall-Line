@@ -38,9 +38,9 @@ test('free play has every start, with the main drop point of each side first', (
   assert.ok(levels('board').every((l) => l.kind === 'board' || /lift/i.test(l.note)))
   assert.ok(levels('foot').every((l) => l.kind === 'foot'))
 })
-test('target landing starts in reach of a target on all three sides', () => {
+test('target landing starts in reach of a target on all four sides', () => {
   const all = levels('target')
-  assert.deepEqual([...new Set(all.map((l) => l.area))].sort(), ['fjord', 'ice', 'red'])
+  assert.deepEqual([...new Set(all.map((l) => l.area))].sort(), ['fjord', 'high', 'ice', 'red'])
   for (const l of all) {
     const f = goalOf(l.start)
     assert.ok(Math.hypot(l.start.x - f.x, l.start.z - f.z) < 2600, l.name + ' is too far out')

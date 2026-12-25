@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { horizonRing } from './sky.js'
-import { CELLS, gunzip } from './world.js'
+import { CELLS, ROWS, gunzip } from './world.js'
 import { putAway } from './thrift.js'
 
 const at = (name) => './world/' + name
@@ -44,25 +44,33 @@ async function stack(name, anisotropy) {
   t.generateMipmaps = t.needsUpdate = true
   return t
 }
-// Grey pictures stacked in one file become the channels of one texture.
-async function channels(name, anisotropy) {
-  const { image } = await loader.loadAsync(at(name)),
-    n = image.width,
-    layers = Math.round(image.height / n),
-    data = new Uint8Array(n * n * 4).fill(255)
-  const c = document.createElement('canvas')
-  c.width = n
-  c.height = 256
-  const g = c.getContext('2d', { willReadFrequently: true })
-  for (let i = 0; i < layers; i++)
-    for (let y = 0; y < n; y += 256) {
-      g.drawImage(image, 0, i * n + y, n, 256, 0, 0, n, 256)
-      const px = g.getImageData(0, 0, n, 256).data
-      for (let k = 0, o = y * n * 4 + i; k < px.length; k += 4) data[o + k] = px[k]
-    }
-  putAway(image)
+// Grey pictures stacked in one file become the channels of one texture. The
+// detailed map comes in two files, north and south, `rows` high together,
+// because a phone may not unpack a picture that has it all.
+async function channels(names, anisotropy, layers, rows) {
+  const c = document.createElement('canvas'),
+    g = c.getContext('2d', { willReadFrequently: true })
+  let data,
+    n,
+    from = 0
+  for (const name of names) {
+    const { image } = await loader.loadAsync(at(name)),
+      tall = image.height / layers
+    n = image.width
+    data ??= new Uint8Array(n * rows * 4).fill(255)
+    c.width = n
+    c.height = 256
+    for (let i = 0; i < layers; i++)
+      for (let y = 0; y < tall; y += 256) {
+        g.drawImage(image, 0, i * tall + y, n, 256, 0, 0, n, 256)
+        const px = g.getImageData(0, 0, n, 256).data
+        for (let k = 0, o = (from + y) * n * 4 + i; k < px.length; k += 4) data[o + k] = px[k]
+      }
+    from += tall
+    putAway(image)
+  }
   putAway(c)
-  const t = new T.DataTexture(data, n, n)
+  const t = new T.DataTexture(data, n, rows)
   t.magFilter = T.LinearFilter
   t.minFilter = T.LinearMipmapLinearFilter
   t.anisotropy = anisotropy
@@ -74,17 +82,18 @@ async function channels(name, anisotropy) {
 async function waysAndRuns() {
   const [{ image }, combed] = await Promise.all([loader.loadAsync(at('ways.webp')), read('runs.bin').then(gunzip)])
   const c = document.createElement('canvas'),
-    n = (c.width = c.height = image.width)
+    n = (c.width = image.width),
+    rows = (c.height = image.height)
   const g = c.getContext('2d', { willReadFrequently: true })
   g.drawImage(image, 0, 0)
-  const data = new Uint8Array(g.getImageData(0, 0, n, n).data.buffer)
+  const data = new Uint8Array(g.getImageData(0, 0, n, rows).data.buffer)
   putAway(image)
   putAway(c)
   for (let k = 3; k < data.length; k += 4) data[k] = 255
   // The box is written down in tools/mountain/layout.py as well.
   const [x, z, w, h] = [284, 508, 152, 1044]
   for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) data[((z + j) * CELLS + x + i) * 4 + 3] = combed[j * w + i]
-  const t = new T.DataTexture(data, n, n)
+  const t = new T.DataTexture(data, n, rows)
   t.magFilter = T.LinearFilter
   t.minFilter = T.LinearMipmapLinearFilter
   t.generateMipmaps = t.needsUpdate = true
@@ -97,9 +106,9 @@ export async function loadMaps(quality, give = (t) => t) {
   const [ground, farGround, cover, light, farLight, ways, sky, detail, relief, trees, treesAlpha, treesNormal, boughs, boughsAlpha] = await Promise.all([
     picture(fine ? 'ground.webp' : 'ground-low.webp', { color: true, anisotropy: a }).then(give),
     picture('far-ground.webp', { color: true, anisotropy: a }).then(give),
-    channels('cover.webp', a).then(probed(3)).then(give),
-    channels('light.webp', a).then(probed(0)).then(give),
-    channels('far-light.webp', a).then(give),
+    channels(['cover.webp', 'cover-south.webp'], a, 4, ROWS).then(probed(3)).then(give),
+    channels(['light.webp', 'light-south.webp'], a, 4, ROWS).then(probed(0)).then(give),
+    channels(['far-light.webp'], a, 3, CELLS).then(give),
     waysAndRuns().then(give),
     picture(fine ? 'sky.webp' : 'sky-low.webp'),
     stack(quality ? 'detail.webp' : 'detail-low.webp', a).then(give),
@@ -120,12 +129,12 @@ const probed = (channel) => (t) => {
   t.probe = lightProbe(t, channel)
   return t
 }
-function lightProbe({ image: { data, width: n } }, channel) {
-  const one = new Uint8Array(n * n)
+function lightProbe({ image: { data, width: n, height: rows } }, channel) {
+  const one = new Uint8Array(n * rows)
   for (let i = 0; i < one.length; i++) one[i] = data[4 * i + channel]
   return (u, v) => {
     const i = Math.max(0, Math.min(n - 1, Math.floor(u * n))),
-      j = Math.max(0, Math.min(n - 1, Math.floor(v * n)))
+      j = Math.max(0, Math.min(rows - 1, Math.floor(v * rows)))
     return one[j * n + i] / 255
   }
 }

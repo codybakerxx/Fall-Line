@@ -59,12 +59,12 @@ function mirror(maps, sky, tier) {
       `
     vec3 skyAt(vec3 r){
       float e=degrees(asin(clamp(r.y,-1.,1.)));
-      vec3 c=textureLod(sky,vec2(atan(r.z,r.x)/6.2831853+.5,pow(clamp((e+3.)/93.,0.,1.),.625)),1.5).rgb;
+      vec3 c=textureLod(sky,vec2(atan(r.z,r.x)/6.2831853+.5,skyRow(e)),1.5).rgb;c=skyTop(c,r,e);
       return mix(horizonColor(r),c*c*4.,smoothstep(-.6,7.5,e));
     }
     vec3 landAt(vec3 q,float far){
-      vec2 s=(q.xz-NEAR0)/SPAN;float lod=clamp(log2(far*.012+1.),0.,5.);
-      vec3 g=isNear(q.xz)?textureLod(ground,s,lod).rgb:textureLod(farGround,s/5.+.4,1.).rgb;
+      float lod=clamp(log2(far*.012+1.),0.,5.);
+      vec3 g=isNear(q.xz)?textureLod(ground,nearAt(q.xz),lod).rgb:textureLod(farGround,farAt(q.xz),1.).rgb;
       vec3 l=siteLight(q.xz);
       float w=clamp(far*.02,.7,14.);vec2 e=vec2(w,0.);
       vec3 n=normalize(vec3(groundAt(q.xz-e.xy,false)-groundAt(q.xz+e.xy,false),2.*w,groundAt(q.xz-e.yx,false)-groundAt(q.xz+e.yx,false)));

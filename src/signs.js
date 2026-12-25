@@ -34,7 +34,7 @@ const rows = { [ROW]: { y: ROW, used: 0 }, [ROW / 2]: { y: 0, used: 0 } }
 const plan = []
 // Rough width of condensed capitals, in row heights.
 const lengthOf = (text) => 0.5 + [...text].reduce((w, c) => w + (c === ' ' ? 0.2 : '\u2191\u2192\u2190\u25b2\u25bc'.includes(c) ? 0.62 : 'MW'.includes(c) ? 0.52 : 'I1'.includes(c) ? 0.24 : 0.39), 0)
-export const HEIGHT = 2560
+export const HEIGHT = 3072
 rows[ROW / 2].y = HEIGHT - ROW / 2
 export function notice(name, text, ground = timber, color = ink, tall = ROW) {
   if (cells[name]) return cells[name]

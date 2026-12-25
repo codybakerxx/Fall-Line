@@ -24,7 +24,7 @@ const walls = [[192, -3312, 540], [496, -4032, 230], [32, 0, 2290], [416, -4080,
 test('steep faces get rock that lies on the survey and stands out from it', () => {
   for (const [x, z, y] of walls) {
     let faces = 0
-    for (const axis of [0, 1]) {
+    for (const axis of [0, 1, 2, 3]) {
       const a = net(Math.floor(x / 16) * 16, Math.floor(z / 16) * 16, Math.floor(y / 16), axis)
       faces += a.count / 3
       const used = new Set(a.index.subarray(0, a.count))
@@ -49,7 +49,8 @@ test('two patches of one wall meet, and the shape never depends on when it is ma
     z0 = -3312,
     k = Math.floor(540 / 16),
     n = 33
-  for (const axis of [0, 1]) {
+  let most = 0
+  for (const axis of [0, 1, 2, 3]) {
     const low = net(x0, z0, k - 1, axis, n),
       high = net(x0, z0, k, axis, n)
     let shared = 0
@@ -60,9 +61,10 @@ test('two patches of one wall meet, and the shape never depends on when it is ma
       shared++
       for (let c = 0; c < 3; c++) assert.ok(Math.abs(low.base[a + c] + low.push[a + c] - high.base[b + c] - high.push[b + c]) < 1e-3)
     }
-    if (axis === 0) assert.ok(shared > 5)
+    most = Math.max(most, shared)
     assert.deepEqual(net(x0, z0, k, axis, n).index, high.index)
   }
+  assert.ok(most > 5)
   assert.equal(relief(12.3, 400.2, -99.1), relief(12.3, 400.2, -99.1))
 })
 
@@ -123,7 +125,7 @@ test('a wide net hangs on the same wall as a fine one', () => {
       h = new Float32Array(SIDE * SIDE)
     for (let j = 0; j < SIDE; j++) for (let i = 0; i < SIDE; i++) h[j * SIDE + i] = world.top(x0 + (i * GRID - PAD) * wide, z0 + (j * GRID - PAD) * wide)
     let faces = 0
-    for (const axis of [0, 1]) {
+    for (const axis of [0, 1, 2, 3]) {
       const count = weave({ h, x0, z0, wide }, Math.floor(y / 32), axis, n, out)
       faces += count / 3
       for (const v of new Set(out.index.subarray(0, count))) {

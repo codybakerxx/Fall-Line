@@ -31,7 +31,10 @@ export function person(b, { at = [0, 0, 0], turn = 0, pose = 'stand', coat = hex
   tube([0, hip + 0.02, 0], [0, hip + 0.2, lean * 0.25], 0.15, 0.145, coat)
   tube([0, hip + 0.2, lean * 0.25], chest, 0.145, 0.168, coat)
   ball(chest, [0.2, 0.17, 0.13], coat)
-  tube(chest, neck, 0.13, 0.062, coat)
+  tube(chest, neck, 0.13, 0.066, coat)
+  // Shoulders that run into each other, and a collar.
+  ball([0, hip + 0.445, lean * 0.8], [0.215, 0.092, 0.098], coat)
+  tube([0, neck[1] - 0.045, lean * 0.95], [0, neck[1] + 0.025, lean], 0.082, 0.066, coat)
   if (vest) {
     tube([0, hip + 0.1, lean * 0.1], chest, 0.166, 0.187, vest)
     ball(chest, [0.206, 0.15, 0.142], vest)
@@ -50,7 +53,7 @@ export function person(b, { at = [0, 0, 0], turn = 0, pose = 'stand', coat = hex
     tube(elbow, hand, 0.048, 0.036, coat)
     ball([hand[0], hand[1] - 0.02, hand[2] + 0.015], [0.036, 0.05, 0.036], tone, PLAIN)
   }
-  const head = [0, neck[1] + 0.17, lean + 0.02]
+  const head = [0, neck[1] + 0.142, lean + 0.02]
   tube(neck, [0, head[1] - 0.05, head[2]], 0.052, 0.05, tone, PLAIN)
   ball(head, [0.082, 0.112, 0.098], tone, PLAIN)
   ball([0, head[1] - 0.012, head[2] + 0.098], [0.014, 0.022, 0.02], tone, PLAIN)

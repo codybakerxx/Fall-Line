@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js'
-import { SPAN, X0, Z0, clamp } from './world.js'
+import { DEEP, FAR_CELLS, ROWS, SPAN, X0, Z0, clamp } from './world.js'
 import { surveyGLSL } from './ground.js'
 import { redGLSL, frostGLSL, uniforms as air } from './air.js'
 
@@ -16,7 +16,7 @@ export class MountainMap {
     this.el = el
     this.onPick = onPick
     this.x = 0
-    this.z = Z0 + SPAN / 2
+    this.z = Z0 + DEEP / 2
     this.span = SPAN
     this.fingers = new Map()
     this.goal = null
@@ -42,11 +42,11 @@ export class MountainMap {
           float line(float h,float every,float wide){float v=h/every,w=fwidth(v);return (1.-smoothstep(wide*.5*w,(wide*.5+1.)*w,abs(fract(v-.5)-.5)))*(1.-smoothstep(.22,.5,w));}
           void main(){
             vec2 p=view.xy+(gl_FragCoord.xy-.5*size)*vec2(1.,-1.)*view.z;
-            vec2 st=(p-vec2(${num(X0)},${num(Z0)}))/${num(SPAN)};bool here=surveyed(p);
+            vec2 st=(p-vec2(${num(X0)},${num(Z0)}))/vec2(${num(SPAN)},${num(DEEP)}),sf=(p-vec2(${num(X0)},${num(Z0)}))/${num(5 * SPAN)}+.4;bool here=surveyed(p);
             float h=groundAt(p,view.z<3.);
-            vec2 s=texture(slopes,here?vec3(st,0.):vec3(st/5.+.4,1.)).xy;
+            vec2 s=texture(slopes,here?vec3(st,0.):vec3(sf*vec2(1.,${num(FAR_CELLS / ROWS)}),1.)).xy;
             if(view.z<3.){float e=max(view.z,2.);s=mix(vec2(groundAt(p+vec2(e,0.),true)-groundAt(p-vec2(e,0.),true),groundAt(p+vec2(0.,e),true)-groundAt(p-vec2(0.,e),true))/(2.*e),s,.35);}
-            vec3 c=here?texture2D(ground,st).rgb:texture2D(farGround,st/5.+.4).rgb;
+            vec3 c=here?texture2D(ground,st).rgb:texture2D(farGround,sf).rgb;
             float wood=here?texture2D(cover,st).b:0.;
             // Towards the light, brighter. From far off the relief is drawn
             // taller than it is, or a mountain would look like a lawn.
@@ -75,7 +75,7 @@ export class MountainMap {
               c+=.10*line(h,10.,1.)+.35*(1.-smoothstep(0.,3.,abs(h-.3)/max(fwidth(h),1e-3)));
             }
             // Outside the part that can be walked it fades to paper.
-            vec2 rim=abs(p-vec2(${num(X0 + SPAN / 2)},${num(Z0 + SPAN / 2)}))-${num(SPAN / 2)};float out_=max(rim.x,rim.y);
+            vec2 rim=abs(p-vec2(${num(X0 + SPAN / 2)},${num(Z0 + DEEP / 2)}))-vec2(${num(SPAN / 2)},${num(DEEP / 2)});float out_=max(rim.x,rim.y);
             c=mix(c,vec3(dot(c,vec3(.33)))*vec3(.62,.66,.72),smoothstep(-20.,60.,out_)*.75);
             c=mix(c,vec3(1.),.7*(1.-smoothstep(.8,1.8,abs(out_)/view.z))*step(.5,fract((gl_FragCoord.x+gl_FragCoord.y)/14.)));
             gl_FragColor=vec4(pow(clamp(c,0.,1.),vec3(1./2.2)),1.);
@@ -101,9 +101,9 @@ export class MountainMap {
       h = this.el.clientHeight || 1,
       short = Math.min(w, h)
     // All of it in view, at most.
-    this.span = clamp(this.span, this.closest, (SPAN * 1.12 * short) / Math.min(short, Math.max(w, h)))
+    this.span = clamp(this.span, this.closest, 1.08 * Math.max((SPAN * short) / w, (DEEP * short) / h))
     this.x = clamp(this.x, X0, X0 + SPAN)
-    this.z = clamp(this.z, Z0, Z0 + SPAN)
+    this.z = clamp(this.z, Z0, Z0 + DEEP)
   }
   // Zoom so that the ground under (px, py) stays under it.
   zoom(k, px = this.el.clientWidth / 2, py = this.el.clientHeight / 2) {
@@ -117,7 +117,7 @@ export class MountainMap {
   }
   // Glide there. "up" leaves room for a card at the foot: a share of the height.
   go(x, z, span = this.span, up = 0) {
-    span = clamp(span, this.closest, SPAN * 1.12)
+    span = clamp(span, this.closest, DEEP * 1.12)
     this.goal = { x, z: z + (up * this.el.clientHeight * span) / Math.min(this.el.clientWidth, this.el.clientHeight), span }
   }
   look(x, z, span) {

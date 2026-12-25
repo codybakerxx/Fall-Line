@@ -37,7 +37,8 @@ export class Builder {
   world([x, y, z]) {
     return [this.o[0] + x * this.cos + z * this.sin, this.o[1] + y, this.o[2] - x * this.sin + z * this.cos]
   }
-  // A flat face. Texture runs along its first edge.
+  // A flat face, in one colour or with one for every corner. Texture runs along
+  // its first edge.
   face(points, color, layer, scale = 2.4, shift = 0) {
     const q = points.map((v) => this.world(v)),
       b = this.p.length / 3
@@ -49,11 +50,11 @@ export class Builder {
     n = n.map((v) => v / L)
     const u = e.map((v) => v / le),
       w = [n[1] * u[2] - n[2] * u[1], n[2] * u[0] - n[0] * u[2], n[0] * u[1] - n[1] * u[0]]
-    for (const v of q) {
+    for (const [i, v] of q.entries()) {
       const d = v.map((a, k) => a - q[0][k])
       this.p.push(...v)
       this.n.push(...n)
-      this.c.push(...color)
+      this.c.push(...(color[0].length ? color[i] : color))
       this.s.push(
         (d[0] * u[0] + d[1] * u[1] + d[2] * u[2]) / scale + shift,
         (d[0] * w[0] + d[1] * w[1] + d[2] * w[2]) / scale + shift * 1.7,
@@ -87,7 +88,8 @@ export class Builder {
     const lu = Math.hypot(...u)
     u = u.map((v) => v / lu)
     const v = [w[1] * u[2] - w[2] * u[1], w[2] * u[0] - w[0] * u[2], w[0] * u[1] - w[1] * u[0]]
-    const base = this.p.length / 3
+    const base = this.p.length / 3,
+      row = Math.floor(Math.abs(p[0] * 7.3 + p[1] * 3.1 + p[2] * 11.7)) % 13
     for (let i = 0; i <= sides; i++) {
       const t = (i / sides) * 6.2831853,
         c = Math.cos(t),
@@ -97,12 +99,37 @@ export class Builder {
         this.p.push(...o.map((e, j) => e + n[j] * r))
         this.n.push(...n)
         this.c.push(...color)
-        this.s.push((i / sides) * 2, (k * L) / scale / 2, layer)
+        // The scan of the logs has their grain across it: one of its rows goes round the pole.
+        if (layer === LOGS) this.s.push((k * L) / scale / 2.2 + row * 0.37, 0.041 + 0.072 * row + 0.062 * Math.abs((2 * i) / sides - 1), layer)
+        else this.s.push((i / sides) * 2, (k * L) / scale / 2, layer)
       }
       if (i < sides) {
         const k = base + i * 2
         this.i.push(k, k + 2, k + 1, k + 1, k + 2, k + 3)
       }
+    }
+    // Where it was sawn off.
+    if (layer === LOGS)
+      for (const [o, r, way] of [[p, ra, -1], [q, rb, 1]]) {
+        const at = this.p.length / 3
+        for (let i = 0; i < sides; i++) {
+          const t = (i / sides) * 6.2831853
+          this.p.push(...o.map((e, j) => e + (u[j] * Math.cos(t) + v[j] * Math.sin(t)) * r))
+          this.n.push(...w.map((e) => e * way))
+          this.c.push(...color.map((e) => e * 1.25))
+          this.s.push(0.5 + 0.1 * Math.cos(t), 0.5 + 0.1 * Math.sin(t), PLAIN)
+        }
+        for (let i = 1; i < sides - 1; i++) this.i.push(at, ...(way > 0 ? [at + i, at + i + 1] : [at + i + 1, at + i]))
+      }
+  }
+  // A single board, its grain along x: one row of the scanned logs, another for each `row`.
+  plank(x, y, z, w, h, d, color, row = 0) {
+    const from = this.s.length
+    this.box(x, y, z, w, h, d, color, LOGS, 1)
+    for (let i = from; i < this.s.length; i += 3) {
+      const wide = Math.floor((i - from) / 12) > 3 ? d : h
+      this.s[i] = this.s[i] / 2.2 + row * 0.37
+      this.s[i + 1] = 0.043 + 0.072 * (row % 13) + 0.06 * (this.s[i + 1] / wide)
     }
   }
   // Four corners that show one cell of the sign sheet: [left, top, right,

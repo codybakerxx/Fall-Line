@@ -14,7 +14,9 @@ export function cascades(renderer, scene, tier, pilotUniforms) {
   float pilotShade(vec3 p){
     if(shadowStrength<=0.)return 1.;
     vec3 q=(sunMatrix*vec4(p,1.)).xyz*.5+.5;
-    if(q.z<.02||q.z>1.||min(q.x,q.y)<0.||max(q.x,q.y)>1.)return 1.;
+    // The ground may lie well behind the picture: from a canopy it is far down
+    // to the end of a low sun's shadow.
+    if(q.z<.02||q.z>4.||min(q.x,q.y)<0.||max(q.x,q.y)>1.)return 1.;
     return 1.-shadowStrength*.9*texture2D(silhouette,q.xy).r;
   }\n`
   const splits = sizes.map((size, i) => {
@@ -113,7 +115,7 @@ export function shade(material, shadows, airUniforms, airGLSL) {
     before.call(this, shader, ...rest)
     Object.assign(shader.uniforms, shadows.uniforms, airUniforms)
     // haze() already comes with the fog chunk; keep only what is missing.
-    const site = airGLSL.slice(0, airGLSL.indexOf('vec3 horizonColor')).replace('uniform vec3 sunDir,sunColor', 'uniform vec3 sunColor').replace(',horizon;', ';')
+    const site = airGLSL.slice(0, airGLSL.indexOf('vec3 horizonColor')).replace('uniform vec3 sunDir,sunColor', 'uniform vec3 sunColor').replace(',horizon;', ';').replace(',alpine;', ';')
     shader.fragmentShader = shader.fragmentShader
       .replace('void main() {', site + shadows.glsl + 'void main() {')
       .replace(

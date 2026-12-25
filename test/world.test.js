@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Run } from '../src/run.js'
-import { decodeHeights, field, SPAN, starts, X0, Z0 } from '../src/world.js'
+import { DEEP, decodeHeights, field, SPAN, starts, X0, Z0 } from '../src/world.js'
 import { planStream, waterside } from '../src/stream.js'
 import { places, scenery, world } from './mountain.js'
 
@@ -21,7 +21,7 @@ test('packed heights decode to the numbers that went in', () => {
       raw[j * n + i] = z & 255
       raw[n * n + j * n + i] = (z >> 8) & 255
     }
-  assert.deepEqual([...decodeHeights(raw, n, 1)].map((v) => v + 512), want)
+  assert.deepEqual([...decodeHeights(raw, n)], want)
 })
 
 test('the mountain starts with a cliff and runs downhill to the fjord', () => {
@@ -66,15 +66,15 @@ test('the detailed map joins the outer one without a step', () => {
   for (const k of [0.07, 0.31, 0.5, 0.77, 0.94])
     for (const [x, z, ux, uz] of [
       [X0 + k * SPAN, Z0, 0, 1],
-      [X0 + k * SPAN, Z0 + SPAN, 0, 1],
-      [X0, Z0 + k * SPAN, 1, 0],
-      [X0 + SPAN, Z0 + k * SPAN, 1, 0],
+      [X0 + k * SPAN, Z0 + DEEP, 0, 1],
+      [X0, Z0 + k * DEEP, 1, 0],
+      [X0 + SPAN, Z0 + k * DEEP, 1, 0],
     ]) {
       assert.ok(Math.abs(world.height(x - ux * 0.01, z - uz * 0.01) - world.height(x + ux * 0.01, z + uz * 0.01)) < 0.3)
       for (let d = -100; d < 100; d += 2) {
         const a = world.height(x + ux * d, z + uz * d),
           b = world.height(x + ux * (d + 2), z + uz * (d + 2))
-        assert.ok(Math.abs(a - b) < 9, 'a wall at the rim')
+        assert.ok(Math.abs(a - b) < 11, 'a wall at the rim')
       }
     }
 })

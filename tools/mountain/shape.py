@@ -111,7 +111,7 @@ def flow_order(h):
     downstream neighbour, so water always reaches an outlet."""
     H, W = h.shape; n = H * W
     rec = np.full(n, -1, np.int32); done = np.zeros(n, np.uint8); order = np.empty(n, np.int32)
-    lo = -200.0; Q = 1.0; nb_ = int((3200 - lo) / Q) + 2
+    lo = -200.0; Q = 1.0; nb_ = int((max(3200., h.max()) - lo) / Q) + 4
     head = np.full(nb_, -1, np.int32); nxt = np.full(n, -1, np.int32)
     f = h.ravel().copy()
     def bucket(v): return min(nb_ - 1, max(0, int((v - lo) / Q)))

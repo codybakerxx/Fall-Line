@@ -1,5 +1,5 @@
 // Metres, Y up. Launch looks north along -Z. The mountain is baked by
-// tools/mountain into public/world: 2048 x 2048 heights at 5 m, inside a
+// tools/mountain into public/world: 2048 x 3072 heights at 5 m, inside a
 // 51 km square of distant ranges at 25 m.
 import { ICE, readHollows } from './hollows.js'
 
@@ -16,6 +16,9 @@ export const SPAN = 10240
 export const X0 = -5120
 export const Z0 = -6900
 export const CELLS = 2048
+// The detailed map is longer than it is wide: north to south.
+export const DEEP = 15360
+export const ROWS = 3072
 export const FAR_CELLS = 2048
 export const SUN = [0.6545, 0.6595, -0.3697]
 
@@ -29,10 +32,11 @@ export const fields = [
   { x: 255, z: -4640, level: 13, name: 'Landing target' },
   { x: 3190, z: -4320, level: 6.5, name: 'Red beach target' },
   { x: -3420, z: -4340, level: 6, name: 'Snow field target' },
+  { x: 205, z: 7345, level: 1514.8, name: 'Meadow target' },
 ]
 export const field = fields[0]
 // Which one a start leads to.
-export const goalOf = (start) => fields[start.goal ?? (redland(start.x, start.z) > 0.5 ? 1 : frostland(start.x, start.z) > 0.5 ? 2 : 0)]
+export const goalOf = (start) => fields[start.goal ?? (highland(start.x, start.z) > 0.5 ? 3 : redland(start.x, start.z) > 0.5 ? 1 : frostland(start.x, start.z) > 0.5 ? 2 : 0)]
 export const starts = [
   { name: 'Storegg', route: 'Summit cliff · 5 km run to the fjord', x: 0, z: 13, yaw: 0, altitude: 2400 },
   { name: 'Ridge hut', route: 'On foot · alpine meadows', x: -238, z: -1026, yaw: -0.5, foot: true },
@@ -73,12 +77,27 @@ export const starts = [
   { name: 'Snow field', route: 'On foot · landing target by the bay', x: -3420, z: -4290, yaw: 0, foot: true },
   { name: 'White sky', route: 'Out of a plane, 1,500 m over the crest', x: -3860, z: 1900, yaw: 0, air: 1500 },
   { name: 'Saw teeth', route: 'Off the long ridge onto the lower glacier', x: -4260, z: -2228, yaw: 0.9, altitude: 1360 },
-]
-// The other faces of the same mountain. Not built yet.
-export const sections = [
-  { name: 'Fourteener', place: 'Colorado high Rockies' },
+  { name: 'Monarch Peak', route: 'Off the top of the Rockies, 6 km down to the meadow', x: -440, z: 2235, yaw: 2.6, altitude: 4278 },
+  { name: 'The Shield', route: '600 m of sheer granite over the valley', x: -850, z: 3940, yaw: 2.1, altitude: 4223 },
+  { name: 'Knife Edge', route: 'Off the east ridge, over Columbine Basin', x: 1252, z: 3621, yaw: 4.2, altitude: 4076 },
+  { name: 'North face', route: 'The biggest drop of all, 9 km back to the fjord', x: -455, z: 2145, yaw: 0.05, altitude: 4343, goal: 0 },
+  { name: 'Osprey ledge', route: 'A quick one, over the aspens to the target', x: 545, z: 6470, yaw: 3.35, altitude: 2230, short: true },
+  { name: 'Rocky sky', route: 'Out of a plane, 1,500 m over the peaks', x: 0, z: 1500, yaw: 3.14, air: 1500 },
+  { name: 'Flower basin', route: 'On foot · columbine and larkspur between the spruces', x: -206, z: 4248, yaw: 2.09, foot: true },
+  { name: 'Sapphire Lake', route: 'On foot · the blue lake under the summits', x: -100, z: 2963, yaw: 0.34, foot: true },
+  { name: 'Silver Basin', route: 'On foot · the old mine and its ore tramway', x: -1238, z: 2842, yaw: -1.4, foot: true },
+  { name: 'Old mill', route: 'On foot · an old water wheel, high over the lake', x: -181, z: 6848, yaw: 1.6, foot: true },
+  { name: 'Mirror Lake', route: 'On foot · the whole valley stands on its head in the water', x: 60, z: 7490, yaw: 0, foot: true },
+  { name: 'Trailhead', route: 'On foot · 5.8 miles and 9,500 feet to the top', x: 150, z: 7992, yaw: 0, foot: true },
+  { name: 'Columbine Lake', route: 'On foot · turquoise water under the Knife Edge', x: 905, z: 3322, yaw: 2.28, foot: true },
 ]
 
+// The Fourteeners, the high Rockies in the south: 0 outside, 1 inside. The same
+// soft edge as in tools/mountain/layout.py and in air.js. Where it meets the
+// red and the winter country behind their crests, it has the last word.
+export function highland(x, z) {
+  return smooth(-130, 130, z - 900 - 880 * smooth(700, 2500, Math.abs(x)) - 70 * Math.sin(x / 430 + 0.6) - 40 * Math.sin(x / 171))
+}
 // Red Rim, the canyon country in the east: 0 outside, 1 inside. The same soft
 // edge as in tools/mountain/layout.py and in air.js.
 export function redland(x, z) {
@@ -86,6 +105,7 @@ export function redland(x, z) {
   return (
     smooth(-130, 130, x - edge) *
     smooth(-5000, -4760, z) *
+    (1 - highland(x, z)) *
     (1 - smooth(2500, 3600, z + 0.25 * (x - 5000))) *
     (1 - smooth(8200, 9800, x + 300 * Math.sin(z / 900)))
   )
@@ -97,25 +117,30 @@ export function frostland(x, z) {
   return (
     smooth(-130, 130, -x - edge) *
     smooth(-5000, -4760, z) *
+    (1 - highland(x, z)) *
     (1 - smooth(2500, 3600, z - 0.25 * (x + 5000))) *
     (1 - smooth(8200, 9800, -x + 300 * Math.sin(z / 900)))
   )
 }
 
 // Undo tools/mountain/pack.py: low bytes, then high bytes, of zigzag
-// residuals against the left, upper and upper-left neighbours.
-export function decodeHeights(bytes, n, step) {
-  const size = n * n,
-    out = new Float32Array(size),
+// residuals against the left, upper and upper-left neighbours. The heights stay
+// whole numbers, in steps of NEAR_STEP or FAR_STEP metres from 512 m below the
+// sea, because a phone has no room for them twice as wide.
+export const NEAR_STEP = 0.08
+export const FAR_STEP = 0.4
+export function decodeHeights(bytes, n, rows = n) {
+  const size = n * rows,
+    out = new Uint16Array(size),
     row = new Int32Array(n),
     prev = new Int32Array(n)
-  for (let j = 0, k = 0; j < n; j++) {
+  for (let j = 0, k = 0; j < rows; j++) {
     for (let i = 0; i < n; i++, k++) {
       const z = bytes[k] | (bytes[k + size] << 8)
       const e = (z >>> 1) ^ -(z & 1)
       const guess = j ? (i ? row[i - 1] + prev[i] - prev[i - 1] : prev[0]) : i ? row[i - 1] : 0
       row[i] = guess + e
-      out[k] = row[i] * step - 512
+      out[k] = row[i]
     }
     prev.set(row)
   }
@@ -159,9 +184,9 @@ function hummock(x, z) {
   return mix(mix(a, b, u), mix(c, d, u), v)
 }
 // Catmull-Rom through the survey. The shader evaluates the same curve.
-function cubic(h, n, x, z) {
+function cubic(h, step, n, rows, x, z) {
   x = clamp(x, 1, n - 2.001)
-  z = clamp(z, 1, n - 2.001)
+  z = clamp(z, 1, rows - 2.001)
   const i = Math.floor(x),
     j = Math.floor(z),
     u = x - i,
@@ -176,33 +201,35 @@ function cubic(h, n, x, z) {
     q3 = v * v * (0.5 * v - 0.5)
   const r = (k) => h[k - 1] * w0 + h[k] * w1 + h[k + 1] * w2 + h[k + 2] * w3
   const k = j * n + i
-  return r(k - n) * q0 + r(k) * q1 + r(k + n) * q2 + r(k + 2 * n) * q3
+  return (r(k - n) * q0 + r(k) * q1 + r(k + n) * q2 + r(k + 2 * n) * q3) * step - 512
 }
 
 export async function openWorld(read, quality = 2) {
   const [near, far, hollows] = await Promise.all([
     ...[
-      ['near.bin', CELLS, 0.08],
-      ['far.bin', FAR_CELLS, 0.4],
-    ].map(async ([name, n, step]) => decodeHeights(await gunzip(await read(name)), n, step)),
+      ['near.bin', CELLS, ROWS],
+      ['far.bin', FAR_CELLS],
+    ].map(async ([name, n, rows]) => decodeHeights(await gunzip(await read(name)), n, rows)),
     Promise.all([read('ice.bin').then(gunzip), read('ice.json')]).then(([b, t]) => ({ bytes: b, table: JSON.parse(new TextDecoder().decode(t)) })),
   ])
   Object.assign(hollows, readHollows(hollows.bytes, hollows.table))
   const cell = SPAN / CELLS,
     farCell = (5 * SPAN) / FAR_CELLS
-  const inside = (x, z) => x > X0 && z > Z0 && x < X0 + SPAN && z < Z0 + SPAN
+  const inside = (x, z) => x > X0 && z > Z0 && x < X0 + SPAN && z < Z0 + DEEP
+  // How far it is to the edge of the detailed map.
+  const edge = (x, z) => Math.min(x - X0, X0 + SPAN - x, z - Z0, Z0 + DEEP - z)
   // The mountain as it lies there, with every hollow in the ice filled in.
   function top(x, z) {
-    const rim = SPAN / 2 - Math.max(Math.abs(x - X0 - SPAN / 2), Math.abs(z - Z0 - SPAN / 2))
-    if (rim >= 80) return cubic(near, CELLS, (x - X0) / cell - 0.5, (z - Z0) / cell - 0.5) + hummock(x, z)
-    const outer = cubic(far, FAR_CELLS, (x - X0 + 2 * SPAN) / farCell - 0.5, (z - Z0 + 2 * SPAN) / farCell - 0.5)
+    const rim = edge(x, z)
+    if (rim >= 80) return cubic(near, NEAR_STEP, CELLS, ROWS, (x - X0) / cell - 0.5, (z - Z0) / cell - 0.5) + hummock(x, z)
+    const outer = cubic(far, FAR_STEP, FAR_CELLS, FAR_CELLS, (x - X0 + 2 * SPAN) / farCell - 0.5, (z - Z0 + 2 * SPAN) / farCell - 0.5)
     if (rim <= 0) return outer
-    const inner = cubic(near, CELLS, (x - X0) / cell - 0.5, (z - Z0) / cell - 0.5) + hummock(x, z)
+    const inner = cubic(near, NEAR_STEP, CELLS, ROWS, (x - X0) / cell - 0.5, (z - Z0) / cell - 0.5) + hummock(x, z)
     return mix(outer, inner, smooth(0, 80, rim))
   }
   // The same without the hummocks: what a board and bent knees make of it.
   function base(x, z) {
-    return top(x, z) - (inside(x, z) ? hummock(x, z) * smooth(0, 80, SPAN / 2 - Math.max(Math.abs(x - X0 - SPAN / 2), Math.abs(z - Z0 - SPAN / 2))) : 0)
+    return top(x, z) - (inside(x, z) ? hummock(x, z) * smooth(0, 80, edge(x, z)) : 0)
   }
   // The ground under anybody who is at height y. Beneath the roof of a tunnel
   // that is the floor of the tunnel, above it the snow on top.

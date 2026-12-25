@@ -18,7 +18,7 @@ export function downhill(world, x, z, e = 30) {
 export function standing(world, blocked, level, x, z, far = 40) {
   const free = (px, pz) => {
     const h = world.height(px, pz)
-    if (h < 1 || steepness(world, px, pz) > 0.85 || level(px, pz, Infinity) > h - 0.5) return false
+    if (h < (world.water?.(px, pz) ?? 0) + 0.5 || h < 1 || steepness(world, px, pz) > 0.85 || level(px, pz, Infinity) > h - 0.5) return false
     for (const [u, v] of [[0, 0], [0.6, 0], [-0.6, 0], [0, 0.6], [0, -0.6]]) for (const up of [0.5, 1.1, 1.8]) if (blocked(px + u, h + up, pz + v)) return false
     return true
   }
@@ -40,5 +40,5 @@ export function describe(world, x, z) {
     near = starts.filter((q) => !q.air).reduce((a, b) => (hypot(a.x - x, a.z - z) < hypot(b.x - x, b.z - z) ? a : b)),
     far = hypot(near.x - x, near.z - z),
     fmt = (v) => Math.round(v).toLocaleString('en-US')
-  return (h < 0.5 ? 'Water' : fmt(h) + ' m' + (s > 1.1 ? ' · cliff' : s > 0.55 ? ' · steep' : '')) + ' · ' + (far > 950 ? (far / 1000).toFixed(1) + ' km' : fmt(far) + ' m') + ' from ' + near.name
+  return (h < (world.water?.(x, z) ?? 0) + 0.3 || h < 0.5 ? 'Water' : fmt(h) + ' m' + (s > 1.1 ? ' · cliff' : s > 0.55 ? ' · steep' : '')) + ' · ' + (far > 950 ? (far / 1000).toFixed(1) + ' km' : fmt(far) + ' m') + ' from ' + near.name
 }

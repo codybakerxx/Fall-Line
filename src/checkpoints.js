@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { clamp, fields, smooth, starts } from './world.js'
+import { clamp, fields, highland, smooth, starts } from './world.js'
 import { rings } from './target.js'
 import { holes } from './holes.js'
 
@@ -72,6 +72,22 @@ export const courses = [
     goal: 2,
     gates: [[-3940, 800, 92, -0.3, 22, 'Between the horns'], 87, [-4045, -560, 62, 0.05, 18, 'Past the comb'], 90, [-3945, -1640, 72, 0, 20, 'The narrow lane'], 91, 92, 93],
   },
+  {
+    name: 'Monarch line',
+    par: 120,
+    note: 'From the top of the Rockies to the meadow: three lakes and five holes in the rock',
+    start: starts.findIndex((s) => s.name === 'Monarch Peak'),
+    goal: 3,
+    gates: [[-60, 2800, 210, 2.75, 22, 'Sapphire Lake'], 125, 126, [-60, 4330, 132, 3.1, 20, 'Spruce Lake'], 127, 128, 129, [70, 6450, 108, 3.1, 18, 'Over the aspens'], [-20, 6860, 146, 2.6, 18, 'Mirror Lake']],
+  },
+  {
+    name: 'Knife Edge',
+    par: 115,
+    note: 'Off the east ridge, under the rainbow and high along the east side',
+    start: starts.findIndex((s) => s.name === 'Knife Edge'),
+    goal: 3,
+    gates: [[790, 3640, 200, 4.2, 20, 'Columbine Basin'], 134, [290, 4270, 226, 3.45, 20, 'The hanging valley'], [215, 4880, 150, 3.05, 20, 'Over the gorge'], [235, 5500, 210, 3.1, 18, 'The aspen side'], [290, 6200, 190, 3.05, 18, 'Below Osprey ledge'], [300, 6800, 278, 3.3, 18, 'Over the lake']],
+  },
 ]
 // Where a gate hangs and how wide it may be: as wide as the rock lets it.
 export function hang(pick, arches, solid, height, under = height) {
@@ -86,13 +102,13 @@ export function hang(pick, arches, solid, height, under = height) {
     x: o.x + Math.cos(o.yaw) * side,
     y: o.y + up * o.scale,
     z: o.z - Math.sin(o.yaw) * side,
-    // Downhill through the hole.
+    // Downhill through the hole: north, or south on the Fourteeners.
     nx: Math.sin(o.yaw),
     nz: Math.cos(o.yaw),
     name: o.label,
     rock: true,
   }
-  if (g.nz > 0) [g.nx, g.nz] = [-g.nx, -g.nz]
+  if (g.nz > 0 !== highland(o.x, o.z) > 0.5) [g.nx, g.nz] = [-g.nx, -g.nz]
   const free = (dx, dy) => {
     for (let d = 1; d < 30; d += 0.5) {
       const x = g.x - g.nz * dx * d,

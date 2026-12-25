@@ -1,8 +1,9 @@
 import * as T from 'three'
 import kinds from './trees.json' with { type: 'json' }
-import { SPAN, X0, Z0, gunzip, clamp } from './world.js'
+import { CELLS, DEEP, NEAR_STEP, ROWS, SPAN, X0, Z0, gunzip, clamp, highland } from './world.js'
 import { uniforms as air, glsl as airGLSL } from './air.js'
 import { surfaceGLSL } from './ground.js'
+import { MIRRORED } from './mirror.js'
 
 // 310,000 planted trees. Far ones are photographs taken from 64 directions
 // and blended by view angle; near ones are cards laid along every bough.
@@ -10,7 +11,7 @@ const STRIDE = 8
 const BLOCK = 640
 const NEAR_CELL = 40
 // Planted species to grown variants.
-const variants = [[0, 1, 1, 2], [3, 4, 3, 1], [5, 6], [8, 9], [10], [7]]
+const variants = [[0, 1, 1, 2], [3, 4, 3, 1], [5, 6], [8, 9], [10], [7], [11]]
 const hash = (n) => {
   n = Math.imul(n ^ (n >>> 15), 0x2c1b3c6d)
   n = Math.imul(n ^ (n >>> 12), 0x297a2d39)
@@ -33,15 +34,42 @@ export function readPlants(bytes) {
   return { n, x, z, s, kind: bytes.subarray(6 * n, 7 * n), light: bytes.subarray(7 * n, 8 * n) }
 }
 
+// How far the land drawn from a kilometre or two off, on a net of 40 m, runs
+// below the survey here. It cuts the point off every sharp crest, and a tree up
+// there would hang in the sky. The net can lie one way or another over the
+// land: the most it cuts off, and what it does on the average.
+const cut = [0, 0]
+function cutOff(near, x, z, y) {
+  const N = 8,
+    u = ((x - X0) / SPAN) * CELLS - 0.5,
+    v = ((z - Z0) / DEEP) * ROWS - 0.5
+  let low = Infinity,
+    all = 0
+  for (const p of [0, N / 2])
+    for (const q of [0, N / 2]) {
+      const i = clamp(Math.floor((u - p) / N) * N + p, 0, CELLS - 1 - N),
+        j = clamp(Math.floor((v - q) / N) * N + q, 0, ROWS - 1 - N),
+        a = (u - i) / N,
+        b = (v - j) / N,
+        k = j * CELLS + i
+      const h = (near[k] * (1 - a) + near[k + N] * a) * (1 - b) + (near[k + N * CELLS] * (1 - a) + near[k + N * CELLS + N] * a) * b
+      low = Math.min(low, h)
+      all += h / 4
+    }
+  cut[0] = Math.max(0, y - (low * NEAR_STEP - 512))
+  cut[1] = Math.max(0, y - (all * NEAR_STEP - 512))
+  return cut
+}
+
 // Shared by the flight probe and by physics. A tree is a trunk and a cone.
 export function plantForest(world, bytes, quality) {
   const p = readPlants(bytes),
     keep = [0.34, 0.62, 0.92, 1][quality]
   const blocks = SPAN / BLOCK,
-    lists = Array.from({ length: blocks * blocks }, () => [])
+    lists = Array.from({ length: (blocks * DEEP) / BLOCK }, () => [])
   for (let i = 0; i < p.n; i++) {
     if (hash(i * 7 + 3) > keep) continue
-    lists[Math.floor(p.z[i] / 6 / BLOCK) * blocks + Math.floor(p.x[i] / 6 / BLOCK)].push(i)
+    lists[Math.floor(p.z[i] / 4 / BLOCK) * blocks + Math.floor(p.x[i] / 6 / BLOCK)].push(i)
   }
   const count = lists.reduce((a, l) => a + l.length, 0),
     data = new Float32Array(count * STRIDE),
@@ -53,42 +81,50 @@ export function plantForest(world, bytes, quality) {
     list.sort((a, c) => hash(a) - hash(c))
     const start = k,
       box = new T.Box3()
-    for (let q = 0; q < list.length; q++, k++) {
+    for (let q = 0; q < list.length; q++) {
       const i = list[q],
         x = X0 + p.x[i] / 6,
-        z = Z0 + p.z[i] / 6,
+        z = Z0 + p.z[i] / 4,
         size = p.s[i] / 256,
         o = k * STRIDE
       const v = variants[p.kind[i]]
-      const y = world.height(x, z) - 0.012 * size - 0.1
+      // The willows of the high creeks have no trunk to show: thickets, round and low.
+      const low = p.kind[i] === 3 && size < 4.5 && highland(x, z) > 0.5 ? 0.3 * size : 0,
+        y = world.height(x, z) - 0.012 * size - 0.1 - low,
+        [most, over] = world.near ? cutOff(world.near, x, z, y) : cut
+      if (most > 7 && highland(x, z) > 0.5) continue
       data[o] = x
       data[o + 1] = y
       data[o + 2] = z
       data[o + 3] = size
       data[o + 4] = hash(i * 3 + 1) * 6.2831853
-      data[o + 5] = v[Math.floor(hash(i * 5 + 2) * v.length)]
+      // Its kind, and in steps of 16 how many half metres it sinks far away.
+      data[o + 5] = v[Math.floor(hash(i * 5 + 2) * v.length)] + 16 * Math.min(15, Math.round(over * 2))
       data[o + 6] = p.light[i] / 255
       data[o + 7] = hash(i * 11 + 5) + q / list.length > 0 ? Math.floor(hash(i * 11 + 5) * 255) + (q / list.length) * 0.999 : 0
       box.expandByPoint(new T.Vector3(x - 4, y, z - 4))
       box.expandByPoint(new T.Vector3(x + 4, y + size, z + 4))
+      k++
     }
-    ranges.push({ start, count: list.length, box })
+    if (k > start) ranges.push({ start, count: k - start, box })
   }
+  const planted = k
   // Compact lists of who stands in each 40 m square.
   const w = SPAN / NEAR_CELL,
-    first = new Uint32Array(w * w + 1),
+    rows = DEEP / NEAR_CELL,
+    first = new Uint32Array(w * rows + 1),
     who = new Uint32Array(count)
   const cell = (o) =>
     Math.floor((data[o + 2] - Z0) / NEAR_CELL) * w + Math.floor((data[o] - X0) / NEAR_CELL)
-  for (let i = 0; i < count; i++) first[cell(i * STRIDE) + 1]++
-  for (let i = 0; i < w * w; i++) first[i + 1] += first[i]
+  for (let i = 0; i < planted; i++) first[cell(i * STRIDE) + 1]++
+  for (let i = 0; i < w * rows; i++) first[i + 1] += first[i]
   const at = first.slice()
-  for (let i = 0; i < count; i++) who[at[cell(i * STRIDE)]++] = i
+  for (let i = 0; i < planted; i++) who[at[cell(i * STRIDE)]++] = i
   function around(x, z, radius, visit) {
     const a = clamp(Math.floor((x - radius - X0) / NEAR_CELL), 0, w - 1),
       b = clamp(Math.floor((x + radius - X0) / NEAR_CELL), 0, w - 1),
-      c = clamp(Math.floor((z - radius - Z0) / NEAR_CELL), 0, w - 1),
-      d = clamp(Math.floor((z + radius - Z0) / NEAR_CELL), 0, w - 1)
+      c = clamp(Math.floor((z - radius - Z0) / NEAR_CELL), 0, rows - 1),
+      d = clamp(Math.floor((z + radius - Z0) / NEAR_CELL), 0, rows - 1)
     for (let j = c; j <= d; j++)
       for (let i = a; i <= b; i++)
         for (let q = first[j * w + i]; q < first[j * w + i + 1]; q++) if (visit(who[q] * STRIDE) === true) return true
@@ -99,7 +135,7 @@ export function plantForest(world, bytes, quality) {
       const s = data[o + 3],
         t = (y - data[o + 1]) / s
       if (t < -0.02 || t > 0.97) return false
-      const k = kinds[data[o + 5]],
+      const k = kinds[data[o + 5] & 15],
         d2 = (x - data[o]) ** 2 + (z - data[o + 2]) ** 2
       // The outer third of a bough bends out of the way.
       const crown = t > k.base ? k.r * s * 0.6 * Math.pow(1 - t, 0.8) : 0
@@ -111,7 +147,7 @@ export function plantForest(world, bytes, quality) {
     const out = []
     around(x, z, radius + 5, (o) => {
       const s = data[o + 3],
-        k = kinds[data[o + 5]]
+        k = kinds[data[o + 5] & 15]
       if (y < data[o + 1] - 60 || y > data[o + 1] + s + 60) return
       const crown = k.r * s * 0.42
       out.push({ x: data[o], y: data[o + 1] + s * 0.25, z: data[o + 2], r: Math.max(0.16, k.trunk * s), hy: s * 0.25, shape: 'cylinder' })
@@ -119,7 +155,7 @@ export function plantForest(world, bytes, quality) {
     })
     return out
   }
-  return { data, count, ranges, around, collide, getColliders }
+  return { data, count: planted, ranges, around, collide, getColliders }
 }
 
 const look = /* glsl */ `
@@ -185,6 +221,8 @@ export async function addForest(scene, world, maps, shadows, read) {
   // --- photographs -------------------------------------------------------
   const buffer = new T.InstancedInterleavedBuffer(forest.data, STRIDE)
   const quad = new T.PlaneGeometry(2, 2)
+  // Aspens of one grove are slim and broad.
+  const broad = `float broad(float kind,float who){return kind>10.5?.80+.55*fract(floor(who)*.381):1.;}`
   const spin = `vec3 turn(vec3 v,float a){float c=cos(a),s=sin(a);return vec3(c*v.x+s*v.z,v.y,-s*v.x+c*v.z);}`
   const photo = new T.ShaderMaterial({
     uniforms,
@@ -193,8 +231,8 @@ export async function addForest(scene, world, maps, shadows, read) {
     defines: { BLEND: quality > 0 ? 1 : 0 },
     vertexShader: `
     attribute vec4 root,trait;uniform float nearLimit,share,reach;
-    varying vec3 P;varying vec3 weight;varying vec2 a,b,c;varying vec4 info;flat varying vec2 slot,ga,gb,gc;varying float fade;
-    ${spin}
+    varying vec3 P;varying vec3 weight;varying vec2 a,b,c;varying vec4 info;flat varying vec2 slot,ga,gb,gc;varying float fade;flat varying float aspen;
+    ${spin}${broad}
     // Undo the camera's position on the view hemisphere.
     vec3 aim(vec2 g){vec2 e=g/7.*2.-1.;vec3 d=vec3((e.x+e.y)*.5,0.,(e.x-e.y)*.5);d.y=1.-abs(d.x)-abs(d.z);return normalize(d);}
     vec2 onto(vec3 d,vec3 cam,vec3 v){
@@ -204,21 +242,22 @@ export async function addForest(scene, world, maps, shadows, read) {
     }
     void main(){
       float size=root.w,rank=fract(trait.w);
-      vec3 center=root.xyz+vec3(0.,size*.5,0.),view=cameraPosition-center;float L=length(view);
+      float kind=mod(trait.y,16.),sink=floor(trait.y/16.)*.5*smoothstep(260.,1900.,distance(cameraPosition,root.xyz));
+      vec3 center=root.xyz+vec3(0.,size*.5-sink,0.),view=cameraPosition-center;float L=length(view);
       float grow=1.-smoothstep(share-.08,share,rank);
       fade=smoothstep(nearLimit*.74,nearLimit*.88,distance(cameraPosition,root.xyz));
       grow*=1.-smoothstep(reach*.86,reach,L);
       if(fade<=0.||grow<=0.){gl_Position=vec4(2.,2.,2.,1.);return;}
       vec3 z=view/L,x=normalize(vec3(z.z,0.,-z.x)+vec3(1e-5,0.,0.)),y=cross(z,x);
       vec3 q=(x*position.x*.30+y*position.y*.56);
-      P=center+q*size*grow;
+      P=center+(q+x*position.x*.30*(broad(kind,trait.w)-1.))*size*grow;aspen=step(10.5,kind);
       vec3 cam=turn(view,-trait.x)/size,v=turn(q,-trait.x);
       vec3 d=normalize(cam);d.y=max(d.y,.015);d/=abs(d.x)+abs(d.y)+abs(d.z);
       vec2 g=clamp((vec2(d.x+d.z,d.x-d.z)*.5+.5)*7.,0.,6.9999),f=fract(g),i=floor(g);
       vec2 g0,g1,g2;
       if(f.x+f.y<1.){g0=i;g1=i+vec2(1.,0.);g2=i+vec2(0.,1.);weight=vec3(1.-f.x-f.y,f.x,f.y);}
       else{g0=i+1.;g1=i+vec2(0.,1.);g2=i+vec2(1.,0.);weight=vec3(f.x+f.y-1.,1.-f.x,1.-f.y);}
-      vec2 k=vec2(mod(trait.y,4.),floor(trait.y*.25));
+      vec2 k=vec2(mod(kind,4.),floor(kind*.25));
       slot=k;
       a=onto(aim(g0),cam,v);b=onto(aim(g1),cam,v);c=onto(aim(g2),cam,v);
       info=vec4(trait.z,trait.w,trait.x,.5+position.y*.56);
@@ -226,7 +265,7 @@ export async function addForest(scene, world, maps, shadows, read) {
       gl_Position=projectionMatrix*viewMatrix*vec4(P,1.);
     }`,
     fragmentShader: `
-    varying vec3 P;varying vec3 weight;varying vec2 a,b,c;varying vec4 info;flat varying vec2 slot,ga,gb,gc;varying float fade;
+    varying vec3 P;varying vec3 weight;varying vec2 a,b,c;varying vec4 info;flat varying vec2 slot,ga,gb,gc;varying float fade;flat varying float aspen;
     uniform sampler2D treeColor,treeAlpha,treeNormal;
     ${airGLSL}${look}${spin}
     // Cells are packed eight across, first row on top. Gradients come from
@@ -273,6 +312,8 @@ export async function addForest(scene, world, maps, shadows, read) {
         vec3 col=SEE(treeColor,M).rgb,h0=SEE(treeNormal,M).rgb,n=unfold(h0.xy);float ao=h0.z;
       #endif
       n=normalize(turn(n,info.z));
+      // A grove shades its own trunks. From afar they are grey, not white sticks.
+      if(aspen>.5){float bark=smoothstep(.34,.16,(max(col.r,col.g)-col.b)/max(col.g,.01));col*=1.-bark*(.30+.36*smoothstep(150.,900.,distance(P,cameraPosition)))*smoothstep(.62,.30,info.w);}
       vec3 site=siteLight(P.xz);
       float deep=mix(1.,.56+.44*smoothstep(-.35,.75,info.w),site.z*.8);
       gl_FragColor=vec4(foliage(col,n,P,info.x,ao*deep,1.,fract(floor(info.y)/255.),.8),al);
@@ -292,6 +333,7 @@ export async function addForest(scene, world, maps, shadows, read) {
     const mesh = new T.Mesh(g, photo)
     mesh.renderOrder = 3
     mesh.matrixAutoUpdate = false
+    mesh.layers.enable(MIRRORED)
     mesh.onBeforeRender = () => {}
     scene.add(mesh)
     return { mesh, g, box, count }
@@ -300,10 +342,10 @@ export async function addForest(scene, world, maps, shadows, read) {
   const boughVertex = `
     attribute vec4 root,trait;attribute vec4 shape;attribute vec2 leaf;attribute vec4 facing;
     varying vec3 P,N;varying vec2 st;varying vec4 info;varying float open;uniform float airTime,nearLimit;
-    ${spin}
+    ${spin}${broad}
     void main(){
       float size=root.w;vec3 v=shape.xyz*1.2;
-      vec3 w=turn(v*size,trait.x);
+      vec3 w=turn(v*size,trait.x);w.xz*=broad(mod(trait.y,16.),trait.w);
       float gust=sin(airTime*1.3+root.x*.05+root.z*.07)*.6+sin(airTime*2.9+root.x*.31)*.4;
       float flex=shape.w;
       w.xz+=vec2(.8,.6)*(gust*.012*size*v.y*v.y+flex*size*.10*sin(airTime*2.3+trait.x*9.+v.y*31.+v.x*40.)*.16);
@@ -322,7 +364,7 @@ export async function addForest(scene, world, maps, shadows, read) {
           : `
       // A bough right in front of the lens gives way.
       float d=distance(cameraPosition,P),fade=(1.-smoothstep(nearLimit*.88,nearLimit,d))*smoothstep(.9,3.6,d);
-      vec2 e=fwidth(st)*vec2(4096.,2816.);float mip=max(0.,log2(max(e.x,e.y)));al*=1.+.22*min(mip,5.);
+      vec2 e=fwidth(st)*vec2(4096.,3072.);float mip=max(0.,log2(max(e.x,e.y)));al*=1.+.22*min(mip,5.);
       #ifdef ALPHA_TO_COVERAGE
         float edge=max(fwidth(al),.05);al=clamp((al-.40)/edge+.5,0.,1.);if(al<=.02)discard;
       #else
@@ -385,6 +427,13 @@ export async function addForest(scene, world, maps, shadows, read) {
     sphere = new T.Sphere()
   return {
     ...forest,
+    // In a lake all trees are photographs, and only those that count.
+    mirrored(on, eye) {
+      const far = on ? [1700, 2300, 3000, 3600][quality] : reach
+      uniforms.nearLimit.value = on ? 0.01 : near
+      uniforms.reach.value = far
+      for (const b of blocks) b.mesh.visible = b.box.distanceToPoint(eye) < far
+    },
     update(camera) {
       const eye = camera.position
       m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
@@ -399,7 +448,7 @@ export async function addForest(scene, world, maps, shadows, read) {
         sphere.radius = size * 0.6
         // Trees just out of frame can still throw a shadow into it.
         if (dist > (shade ? 70 : 10) && !frustum.intersectsSphere(sphere)) return
-        const row = batches[d[o + 5]]
+        const row = batches[d[o + 5] & 15]
         // Never leave one out: its photograph is hidden here as well.
         let k = row[0] && dist < detail * (0.6 + size * 0.02) ? 0 : dist < shade ? 1 : 2
         while (row[k] && row[k].n >= row[k].cap) k++
