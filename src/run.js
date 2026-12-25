@@ -158,9 +158,14 @@ export class Run {
   sea(x, z) {
     return this.world.water?.(x, z) ?? 0
   }
+  // Water he cannot stand in. Up to his knees he wades.
+  deep(x, z) {
+    const sea = this.sea(x, z)
+    return this.ground(x, z, this.y) < sea - 0.6 ? sea : -Infinity
+  }
   // What he would stand on there, if his boots are no higher than `feet`.
   under(x, z, feet) {
-    return Math.max(this.floor(x, z, feet), this.deck(x, z, feet))
+    return Math.max(this.deep(x, z), this.ground(x, z, feet), this.deck(x, z, feet))
   }
   // Walking, or in the middle of a jump or a roll.
   get onFoot() {
@@ -785,6 +790,12 @@ export class Run {
       left = s ? TURN * (1 - smooth(0, 1, s.age / s.time)) : 0
     this.y = ground + 0.96
     this.leap = null
+    if (ground <= this.deep(this.x, this.z)) {
+      // Off the landing stage and in with a splash.
+      this.f = Object.assign(launch(this.speed), { vy: -sink, yaw: this.yaw, time: 1, flight: 0, spread: 0 })
+      this.curl = this.spring = this.lift = this.nudge = 0
+      return this.crash('Water landing')
+    }
     if (left > 1.05 || sink > 14.5) {
       // Not all the way round. That is going to sting.
       this.f = Object.assign(launch(this.speed), { vy: -sink, pitch: s?.axis === 'loop' ? -s.dir * left : 0, curl: 0 })
@@ -846,7 +857,7 @@ export class Run {
         built = this.deck(x, z, h + 0.01) >= h - 1e-6 || this.deck(this.x, this.z, this.y - 0.95) >= this.y - 0.961
       // Ground may slope, a floor may be a step up or down.
       const reach = built ? 0.43 : 0.0005 + d * 1.1
-      if (y - this.y > reach || h <= this.sea(x, z) || this.blocked(x, y, z)) continue
+      if (y - this.y > reach || h <= this.deep(x, z) || this.blocked(x, y, z)) continue
       if (this.y - y > reach) {
         if (!built || this.y - y > 4 || this.blocked(x, this.y, z)) continue
         // Off the end of a platform.
@@ -897,7 +908,7 @@ export class Run {
       const x = this.x + dx * this.speed * dt,
         z = this.z + dz * this.speed * dt,
         h = this.under(x, z, boots)
-      if (h <= this.sea(x, z) || this.blocked(x, h + 0.5, z)) this.speed = 0
+      if (h <= this.deep(x, z) || this.blocked(x, h + 0.5, z)) this.speed = 0
       else {
         this.x = x
         this.z = z
