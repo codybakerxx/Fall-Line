@@ -608,8 +608,9 @@ vec2 runSlope(vec2 p){vec2 g=vec2(runAt(p+vec2(2.,0.))-runAt(p-vec2(2.,0.)),runA
         float path=abs(fract(P.y/2.1+4.2*(texture2D(drift,P.xz/113.).r-.5)+.9*b)-.5)*2.;
         float tread=(1.-smoothstep(.10,.38,path))*hang*turf*(1.-smoothstep(120.,420.,dist))*smoothstep(.46,.64,texture2D(drift,P.xz/150.).a)*smoothstep(-.22,.12,texture2D(drift,P.xz/17.).g-.5);
         base=mix(base,base*vec3(1.12,.92,.74)*.74,tread*.42);n=normalize(n+vec3(s.x,0.,s.y)*tread*.3);
-        float edge=texture2D(cover,st+sunDir.xz*.0009).b-mask.b,back=texture2D(cover,st-sunDir.xz*.0009).b-mask.b;
-        float lip=snow*(1.-smoothstep(700.,2000.,dist));base*=1.-.34*lip*smoothstep(.04,.30,-back)-.22*(1.-snow)*smoothstep(.10,.4,edge)*(1.-smoothstep(700.,2000.,dist));
+        // Fresh snow is thick at its edge. What is left of it in July is thin.
+        vec2 off_=sunDir.xz*mix(.0009,.00028,high);float edge=texture2D(cover,st+off_).b-mask.b,back=texture2D(cover,st-off_).b-mask.b;
+        float lip=snow*(1.-smoothstep(700.,2000.,dist))*(1.-.55*high);base*=1.-.34*lip*smoothstep(.04,.30,-back)-.22*(1.-snow)*smoothstep(.10,.4,edge)*(1.-smoothstep(700.,2000.,dist));
       }
       if(here&&dist<900.){
         // Trails and the farm road keep a hard edge at any distance.
