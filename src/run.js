@@ -484,7 +484,8 @@ export class Run {
   }
   step(dt, { turn = 0, forward = 0, run = false, brake = false, stunt = false, analog = false, load = false } = {}) {
     if (this.mode === 'board') {
-      this.glide(dt, turn, forward, load, stunt)
+      // Half the stick is a third of the lean: small corrections stay small.
+      this.glide(dt, turn * (0.5 + 0.5 * Math.abs(turn)), forward, load, stunt)
     } else if (this.mode === 'chair') {
       this.push = 0
     } else if (this.mode === 'walk') {

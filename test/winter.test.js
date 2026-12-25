@@ -2,6 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { launch } from '../src/flight.js'
 import { Run } from '../src/run.js'
+import { chase } from '../src/view.js'
+import * as T from 'three'
 import { Course, courses, hang } from '../src/checkpoints.js'
 import { ICE } from '../src/hollows.js'
 import { planChair } from '../src/slopes.js'
@@ -106,6 +108,24 @@ test('every way through the ice can be flown, wherever the tunnels split', () =>
     }
 })
 
+test('under the ice the camera stays in the tunnel, wherever he looks', () => {
+  const camera = new T.PerspectiveCamera(),
+    pivot = new T.Vector3()
+  let looked = 0
+  for (const line of Object.values(places.tunnels))
+    for (const [x, z] of line) {
+      const y = inside(x, z) + 1.5
+      if (!world.within(x, y, z) || world.cramped(x, y, z)) continue
+      for (let k = 0; k < 24; k++) {
+        chase(camera, pivot.set(x, y, z), k * 0.7, -1.2 + (k % 6) * 0.45, 5 + (k % 3) * 3, (a, b) => world.surface(a, b, y), world.cramped)
+        const { x: a, y: b, z: c } = camera.position
+        assert.ok(!world.frozen(a, b, c), 'in the ice at ' + [a, b, c])
+        assert.ok(b < world.top(a, c) - 0.5 || !world.hollows.roofed(a, c), 'over the roof at ' + [a, b, c])
+        looked++
+      }
+    }
+  assert.ok(looked > 1000, looked + ' views')
+})
 test('he can walk in the tunnels, and a wall or a column stops him', () => {
   const r = new Run(world, blocked),
     hall = starts.find((s) => s.inside)

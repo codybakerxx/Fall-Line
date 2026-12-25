@@ -47,7 +47,11 @@ test('straight down he picks up speed until the air holds him, and powder is slo
   go(deep, b, 30)
   assert.ok(speed(a) * 3.6 > 55 && speed(a) * 3.6 < 95, speed(a) * 3.6 + ' km/h')
   assert.ok(speed(b) < speed(a) - 2)
-  assert.ok(b.b.sink > 0.1 && a.b.sink === 0, 'powder has to swallow the board')
+  // The deck stays in sight: on top of the snow at speed, hardly in it when he stands.
+  assert.ok(b.b.sink < 0.01 && a.b.sink === 0)
+  const c = rider(deep, { yaw: Math.PI / 2 })
+  go(deep, c, 6, { y: -1 })
+  assert.ok(c.b.sink > 0.02 && c.b.sink < 0.07, 'he stands ' + c.b.sink + ' deep')
 })
 
 test('leaning carves him round, and braking brings him to a stand that holds', () => {
@@ -63,6 +67,39 @@ test('leaning carves him round, and braking brings him to a stand that holds', (
   const { x, z } = o
   go(r, o, 5)
   assert.ok(Math.hypot(o.x - x, o.z - z) < 0.3, 'he slides away while standing')
+})
+
+test('a turn ends when he lets go of the stick, at any speed and on any snow', () => {
+  for (const soft of [0, 1])
+    for (const v of [6, 11, 18])
+      for (const x of [-1, -0.4, 0.4, 1]) {
+        const r = roof(soft),
+          o = rider(r, { v }),
+          way = () => Math.atan2(o.b.vx, -o.b.vz)
+        go(r, o, 0.9, { x }, () => {
+          assert.ok(Math.abs(o.b.slip) < 0.36, 'the board runs ahead of him by ' + o.b.slip)
+        })
+        const turned = way()
+        assert.ok(turned * x > 0.1 * Math.abs(x), 'he does not answer')
+        let more = 0
+        go(r, o, 1, {}, () => void (more = Math.max(more, (way() - turned) * Math.sign(x))))
+        assert.ok(more < 0.26, `${x} at ${v} m/s: ${more} more after letting go`)
+      }
+})
+
+test('a stick held over a bump is no trick, one pushed in the air is', () => {
+  const j = tables[1]
+  for (const held of [{ x: 0.9 }, { y: 1 }, { x: -0.8, y: 0.9 }]) {
+    const a = launch(j, false, () => held)
+    assert.equal(a.said.at(-1) === 'land' || a.said.includes('land'), true, a.said.join())
+    assert.deepEqual(a.best.parts, ['Straight air'], JSON.stringify(held))
+  }
+  // Wound up and let go, the lean carries on as a spin.
+  const r = roof(0),
+    o = rider(r, { v: 9 })
+  let most = 0
+  go(r, o, 0.9, (_, t) => ({ jump: t < 0.5, x: 1 }), () => void (most = Math.max(most, Math.abs(o.b.spin))))
+  assert.ok(most > 1.2, 'wound up for nothing: ' + most)
 })
 
 test('the longer his knees are wound up the higher he goes, and he comes down on his feet', () => {
@@ -107,12 +144,12 @@ test('every table throws him over its deck, and a pop makes more of it', () => {
 
 test('he can spin, somersault and grab, and is told what it was', () => {
   const L = tables[2]
-  const spin = launch(L, true, (q) => (Math.abs(q.b.spin) < 5.6 ? { x: 1, grab: true } : {}))
+  const spin = launch(L, true, (q) => (q.b.air < 0.05 ? {} : Math.abs(q.b.spin) < 5.6 ? { x: 1, grab: true } : {}))
   assert.match(spin.best.parts.join(), /Backside 360|Backside 540/)
-  const flip = launch(L, true, (q) => (q.b.flip < 5.2 ? { y: -1 } : {}))
+  const flip = launch(L, true, (q) => (q.b.air > 0.05 && q.b.flip < 5.2 ? { y: -1 } : {}))
   assert.match(flip.best.parts.join(), /Backflip/)
   // Still upside down when the snow comes: that hurts.
-  const bad = launch(tables[1], false, () => ({ y: -0.62 }))
+  const bad = launch(tables[1], false, (q) => (q.b.air < 0.05 ? {} : { y: -0.5 }))
   assert.ok(bad.said.at(-1) !== 'land', bad.said.join())
 })
 

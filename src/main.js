@@ -1,4 +1,5 @@
 import './style.css'
+import { keepScale } from './scale.js'
 import { Orbit, Pad, chase, canopyFocus } from './view.js'
 import { optics } from './finish.js'
 import { cascades, shade } from './cascades.js'
@@ -107,6 +108,16 @@ const blocked = (x, y, z) => sights.some((s) => s.collide?.(x, y, z))
 const rockContact = (x, y, z) => sights.some((s) => s.solid?.(x, y, z))
 // On foot the camera also stays out of houses, porches and lift stations.
 const walls = (x, y, z) => rockContact(x, y, z) || !!resort?.collide(x, y, z, true)
+// Down in the ice the camera stays in the same hollow as whoever it looks at.
+// `burrow` is set from him before every picture: 0 in the open, and under the
+// ice how far the corners of the picture stay off it. Right beside a wall that
+// is no more than he has himself.
+let burrow = 0
+const digIn = ({ x, y, z }) => {
+  burrow = world.within(x, y, z) ? ([0.45, 0.3, 0.18, 0.08].find((r) => !world.cramped(x, y, z, r)) ?? 0.03) : 0
+}
+const contact = (x, y, z) => rockContact(x, y, z) || (burrow > 0 && world.cramped(x, y, z, burrow))
+const enclosed = (x, y, z) => walls(x, y, z) || (burrow > 0 && world.cramped(x, y, z, burrow))
 let boom = 0,
   // In somebody's house: 0 outside, 1 when he is well in.
   indoors = 0,
@@ -137,6 +148,8 @@ let impact = null,
   // camera stops the clock: then they wait for the button.
   settled = 0
 const impactEye = new T.Vector3()
+// Under the ice: turned and tilted this much to find room for the camera.
+let roomy = [0, 1]
 const startEye = new T.Vector3()
 let mist
 let stuntTouch = null,
@@ -569,12 +582,12 @@ function replayButton() {
 }
 const tricks = (button, canopy) => [
   ['Hold ' + button + ' + ← →', 'Barrel rolls'],
-  [button + ' + ↑ ↓', 'Front flips, backflips'],
+  [button + (canopy ? ' + ↑ ↓' : ' + ↑, or ↙ ↘'), 'Front flips, backflips'],
   ...(canopy
     ? [[button + ' + a corner', 'Corkscrew']]
     : [
         [button + ' + ↖ ↗', 'Tornado dive'],
-        [button + ' + ↙ ↘', 'Onto your back'],
+        [button + ' + ↓', 'Upside down, and back'],
       ]),
 ]
 // On the board the stick is his body. What he does with it has names, and no
@@ -982,6 +995,7 @@ function pollPad(dt) {
   }
 }
 function controls() {
+  keepScale()
   stage.classList.toggle('touchDevice', touch)
   stage.classList.toggle('compact', canvas.clientWidth < 530)
   $('enter').onclick = $('skip').onclick = () => place()
@@ -1068,15 +1082,18 @@ function controls() {
   })
   window.addEventListener('contextmenu', (e) => e.preventDefault())
   const pad = $('stick')
+  // Nothing right at the middle, and no jump where it begins.
+  const rest = (v, quiet) => (Math.abs(v) < quiet ? 0 : (Math.sign(v) * (Math.abs(v) - quiet)) / (1 - quiet))
   function move(e) {
     const box = pad.getBoundingClientRect()
-    const x = (e.clientX - box.left - box.width / 2) / (0.34 * box.width),
-      y = (e.clientY - box.top - box.height / 2) / (0.34 * box.height)
+    // The thumb has almost the whole pad to travel, and the knob goes with it.
+    const x = (e.clientX - box.left - box.width / 2) / (0.43 * box.width),
+      y = (e.clientY - box.top - box.height / 2) / (0.43 * box.height)
     const len = Math.max(1, Math.hypot(x, y))
-    sx = Math.abs(x / len) < 0.13 ? 0 : x / len
-    sy = Math.abs(y / len) < 0.11 ? 0 : -y / len
+    sx = rest(x / len, 0.08)
+    sy = -rest(y / len, 0.07)
     pad.firstElementChild.style.transform =
-      'translate(' + (x / len) * box.width * 0.28 + 'px,' + (y / len) * box.width * 0.28 + 'px)'
+      'translate(' + (x / len) * box.width * 0.34 + 'px,' + (y / len) * box.width * 0.34 + 'px)'
   }
   pad.onpointerdown = (e) => {
     stick = e.pointerId
@@ -1196,12 +1213,30 @@ function observeImpact(dt) {
   impactEye.set(-Math.sin(yaw) * Math.cos(high) * reach, Math.sin(high) * reach, Math.cos(yaw) * Math.cos(high) * reach)
   impactEye.lerpVectors(startEye, impactEye, u).add(point)
   // Keep the observer on the visible side of the cliff on glancing impacts.
-  for (let k = 1; k <= 7; k++) {
+  for (let k = 1; k <= 7 && !world.within(point.x, point.y, point.z); k++) {
     const t = k / 7
     const g = run.floor(mix(point.x, impactEye.x, t), mix(point.z, impactEye.z, t))
     impactEye.y = Math.max(impactEye.y, point.y + (g + 0.28 - point.y) / t)
   }
-  camera.position.copy(impactEye)
+  digIn(point)
+  if (burrow) {
+    // Under the ice there is no going up over anything. Look for the side with
+    // the most room, and stay there.
+    const [x, y, z] = [impactEye.x - point.x, impactEye.y - point.y, impactEye.z - point.z],
+      far = Math.hypot(x, y, z),
+      ground = (a, b) => run.floor(a, b, point.y),
+      from = (turn, up) => chase(camera, point, Math.atan2(-x, z) + turn, -Math.asin(clamp(y / far, -1, 1)) * up, far, ground, contact)
+    if (from(roomy[0], roomy[1]) < 2.6) {
+      let best = 0
+      for (const up of [1, 0.4, 1.6])
+        for (let k = 0; k < 13; k++) {
+          const turn = (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 0.5,
+            r = Math.min(from(turn, up), 4) - 0.05 * k
+          if (r > best) (best = r), (roomy = [turn, up])
+        }
+      from(...roomy)
+    }
+  } else camera.position.copy(impactEye)
   camera.fov = mix(camera.fov, 58 + 9 * Math.max(0, 1 - camera.aspect), 1 - Math.exp(-4 * dt))
   camera.updateProjectionMatrix()
   camera.lookAt(point)
@@ -1375,6 +1410,7 @@ function tick(dt) {
     for (const s of sights) s.move?.(elapsed)
     look.reset()
     settled = 2.6
+    roomy = [0, 1]
     impact = new Impact(pilot, run, sights.filter((s) => s.getColliders))
     tape.capture(impact, true)
     screen('play')
@@ -1663,11 +1699,11 @@ function hud(clearance) {
     stuntsAvailable && stuntHeld && !f.stunt
       ? open
         ? '← → Roll · ↑ ↓ Flip · Corners: corkscrew'
-        : '← → Roll · ↑ ↓ Flip · ↗ Tornado · ↘ On your back'
+        : '← → Roll · ↑ ↙ ↘ Flips · ↗ Tornado · ↓ Upside down'
       : stuntsAvailable && f.inverted
         ? touch
-          ? 'On your back · Stunt + ↘ to recover'
-          : 'On your back · ' + (gamepad ? 'Bumper + ↘' : 'Shift + S + D') + ' to recover'
+          ? 'Upside down · Stunt + ↓ to turn back'
+          : 'Upside down · ' + (gamepad ? 'Bumper + ↓' : 'Shift + S') + ' to turn back'
         : message
   const padHint = gamepad
     ? !air && run.ready
@@ -1858,6 +1894,10 @@ function follow(dt) {
     else eyeLevel = mix(eyeLevel, level, 1 - Math.exp(-dt * (run.mode === 'hop' ? 6 : 9)))
     behind = eyeLevel - run.y
   }
+  // Down a steep face the camera looks down it with him.
+  const { b } = run,
+    fallen = run.mode === 'board' ? Math.atan2(b.vy, Math.max(3, Math.hypot(b.vx, b.vz))) : 0
+  steep = b && b.time < 0.3 ? fallen : mix(steep, fallen, 1 - Math.exp(-dt * (b?.air ? 1.6 : 4)))
   hurry = mix(hurry, run.mode === 'air' || run.mode === 'ride' || run.mode === 'chair' ? 0 : run.mode === 'board' ? 0.8 * smooth(6, 22, run.speed) : smooth(4.2, 7.4, run.speed), 1 - Math.exp(-dt * 4))
   zoom = mix(zoom, run.mode === 'ride' || run.mode === 'chair' ? 0 : smooth(16, 104, run.speed), 1 - Math.exp(-3.1 * dt))
 }
@@ -1876,6 +1916,7 @@ function render(dt, clearance = aboveLedges(run.x, run.y, run.z)) {
     pitch = f?.pitch || 0
   const narrow = clamp(1.26 - camera.aspect, 0, 1)
   pos.set(run.x, run.y, run.z)
+  digIn(run)
   pilot.root.visible = !head || home
   pilot.root.position.set(
     pos.x + Math.sin(run.yaw) * run.nudge,
@@ -1928,9 +1969,6 @@ function render(dt, clearance = aboveLedges(run.x, run.y, run.z)) {
   const introSwing = home ? Math.sin(elapsed * 0.133) * 0.027 : 0
   // Step aside while he packs, or his back would hide it all.
   const aside = t && !t.wait ? 0.62 * smooth(0.5, 1, t.fall) * (1 - smooth(0.45, 1, t.stow)) : 0
-  // Down a steep face the camera looks down it with him.
-  const fallen = boarding ? Math.atan2(run.b.vy, Math.max(3, Math.hypot(run.b.vx, run.b.vz))) : 0
-  steep = dt > 0.5 ? fallen : mix(steep, fallen, 1 - Math.exp(-dt * (run.b?.air ? 1.6 : 4)))
   const yaw = run.rig + look.yaw + aside + introSwing - (home ? 0.18 * narrow : 0) - (sitting ? 0.62 : 0)
   const dy = home
     ? -0.378 - 0.078 * narrow + Math.sin(elapsed * 0.17) * 0.012
@@ -1964,9 +2002,9 @@ function render(dt, clearance = aboveLedges(run.x, run.y, run.z)) {
       // From outside the cabin when he rides, clear of its walls.
       const riding = run.mode === 'ride',
         afoot = run.mode !== 'air' && !riding,
-        room = chase(camera, target, yaw, dy, dist * (1 - 0.36 * indoors) * look.range + (riding ? 3.6 : 0), boarding ? snowline : floor, afoot ? walls : rockContact)
+        room = chase(camera, target, yaw, dy, dist * (1 - 0.36 * indoors) * look.range + (riding ? 3.6 : 0), boarding ? snowline : floor, afoot ? enclosed : contact)
       // Close in at once when something is in the way, ease out again after.
-      boom = dt && afoot ? Math.min(room, mix(boom, room, 1 - Math.exp(-dt * 5))) : room
+      boom = dt && (afoot || burrow) ? Math.min(room, mix(boom, room, 1 - Math.exp(-dt * 5))) : room
       if (boom < room) camera.position.lerp(target, 1 - boom / room)
       // With his back to a wall, look out of his eyes instead of at the weave
       // of his suit.
@@ -1984,7 +2022,8 @@ function render(dt, clearance = aboveLedges(run.x, run.y, run.z)) {
         pos.z + Math.cos(yaw) * l,
       )
       // Avoid putting the chase view inside a cliff on steep exits.
-      for (let k = 1; k <= 6; k++) {
+      if (burrow) chase(camera, pos, yaw, dy, dist, floor, contact)
+      for (let k = 1; k <= 6 && !burrow; k++) {
         const u = k / 6
         const ground = run.floor(mix(pos.x, camera.position.x, u), mix(pos.z, camera.position.z, u))
         camera.position.y = Math.max(camera.position.y, pos.y + (ground + 0.3 - pos.y) / u)
@@ -2017,7 +2056,7 @@ function drawWorld(point, time, speed = impact ? 0 : run.speed) {
   const eye = camera.position,
     hall = resort?.homes.inside(point.x, point.y, point.z),
     looking = resort?.homes.inside(eye.x, eye.y, eye.z),
-    near = clamp(Math.min(eye.distanceTo(point) * 0.22, (eye.y - floor(eye.x, eye.z, eye.y)) * 0.4, looking || hall ? 0.1 : 9), 0.1, 1.4)
+    near = clamp(Math.min(eye.distanceTo(point) * 0.22, (eye.y - floor(eye.x, eye.z, eye.y)) * 0.4, looking || hall || world.within(eye.x, eye.y, eye.z) ? 0.1 : 9), 0.1, 1.4)
   if (Math.abs(near - camera.near) > 0.02) {
     camera.near = near
     camera.updateProjectionMatrix()
@@ -2051,7 +2090,8 @@ function drawWorld(point, time, speed = impact ? 0 : run.speed) {
   lens.render(smooth(26, 104, speed))
 }
 function showReplay(dt) {
-  const frame = player.update(dt, camera, pilot, floor, rockContact, aboveLedges)
+  digIn(pilot.root.position)
+  const frame = player.update(dt, camera, pilot, floor, contact, aboveLedges)
   if (!frame) return
   mist.visible = !!tape.splash && frame.t >= tape.splash.t
   if (mist.visible) {
