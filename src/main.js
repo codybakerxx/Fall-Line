@@ -31,6 +31,7 @@ import { addSlopes } from './slopes.js'
 import { addResort } from './resort.js'
 import { createSplash } from './splash.js'
 import { addStream, waterside } from './stream.js'
+import { addRivers } from './river.js'
 import { addTurf } from './turf.js'
 import { createPilot } from './pilot.js'
 import { rings } from './target.js'
@@ -2616,7 +2617,7 @@ async function start() {
   const red = [resort.places.river, ...resort.places.creeks]
   brooks.push(addStream(scene, world, red, [0.02, 0.105, 0.1]))
   brooks.push(addStream(scene, world, resort.places.melt, [0.03, 0.13, 0.17]))
-  brooks.push(addStream(scene, world, resort.places.high.creeks, [0.022, 0.05, 0.042], true))
+  brooks.push(addRivers(scene, world, resort.places.high.creeks))
   const lakes = lakesOf(resort.places)
   mirror = addMirror(renderer, scene, tier, (camera, on) => {
     ground.update(camera)

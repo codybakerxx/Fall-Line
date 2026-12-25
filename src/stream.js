@@ -192,9 +192,13 @@ export function addStream(scene, world, courses, tint = [0.012, 0.044, 0.042], b
   plan.update = (camera) => {
     for (const m of parts) m.visible = m.geometry.boundingSphere.distanceToPoint(camera.position) < reach
   }
-  // Spray drifting off the foot of each fall.
+  addSpray(scene, plan.falls)
+  return plan
+}
+// Spray drifting off the foot of each fall.
+export function addSpray(scene, falls) {
   const puffs = []
-  for (const f of plan.falls)
+  for (const f of falls)
     for (let i = 0; i < 20; i++) puffs.push(f.foot[0], f.foot[1], f.foot[2], Math.min(30, 5 + (f.top - f.to) * 0.24), i / 20, i * 2.4, f.half * 2, 0.1 + 0.32 * Math.min(1, (f.top - f.to) / 110) * Math.min(1, f.half / 3))
   if (puffs.length) {
     const q = new T.InstancedBufferGeometry(),
@@ -228,7 +232,6 @@ export function addStream(scene, world, courses, tint = [0.012, 0.044, 0.042], b
     spray.renderOrder = 7
     scene.add(spray)
   }
-  return plan
 }
 // How loud the water is at a point: the roar of falls and the rush of the
 // streams, 0 to 1 each. Looked up by 80 m squares.
@@ -243,9 +246,9 @@ export function waterside(plans) {
           squares.get(k).push(item)
         }
     }
-  for (const { p, skin, falls } of plans) {
-    // Midstream, every third row: seven points lie across.
-    for (let i = 3; i < p.length / 3; i += 21) put(p[i * 3], p[i * 3 + 2], 45, [p[i * 3], p[i * 3 + 1], p[i * 3 + 1], p[i * 3 + 2], 0.35 + 0.12 * Math.min(5, skin[i * 4 + 3]), 11, 1])
+  for (const { p, skin, falls, row = 7 } of plans) {
+    // Midstream, every third row.
+    for (let i = (row - 1) / 2; i < p.length / 3; i += 3 * row) put(p[i * 3], p[i * 3 + 2], 45, [p[i * 3], p[i * 3 + 1], p[i * 3 + 1], p[i * 3 + 2], 0.35 + 0.12 * Math.min(5, skin[i * 4 + 3]), 11, 1])
     for (const f of falls) put(f.x, f.z, 160, [f.x, f.to, f.top, f.z, Math.min(1, (0.35 + (f.top - f.to) / 110) * (0.6 + f.half / 9)), 46, 0])
   }
   return (x, y, z) => {

@@ -236,6 +236,9 @@ export async function addCrags(scene, world, maps, shadows, read) {
     varying vec3 S;varying float proud,seen;
     #endif
     ${airGLSL}${surfaceGLSL}${iceGLSL}${shadows.glsl}
+    #ifndef FACET
+    #define FACET .8
+    #endif
     void main(){
       #ifdef WALL
       if(seen<-.05)discard;
@@ -247,6 +250,11 @@ export async function addCrags(scene, world, maps, shadows, read) {
       // brighten when the finest copy takes over.
       vec3 to=(cameraPosition-P)/dist;float in_=dot(n,to);if(in_<.12)n=normalize(n+(.12-in_)*1.5*to);
       #endif
+      #if !defined(ICY)&&!defined(WALL)
+      // Rock breaks in planes. Its faces are flat up to the edge, not rounded off.
+      vec3 plane=cross(dFdx(P),dFdy(P));plane*=sign(dot(plane,to))/max(length(plane),1e-9);
+      n=normalize(mix(n,plane,FACET*(1.-smoothstep(240.,700.,dist))));
+      #endif
       vec3 flatN=n;
       #ifdef ICY
       vec3 w=pow(abs(n),vec3(4.));w/=w.x+w.y+w.z;float dimple;vec3 m=n;wrapStone(7.,P/vec3(11.,8.,11.),w,m,.8,dimple);
@@ -257,9 +265,12 @@ export async function addCrags(scene, world, maps, shadows, read) {
       if(face>0.)grain=cliffStone(P,wall,n,dist,cavity);
       if(face<1.){vec3 m=flatN;float q;vec3 e=stone(P,m,dist,q);grain=mix(e,grain,face);n=normalize(mix(m,n,face));cavity=mix(q,cavity,face);}
       #else
-      vec3 grain=stone(P,n,dist,cavity),base=strata(P,n);
+      vec3 grain=brokenStone(P,n,dist,cavity),base=strata(P,flatN);
       #endif
-      float alp=highAt(P.xz);grain=mix(grain,vec3(1.),alp>.01?alp*mix(.26,.52,rocksAt(P.xz).y):0.);
+      float alp=highAt(P.xz);
+      #ifdef WALL
+      grain=mix(grain,vec3(1.),alp>.01?alp*mix(.26,.52,rocksAt(P.xz).y):0.);
+      #endif
       vec3 albedo=base*grain;
       // Turf and moss settle where soil can lie.
       vec2 st=nearAt(P.xz);vec3 soil=textureLod(ground,st,2.5).rgb;
