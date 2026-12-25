@@ -17,6 +17,8 @@ There are no trick buttons. The stick is his body, the jump button is his knees,
 | Open the wings with 14 m of air below | X | RT | Wings |
 
 - Lean while you hold the jump and he leaves the ground already spinning.
+- A turn ends when you let go of the stick. Half a push is half a turn.
+- Only what you push after leaving the snow makes a trick. A stick still held from the last carve does not.
 - Letting go up to a sixth of a second after the lip still counts.
 - With the stick in the middle he looks for the landing by himself. The board has to come down roughly along the way he goes, and the right way up.
 - Snow that nobody has groomed swallows the board, slows it and forgives a hard landing.

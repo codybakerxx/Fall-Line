@@ -35,14 +35,41 @@ async function crashed(g) {
 // Each scene starts from a fresh launch, so any of them can run alone.
 const scenes = {
   async menus(g) {
+    const settle = () => g.page.waitForTimeout(700)
+    await settle()
     await g.shot('title')
-    await g.click('#choose')
-    await g.shot('launch sites')
-    await g.click('#back')
+    for (const [mode, label] of [['free', 'free play'], ['rings', 'checkpoints'], ['clock', 'time trial'], ['board', 'snowboard'], ['target', 'target landing'], ['foot', 'on foot']]) {
+      await g.click('[data-mode=' + mode + ']')
+      await settle()
+      // Every tile has its picture.
+      assert.deepEqual(
+        await g.page.evaluate(() => [...document.querySelectorAll('#levels img')].filter((i) => i.complete && !i.naturalWidth).map((i) => i.src)),
+        [],
+      )
+      await g.still(label)
+      if (mode === 'free') {
+        await g.click('[data-area=red]')
+        await settle()
+        await g.still('red rim')
+        // Only the button starts anything, not the card around it.
+        await g.click('.level h3')
+        assert.equal((await g.state()).screen, 'select')
+      }
+      await g.click('#leave')
+      assert.equal((await g.state()).screen, 'home')
+    }
     await g.click('#settings')
     await g.shot('graphics')
     await g.click('#back')
-    assert.equal((await g.state()).screen, 'home')
+    await g.click('[data-mode=free]')
+    await g.click('[data-area=ice]')
+    await g.click('.level.main .hot')
+    await g.page.waitForTimeout(200)
+    const s = await g.state()
+    assert.deepEqual([s.screen, s.site], ['play', 'North Icefall'])
+    await g.pause()
+    await settle()
+    await g.still('pause')
   },
   async walk(g) {
     await g.launchpad()
@@ -165,14 +192,21 @@ const scenes = {
     // Still holding: over again, and into a backflip without letting go.
     s = await g.run(1.4)
     assert.equal(s.stunt, 'roll')
-    await g.release('KeyA')
     await g.hold('KeyS')
     await g.run(0.5)
     await g.shot('corkscrew into a backflip')
     s = await g.run(1.6)
     assert.equal(s.stunt, 'backflip')
     await g.shot('backflips')
+    await g.release('KeyA', 'KeyS')
+    s = await g.run(2)
+    assert.ok(!s.inverted && !s.stunt, 'Only straight down may leave him upside down')
+    await g.hold('KeyS')
+    await g.run(0.3)
     await g.release('ShiftLeft', 'KeyS')
+    s = await g.run(1.5)
+    assert.equal(s.inverted, true)
+    await g.shot('upside down')
   },
   // The automatic pilot flies the whole mountain, through seven arches, and
   // puts the canopy down by the rings.
@@ -201,9 +235,10 @@ const scenes = {
   },
   // The ridge line, ring by ring, with the automatic pilot.
   async checkpoints(g) {
-    await g.click('#race')
+    await g.click('[data-mode=rings]')
     await g.shot('choose a run')
-    await g.page.getByText('Ridge line').click()
+    await g.click('.level.main .hot')
+    await g.page.waitForTimeout(200)
     await g.hold('KeyW')
     await g.run(8, (s) => s.ready)
     await g.release('KeyW')
@@ -589,7 +624,7 @@ const scenes = {
     await g.shot('packing on the target')
     assert.equal((await g.run(12)).screen, 'result', 'A landing on the target ends the flight')
     await g.shot('points')
-    await g.page.getByText('Explore on foot').click()
+    await g.page.getByText('Walk around').click()
     assert.equal((await g.run(3, (s) => s.phase === 'walk')).phase, 'walk')
   },
   // Glide on without ever opening the canopy, then watch it back.
@@ -602,6 +637,7 @@ const scenes = {
     await g.run(60, (s) => s.clearance < 12)
     await g.shot('before impact')
     await crashed(g)
+    await g.still('results')
     await g.press('KeyV')
     const s = await g.state()
     assert.equal(s.screen, 'replay')

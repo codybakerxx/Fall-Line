@@ -396,6 +396,27 @@ function haul(phase) {
 // Arms and back for the time after a landing: steering up to the last step,
 // then hand over hand, then the bundle over the shoulder into the container.
 const arms = make()
+// Both arms up, two hops: he has hit the target.
+export function gleeful(pose, t, time) {
+  const g = t.glee ?? 0,
+    k = smooth(0.02, 0.16, g) * (1 - smooth(0.84, 1, g))
+  if (k <= 0) return pose
+  const pump = sin(time * 10)
+  pose.torso[0] = mix(pose.torso[0], 0.1, k)
+  pose.torso[1] = mix(pose.torso[1], 0.12 * sin(time * 5), k)
+  pose.head[0] = mix(pose.head[0], 0.24, k)
+  for (let i = 0; i < 2; i++) {
+    const s = i * 2 - 1
+    pose.upper[i][0] = mix(pose.upper[i][0], 2.62 + 0.2 * pump, k)
+    pose.upper[i][1] = mix(pose.upper[i][1], 0, k)
+    pose.upper[i][2] = mix(pose.upper[i][2], s * 0.42, k)
+    pose.fore[i][0] = mix(pose.fore[i][0], 0.42 - 0.3 * pump, k)
+    pose.fore[i][1] = mix(pose.fore[i][1], 0, k)
+    pose.fore[i][2] = mix(pose.fore[i][2], 0, k)
+    pose.hand[i][0] = mix(pose.hand[i][0], 0.1, k)
+  }
+  return pose
+}
 export function packing(pose, t, time) {
   const ready = smooth(0.45, 1, t.fall)
   if (ready <= 0) return pose

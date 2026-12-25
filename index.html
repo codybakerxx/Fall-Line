@@ -41,6 +41,9 @@
       <symbol id="pause" viewBox="0 0 24 24"><path stroke-width="3.8" d="M8 5v14M16 5v14" /></symbol>
       <symbol id="reset" viewBox="0 0 24 24"><path d="M4 11a8 8 0 1 1 2 7M4 5v6h6" /></symbol>
       <symbol id="lock" viewBox="0 0 24 24"><path d="M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3" /></symbol>
+      <symbol id="backIcon" viewBox="0 0 24 24"><path stroke-width="2.4" d="M15 4 7 12l8 8" /></symbol>
+      <symbol id="flag" viewBox="0 0 24 24"><path d="M5 22V3h13l-3 4.5L18 12H5" /></symbol>
+      <symbol id="house" viewBox="0 0 24 24"><path d="M3 11.5 12 4l9 7.5M5.5 9.5V20h13V9.5M10 20v-6h4v6" /></symbol>
       <symbol id="close" viewBox="0 0 24 24"><path d="M5 5l14 14M5 19 19 5" /></symbol>
       <symbol id="chute" viewBox="0 0 24 24">
         <!-- The Jump button is a brand icon, which has no stroke of its own. -->
@@ -70,29 +73,30 @@
         <button class="soft" id="recover" hidden>Reload on Low</button>
       </div>
       <section id="home" hidden>
-        <div class="hero">
-          <div class="region"><span class="flag"></span>Langeggen</div>
-          <h1>FALL<span>LINE</span></h1>
+        <header class="hero">
           <div class="sport">
             <svg class="brand"><use href="#wings" /></svg>Wingsuit BASE
           </div>
-          <div class="actions">
-            <button class="hot" id="enter">Start flight</button>
-            <button class="choose blur" id="choose">
-              <svg><use href="#mountain" /></svg><span id="current">Storegg</span
-              ><span class="chev"></span>
-            </button>
-            <button class="choose blur" id="race">
-              <svg><use href="#ring" /></svg><span>Checkpoint run</span>
-            </button>
-            <button class="choose blur" id="homeMap">
-              <svg><use href="#chartIcon" /></svg><span>Map</span>
-            </button>
-          </div>
+          <h1>FALL<span>LINE</span></h1>
+        </header>
+        <nav id="modes" aria-label="Ways to play"></nav>
+        <div class="quick">
+          <button class="hot" id="enter">
+            <svg><use href="#play" /></svg><span>Quick start<small id="current">Storegg</small></span>
+          </button>
+          <button class="choose blur" id="homeMap">
+            <svg><use href="#chartIcon" /></svg><span>Map</span>
+          </button>
         </div>
-        <div class="location">
-          <i></i><span id="viewpoint">Storegg</span><b></b><span id="elevation">2,400 m</span>
-        </div>
+      </section>
+      <section id="levels" hidden aria-label="Choose where to start">
+        <header>
+          <button id="leave" class="blur" aria-label="Back"><svg><use href="#backIcon" /></svg></button>
+          <div><small id="levelMode"></small><h2 id="levelTitle"></h2></div>
+          <button id="openMap" class="blur"><svg><use href="#chartIcon" /></svg>Map</button>
+        </header>
+        <div id="areas" role="tablist" aria-label="Sides of the mountain"></div>
+        <div id="shelf" class="scroll"></div>
       </section>
       <output id="counter" hidden></output>
       <div class="tools" hidden>
@@ -126,6 +130,7 @@
         </div>
         <div id="hint"></div>
         <div id="thread"><strong></strong><small></small></div>
+        <div id="award" hidden><strong></strong><span></span><small></small></div>
         <div id="course"><i></i><span>Landing field</span></div>
         <div id="beacon" hidden><i></i><strong></strong><small></small></div>
         <div id="tally" hidden><strong></strong><small></small></div>
@@ -147,6 +152,9 @@
       </section>
       <div id="after" hidden>
         <button id="results" class="blur">Results</button>
+        <button id="stand" class="blur" hidden>
+          <svg><use href="#boot"></use></svg>Get up
+        </button>
         <button id="skip" class="blur">
           <svg><use href="#reset"></use></svg>Try again
         </button>

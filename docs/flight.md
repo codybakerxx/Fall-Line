@@ -45,7 +45,7 @@ Deployment latches on the first request. Inflation blends over 1.8 s and opening
 
 He runs off the speed while the canopy falls in front of him, hauls it in hand over hand and packs it. `run.touch` holds those three stages (`fall`, `pull`, `stow`), and `src/gait.js` and `src/canopy.js` both pose from it. The first footfall on the rings in `src/target.js` sets the score, and the flight ends there.
 
-He runs that off whether or not he hit the target. On the target, `touch.wait` keeps him there once he has packed, and the points come up then.
+He runs that off whether or not he hit the target. On the target he first throws his arms up and hops (`glee`) while `src/cheer.js` lights the ring and throws paper. Then he packs, `touch.wait` keeps him there, and the points come up. **Walk around** in the results calls `run.explore()`. After a crash **Get up** calls `run.standUp()` at the nearest firm ground.
 
 ## Stunts
 
@@ -54,10 +54,12 @@ Hold Shift, either bumper or **Stunt** and push a direction. The turn carries on
 | Direction | Wingsuit | Open canopy |
 | --- | --- | --- |
 | Left or right | Barrel rolls | Canopy rolls |
-| Back | Backflips | Backflips |
+| Straight back | Half roll onto his back, and again to recover. Controls are reversed meanwhile | Backflips |
 | Forward | Front flips | Front flips |
 | Forward corners | Tornado: a fast spiral dive to that side | Corkscrew: roll and flip together |
-| Back corners | Half roll onto his back, and again to recover. Controls are reversed meanwhile | Corkscrew |
+| Back corners | Backflips | Corkscrew |
+
+Only straight back leaves him upside down. It takes one push per half roll, and however long another stunt is held, it ends the right way up.
 
 Turns run at 7 to 9 radians a second in the suit and 4 to 5.4 under canopy. Both angles are unwrapped, and cubic Hermite curves take over the turning speed he has. Rolling on edge and going head over heels cost lift and speed. Whole turns within 0.8 seconds of one another count as one chain, and the longest chain is kept with the other records. These canopy acrobatics are fictional. The [motion study](motion-study.md) explains the visual references. The canopy and pilot share an attitude and the wing deforms with inputs. There is no line-tension, collapse or entanglement simulation.
 

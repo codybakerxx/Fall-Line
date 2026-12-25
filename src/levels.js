@@ -1,0 +1,68 @@
+import { courses } from './checkpoints.js'
+import { fields, frostland, redland, starts } from './world.js'
+
+// What the menus offer: the ways to play, the three sides of the mountain, and
+// which places belong to which. Knows nothing about the page.
+export const areas = [
+  { id: 'fjord', name: 'Fjord side', note: 'Green slopes, forest and the fjord', main: 'Storegg' },
+  { id: 'red', name: 'Red Rim', note: 'Canyons, arches and waterfalls', main: 'Red Rim' },
+  { id: 'ice', name: 'North Icefall', note: 'Glacier, ice tunnels and the ski resort', main: 'North Icefall' },
+]
+export const modes = [
+  { id: 'free', name: 'Free play', note: 'Fly, walk or ride anywhere' },
+  { id: 'rings', name: 'Checkpoints', note: 'Hit every ring on the way down' },
+  { id: 'clock', name: 'Time trial', note: 'Race the clock to the target' },
+  { id: 'board', name: 'Snowboard', note: 'Runs, deep powder, terrain park' },
+  { id: 'target', name: 'Target landing', note: 'Put it down on the bullseye' },
+  { id: 'foot', name: 'Explore on foot', note: 'Villages, canyons, ice halls' },
+]
+export const modeOf = (id) => modes.find((m) => m.id === id) ?? modes[0]
+export const areaOf = ({ x, z }) => (redland(x, z) > 0.5 ? 'red' : frostland(x, z) > 0.5 ? 'ice' : 'fjord')
+export const kinds = {
+  cliff: { name: 'Jump from a cliff', tag: 'Wingsuit' },
+  sky: { name: 'Jump from a plane', tag: 'Sky drop' },
+  board: { name: 'On the snowboard', tag: 'Snowboard' },
+  foot: { name: 'On foot', tag: 'On foot' },
+}
+export const kindOf = (s) => (s.board ? 'board' : s.air ? 'sky' : s.foot ? 'foot' : 'cliff')
+export const slug = (name) => name.toLowerCase().replace(/[^a-z0-9]+/g, '-')
+
+// Straight over a landing target, for nothing but the landing.
+const over = fields.map((f, i) => ({
+  name: ['Over the village', 'Over the red beach', 'Over the snow field'][i],
+  route: 'Out of a plane, 900 m above the target',
+  x: f.x + [60, -40, 30][i],
+  z: f.z + 620,
+  yaw: 0,
+  air: 900,
+  goal: i,
+}))
+const named = (name) => starts.find((s) => s.name === name)
+const place = (start) => ({ name: start.name, note: start.route.replace(/^(On foot|Snowboard) · /, '').replace(/^./, (c) => c.toUpperCase()), kind: kindOf(start), start, picture: slug(start.name), area: areaOf(start) })
+const course = (def) => ({ name: def.name, note: def.note, kind: 'cliff', course: def, start: starts[def.start], picture: 'run-' + slug(def.name), area: areaOf(starts[def.start]) })
+
+// Everything a way to play has to offer, the main place of each side first.
+export function levels(mode) {
+  const all =
+    mode === 'rings' || mode === 'clock'
+      ? courses.map(course)
+      : mode === 'target'
+        ? [...over, ...['Last cliff', 'Last wall', 'Frost step'].map(named)].map(place)
+        : mode === 'board'
+          ? ['Resort summit', 'Terrain park', 'The Bowl', 'Ski village'].map(named).map(place)
+          : starts.filter((s) => mode !== 'foot' || kindOf(s) === 'foot').map(place)
+  const order = Object.keys(kinds),
+    main = areas.map((a) => a.main)
+  const sorted = mode === 'free' || mode === 'foot' ? all.sort((a, b) => main.includes(b.name) - main.includes(a.name) || order.indexOf(a.kind) - order.indexOf(b.kind)) : all
+  const seen = new Set()
+  // The first of every side is shown large.
+  return sorted.map((l) => ({ ...l, main: !seen.has(l.area) && !!seen.add(l.area) }))
+}
+
+// How good a time is. `par` is what the autopilot of the tests needs.
+export const medals = ['Gold', 'Silver', 'Bronze']
+export const goals = (par) => [0.85, 1, 1.25].map((k) => Math.round((par * k) / 5) * 5)
+export const medal = (par, time) => {
+  const i = goals(par).findIndex((t) => time <= t)
+  return i < 0 ? '' : medals[i]
+}

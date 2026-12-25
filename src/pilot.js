@@ -1,7 +1,7 @@
 import { makeCanopy } from './canopy.js'
 import * as T from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
-import { absorb, blank, blend, curled, flopped, onFoot, packing, springing } from './gait.js'
+import { absorb, blank, blend, curled, flopped, gleeful, onFoot, packing, springing } from './gait.js'
 import { riding, seated } from './stance.js'
 
 const { sin, cos, PI, max, min, abs } = Math
@@ -521,6 +521,7 @@ export async function createPilot(tier = 0) {
       // Arms stay on the brakes until there is nothing left to steer.
       for (const part of ['upper', 'fore', 'hand']) blend3(ground[part], pose[part], 1 - smoother((touch.fall - 0.25) / 0.5))
       packing(ground, touch, time)
+      gleeful(ground, touch, time)
       blend(pose, ground, settle)
     } else if (near > 0) {
       // Legs reach for the ground on the last metres.

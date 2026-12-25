@@ -9,12 +9,14 @@ import { holes } from './holes.js'
 export const courses = [
   {
     name: 'Ridge line',
+    par: 150,
     note: 'Seven holes in the rock and the gap by the barn, then the target',
     start: 0,
     gates: [0, 1, 3, 4, 5, 7, [-125, -3282, 17, 0.3, 12, 'By the barn'], 10],
   },
   {
     name: 'The gorge',
+    par: 125,
     note: 'Down the stream, under both bridges, out over the fall',
     start: 0,
     gates: [
@@ -29,6 +31,7 @@ export const courses = [
   },
   {
     name: 'The Narrows',
+    par: 130,
     note: 'Off Red Rim, down the main canyon, through six rocks to the beach',
     start: starts.findIndex((s) => s.name === 'Red Rim'),
     // Which landing field it ends on.
@@ -37,6 +40,7 @@ export const courses = [
   },
   {
     name: 'Blue Fork',
+    par: 125,
     note: 'Past the Needles, through five rocks and down to the beach',
     start: starts.findIndex((s) => s.name === 'The Needles'),
     goal: 1,
@@ -44,6 +48,7 @@ export const courses = [
   },
   {
     name: 'The blue tunnel',
+    par: 140,
     note: 'Through the ice cathedral and under the glacier from end to end',
     start: starts.findIndex((s) => s.name === 'North Icefall'),
     goal: 2,
@@ -61,6 +66,7 @@ export const courses = [
   },
   {
     name: 'Icefall',
+    par: 130,
     note: 'Down the top of the glacier: horns, ridges, two frozen waves, two cathedrals',
     start: starts.findIndex((s) => s.name === 'North Icefall'),
     goal: 2,
@@ -128,11 +134,15 @@ export function hang(pick, arches, solid, height, under = height) {
   return g
 }
 
+// Seconds added in a time trial.
+export const LATE = { ring: 5, target: 10 }
 // Keeps count. Knows nothing about drawing.
 export class Course {
-  constructor(def, gates) {
+  // `timed`: a race. Points do not matter then, the clock does.
+  constructor(def, gates, timed = false) {
     this.def = def
     this.gates = gates
+    this.timed = timed
     this.reset()
   }
   reset() {
@@ -189,6 +199,13 @@ export class Course {
   }
   total(landing) {
     return this.points + (landing?.points ?? 0) + (this.clean ? 200 : 0)
+  }
+  // Seconds, with what is added for every ring he left out and for missing the
+  // target. Nothing if he never came down in one piece.
+  clocked(landing) {
+    if (!landing) return null
+    const missed = this.gates.length - this.made
+    return { time: this.time + missed * LATE.ring + (landing.points ? 0 : LATE.target), missed, off: !landing.points, flown: this.time }
   }
   // What the marker points at.
   goal() {
