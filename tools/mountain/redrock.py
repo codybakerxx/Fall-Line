@@ -267,6 +267,8 @@ def clear():
         if n not in mid or max(redland(x, z), frostland(x, z)) < .5: continue
         dx, dz = t[:, 0] - x, t[:, 1] - z; near_ = np.hypot(dx, dz) < 300; u, v = dx * np.cos(yaw) - dz * np.sin(yaw) - mid[n][0] * sc * flip, dx * np.sin(yaw) + dz * np.cos(yaw); eye = y + mid[n][1] * sc
         gone |= near_ & (np.abs(u) < 13 + 6 * sc + .16 * t[:, 2]) & (v > -260) & (v < 110) & (top > np.where(v < 0, eye - v / 2.7, eye - v / 2.4) - 9)
+    # The last glide of the ridge line comes in low over the wood above the barn: nothing tall there.
+    a, b = np.array((-172., -3080.)), np.array((-122., -3290.)); k = np.clip(((t[:, :2] - a) @ (b - a)) / ((b - a) @ (b - a)), 0, 1); gone |= (np.hypot(*(t[:, :2] - a - k[:, None] * (b - a)).T) < 22) & (t[:, 2] > 15)
     print('felled', gone.sum()); rng = np.random.default_rng(79); t = pack(t[~gone], T + 'trees.bin', rng); np.save(T + 'trees.npy', t); S_ = np.array(SUN) / np.linalg.norm(SUN); flat = np.hypot(S_[0], S_[2]); np.save(T + 'treeshade.npy', np.exp(-1.5 * shade(t[:, :4], cell, S_[0] / flat, S_[2] / flat, S_[1] / flat)) * .85 + .15)
 if __name__ == '__main__':
     what = sys.argv[1] if len(sys.argv) > 1 else 'all'

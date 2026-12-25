@@ -824,13 +824,12 @@ function upAgain() {
   currentHelp = ''
   screen('play')
 }
-const snowy = () => frostland(run.x, run.z) > 0.5 && !run.start.inside && ice.shade(run.x, run.y, run.z) < 0.1
+// Somewhere to strap a board on: snow under the sky, not boards or a rug.
+const snowy = () =>
+  frostland(run.x, run.z) > 0.5 && !run.start.inside && ice.shade(run.x, run.y, run.z) < 0.1 && resort.level(run.x, run.z, run.y) < world.height(run.x, run.z) + 0.05
 function within() {
   if (run.mode === 'chair') return { label: 'Skip to the top', hint: '', act: () => curtain(() => {
-    const { lift, k } = run.perch
-    while (!run.carriedUp(elapsed) && elapsed < 1e7) elapsed += 0.25
-    void lift
-    void k
+    for (let i = 0; i < 4000 && !run.carriedUp(elapsed); i++) elapsed += 0.25
     leaveChair()
   }) }
   if (run.mode === 'board') {
@@ -1570,7 +1569,7 @@ function hud(clearance) {
       ? (touch ? 'Tap Wings' : 'X') + ' to fly'
       : elapsed - controlTime < 7
         ? touch
-          ? 'Stick leans, down brakes · Hold Jump, let go to pop'
+          ? 'Stick leans · Hold Jump, let go to pop'
           : 'A D lean · S brake · Hold Space, let go to pop'
         : ''
     : sitting
@@ -1625,6 +1624,7 @@ function hud(clearance) {
   hint.classList.toggle('clear', !stuntsAvailable && !use && !run.onFoot)
   $('stunt').hidden = !stuntsAvailable && !boarding
   setText($('stunt'), boarding ? 'Grab' : 'Stunt')
+  stage.classList.toggle('boarding', boarding)
   const gamepad = padState.connected
   const controlsHint =
     stuntsAvailable && stuntHeld && !f.stunt
@@ -1898,14 +1898,14 @@ function render(dt, clearance = aboveLedges(run.x, run.y, run.z)) {
   // Down a steep face the camera looks down it with him.
   const fallen = boarding ? Math.atan2(run.b.vy, Math.max(3, Math.hypot(run.b.vx, run.b.vz))) : 0
   steep = dt > 0.5 ? fallen : mix(steep, fallen, 1 - Math.exp(-dt * (run.b?.air ? 1.6 : 4)))
-  const yaw = run.rig + look.yaw + aside + introSwing - (home ? 0.18 * narrow : 0) - (sitting ? 0.5 : 0)
+  const yaw = run.rig + look.yaw + aside + introSwing - (home ? 0.18 * narrow : 0) - (sitting ? 0.62 : 0)
   const dy = home
     ? -0.378 - 0.078 * narrow + Math.sin(elapsed * 0.17) * 0.012
     : (head ? -0.16 : -0.39) +
       pitch * (head ? 0.91 : 0.71 + 0.18 * smooth(0.2, 1.15, -pitch)) -
       0.105 * fly +
       look.pitch +
-      (boarding ? 0.06 + 0.62 * steep + 0.5 * Math.min(0, steep + 0.5) : sitting ? 0.12 : 0)
+      (boarding ? 0.06 + 0.62 * steep + 0.5 * Math.min(0, steep + 0.5) : sitting ? 0.3 : 0)
   if (!home) pos.y = eyeLevel
   camera.fov = home ? 66 + 9 * narrow : (head ? 79 : tight ? 71 : 63) + zoom * 19 + 14 * narrow + 5 * hurry
   camera.updateProjectionMatrix()

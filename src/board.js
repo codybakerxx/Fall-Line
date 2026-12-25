@@ -88,7 +88,15 @@ export class Ride {
     }
     let out
     if (b.rail) out = this.slide(r, dt, x, jump, was)
-    else if (b.air > 0) out = this.fly(r, dt, x, y, grab)
+    else if (b.air > 0) {
+      // Let go a moment after the lip, and it still counts.
+      if (!jump && was > 0.04 && !b.popped && b.air < 0.17) {
+        b.vy += POP * (0.55 + 0.75 * was)
+        b.spinning += was * smooth(0.1, 0.5, abs(b.wind)) * sign(b.wind) * mix(0.5, 1, abs(b.wind)) * SPIN
+        b.popped = true
+      }
+      out = this.fly(r, dt, x, y, grab)
+    }
     else out = this.carve(r, dt, x, y, jump, was)
     if (!jump) {
       b.load = 0
@@ -293,6 +301,8 @@ export class Ride {
     const hit = -(b.vx * b.nx + b.vy * b.ny + b.vz * b.nz),
       speed = hypot(b.vx, b.vz),
       loose = this.powder(r.x, r.z)
+    // The last hand's breadth of a ramp, still under the tail: that is no landing.
+    if (b.air < 0.12 && hit < 4) return ''
     const off = abs(across(atan2(b.vx, -b.vz) - r.yaw)),
       tip = abs(wrap(b.flip)),
       // Soft snow forgives.

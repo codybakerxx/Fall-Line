@@ -36,7 +36,8 @@ def skylight(h, cell, dirs=16):
 def pack(a, path, rng):
     """x, z in 1/6 m, size and spin, kind and light: 8 bytes each, sorted by 160 m cell and shuffled inside it."""
     c = (np.floor((a[:, 0] - X0) / 160) + 64 * np.floor((a[:, 1] - Z0) / 160)).astype(int)
-    a = a[np.lexsort((rng.random(len(a)), c))]
+    # The order comes from where each one stands. So a change on one side of the mountain leaves the others as they were.
+    mix_ = np.abs(np.modf(np.sin(np.round(a[:, 0] * 6) * 12.9898 + np.round(a[:, 1] * 6) * 78.233) * 43758.5453)[0]); a = a[np.lexsort((mix_, c))]
     o = np.zeros(len(a), dtype=[('x', '<u2'), ('z', '<u2'), ('s', '<u2'), ('k', 'u1'), ('l', 'u1')])
     o['x'] = np.round((a[:, 0] - X0) * 6); o['z'] = np.round((a[:, 1] - Z0) * 6); o['s'] = np.round(a[:, 2] * 256); o['k'] = a[:, 3]; o['l'] = np.round(np.clip(a[:, 4], 0, 1) * 255)
     # Planar layout compresses far better than records.

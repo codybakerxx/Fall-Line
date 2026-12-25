@@ -12,7 +12,7 @@ Works on what redrock.py left in /tmp/mt and changes only the ground west of
 import os, shutil
 from redrock import *
 import json, gzip
-from layout import giants, field_ice, frostland, glacier, glacier_fall, winter_fall, resort_fall, RESORT, ribs, tunnels, mouths, slots, pistes, powder, yards, PARK, PARKOUT, LODGE, lifts, BAY, RUNS, cabins
+from layout import giants, field_ice, frostland, glacier, glacier_fall, winter_fall, resort_fall, RESORT, ribs, tunnels, mouths, slots, pistes, powder, yards, LEVEL, PARK, PARKOUT, LODGE, lifts, BAY, RUNS, cabins
 for f in ('stage2.npz', 'maps.npz', 'ground.npy', 'fargound.npy', 'farwoods.npy', 'trees.npy', 'rocks.npy', 'treeshade.npy'):
     k = T + 'summer_' + f
     if not os.path.exists(k) or sys.argv[1:] == ['base']: shutil.copy(T + f, k)          # what the other scripts made, untouched
@@ -105,6 +105,7 @@ def terrace(h, x, z):
     """Level ground for the lodge and the ends of the lifts, banked up below and cut in above."""
     for a, b, p, q in yards:
         d = np.hypot(np.maximum(np.abs(x - a) - p, 0), np.maximum(np.abs(z - b) - q, 0)); k = 1 - ss(0, 46, d); inside = d <= 0; h = h + (h[inside].mean() - .035 * (b - z) * (d < 60) - h) * k          # with a little fall for the melt
+    a, b, p, q, r = LEVEL; d = np.hypot(np.maximum(np.abs(x - a) - p, 0), np.maximum(np.abs(z - b) - q, 0)); h = h + (h[d <= 0].mean() - h) * (1 - ss(0, r, d))
     return h
 def loose(h, x, z, q, most, tell=False):
     """Powder keeps its swells, but nothing in it that a board could not get out of again."""

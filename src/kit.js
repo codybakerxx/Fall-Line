@@ -194,8 +194,8 @@ export function addKit(scene, skins, { park, dust, ink }, height, low) {
         const dx = v > 0.5 ? b.vx / v : s,
           dz = v > 0.5 ? b.vz / v : -c
         // Deep and round in powder, a pencil line when it carves, a wide scrape when it skids.
-        const wide = mix(mix(0.2, 1.35, aslant), mix(1.05, 1.9, aslant), soft),
-          deep = mix(clamp(0.22 + 0.55 * abs(b.edge) - 0.3 * aslant, 0.12, 0.8), 1, soft)
+        const wide = mix(mix(mix(0.36, 0.17, abs(b.edge)), 1.35, aslant), mix(1.05, 1.9, aslant), soft),
+          deep = mix(clamp(0.16 + 0.5 * abs(b.edge) - 0.15 * aslant, 0.12, 0.62), 1, soft)
         last = [sole.x, height(sole.x, sole.z) + park.over(sole.x, sole.z), sole.z, dx, dz, b.nx, b.ny, b.nz, wide]
         if (gap) track.add(...last, 0, 0)
         gap = false

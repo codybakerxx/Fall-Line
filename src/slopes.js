@@ -2,6 +2,7 @@ import * as T from 'three'
 import { clamp, frostland, mix, rng } from './world.js'
 import { follow } from './riders.js'
 import { buildPark } from './parkview.js'
+import { buildPiste } from './piste.js'
 import { Track, ribbonMaterial, spray } from './tracks.js'
 import { uniforms as air } from './air.js'
 import { BOARDS, Builder, CLOTH, GLASS, MATTE, PAINT, PLAIN, STEEL, dark, hex, steel, wood } from './build.js'
@@ -283,7 +284,7 @@ export function addSlopes(scene, world, { skins, places, size, built }, shadows,
   // --- Things that stand still.
   const house = new Builder()
   for (const lift of lifts) for (const m of [lift.masts[0], lift.masts.at(-1)]) built.add(terminal(house, m, lift.yaw, H))
-  const parts = [house, ...buildPark(park, H)].map((b) => {
+  const parts = [house, ...buildPark(park, H), ...buildPiste(places, H, built)].map((b) => {
     const mesh = new T.Mesh(meshOf(b), skins.still)
     mesh.matrixAutoUpdate = false
     scene.add(mesh)
@@ -387,6 +388,7 @@ export function addSlopes(scene, world, { skins, places, size, built }, shadows,
   }
   let shown = true,
     eye = middle,
+    who = middle,
     taken = null,
     clock = null
   function move(time) {
@@ -402,8 +404,17 @@ export function addSlopes(scene, world, { skins, places, size, built }, shadows,
         spot(p, (time + p.lag) % p.T, c)
         const far = hypot(c.x - eye.x, c.z - eye.z)
         if (far > (low ? 500 : 1000)) continue
-        // On the drawn snow, and in it where it is deep.
-        const y = c.deep > 0 && far < 260 ? c.y + H(c.x, c.z) - world.base(c.x, c.z) - 0.15 * park.loose(c.x, c.z) : c.y
+        // Nobody rides through him: they give way.
+        const wx = c.x - who.x,
+          wz = c.z - who.z,
+          gap = hypot(wx, wz)
+        if (gap < 1.7 && abs(c.y + 0.96 - who.y) < 2) {
+          const k = gap > 0.05 ? 1.7 / gap : 0
+          c.x = who.x + (k ? wx * k : 1.7)
+          c.z = who.z + wz * k
+        }
+        // On the snow as it is drawn, with its little waves.
+        const y = c.deep > 0 && far < 260 ? c.y + H(c.x, c.z) - world.base(c.x, c.z) : c.y
         f.spot.setXYZW(n, c.x, y, c.z, PI - c.yaw)
         f.tilt.setXYZ(n++, c.pitch, c.roll, 0)
         // Snow comes off the edge, most of it in the powder.
@@ -435,6 +446,7 @@ export function addSlopes(scene, world, { skins, places, size, built }, shadows,
     lift: (x, z, reach = 15) => lifts.find((l) => hypot(x - l.x0 - l.ux * 3, z - l.z0 - l.uz * 3) < reach),
     update(camera, time, point) {
       eye = camera.position
+      who = point ?? eye
       const away = hypot(eye.x - middle.x, eye.z - middle.z)
       shown = away < 4200
       for (const f of [row, wheels, chairs, ...packs, ...crowd]) f.mesh.visible = shown

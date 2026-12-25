@@ -6,6 +6,7 @@ import { Solids } from './solids.js'
 import { GAUGE, Lift, bullwheel, cabinParts, mirrored, passengers, station, tower } from './gondola.js'
 import { Builder, BOARDS, LOGS, SLATE, RUBBLE, DIRT, PLAIN, GLASS, STEEL, hex, wood, painted, steel, dark, stoneTone, slate, dirt, white } from './build.js'
 import { addHomes, planHomes } from './homes.js'
+import { nameRuns } from './piste.js'
 import { addYards, bigBarn, boathouse, car, COATS, sheep } from './village.js'
 
 // Timber village, mountain hut, gondola lift and bike trails. Everything is
@@ -82,6 +83,7 @@ export function planResort(places, world) {
   }
   const parked = addYards(fresh, places, world, solids)
   const village = planHomes(places, land, built, halls, chunks)
+  nameRuns(places)
   // A terrace and a flagpole for the mountain hut.
   k = fresh()
   const [hx, hz] = places.hut,

@@ -562,6 +562,10 @@ kbd {
   bottom: calc(var(--bottom) + 147px);
   font-size: 0.87rem;
 }
+/* Clear of the grab button, which stands higher on a narrow screen. */
+.touchDevice.compact.boarding #hint {
+  bottom: calc(var(--bottom) + 252px);
+}
 @media (max-width: 960px) {
   #stats {
     left: var(--side);
@@ -1417,6 +1421,16 @@ button:focus-visible {
 }
 #lines .piste.black {
   stroke: #22252b;
+}
+#lines .piste.park {
+  stroke: #f08a24;
+  stroke-width: 5;
+}
+/* Nobody grooms these. */
+#lines .piste.powder {
+  stroke: #8a6fd8;
+  stroke-dasharray: 1 5;
+  stroke-linecap: round;
 }
 #lines .tunnel {
   stroke: #0b7fae;

@@ -180,7 +180,7 @@ moulins = [(-3872, -10, 6.5), (-3950, -620, 5), (-4001, -800, 5), (-3757, -610, 
 # The giants of the glacier, each where a lane opens: shape, x, z, heading, scale.
 giants = [('cathedral', -3885, 745, 3.14, 1.15), ('wave', -4092, 470, 3.14, 1.1), ('wave', -3655, 500, 3.14, 1.0), ('lattice', -3880, -300, 3.14, 1.0), ('lattice', -3925, -1290, 3.14, 1.05), ('cathedral', -3910, -2110, 3.14, 1.0), ('wave', -3885, -2440, 3.14, 1.15), ('cathedral', -3880, -3840, 3.14, .9), ('lattice', -4060, -3990, 3.14, .85)]
 # And three on the snow field above the forest, in line under Fir ridge. They come last, so that the rings keep their numbers.
-field_ice = [('cathedral', -3150, 330, 3.14, .95), ('wave', -3130, -160, 3.14, 1.15), ('icearch', -3245, -470, 3.14, 1.0)]
+field_ice = [('cathedral', -3120, 236, 3.14, .95), ('wave', -3130, -160, 3.14, 1.15), ('icearch', -3288, -220, 3.0, 1.0)]
 # Ways through on the winter side, as in red_arches: ice on the glacier, rock beside it.
 frost_arches = [('icering', -4010, 560, 3.14, .95), ('icering', -3985, -400, 3.14, 1.0), ('icearch', -3705, -560, 3.14, .9), ('icearch', -3890, -1430, 3.14, 1.1), ('icering', -4060, -1560, 3.14, .9), ('icearch', -3990, -2470, 3.14, 1.2), ('icering', -3720, -2580, 3.14, 1.05), ('icearch', -3850, -2900, 3.14, 1.0),
                 ('gate', -4330, 300, 3.14, 1.2), ('eye', -4400, -260, 3.14, 1.6), ('keyhole', -4870, -420, 3.14, 1.1), ('grand', -4400, -1000, 3.14, 1.0), ('needle', -4840, -1050, 3.14, 1.3), ('twin', -4400, -1500, 3.14, .9), ('mid', -4860, -1700, 3.14, 1.3), ('grand', -4420, -2150, 3.14, 1.1), ('honeycomb', -4830, -2520, 3.14, .8), ('eye', -4350, -2700, 3.14, 1.7), ('gate', -4420, -3080, 3.14, 1.2), ('keyhole', -4790, -3250, 3.14, 1.0), ('mid', -4260, -3480, 3.14, 1.4),
@@ -228,6 +228,7 @@ powder = [
 ]
 # Level ground: x, z, half sizes along x and z. The terrace with the lodge, the top, the bottom.
 yards = [(-3262, -2262, 78, 32), (-3300, -386, 24, 18), (-3345, -4125, 44, 30)]
+LEVEL = (-3202, -2258, 15, 21, 9)                              # dead level under the lodge and its deck; the last is how soon it blends
 LODGE = (-3200, -2266, 0.0)                                      # x, z, heading
 lifts = [[(-3330, -4112), (-3258, -2292)], [(-3292, -2236), (-3298, -396)]]          # from foot to head
 BAY = (-3420, -4340, 95)                                      # the landing field on the frozen bay: x, z, radius

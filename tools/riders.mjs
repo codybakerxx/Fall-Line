@@ -36,10 +36,10 @@ add('Long and Home, carving', over(long, home), { weave: 11, wave: 96, most: 15,
 add('Fall Line and West Wall', over(until(long, run('Fall Line')[0]), run('Fall Line'), from(long, run('Fall Line').at(-1)), until(home, run('West Wall')[0]), run('West Wall'), run('Viking'), from(home, run('Viking').at(-1))), { weave: 6, wave: 46, most: 16 }, 'ski', 3)
 add('Fall Line fast', over(until(long, run('Fall Line')[0]), run('Fall Line')), { weave: 8, wave: 88, most: 21, phase: 1.5 }, 'board', 2)
 add('Straight Up', over(until(long, run('Straight Up')[0]), run('Straight Up'), from(long, run('Straight Up').at(-1)), run('Short Cut'), from(home, run('Short Cut').at(-1))), { weave: 5, wave: 40, most: 14, phase: 1 }, 'ski', 3)
-add('Through the trees', over(until(long, run('Tree Run')[0]), run('Tree Run').slice(0, -10), run('Old Pine'), run('Lodge Run'), from(home, run('Lodge Run').at(-1)).slice(0, 25), run('Elk Glade'), from(home, run('Elk Glade').at(-1))), { weave: 3.5, wave: 38, most: 12 }, 'board', 3)
+add('Through the trees', over(until(long, run('Tree Run')[0]), run('Tree Run').slice(0, -10), run('Old Pine'), run('Lodge Run'), run('Elk Glade'), from(home, run('Elk Glade').at(-1))), { weave: 3.5, wave: 38, most: 12 }, 'board', 3)
 // Where nobody grooms.
 places.powder.forEach((p, k) => {
-  for (const v of [0, 1, 2]) add(p.name + ' ' + (v + 1), crop(p.points, 14 + v * 8), { weave: p.half * (0.22 + 0.13 * v), wave: [30, 44, 36][v], most: 12.5 + v, phase: v * 2.1 + k }, v === 1 ? 'ski' : 'board', v ? 1 : 2)
+  for (const v of [0, 1, 2]) add(p.name + ' ' + (v + 1), crop(p.points, 14 + v * 8), { weave: p.half * (0.22 + (p.half > 30 ? 0.06 : 0.13) * v), wave: [30, 44, 36][v], most: 12.5 + v, phase: v * 2.1 + k }, v === 1 ? 'ski' : 'board', v ? 1 : 2)
 })
 // The park.
 const line = (u, a = 132, b = 735) => [a, 170, 250, 360, 480, 600, b].filter((s) => s >= a && s <= b).map((s) => park.park(s, u)),

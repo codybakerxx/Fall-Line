@@ -1,5 +1,5 @@
 import { rng } from './world.js'
-import { Builder, BOARDS, LOGS, RUBBLE, PLAIN, STEEL, PAINT, LAMP, CLOTH, CLEAR, MATTE, SIGN, hex, wood, steel, dark, stoneTone, white } from './build.js'
+import { Builder, BOARDS, LOGS, RUBBLE, PLAIN, STEEL, PAINT, LAMP, CLOTH, CLEAR, MATTE, hex, wood, steel, dark, stoneTone, white } from './build.js'
 import { DEEP, onWall, opening, roof, wallOf } from './house.js'
 import { Site } from './solids.js'
 import { cells, notice, plaque } from './signs.js'
@@ -79,7 +79,8 @@ export function planLodge(i, [x, z, yaw], land, runs = []) {
     stack: [FIRE, 1.7, 1.25],
     runs,
   }
-  H.sign = cells.lodge
+  // The rooms are built in a worker, which has no sheet of signs of its own.
+  H.signs = Object.fromEntries(['lodge', 'bar', 'hire', 'soup', 'runs'].map((k) => [k, cells[k]]))
   const W = (H.windows = [])
   const win = (wall, u, y, ww, hh) => W.push({ wall, u, y, w: ww, h: hh })
   // The big window, rank over rank up into the gable.
@@ -208,7 +209,7 @@ export function lodgeShell(b, fine, H, built, land, doors) {
     b.tube([0, slope(3.4) - 0.6, z], at(0, -0.1), 0.14, 0.14, trim, BOARDS, 10)
   }
   roof(b, fine, H, site)
-  b.sign(0, slope(3.4) + 0.05, hd + 0.98, 0, 0.62, cells.lodge, beam, 0.05)
+  b.sign(0, slope(3.4) + 0.05, hd + 0.98, 0, 0.62, H.signs.lodge, beam, 0.05)
   deck(b, fine, H, site, land)
   // Floors inside.
   const { A, B } = H,
@@ -292,7 +293,7 @@ function deck(b, fine, H, site, land) {
   }
   b.tube([px - 0.45, 2.9, z - 2.2], [px - 0.45, 2.9, z + 2.2], 0.13, 0.13, trim, BOARDS, 10)
   b.tube([px - 0.45, 2.9, z], [px - 0.45, 4.2, z], 0.1, 0.1, trim, BOARDS, 8)
-  b.sign(px - 0.62, 3.0, z, -PI / 2, 0.46, cells.lodge, beam, 0.05)
+  b.sign(px - 0.62, 3.0, z, -PI / 2, 0.46, H.signs.lodge, beam, 0.05)
   fine.box(-hw - 0.55, -0.015, z, 0.7, 0.02, 1.2, hex(0x5a4028), CLOTH, 0.5)
 
   // --- Out in the sun. Small things go into the batch that is drawn close by.
@@ -481,7 +482,7 @@ export function trailMap(q, H, x, y, z, w, h) {
     const [hu, hv] = uv([H.x, H.z])
     quad([[hu - 0.012, hv], [hu + 0.012, hv], [hu + 0.012, hv + 0.02], [hu, hv + 0.036], [hu - 0.012, hv + 0.02]], red, 0.02)
   }
-  q.sign(x, y + h - 0.2, z + 0.012, 0, 0.15, cells.runs, null, 0)
+  q.sign(x, y + h - 0.2, z + 0.012, 0, 0.15, H.signs.runs, null, 0)
 }
 
 export function furnishLodge(H) {
@@ -741,8 +742,8 @@ export function furnishLodge(H) {
   }
   table(-5.6, 6.9, 1)
   table(-5.6, 10.0, 2)
-  table(5.6, 6.9, 3)
-  table(5.6, 10.0, 4)
+  table(4.9, 6.9, 3)
+  table(4.9, 10.0, 4)
 
   // --- The kitchen and bar, under the gallery on the right.
   const barX = 4.7,
@@ -765,7 +766,7 @@ export function furnishLodge(H) {
     q.box(2.3, 1.3, -0.06, 0.34, 0.2, 0.05, hex(0x3a5a66), LAMP)
     for (let i = 0; i < 9; i++) F.plate(q, 1.5, 1.1 + i * 0.012, 0.1, white, 0.13)
     for (let i = 0; i < 6; i++) F.mug(q, 0.72 + (i % 3) * 0.11, 1.1 + floor(i / 3) * 0.09, -0.02, cream)
-    q.sign(0, 0.55, 0.285, 0, 0.3, cells.soup, beam, 0.01)
+    q.sign(0, 0.55, 0.285, 0, 0.3, H.signs.soup, beam, 0.01)
   }, [6.3, 1.1, 0.75])
   for (let i = 0; i < 6; i++) put(barX - 2.6 + i * 1.02, 0, barZ + 0.95, 0, (q) => {
     F.stool(q, floorTone, 0.72)
@@ -774,7 +775,7 @@ export function furnishLodge(H) {
   put(barX, 0, -B + 0.32, 0, (q) => F.kitchen(q, 6.6, green, floorTone, 9), [6.6, 0.95, 0.6])
   put(barX - 2.6, 1.55, -B + 0.02, 0, (q) => F.wallShelf(q, 1.6, floorTone, 12))
   put(barX + 2.9, 1.7, -B + 0.02, 0, (q) => F.pans(q, 1.1))
-  b.sign(barX, 2.28, barZ + 0.42, 0, 0.3, cells.bar, beam, 0.04)
+  b.sign(barX, 2.28, barZ + 0.42, 0, 0.3, H.signs.bar, beam, 0.04)
   for (const s of [-1, 1]) b.tube([barX + s * 0.6, 2.58, barZ + 0.41], [barX + s * 0.6, ceil, barZ + 0.41], 0.012, 0.012, iron, PLAIN, 5)
   for (const x of [-2, 0, 2]) put(barX + x, 0, barZ + 0.1, 0, (q) => F.pendant(q, 0, ceil, 0, 0.55, glow))
   lamp(barX, 2.0, barZ + 0.5, 8)
@@ -795,7 +796,7 @@ export function furnishLodge(H) {
     for (const x of [0.2, 1.2]) q.box(x, 1.07, 0.05, 0.1, 0.09, 0.2, iron, PAINT)
     q.box(0.5, 1.175, 0.05, 0.16, 0.09, 0.1, red, PAINT)
   }, [4.1, 1.05, 0.7])
-  b.sign(hireX, 2.28, -6.2, 0, 0.3, cells.hire, beam, 0.04)
+  b.sign(hireX, 2.28, -6.2, 0, 0.3, H.signs.hire, beam, 0.04)
   for (const s of [-1, 1]) b.tube([hireX + s * 0.6, 2.58, -6.21], [hireX + s * 0.6, ceil, -6.21], 0.012, 0.012, iron, PLAIN, 5)
   put(hireX, 0, -6.4, 0, (q) => F.pendant(q, 0, ceil, 0, 0.55, glow))
   lamp(hireX, 2.0, -7.4, 8)
@@ -901,7 +902,7 @@ export function furnishLodge(H) {
   }
 
   // --- A spruce with lights on, by the window.
-  put(8.0, 0, 5.0, 0, (q) => {
+  put(8.1, 0, 7.6, 0, (q) => {
     const H0 = 3.6,
       g = rng(9)
     q.tube([0, 0, 0], [0, H0 * 0.9, 0], 0.08, 0.02, wood[3], BOARDS, 8)
@@ -968,7 +969,7 @@ export function furnishLodge(H) {
   guest(-6.2, -0.03, 6.02, 0, 'sit', 3)
   guest(-5.1, -0.03, 6.04, 0, 'sit', 4)
   guest(-5.7, -0.03, 7.78, PI, 'sit', 5)
-  guest(6.4, -0.03, 10.88, PI, 'sit', 6)
+  guest(5.7, -0.03, 10.88, PI, 'sit', 6)
   guest(3.9, 0.28, barZ + 0.95, PI, 'sit', 7)
   guest(4.9, 0, barZ - 0.75, 0, 'work', 8, { coat: cream, vest: green })
   guest(hireX + 0.6, 0, -7.35, 0.1, 'work', 9, { coat: navy, vest: mustard })
