@@ -49,7 +49,7 @@ The winter side has 53, numbered from 72, and the tunnels in the glacier.
 | 95 to 102 | On the glacier | Ice arches and ice rings |
 | 103 to 115 | Rock on the west side | Gates, keyholes, needle's eyes, a honeycomb |
 | 116 to 121 | East of the forest and by the bay | Four in rock, two in ice |
-| 122 to 124 | The snow field under Fir ridge | A cathedral, a frozen wave and an ice arch, one behind the other |
+| 122 to 124 | The snow field under Fir ridge, above the ski resort | A cathedral, a frozen wave and an ice arch, one behind the other |
 
 A frozen wave is open on one side. Fly in under the lip and follow the barrel down the slope. The rings count on the giants' numbers, so new ones go at the end of the list (`field_ice` in `layout.py`).
 

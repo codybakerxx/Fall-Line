@@ -303,7 +303,11 @@ vec2 runSlope(vec2 p){vec2 g=vec2(runAt(p+vec2(2.,0.))-runAt(p-vec2(2.,0.)),runA
       targetGLSL +
       shadows.glsl +
       `
+    #if LEVEL>0
     float pillow(vec2 p){return texture2D(drift,p/17.).a*1.5+texture2D(drift,mat2(.8,.6,-.6,.8)*p/6.1).g*.42;}
+    #else
+    float pillow(vec2 p){return texture2D(drift,p/13.).a*1.5+.21;}
+    #endif
     void main(){
       if(P.y<-4.)discard;
       float away=distance(P,cameraPosition),gap=9.;
@@ -415,10 +419,10 @@ vec2 runSlope(vec2 p){vec2 g=vec2(runAt(p+vec2(2.,0.))-runAt(p-vec2(2.,0.)),runA
             // Fresh and soft: long wind-blown shapes instead of old summer dimples.
             float blown=texture2D(drift,mat2(.94,.34,-.34,.94)*P.xz*vec2(1.,.21)/57.).a-.5;g=mix(g,vec3(1.+.16*cup+.17*ridge+.26*blown)*mix(vec3(1.),vec3(.93,.97,1.03),smoothstep(0.,-.2,blown)),white);deep=mix(1.,.62,white);
             float off=here?runAt(P.xz):99.,crumb=(texture2D(drift,P.xz/3.1).a-.5)*1.1,rim=abs(off)+crumb,on=white*(1.-smoothstep(13.3,14.1,rim));
-            #if LEVEL>0
-            if(here&&on<.99&&dist<260.){
+            const float SEEN=LEVEL>0?260.:140.;
+            if(here&&on<.99&&dist<SEEN){
               // Deep: pillows as wide as a table, one soft shoulder behind the other.
-              float t=white*(1.-on)*(1.-smoothstep(70.,260.,dist)),h0=pillow(P.xz);vec2 lean=vec2(pillow(P.xz+vec2(.35,0.))-h0,pillow(P.xz+vec2(0.,.35))-h0)/.35;
+              float t=white*(1.-on)*(1.-smoothstep(SEEN*.27,SEEN,dist)),h0=pillow(P.xz);vec2 lean=vec2(pillow(P.xz+vec2(.35,0.))-h0,pillow(P.xz+vec2(0.,.35))-h0)/.35;
               n=normalize(n-vec3(lean.x,0.,lean.y)*1.15*t);g*=mix(1.,.90+.20*smoothstep(.45,1.35,h0),t);
             }
             if(abs(off)<17.&&dist<420.){
@@ -426,7 +430,6 @@ vec2 runSlope(vec2 p){vec2 g=vec2(runAt(p+vec2(2.,0.))-runAt(p-vec2(2.,0.)),runA
               float t=white*(1.-smoothstep(160.,420.,dist)),bank=smoothstep(13.2,13.9,rim)*smoothstep(15.6,14.3,rim),back=smoothstep(14.6,15.4,rim)*smoothstep(17.,15.6,rim);
               vec2 way=runSlope(P.xz)*sign(off);n=normalize(n+vec3(way.x,0.,way.y)*(-.95*bank+.35*back)*t);g*=1.-.16*smoothstep(12.7,13.5,rim)*smoothstep(14.1,13.6,rim)*t;
             }
-            #endif
             if(on>.01){
               // Combed by the groomer, in passes five metres wide, and cut up by skis.
               float comb=1.-smoothstep(14.,60.,dist),pass=abs(fract(off/4.8)-.5)*2.,u=off*11.,wave=sin(u)*comb;

@@ -26,6 +26,8 @@ npm run play -- --help
 | `map` | The whole map, a pin, zooming in, standing there, dropping in from above |
 | `canyon` | Off Red Rim and down the Narrows through the rocks, opening over the beach, then on foot at four starts |
 | `winter` | Off the crest, through the ice cathedral and the whole tunnel, out below the glacier, then on foot at five starts |
+| `snowboard` | Powder in the Bowl, a backflip off a table, a rail, into the trees and up again |
+| `resort` | The chairlift, then through the front door of the lodge, to the fire, the bar, the gallery and the deck |
 | `landing` | A steep canopy dive, a flared landing beside the target, packing the parachute and walking on |
 | `target` | A landing on the rings, packing up and then the points |
 | `crash` | Hard landing with the canopy packed, tumble, results and replay |
@@ -60,18 +62,21 @@ The test controls live in `testControls` in `src/main.js` and exist only in buil
 6. After a crash, drag the view round while he tumbles and after he lies still, pinch to move closer, and open the results yourself. After opening, wait for the canopy to fill and the Stunt button to return on touch. Hold forward for five seconds: the wing should tip over and the speed pass 140 km/h. Pull back fully for a climb, or gently to skim level. Land three times: with a flare just above the ground, without one, and out of a dive. Only the last should crash. Try the rings. After leveling off, use the modifier with forward, back, left and right in separate attempts. Look for a front flip, backflip and rolls in the corresponding direction. A held input should perform only one rotation. Try pausing at the inverted point and seeking through the same rotation in replay.
 7. Try the [arches](routes.md). Check that each one counts once and that the rock stops you where it looks solid. Land by the village, walk through it, then up the ramp into the valley station. Walk into an open cabin or press the button. Look out of every window, walk out at a platform, stay in past one, skip ahead, and jump out halfway up. Look for trees, rocks or shadows that change as you come closer.
 8. Open the map and pinch from the whole mountain down to one house. Put down pins on a slope, in the woods, on a roof and in the fjord, and start there. Go into three different houses: tap the door, walk up the stairs, step out on the balcony, close the door behind you. Fly off Red Rim, drop into the Narrows and follow the river through the rocks to the beach. Try the other three canyons, the towers and the fins. Listen for the falls. Look for places where the red country meets the green in a line.
-9. Do the same on the winter side. Go down over the top first: between the horns, through the frozen waves, along the ridges and over the snow hills. Is there always something ahead, and is it steep enough? Then fly into the glacier and take a different way at each fork. Is there time to see the fork and choose? Look out for columns. Fly down one of the long crevasses under the snow bridges. Walk to the edge of a narrow one and jump in. Walk over the top of a tunnel, then through it. Look for places where snow and ice do not meet. Watch the skiers and the chairlift. Come in over the last trees with some height left, the snow field is behind them.
-10. Repeat the same route on each preset with **Frame rate** enabled. Changing the preset reloads the level. For a hardware comparison, record the browser, display resolution, rendering resolution, average FPS and stutters over the forest and the village after warm-up. The target on the Acer Predator is 60 FPS on High, about 16.7 ms per frame.
+9. Do the same on the winter side. Go down over the top first: between the horns, through the frozen waves, along the ridges and over the snow hills. Is there always something ahead, and is it steep enough? Then fly into the glacier and take a different way at each fork. Is there time to see the fork and choose? Look out for columns. Fly down one of the long crevasses under the snow bridges. Walk to the edge of a narrow one and jump in. Walk over the top of a tunnel, then through it. Look for places where snow and ice do not meet. Come in over the last trees with some height left, the snow field is behind them.
+10. Start at Resort summit and ride down without stopping. Does a carve feel like an edge that holds, and a brake like one that slips? Leave the run into the deep snow and look back at your track. In the terrain park, wind up before the lip and let go on it: is it clear when the pop was good? Spin, flip, grab, and let go of the stick in time to land. Come onto a rail slowly, then turn the board across it. Try the half pipe from wall to wall. Fall on purpose. Ride the first lift, look round, and skip the rest. Walk through the lodge, up the stairs and out on the deck.
+11. Repeat the same route on each preset with **Frame rate** enabled. Changing the preset reloads the level. For a hardware comparison, record the browser, display resolution, rendering resolution, average FPS and stutters over the forest and the village after warm-up. The target on the Acer Predator is 60 FPS on High, about 16.7 ms per frame.
 
 ## Work per frame
 
-Measured with `cost()` in the test build at places on the cliff, in the forest, the village, a furnished house and all over the red country and the winter side, all passes included. It describes the load. It does not predict a frame rate.
+Measured with `cost()` in the test build at places on the cliff, in the forest, the village, a furnished house, the ski resort and all over the red country and the winter side, all passes included. It describes the load. It does not predict a frame rate.
 
 | Preset | Triangles, millions | Draw calls |
 | --- | ---: | ---: |
 | Low | 0.5 to 1.7 | 73 to 171 |
 | Medium | 1.3 to 3.6 | 127 to 306 |
-| High | 2.8 to 6.2 | 133 to 364 |
+| High | 2.8 to 9.4 | 133 to 550 |
+
+The most on High is on the terrace in front of the lodge.
 
 ## Evidence and remaining checks
 

@@ -58,9 +58,9 @@ function ribbonMaterial() {
         // The wall towards the sun keeps it off the floor.
         float lean=dot(sunDir,side)/max(dot(sunDir,n),.12),dark=0.;
         for(int i=1;i<3;i++){float t=.13*float(i)*(.35+wide);dark=max(dark,smoothstep(0.,.06,(shape(c0+sign(lean)*t/W,kind)-shape(c0,kind))*D-t/max(abs(lean),.05)));}
-        now*=1.-dark*mix(.5,.85,powder);
+        now*=1.-dark*mix(.5,.68,powder);
         float open=clamp(1.+shape(c0,kind)*mix(.07,.17,powder)+q0*.3*near_,.5,1.2)*(.80+.20*d.y);
-        float sunny=.56*s.x,lit=(1.-sunny)*open+sunny*min(now/level,1.75);
+        float sunny=.47*s.x,lit=(1.-sunny)*open+sunny*min(now/level,1.75);
         lit=mix(1.,lit,fade*smoothstep(1.,.88,abs(m.x))*min(1.,m.z*3.2));
         // Shade in the snow is blue.
         vec3 k=lit<1.?pow(vec3(max(lit,.02)),vec3(1.14,1.03,.88)):vec3(lit);

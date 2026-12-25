@@ -564,6 +564,18 @@ const tricks = (button, canopy) => [
         [button + ' + ↙ ↘', 'Onto your back'],
       ]),
 ]
+// On the board the stick is his body. What he does with it has names, and no
+// buttons.
+const boardHelp = (stick, sides, up, down, jump, grab, off) => [
+  ['Carve, and spin in the air', sides],
+  ['Tuck, and front flip in the air', up],
+  ['Brake, and backflip in the air', down],
+  ['Pop off a lip or onto a rail', 'Hold ' + jump + ', let go'],
+  ['Spin faster', 'Lean while you hold ' + jump],
+  ['Grab in the air', grab + ', with ' + stick],
+  ['Turn the board on a rail', sides],
+  ['Step off', off],
+]
 function pause() {
   if (mode === 'replay') {
     player.pause()
@@ -576,7 +588,13 @@ function pause() {
     run.start.name,
     'Paused',
     rows(
-      padState.connected
+      run.mode === 'board'
+        ? padState.connected
+          ? boardHelp('the stick', 'Stick left / right', 'Stick up', 'Stick down', 'A', 'LB', 'B')
+          : touch
+            ? boardHelp('the stick', 'Stick left / right', 'Stick up', 'Stick down', 'Jump', 'Grab', 'Stand still')
+            : boardHelp('A W S D', 'A / D', 'W', 'S', 'Space', 'Shift', 'B')
+        : padState.connected
         ? [
             ['Move / look', 'Left / right stick'],
             ['Sprint', 'Left stick to the edge'],

@@ -458,7 +458,7 @@ const scenes = {
     }
     await to(-3936, -1385, -3940, -1485, 'blue hall', true)
     await to(-3330, -4100, -3327, -4000, 'ski lift')
-    await to(-3330, -1540, -3330, -1640, 'white forest')
+    await to(-3295, -1605, -3295, -1700, 'white forest')
     await to(-4586, -2190, -4516, -2262, 'frozen falls')
     await to(-3420, -4270, -3420, -4340, 'snow field')
   },

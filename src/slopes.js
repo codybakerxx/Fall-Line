@@ -450,7 +450,7 @@ export function addSlopes(scene, world, { skins, places, size, built }, shadows,
       const away = hypot(eye.x - middle.x, eye.z - middle.z)
       shown = away < 4200
       for (const f of [row, wheels, chairs, ...packs, ...crowd]) f.mesh.visible = shown
-      for (const m of parts) m.visible = m.geometry.boundingSphere.center.distanceTo(eye) < 2600 + m.geometry.boundingSphere.radius
+      for (const m of parts) m.visible = m.geometry.boundingSphere.center.distanceTo(eye) < (low ? 1100 : 2600) + m.geometry.boundingSphere.radius
       dust.mesh.visible = shown
       if (shown) {
         move(time)

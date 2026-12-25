@@ -396,6 +396,8 @@ export async function addResort(scene, world, maps, shadows, read) {
   const plan = planResort(places, world),
     { lift } = plan
   world.halls = plan.halls
+  // A phone need not look into the lodge from across the terrace.
+  if (world.low) for (const H of plan.village.homes) if (H.far) H.far = 60
   const skins = await makeSkins(scene, world, maps, shadows),
     { fleet } = skins
   const parts = plan.chunks
