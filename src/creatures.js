@@ -119,17 +119,18 @@ export function hiker(b, { coat, legs, pack, hat, hair = hex(0x4a3423), tone, po
     // Arms go against the legs. A pole in each hand comes along.
     b.joint([1.4, 0.03, 0.42, e > 0 ? 0 : 0.5])
     const hand = [e * 0.25, 1.02, 0.27]
-    ball([e * 0.19, 1.4, 0.03], 0.075, coat)
-    tube([e * 0.19, 1.4, 0.03], [e * 0.26, 1.13, 0.04], 0.062, 0.05, coat)
-    tube([e * 0.26, 1.13, 0.04], hand, 0.047, 0.036, coat)
-    ball(hand, [0.036, 0.045, 0.045], tone)
+    ball([e * 0.172, 1.385, 0.035], [0.056, 0.062, 0.06], coat)
+    tube([e * 0.176, 1.39, 0.035], [e * 0.235, 1.13, 0.03], 0.056, 0.046, coat)
+    ball([e * 0.235, 1.13, 0.03], 0.046, coat)
+    tube([e * 0.235, 1.13, 0.03], hand, 0.045, 0.034, coat)
+    ball(hand, [0.032, 0.042, 0.042], tone)
     if (poles) tube([hand[0], hand[1] + 0.12, hand[2] + 0.02], [hand[0] + e * 0.05, 0.03, hand[2] - 0.16], 0.011, 0.008, hex(0x3d4348))
   }
   b.joint(null)
   ball([0, 0.95, 0], [0.165, 0.12, 0.12], legs)
-  tube([0, 0.95, 0], [0, 1.3, 0.05], 0.15, 0.17, coat)
-  ball([0, 1.32, 0.05], [0.2, 0.17, 0.13], coat)
-  tube([0, 1.32, 0.05], [0, 1.5, 0.05], 0.13, 0.06, coat)
+  // A jacket: loose at the hem, broader at the shoulders, a collar.
+  const low = coat.map((v) => v * 0.72)
+  b.loft([[0.87, 0.168, 0.125, 0], [0.9, 0.165, 0.122, 0], [1.04, 0.142, 0.108, 0.012], [1.2, 0.158, 0.116, 0.035], [1.33, 0.18, 0.118, 0.045], [1.41, 0.165, 0.1, 0.048], [1.46, 0.105, 0.078, 0.052], [1.5, 0.068, 0.064, 0.058], [1.545, 0.066, 0.062, 0.062]].map(([y, w, d, z]) => Array.from({ length: 14 }, (_, i) => [w * cos((i / 14) * 2 * PI), y, z + d * sin((i / 14) * 2 * PI)])), (r) => [r === 0 || r === 7 ? low : coat, L], { crease: 0.2 })
   // The pack: a tall bag, its lid, a rolled mat under it, straps in front.
   if (pack) {
     const rings = [[0.92, 0.12], [0.98, 0.165], [1.2, 0.18], [1.45, 0.165], [1.52, 0.12]].map(([y, w]) => Array.from({ length: 10 }, (_, i) => [w * cos((i / 10) * 2 * PI), y, -0.23 + 0.115 * sin((i / 10) * 2 * PI)]))
@@ -138,15 +139,18 @@ export function hiker(b, { coat, legs, pack, hat, hair = hex(0x4a3423), tone, po
     tube([-0.2, 0.9, -0.24], [0.2, 0.9, -0.24], 0.065, 0.065, hex(0x6d7f8a))
     for (const e of [-1, 1]) tube([e * 0.1, 1.45, 0.13], [e * 0.13, 1.08, 0.15], 0.02, 0.02, pack.map((v) => v * 0.5))
   }
-  tube([0, 1.48, 0.05], [0, 1.6, 0.07], 0.052, 0.05, tone)
-  ball([0, 1.67, 0.075], [0.082, 0.112, 0.098], tone)
-  ball([0, 1.7, 0.055], [0.09, 0.1, 0.1], hair)
+  tube([0, 1.48, 0.05], [0, 1.565, 0.07], 0.06, 0.056, tone)
+  ball([0, 1.635, 0.075], [0.082, 0.112, 0.098], tone)
+  ball([0, 1.665, 0.055], [0.09, 0.1, 0.1], hair)
+  // Nose and sunglasses, for whoever comes that close.
+  ball([0, 1.62, 0.172], [0.014, 0.022, 0.018], tone)
+  for (const e of [-1, 1]) ball([e * 0.033, 1.65, 0.158], [0.03, 0.02, 0.014], hex(0x15171a))
   if (hat) {
     // A brim all round.
-    ball([0, 1.735, 0.06], [0.096, 0.075, 0.106], hat)
-    b.tube([0, 1.715, 0.065], [0, 1.73, 0.065], 0.175, 0.17, hat, L, 12)
-    b.face(Array.from({ length: 12 }, (_, i) => [0.172 * cos((-i / 12) * 2 * PI), 1.73, 0.065 + 0.172 * sin((-i / 12) * 2 * PI)]), hat, L)
-    b.face(Array.from({ length: 12 }, (_, i) => [0.172 * cos((i / 12) * 2 * PI), 1.715, 0.065 + 0.172 * sin((i / 12) * 2 * PI)]), hat, L)
+    ball([0, 1.7, 0.06], [0.096, 0.075, 0.106], hat)
+    b.tube([0, 1.68, 0.065], [0, 1.695, 0.065], 0.175, 0.17, hat, L, 12)
+    b.face(Array.from({ length: 12 }, (_, i) => [0.172 * cos((-i / 12) * 2 * PI), 1.695, 0.065 + 0.172 * sin((-i / 12) * 2 * PI)]), hat, L)
+    b.face(Array.from({ length: 12 }, (_, i) => [0.172 * cos((i / 12) * 2 * PI), 1.68, 0.065 + 0.172 * sin((i / 12) * 2 * PI)]), hat, L)
   }
 }
 // A body from ribs along z: [z, height of the middle, half width, half height].

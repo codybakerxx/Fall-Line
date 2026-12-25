@@ -154,7 +154,7 @@ function campfire(k, r) {
   for (let i = 0; i < 9; i++) k.ball(0.42 * cos(i * 0.698), 0.05, 0.42 * sin(i * 0.698), 0.12, 0.1, 0.11, stone[i % 4], ROCK, 6)
   for (let i = 0; i < 4; i++) k.tube([0.26 * cos(i * 1.6), 0.02, 0.26 * sin(i * 1.6)], [0.05 * cos(i), 0.24, 0.05 * sin(i)], 0.035, 0.03, hex(0x2a211b), LOGS, 5)
 }
-const jackets = [0xd2452d, 0x2f7fb8, 0xe2a32a, 0x3f8f5f, 0x7c4a9c, 0xe06a8a].map(hex)
+const jackets = [0xb23f2b, 0x2c6890, 0xbd8a30, 0x3f7a58, 0x65487c, 0xc06a80].map(hex)
 function camp(k, built, land, [x, z, yaw], tents, colors) {
   const put = (u, v, turn = 0) => {
     const px = x + u * cos(yaw) + v * sin(yaw),
@@ -664,10 +664,10 @@ export function addBackcountry(scene, world, maps, shadows, resort) {
   hub.y = land(MILL.x, MILL.z) + 3.2 - 1.1
   // Hikers. Half go up, half come down, and nobody is in a hurry.
   const looks = [
-      { coat: jackets[0], legs: hex(0x4b5148), pack: hex(0x2f6f9f), hat: hex(0xb79a68), tone: hex(0xd9a883) },
-      { coat: jackets[1], legs: hex(0x6b5a44), pack: hex(0xd9782d), hat: null, hair: hex(0x2a1c14), tone: hex(0x8f5b3b), shorts: true },
-      { coat: jackets[2], legs: hex(0x2f3a45), pack: hex(0x5a8f3f), hat: hex(0x5b6b4a), tone: hex(0xe6bd9c), poles: false },
-      { coat: jackets[4], legs: hex(0x3a3f46), pack: hex(0xb8323a), hat: hex(0xe6dcc4), hair: hex(0xa8743a), tone: hex(0xc58c63) },
+      { coat: jackets[0], legs: hex(0x4b5148), pack: hex(0x33597a), hat: hex(0xb79a68), tone: hex(0xd9a883) },
+      { coat: jackets[1], legs: hex(0x6b5a44), pack: hex(0xb8662c), hat: null, hair: hex(0x2a1c14), tone: hex(0x8f5b3b), shorts: true },
+      { coat: jackets[2], legs: hex(0x2f3a45), pack: hex(0x4f7340), hat: hex(0x5b6b4a), tone: hex(0xe6bd9c), poles: false },
+      { coat: jackets[4], legs: hex(0x3a3f46), pack: hex(0x8f2f35), hat: hex(0xe6dcc4), hair: hex(0xa8743a), tone: hex(0xc58c63) },
     ],
     crews = looks.map((o) => ({ show: herd(scene, world, maps, shadows, (b) => hiker(b, o), 8, 420), list: [] }))
   const walkers = []

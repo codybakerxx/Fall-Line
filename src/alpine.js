@@ -226,14 +226,14 @@ function parsnip(b, seed, fine) {
       out = 0.05 + 0.16 * (i / 4),
       h = 0.95 - 0.12 * i + 0.1 * r(),
       top = [cos(a) * out, h, sin(a) * out],
-      m = fine ? 11 : 1
+      m = fine ? 11 : 5
     stem(b, [0, 0, 0], top, 0.009, hex(0x7f9550), true)
     for (let k = 0; k < m; k++) {
       const q = k * TURN,
         d = 0.095 * sqrt(k / m),
         p = [top[0] + cos(q) * d, top[1] + 0.055 - d * 0.22, top[2] + sin(q) * d]
       if (fine) stem(b, top, p, 0.002, stalk, false)
-      disc(b, p, [cos(q) * d * 2, 1, sin(q) * d * 2], fine ? 0.026 : 0.115, mixed(cream, hex(0xa9b98a), 0.35), cream, fine ? 5 : 7, 0.25)
+      disc(b, p, [cos(q) * d * 2, 1, sin(q) * d * 2], fine ? 0.026 : 0.042, mixed(cream, hex(0xa9b98a), 0.35), cream, 5, 0.25)
     }
   }
 }

@@ -2288,6 +2288,7 @@ function loop(now) {
 // Lets tools/play.mjs fly the real game without drawing every frame. Only
 // `vite build --mode harness` includes this. The public build drops it, and
 // tools/check-cloudflare.mjs stops a release that still contains it.
+let wilds = null
 function testControls() {
   const state = () => ({
     screen: mode,
@@ -2341,6 +2342,7 @@ function testControls() {
     },
     scene,
     cycle: () => run.cycle,
+    walkers: () => wilds.walkers.map(({ x, y, z, yaw }) => ({ x, y, z, yaw })),
     cabins: () => resort.cabins.all.map(({ i, x, z, floor, door, stop, yaw }) => ({ i, x, z, floor, door, stop, yaw })),
     homes: () => resort.homes.homes.map(({ i, x, z, yaw, top, m, hw, hd, A, B, e, rise, doorZ, theme, side, name, roof }) => ({ i, x, z, yaw, top, m, hw, hd, A, B, e, rise, doorZ, theme, side, name, roof })),
     doors: () => resort.homes.doors.map(({ house, kind, at, y, open, want }) => ({ house: house.i, kind, at, y, open, want })),
@@ -2552,7 +2554,7 @@ async function start() {
   sights.push(addTurf(scene, world, maps, shadows))
   sights.push(addDesert(scene, world, maps, shadows, red.flat()))
   sights.push(addAlpine(scene, world, maps, shadows, resort.places.high))
-  sights.push(addBackcountry(scene, world, maps, shadows, resort))
+  sights.push((wilds = addBackcountry(scene, world, maps, shadows, resort)))
   await next()
   sights.push(await addForest(scene, world, maps, shadows, read))
   await next()
