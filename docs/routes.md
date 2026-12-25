@@ -4,7 +4,7 @@ Every formation here is invented. There is always a clear way round, and most of
 
 ## Arches
 
-125 formations can be flown through, thirteen of them on this side. The game shows a message when you make one and counts each arch once per run. Distances are measured on the map from Storegg.
+137 formations can be flown through, thirteen of them on this side. The game shows a message when you make one and counts each arch once per run. Distances are measured on the map from Storegg.
 
 | Arch | About how far down | Notes |
 | --- | ---: | --- |
@@ -68,6 +68,24 @@ They are 34 to 60 m wide and 27 to 38 m high. Ice columns stand in the wide plac
 
 Long crevasses run beside the tunnels at the surface, 45 to 66 m deep, with snow bridges over them. The short ones lie across the glacier, most of them where it breaks over a step.
 
+## Fourteeners
+
+The high Rockies have twelve, numbered from 125. The first six lie one below the other down the main valley.
+
+| Arch | Where | Notes |
+| --- | --- | --- |
+| 125 Rock window | On the ridge below Sapphire Lake | Open sky behind it |
+| 126 The Gate | Where the valley steps down to Spruce Lake | Between the creek and the slope |
+| 127 Arch | In the gorge | The trees in front are felled |
+| 128 Keyhole | Lower in the gorge | Tall and narrow |
+| 129 Great arch | In the aspens | The widest one |
+| 130 Needle's eye | Above the mill | Leads out over Mirror Lake |
+| 131 Twin arch, 132 Eye in the needle | Silver Basin and the ridge above it | The needle is 150 m tall |
+| 133 Slender arch, 134 Rainbow arch | Below the Knife Edge | In the flower meadows |
+| 135 Arch, 136 Rock window | Behind the Shield | Small |
+
+`highland.py stones` moves each one from the place in `HOLES` (`layout.py`) to the best spot nearby: room to dive in, a way out below, and firm ground under both feet.
+
 ## A line that links seven
 
 Tuck off the cliff for speed and take 0 and 1 straight ahead. Drift left to 3, the small eye on the slope, then past the hut to 4, follow the ridge down to 5, come back right for 7, then pass between the rocks and the barn, cross the trail and aim for the Gate. Turn right over the last trees and open the parachute above the village. It takes about two minutes. An automatic pilot flies this line in the tests and for pictures, steering with the same stick a player has, so it is known to be possible. It is tidier than a person will be.
@@ -83,6 +101,8 @@ Tuck off the cliff for speed and take 0 and 1 straight ahead. Drift left to 3, t
 | Blue Fork | From the Needles: a ring past the towers, then rocks 34, 36, 37, 38 and 39. Ends on the beach |
 | The blue tunnel | Cathedral 86, seven rings under the ice by way of east, cross, trunk, right and tail, then arch 85. Ends on the snow field |
 | Icefall | A ring between the horns, wave 87, a ring past the comb, lattice 90, a ring in the narrow lane, cathedral 91, wave 92 and cathedral 93. Ends on the snow field |
+| Monarch line | Off the red summit: a ring over Sapphire Lake, rocks 125 and 126, a ring over Spruce Lake, rocks 127, 128 and 129, a ring over the aspens and one by Mirror Lake. Ends on the meadow |
+| Knife Edge | A ring over Columbine Basin, rainbow 134, then five rings high along the east side. Ends on the meadow |
 | The gorge | Arches 0 and 1, a bend in the stream, bridges 8 and 9, the slot below them and the edge of the fall |
 
 A ring is worth 100 points and up to 50 more for the middle. The landing target adds its own points, and a run without a miss adds 200. A ring he has flown past is lost and the marker moves on. A later ring still counts. `test/checkpoints.test.js` flies every run with the automatic pilot, three of the four without a miss.
