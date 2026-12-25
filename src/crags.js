@@ -288,7 +288,8 @@ export async function addCrags(scene, world, maps, shadows, read) {
       vec3 site=siteLight(P.xz);
       #ifndef WALL
       // Tall stone stands clear of the canopy that shades the survey.
-      site.x=max(site.x,smoothstep(6.,16.,foot)*step(.5,texture2D(lightMap,st+sunDir.xz*.0012).x+smoothstep(14.,26.,foot)));
+      float up_=foot+9.*(texture2D(drift,(P.xz+P.y*vec2(.4,-.3))/31.).g-.5)+4.*(texture2D(drift,(P.xz+P.y*vec2(-.5,.6))/7.3).b-.5);
+      site.x=max(site.x,smoothstep(1.,18.,up_)*smoothstep(.15,.85,texture2D(lightMap,st+sunDir.xz*.0012).x+smoothstep(6.,27.,up_)));
       #endif
       #ifdef WALL
       // Where the net dips into the hill, the hill may not throw its shade on it.
