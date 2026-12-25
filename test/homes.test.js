@@ -6,7 +6,9 @@ import { furnish } from '../src/rooms.js'
 import { places, scenery, world } from './mountain.js'
 
 const { plan, built } = await scenery(2)
-const { homes, doors } = plan.village
+const { doors } = plan.village,
+  // The lodge is a house too, with a test of its own in snowboard.test.js.
+  homes = plan.village.homes.filter((H) => !H.grand)
 
 test('every house is different, and stands where somebody could live', () => {
   assert.equal(homes.length, places.buildings.filter((b) => b[0] === 'house').length + 1 + places.cabins.length)

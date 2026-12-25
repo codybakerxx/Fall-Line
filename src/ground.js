@@ -290,8 +290,10 @@ export function addGround(scene, renderer, world, maps, shadows) {
 // texel by texel, because halfway between two runs the sign turns over.
 float runAt(vec2 p){
   p=(p-${near2})/5.-.5;ivec2 i=ivec2(floor(p));vec2 f=p-vec2(i);if(min(i.x,i.y)<0||max(i.x,i.y)>${CELLS - 2})return 99.;
-  vec4 v=vec4(texelFetch(ways,i,0).a,texelFetch(ways,i+ivec2(1,0),0).a,texelFetch(ways,i+ivec2(0,1),0).a,texelFetch(ways,i+ivec2(1,1),0).a)*255./8.-16.;
-  vec4 w=abs(v);if(max(max(w.x,w.y),max(w.z,w.w))>15.7)return 99.;
+  vec4 v=vec4(texelFetch(ways,i,0).a,texelFetch(ways,i+ivec2(1,0),0).a,texelFetch(ways,i+ivec2(0,1),0).a,texelFetch(ways,i+ivec2(1,1),0).a)*255./5.-25.6;
+  vec4 w=abs(v);if(max(max(w.x,w.y),max(w.z,w.w))>25.2)return 99.;
+  // Halfway between two runs the side changes, and the distance does not.
+  if(min(min(w.x,w.y),min(w.z,w.w))>4.5)v=w*sign(f.x<.5?(f.y<.5?v.x:v.z):(f.y<.5?v.y:v.w));
   return mix(mix(v.x,v.y,f.x),mix(v.z,v.w,f.x),f.y);
 }
 vec2 runSlope(vec2 p){vec2 g=vec2(runAt(p+vec2(2.,0.))-runAt(p-vec2(2.,0.)),runAt(p+vec2(0.,2.))-runAt(p-vec2(0.,2.)));return length(g)>1.&&length(g)<20.?normalize(g):vec2(0.);}
@@ -301,6 +303,11 @@ vec2 runSlope(vec2 p){vec2 g=vec2(runAt(p+vec2(2.,0.))-runAt(p-vec2(2.,0.)),runA
       targetGLSL +
       shadows.glsl +
       `
+    #if LEVEL>0
+    float pillow(vec2 p){return texture2D(drift,p/17.).a*1.5+texture2D(drift,mat2(.8,.6,-.6,.8)*p/6.1).g*.42;}
+    #else
+    float pillow(vec2 p){return texture2D(drift,p/13.).a*1.5+.21;}
+    #endif
     void main(){
       if(P.y<-4.)discard;
       float away=distance(P,cameraPosition),gap=9.;
@@ -411,7 +418,18 @@ vec2 runSlope(vec2 p){vec2 g=vec2(runAt(p+vec2(2.,0.))-runAt(p-vec2(2.,0.)),runA
           if(white>.01){
             // Fresh and soft: long wind-blown shapes instead of old summer dimples.
             float blown=texture2D(drift,mat2(.94,.34,-.34,.94)*P.xz*vec2(1.,.21)/57.).a-.5;g=mix(g,vec3(1.+.16*cup+.17*ridge+.26*blown)*mix(vec3(1.),vec3(.93,.97,1.03),smoothstep(0.,-.2,blown)),white);deep=mix(1.,.62,white);
-            float off=here?runAt(P.xz):99.,on=white*(1.-smoothstep(13.3,14.3,abs(off)));
+            float off=here?runAt(P.xz):99.,crumb=(texture2D(drift,P.xz/3.1).a-.5)*1.1,rim=abs(off)+crumb,on=white*(1.-smoothstep(13.3,14.1,rim));
+            const float SEEN=LEVEL>0?260.:140.;
+            if(here&&on<.99&&dist<SEEN){
+              // Deep: pillows as wide as a table, one soft shoulder behind the other.
+              float t=white*(1.-on)*(1.-smoothstep(SEEN*.27,SEEN,dist)),h0=pillow(P.xz);vec2 lean=vec2(pillow(P.xz+vec2(.35,0.))-h0,pillow(P.xz+vec2(0.,.35))-h0)/.35;
+              n=normalize(n-vec3(lean.x,0.,lean.y)*1.15*t);g*=mix(1.,.90+.20*smoothstep(.45,1.35,h0),t);
+            }
+            if(abs(off)<17.&&dist<420.){
+              // The groomer leaves a bank along both sides of a run.
+              float t=white*(1.-smoothstep(160.,420.,dist)),bank=smoothstep(13.2,13.9,rim)*smoothstep(15.6,14.3,rim),back=smoothstep(14.6,15.4,rim)*smoothstep(17.,15.6,rim);
+              vec2 way=runSlope(P.xz)*sign(off);n=normalize(n+vec3(way.x,0.,way.y)*(-.95*bank+.35*back)*t);g*=1.-.16*smoothstep(12.7,13.5,rim)*smoothstep(14.1,13.6,rim)*t;
+            }
             if(on>.01){
               // Combed by the groomer, in passes five metres wide, and cut up by skis.
               float comb=1.-smoothstep(14.,60.,dist),pass=abs(fract(off/4.8)-.5)*2.,u=off*11.,wave=sin(u)*comb;

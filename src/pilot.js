@@ -2,6 +2,7 @@ import { makeCanopy } from './canopy.js'
 import * as T from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { absorb, blank, blend, curled, flopped, onFoot, packing, springing } from './gait.js'
+import { riding, seated } from './stance.js'
 
 const { sin, cos, PI, max, min, abs } = Math
 const mix = (a, b, k) => a + (b - a) * k
@@ -465,6 +466,9 @@ export async function createPilot(tier = 0) {
     stuntRate = 0,
     loop = 0,
     airspeed = 44,
+    // On a snowboard, or in a chair: everything stance.js wants to know.
+    snow = null,
+    chair = null,
   } = {}) {
     if (ragdoll) {
       ragdoll = false
@@ -473,6 +477,26 @@ export async function createPilot(tier = 0) {
         bone.rotation.set(0, 0, 0)
         bone.scale.copy(rest[i].scale)
       })
+    }
+    if (snow || chair) {
+      if (chair) seated(pose, chair)
+      else riding(pose, snow)
+      pelvis.position.set(pose.sway, pose.drop, pose.slide)
+      pelvis.rotation.set(...pose.pelvis, 'XYZ')
+      torso.rotation.set(...pose.torso)
+      head.rotation.set(...pose.head)
+      pack.scale.z = 1
+      sides.forEach(({ upper, fore, hand, thigh, calf, boot }, i) => {
+        thigh.rotation.set(...pose.thigh[i])
+        calf.rotation.set(pose.calf[i], 0, 0)
+        boot.rotation.set(...pose.boot[i])
+        upper.rotation.set(...pose.upper[i])
+        fore.rotation.set(...pose.fore[i])
+        hand.rotation.set(...pose.hand[i])
+      })
+      bindCloth(time, 0, 0, 0, airspeed, 0)
+      canopy.update(0, 0, time, sides)
+      return
     }
     // On the ground the canopy no longer decides the pose, only what is left of
     // it on his back.

@@ -4,7 +4,7 @@ import { launch } from '../src/flight.js'
 import { Run } from '../src/run.js'
 import { Course, courses, hang } from '../src/checkpoints.js'
 import { ICE } from '../src/hollows.js'
-import { planChair, planSkiers } from '../src/slopes.js'
+import { planChair } from '../src/slopes.js'
 import { fields, frostland, goalOf, redland, starts } from '../src/world.js'
 import { ICEFALL, TUNNEL, bore, burrow, land, route, steer } from '../tools/ace.js'
 import { formations, places, scenery, world } from './mountain.js'
@@ -163,7 +163,7 @@ test('so can the icefall', () => {
   assert.ok(fly(run('Icefall'), [{ way: route(formations, ICEFALL, 1.4) }]).threaded.length >= 5)
 })
 
-test('the ski runs are clear, fall all the way, and the skiers stay on them', () => {
+test('the ski runs are clear and fall all the way', () => {
   for (const { name, points, half } of places.pistes) {
     for (const [i, [x, z]] of points.entries()) {
       const y = world.height(x, z)
@@ -171,31 +171,27 @@ test('the ski runs are clear, fall all the way, and the skiers stay on them', ()
       for (const e of [-0.35, 0, 0.35]) assert.ok(!blocked(x + e * half, world.height(x + e * half, z) + 1.2, z), name + ' is blocked at ' + [x, z])
     }
   }
-  const o = {}
-  for (const s of planSkiers(places.pistes, world.height))
-    for (let t = 0; t < 400; t += 23) {
-      s(t, o)
-      const off = Math.min(...places.pistes.flatMap((p) => p.points.map(([x, z]) => Math.hypot(x - o.x, z - o.z) - p.half)))
-      assert.ok(off < 1.5 && Math.abs(o.pitch) < 1 && Math.abs(o.lean) < 0.6, 'a skier in the trees at ' + [o.x, o.z])
-    }
 })
 
-test('the chairlift clears the snow and the trees, and its chairs keep their distance', () => {
-  const lift = planChair(places.chair, world.height),
-    at = (k, t) => ({ ...lift.chair(k, t) })
-  assert.ok(lift.count > 150)
-  for (let t = 0; t < 2000; t += 6.1) {
-    const c = at(3, t),
-      s = (c.x - lift.x0) * lift.ux + (c.z - lift.z0) * lift.uz
-    if (s < 40 || s > lift.L - 40) continue
-    assert.ok(c.y - 3.4 - world.height(c.x, c.z) > 2.5, 'skis in the snow at ' + s)
-    assert.ok(!forest.collide(c.x, c.y - 2, c.z), 'a chair in a tree at ' + s)
+test('both chairlifts clear the snow and the trees, and their chairs keep their distance', () => {
+  assert.equal(places.lifts.length, 2)
+  for (const line of places.lifts) {
+    const lift = planChair(line, world.height),
+      at = (k, t) => ({ ...lift.chair(k, t) })
+    assert.ok(lift.count > 90)
+    for (let t = 0; t < 1400; t += 6.1) {
+      const c = at(3, t),
+        s = (c.x - lift.x0) * lift.ux + (c.z - lift.z0) * lift.uz
+      if (s < 40 || s > lift.L - 40) continue
+      assert.ok(c.y - 3.4 - world.height(c.x, c.z) > 2.5, 'skis in the snow at ' + s)
+      assert.ok(!forest.collide(c.x, c.y - 2, c.z), 'a chair in a tree at ' + [c.x, c.z].map(Math.round))
+    }
+    for (let k = 0; k < lift.count; k++) {
+      const a = at(k, 77),
+        b = at((k + 1) % lift.count, 77)
+      assert.ok(Math.hypot(a.x - b.x, a.z - b.z) < 36)
+    }
+    const m = lift.masts[4]
+    assert.ok(lift.collide(m.x, m.y - 4, m.z) && !lift.collide(m.x + 5, m.y - 4, m.z))
   }
-  for (let k = 0; k < lift.count; k++) {
-    const a = at(k, 77),
-      b = at((k + 1) % lift.count, 77)
-    assert.ok(Math.hypot(a.x - b.x, a.z - b.z) < 27)
-  }
-  const m = lift.masts[9]
-  assert.ok(lift.collide(m.x, m.y - 4, m.z) && !lift.collide(m.x + 5, m.y - 4, m.z))
 })

@@ -21,8 +21,9 @@ The other three starts are ready in the menu: **Ridge hut**, **Lift station** an
 - **Hit the target.** The rings by the village pay 100, 80, 60, 40, 20 and 10 points from the middle out. He packs the parachute, then the points come up.
 - **Walk around.** After landing, explore the village and the shore.
 - **Fly the red country.** East of the ridge a second face falls 2,765 metres to its own beach, steeper than he can glide nearly everywhere. Four narrow canyons run down it with rivers and more than a hundred waterfalls. Between them stand towers, fins and hoodoos to steer round, tall fir woods, cactus slopes and 59 rocks with a hole, from an eye 12 metres across to an arch of 70. It has its own landing target and two checkpoint runs.
-- **Fly the winter side.** West of the ridge the mountain is under snow. It starts between rock horns more than 3,500 metres up, higher than anything else on the mountain, and drops steeply all the way to the fjord. Down the middle falls a glacier that rock ridges split into lanes, with hundreds of steep snow hills on it and eleven giant shapes of blue ice: cathedrals with a gate in them, frozen waves to fly through under the lip, walls full of holes, and towers of a hundred metres in between. Inside the glacier are 5.8 km of ice tunnels that split and meet again. Crevasses run across it, from two metres wide to twenty, and it breaks over two icefalls. To the west a gorge full of frozen waterfalls runs between black rock. To the east lie white forest, three groomed ski runs, a chairlift and skiers. It ends at a snow field by the fjord with its own landing target, and has two checkpoint runs, one of them under the ice from end to end.
-- **Start anywhere.** Open the map from the title screen, the pause menu, the button at the top or with M. Drag, pinch or scroll to zoom from the whole mountain down to single houses. Tap to put down a pin, then stand there or drop in from 300, 800 or 2,000 m above it. Thirty-five marked starts cover cliffs, places on foot and jumps from a plane.
+- **Fly the winter side.** West of the ridge the mountain is under snow. It starts between rock horns more than 3,500 metres up, higher than anything else on the mountain, and drops steeply all the way to the fjord. Down the middle falls a glacier that rock ridges split into lanes, with hundreds of steep snow hills on it and eleven giant shapes of blue ice: cathedrals with a gate in them, frozen waves to fly through under the lip, walls full of holes, and towers of a hundred metres in between. Inside the glacier are 5.8 km of ice tunnels that split and meet again. Crevasses run across it, from two metres wide to twenty, and it breaks over two icefalls. To the west a gorge full of frozen waterfalls runs between black rock. To the east lie white forest and a ski resort. It ends at a snow field by the fjord with its own landing target, and has two checkpoint runs, one of them under the ice from end to end.
+- **Ride the resort.** Two chairlifts carry you 1,800 metres up from the frozen bay to a summit with eleven groomed runs and six fields of deep powder. Strap on a snowboard anywhere on the snow. Carve, pop off the tables in the terrain park, slide boxes and rails, ride the half pipe, and leave your own track in the powder. Halfway up stands North Fall Lodge, with a fire, a bar and a sun deck. The [snowboard guide](docs/snowboard.md) has the controls and the runs.
+- **Start anywhere.** Open the map from the title screen, the pause menu, the button at the top or with M. Drag, pinch or scroll to zoom from the whole mountain down to single houses. Tap to put down a pin, then stand there or drop in from 300, 800 or 2,000 m above it. Thirty-nine marked starts cover cliffs, places on foot or on the board, and jumps from a plane.
 - **Go into the houses.** Every home in the valley and the hut on the ridge has a front door. Tap it, or press the button. Downstairs a fire is burning, upstairs a door leads out to a balcony that looks up at the mountain, and no two households care about the same things.
 - **Ride the gondola.** Walk up the ramp of a station and into an open cabin, or press the button. Look out of the windows, get off at any platform, skip ahead, or jump out halfway.
 
@@ -39,7 +40,8 @@ Use a mouse, a standard-layout gamepad or the touch controls. When using a contr
 | Jump, flip in the air, dive, then deploy | Space | A | The big button |
 | Dive (anywhere) | X | Right trigger | Dive |
 | Roll | Q | B | Roll |
-| Board the gondola, step out, open a door | E, or click the door | X | The button above Dive, or tap the door |
+| Board the gondola or a chairlift, step out, open a door | E, or click the door | X | The button above Dive, or tap the door |
+| Strap on the snowboard, step off | B | X, B | The button above Dive |
 | Bank | A/D | Left stick sideways | Stick sideways |
 | Tuck or pull up | W/S | Left stick up/down | Stick up/down |
 | Rolls in suit or canopy | Hold Shift + A/D | Hold bumper + left/right | Hold Stunt + left/right |
@@ -104,12 +106,16 @@ On a keyboard, press **V** from pause or results. Use **Space** to play or pause
 | Fir ridge | 3,639 m | Over the ski runs and the white forest |
 | Middle wall | 1,768 m | Half way down, next to the lower icefall |
 | Frost step | 732 m | A quick one, down to the bay |
-| Cold wall | 2,122 m | The highest wall, 1,000 m sheer to the green side |
+| Cold wall | 3,365 m | The highest wall, 2,000 m down to the green side |
 | Saw teeth | 1,360 m | Off the long ridge onto the lower glacier |
 | Glacier | 2,728 m | On foot on blue ice, where the tunnel starts |
-| Blue hall | 1,237 m | On foot deep in the ice, where the tunnels meet |
-| Ski lift | 557 m | On foot among chairs, skiers and cabins |
-| White forest | 1,550 m | On foot, firs under deep snow |
+| Blue hall | 1,606 m | On foot deep in the ice, where the tunnels meet |
+| Ski village | 74 m | On foot at the bottom of the lifts |
+| Resort summit | 1,889 m | On the snowboard, all the runs below |
+| Terrain park | 1,315 m | On the snowboard, above the first jump |
+| The Bowl | 1,886 m | On the snowboard, in deep powder |
+| Ski lodge | 1,018 m | On foot, in front of the lodge |
+| White forest | 1,317 m | On foot, firs under deep snow |
 | Frozen falls | 989 m | On foot at the bottom of the frost gorge |
 | Snow field | 6 m | On foot by the third landing target |
 | White sky | 4,200 m | Out of a plane above the crest |
@@ -141,6 +147,7 @@ Serve the contents of `dist/` over HTTP or HTTPS. The production build uses rela
 - [World, assets, controls and verification](docs/development.md)
 - [Flight equations, assumptions and measured trajectories](docs/flight.md)
 - [Motion study of 40 public videos](docs/motion-study.md)
+- [The snowboard, the runs and how they are made](docs/snowboard.md)
 - [Arches, trails and a line through seven holes](docs/routes.md)
 - [How the mountain is built](tools/mountain/README.md)
 - [Video and photographic references](docs/references.md)

@@ -131,6 +131,9 @@ vec3 foliage(vec3 albedo,vec3 n,vec3 p,float open,float occlusion,float shadow,f
   if(white>.01){
     // Snow lies on whatever faces up and stays off the inside of the crown.
     float lie=n.y*1.15+(occlusion-.55)*.9+(dot(albedo,vec3(.3,.6,.1))-.05)*2.4+(texture2D(drift,p.xz/3.1+p.y/2.3).a-.5)*.9+(b-.5)*.5;
+    // On the bark it sticks to the weather side, in long streaks.
+    float bark=smoothstep(.0,.016,albedo.r-albedo.g)*step(abs(n.y),.45);
+    if(bark>0.)lie=mix(lie,dot(n.xz,vec2(-.62,.78))*.75+(texture2D(drift,vec2(dot(p.xz,vec2(.9,.6)),p.y*.16)/1.7).a-.5)*1.5+(texture2D(drift,p.xz/2.3+p.y/9.).g-.5)*.8,bark);
     float load=white*smoothstep(.12,.74,lie);albedo=mix(albedo*mix(1.,.70,white),vec3(.58,.64,.72),load*.90);thin*=1.-load;
   }
   float s=open*shadow*cloudShade(p);
@@ -308,7 +311,8 @@ export async function addForest(scene, world, maps, shadows, read) {
         depth
           ? 'if(al<.35)discard;gl_FragColor=vec4(1.);'
           : `
-      float d=distance(cameraPosition,P),fade=1.-smoothstep(nearLimit*.88,nearLimit,d);
+      // A bough right in front of the lens gives way.
+      float d=distance(cameraPosition,P),fade=(1.-smoothstep(nearLimit*.88,nearLimit,d))*smoothstep(.9,3.6,d);
       vec2 e=fwidth(st)*vec2(4096.,2816.);float mip=max(0.,log2(max(e.x,e.y)));al*=1.+.22*min(mip,5.);
       #ifdef ALPHA_TO_COVERAGE
         float edge=max(fwidth(al),.05);al=clamp((al-.40)/edge+.5,0.,1.);if(al<=.02)discard;

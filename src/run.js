@@ -1,6 +1,7 @@
 import { launch, stepFlight, bodyPitch, bodyRoll, carry } from './flight.js'
 import { clamp, mix, starts, smooth } from './world.js'
 import { score } from './target.js'
+import { fresh } from './board.js'
 
 const TURN = Math.PI * 2
 const wrap = (a) => a - TURN * Math.round(a / TURN)
@@ -34,6 +35,8 @@ export class Run {
     // Floors, stairs and platforms: the highest one under (x, z) that is not
     // above `y`. Set by main.js.
     this.deck = () => -Infinity
+    // How a snowboard rides, a Ride from board.js. Also set by main.js.
+    this.ride = null
     this.reset(0)
   }
   // `start` is one of `starts`, its number, or any other place like them.
@@ -67,6 +70,9 @@ export class Run {
       tumble: null,
       car: null,
       seat: null,
+      // The snowboard under his feet, and the chair he sits in.
+      b: null,
+      perch: null,
       // Extra height and reach of the body over the walking position, how far
       // he is curled up, how much of the jump is in his limbs, bent knees.
       lift: 0,
@@ -93,6 +99,14 @@ export class Run {
     this.y = this.under(this.x, this.z, start.inside ? -Infinity : Infinity) + 0.96
     this.probe()
     if (air && !preview) this.fallIn(air)
+    // Already on the move, or he would stand there until he is pushed.
+    if (start.board && this.strapIn()) {
+      const { b } = this
+      this.ride.normal(b, this.x, this.z)
+      b.vx = Math.sin(this.yaw) * 4.5
+      b.vz = -Math.cos(this.yaw) * 4.5
+      b.vy = -(b.vx * b.nx + b.vz * b.nz) / b.ny
+    }
   }
   // Straight into the sky: he has just left a plane.
   fallIn(height) {
@@ -267,6 +281,139 @@ export class Run {
     this.exitStride = this.exitPace = 0
     return true
   }
+  // Boots into the bindings, with whatever speed he had on foot.
+  strapIn() {
+    if (this.mode !== 'walk' || !this.ride) return false
+    this.mode = 'board'
+    this.b = fresh(this.yaw)
+    this.b.vx = Math.sin(this.yaw) * this.speed * 0.8
+    this.b.vz = -Math.cos(this.yaw) * this.speed * 0.8
+    this.sole = { x: this.x, y: this.ride.ground(this.x, this.z), z: this.z, yaw: this.yaw, b: this.b }
+    this.leap = this.tumble = this.squash = null
+    this.lift = this.nudge = this.curl = this.spring = this.yawRate = this.walk = this.pace = 0
+    this.exploring = this.roaming = true
+    this.ready = false
+    this.told = ''
+    return true
+  }
+  stepOff() {
+    const { b } = this
+    if (this.mode !== 'board' || b.air || b.rail || this.speed > 4) return false
+    this.b = null
+    this.mode = 'walk'
+    this.yaw = this.rig = b.way
+    this.idle = 0
+    this.speed = Math.min(this.speed, 2)
+    this.y = this.under(this.x, this.z, this.y) + 0.96
+    this.probe()
+    return true
+  }
+  // How far the snow is below his board.
+  get height() {
+    return this.b ? this.sole.y - this.ride.ground(this.x, this.z) : 0
+  }
+  glide(dt, x, y, jump, grab) {
+    const { sole, b } = this
+    const before = [this.x, this.z]
+    const what = this.ride.step(sole, dt, { x, y, jump, grab })
+    this.x = sole.x
+    this.z = sole.z
+    this.yaw = sole.yaw
+    this.y = sole.y + 0.96
+    this.rig = b.way
+    this.speed = Math.hypot(b.vx, b.vy, b.vz)
+    this.max = Math.max(this.max, this.speed * 3.6)
+    this.distance += Math.hypot(this.x - before[0], this.z - before[1])
+    this.told = what
+    // The drawn snow has little waves in it. The board follows them, he does not.
+    b.ripple = (b.ripple ?? 0) + ((b.air || b.rail || !this.ripple ? 0 : this.ripple(this.x, this.z)) - (b.ripple ?? 0)) * (1 - Math.exp(-dt * 38))
+    if (what && !['air', 'land', 'rail', 'off'].includes(what)) this.wipeOut(what)
+    else if (this.y - 0.96 < 0.2 && this.world.height(this.x, this.z) < 0.3) this.wipeOut('Into the fjord')
+  }
+  // Hand him over to the rigid bodies, moving and turning as he was.
+  wipeOut(reason) {
+    const { b } = this
+    this.f = Object.assign(launch(Math.hypot(b.vx, b.vz)), { yaw: b.way, vy: b.vy, time: 5, flight: 0, spread: 0 })
+    this.turnRate = b.spinning
+    this.pitchRate = b.flipping
+    this.rollRate = 0
+    this.contactY = null
+    this.crash(reason)
+  }
+  // Back on his feet where he came to rest, board and all.
+  getUp(x, z) {
+    Object.assign(this, { x, z, mode: 'walk', f: null, speed: 0, walk: 0, pace: 0, reason: '', leap: null, tumble: null })
+    this.yaw = this.rig = this.b.way
+    this.y = this.under(x, z, Infinity) + 0.96
+    this.probe()
+    return this.strapIn()
+  }
+  // Off the board and into the wings, if there is sky enough below.
+  spreadWings() {
+    const { b } = this
+    if (this.mode !== 'board' || !b.air || this.height < 14) return false
+    this.mode = 'air'
+    this.b = null
+    this.hop = false
+    this.exploring = false
+    this.f = Object.assign(launch(Math.hypot(b.vx, b.vz)), { vy: b.vy, yaw: b.way })
+    this.yaw = b.way
+    this.exitStride = this.exitPace = 0
+    return true
+  }
+  // Onto the chair that comes round behind him.
+  sitDown(lift, k) {
+    this.perch = { lift, k, kit: this.mode === 'board' }
+    this.mode = 'chair'
+    this.b = null
+    this.leap = this.tumble = this.squash = null
+    this.lift = this.nudge = this.curl = this.spring = this.yawRate = this.walk = this.pace = 0
+    this.exploring = this.roaming = true
+    this.ready = false
+  }
+  // Where the chair is at this moment. Returns true at the top.
+  carriedUp(time) {
+    const { perch } = this,
+      c = perch.lift.chair(perch.k, time, perch.at ?? (perch.at = {})),
+      turned = wrap(c.yaw - (perch.yaw ?? c.yaw))
+    perch.yaw = c.yaw
+    this.x = c.x
+    this.z = c.z
+    this.y = c.y - 2.31
+    this.yaw = Math.PI - c.yaw
+    this.rig = wrap(this.rig - turned)
+    this.speed = perch.lift.pace
+    return !c.up || c.s > perch.lift.L - 3
+  }
+  // Up and off, down the ramp at the top, or out of the seat halfway.
+  jumpDown() {
+    const { perch } = this,
+      top = perch.at.s > perch.lift.L - 12
+    this.mode = 'walk'
+    this.perch = null
+    this.rig = this.yaw
+    this.speed = 3
+    if (top) {
+      // Past the wheel, out of the way of the next chair.
+      this.x += Math.sin(this.yaw) * 3 + Math.cos(this.yaw) * 5
+      this.z += -Math.cos(this.yaw) * 3 + Math.sin(this.yaw) * 5
+    }
+    const ground = this.under(this.x, this.z, Infinity) + 0.96,
+      high = this.y - ground
+    this.y = top ? ground : this.y
+    this.probe()
+    if (perch.kit) {
+      this.y = ground
+      this.strapIn()
+      if (!top) {
+        this.sole.y = this.y - 0.96 + high
+        this.ride.normal(this.b, this.x, this.z)
+        this.ride.leave(this.sole, 0, false)
+        this.y = this.sole.y + 0.96
+      }
+    } else if (!top) this.airborne(0.5)
+    return true
+  }
   // Up and forward with whatever speed he has. Off an edge he pushes harder.
   jump() {
     if (this.mode !== 'walk' && !(this.mode === 'tumble' && this.tumble.age > 0.5)) return false
@@ -335,8 +482,12 @@ export class Run {
     this.exitStride = this.exitPace = 0
     return true
   }
-  step(dt, { turn = 0, forward = 0, run = false, brake = false, stunt = false, analog = false } = {}) {
-    if (this.mode === 'walk') {
+  step(dt, { turn = 0, forward = 0, run = false, brake = false, stunt = false, analog = false, load = false } = {}) {
+    if (this.mode === 'board') {
+      this.glide(dt, turn, forward, load, stunt)
+    } else if (this.mode === 'chair') {
+      this.push = 0
+    } else if (this.mode === 'walk') {
       this.stroll(dt, turn, forward, run, analog)
     } else if (this.mode === 'hop') {
       this.soar(dt, turn, forward)

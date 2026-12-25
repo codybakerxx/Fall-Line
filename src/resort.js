@@ -6,6 +6,7 @@ import { Solids } from './solids.js'
 import { GAUGE, Lift, bullwheel, cabinParts, mirrored, passengers, station, tower } from './gondola.js'
 import { Builder, BOARDS, LOGS, SLATE, RUBBLE, DIRT, PLAIN, GLASS, STEEL, hex, wood, painted, steel, dark, stoneTone, slate, dirt, white } from './build.js'
 import { addHomes, planHomes } from './homes.js'
+import { nameRuns } from './piste.js'
 import { addYards, bigBarn, boathouse, car, COATS, sheep } from './village.js'
 
 // Timber village, mountain hut, gondola lift and bike trails. Everything is
@@ -82,6 +83,7 @@ export function planResort(places, world) {
   }
   const parked = addYards(fresh, places, world, solids)
   const village = planHomes(places, land, built, halls, chunks)
+  nameRuns(places)
   // A terrace and a flagpole for the mountain hut.
   k = fresh()
   const [hx, hz] = places.hut,
@@ -370,7 +372,10 @@ export function ropeMesh(strands, size) {
       depthWrite: false,
       side: T.DoubleSide,
       vertexShader: `attribute vec3 other;attribute float edge;uniform vec2 size;varying vec3 P;varying float solid,across;
-        void main(){P=position;vec4 a=projectionMatrix*viewMatrix*vec4(position,1.),b=projectionMatrix*viewMatrix*vec4(other,1.);
+        void main(){P=position;vec4 p=viewMatrix*vec4(position,1.),q=viewMatrix*vec4(other,1.);
+        // Cut off what runs past the eye, or its width goes wild.
+        const float N=-.35;if(p.z>N&&q.z<N)p=mix(q,p,(N-q.z)/(p.z-q.z));else if(q.z>N&&p.z<N)q=mix(p,q,(N-p.z)/(q.z-p.z));
+        vec4 a=projectionMatrix*p,b=projectionMatrix*q;
         vec2 d=normalize((b.xy/max(b.w,.01)-a.xy/max(a.w,.01))*size+1e-5);
         float px=.052*projectionMatrix[1][1]*size.y*.5/max(a.w,.05),w=max(px,1.1);solid=min(1.,px/1.1);across=edge;
         a.xy+=vec2(-d.y,d.x)*edge*(w+.6)/size*a.w;gl_Position=a;}`,
@@ -391,6 +396,8 @@ export async function addResort(scene, world, maps, shadows, read) {
   const plan = planResort(places, world),
     { lift } = plan
   world.halls = plan.halls
+  // A phone need not look into the lodge from across the terrace.
+  if (world.low) for (const H of plan.village.homes) if (H.far) H.far = 60
   const skins = await makeSkins(scene, world, maps, shadows),
     { fleet } = skins
   const parts = plan.chunks

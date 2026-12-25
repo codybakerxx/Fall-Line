@@ -62,7 +62,7 @@ async function channels(name, anisotropy) {
   t.generateMipmaps = t.needsUpdate = true
   return t
 }
-// Offsets to the nearest path in red, green and blue. In alpha, eighths of a
+// Offsets to the nearest path in red, green and blue. In alpha, fifths of a
 // metre from the middle of the nearest ski run.
 async function waysAndRuns() {
   const [{ image }, combed] = await Promise.all([loader.loadAsync(at('ways.webp')), read('runs.bin').then(gunzip)])

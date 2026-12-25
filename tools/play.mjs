@@ -8,6 +8,7 @@ import { pathToFileURL } from 'node:url'
 import { parseArgs } from 'node:util'
 import { chromium } from 'playwright-core'
 import { build, preview } from 'vite'
+import { starts } from '../src/world.js'
 import { LINE, NARROWS, TUNNEL, bore, burrow, land, route, steer } from './ace.js'
 
 const sizes = {
@@ -456,10 +457,85 @@ const scenes = {
       await g.shot(label)
     }
     await to(-3936, -1385, -3940, -1485, 'blue hall', true)
-    await to(-3382, -3010, -3392, -3110, 'ski lift')
-    await to(-3330, -1540, -3330, -1640, 'white forest')
+    await to(-3330, -4100, -3327, -4000, 'ski lift')
+    await to(-3295, -1605, -3295, -1700, 'white forest')
     await to(-4586, -2190, -4516, -2262, 'frozen falls')
     await to(-3420, -4270, -3420, -4340, 'snow field')
+  },
+  // Down from the top on the snowboard: powder, a table, a rail, a fall.
+  async snowboard(g) {
+    await g.start('The Bowl')
+    let s = await g.state()
+    assert.equal(s.phase, 'board')
+    await g.shot('strapped in')
+    s = await g.ride([[-3196, -535], [-3140, -640], [-3136, -770]], 5)
+    s = await g.ride([[-3300, -560]], 0.9)
+    assert.ok(s.board.deep > 0.9 && s.kmh > 20, 'no powder')
+    await g.shot('powder')
+    await g.start('Terrain park')
+    s = await g.ride([[-3129, -1560], [-3129, -1960]], 20, { pop: [-3129, -1605, 9], until: (s) => s.z < -1604 && s.board.air > 0.2 })
+    await g.ride([[-3129, -1960]], 0.62, { flip: -1 })
+    await g.shot('backflip')
+    s = await g.ride([[-3129, -1960]], 6, { until: (s) => s.board.air === 0 && s.z < -1620 })
+    assert.equal(s.phase, 'board', s.reason)
+    await g.ride([[-3129, -1960]], 0.8)
+    await g.shot('landed')
+    await g.page.evaluate(() => fallLineTest.board({ x: -3154, z: -1676, yaw: 0, speed: 9 }))
+    s = await g.ride([[-3154, -1692], [-3154, -1720]], 4, { until: (s) => s.board.rail })
+    assert.equal(s.board.rail, 'Kink rail')
+    s = await g.ride([[-3154, -1720]], 0.4)
+    await g.shot('kink rail')
+    // Into the trees, and up again.
+    await g.page.evaluate(() => fallLineTest.board({ x: -3356, z: -1700, yaw: -1.2, speed: 15 }))
+    for (let i = 0; i < 8 && (s = await g.ride([[-3700, -1900 - i * 40]], 4)).phase === 'board'; i++);
+    assert.equal(s.phase, 'crashed', 'He got through the forest')
+    await g.run(1.5)
+    await g.shot('down')
+    s = await g.run(8, (s) => s.phase === 'board')
+    assert.equal(s.phase, 'board', 'He stays down')
+    await g.shot('up again')
+  },
+  // Up on the lift, into the lodge, and what the map makes of it all.
+  async resort(g) {
+    await g.start('Ski village')
+    await g.page.evaluate(() => {
+      const l = fallLineTest.lifts()[0],
+        yaw = Math.atan2(l.ux, -l.uz)
+      const [x, z] = [l.x0 + l.ux * 4 - l.uz * 5, l.z0 + l.uz * 4 + l.ux * 5]
+      fallLineTest.move({ x, z, y: fallLineTest.height(x, z) + 0.96, yaw, rig: yaw, speed: 0 })
+    })
+    await g.run(0.3)
+    await g.shot('at the lift')
+    await g.use('Ride the lift')
+    let s = await g.state()
+    assert.equal(s.phase, 'chair')
+    await g.run(60)
+    await g.shot('on the way up')
+    await g.use('Skip to the top')
+    s = await g.run(2)
+    assert.notEqual(s.phase, 'chair')
+    await g.start('Ski lodge')
+    const inside = (u, v, y, yaw) =>
+      g.page.evaluate(([u, v, y, yaw]) => {
+        const H = fallLineTest.homes().at(-1)
+        fallLineTest.move({ x: H.x + u, z: H.z + v, y: H.top + y + 0.96, yaw, rig: yaw, speed: 0 })
+      }, [u, v, y, yaw])
+    await g.shot('the lodge')
+    await inside(-10.6, 1.2, 0, Math.PI / 2)
+    await g.run(0.3)
+    await g.use('Open door')
+    await g.run(1)
+    await g.hold('KeyW')
+    s = await g.run(4, (s) => s.house !== null)
+    await g.run(1.4)
+    await g.release('KeyW')
+    assert.notEqual(s.house, null, 'The door is shut')
+    await g.shot('in at the door')
+    for (const [label, ...at] of [['by the fire', 0, 5.6, 0, 0], ['at the bar', 4.7, -4.3, 0, 0], ['up on the gallery', -1.9, -3.2, 3.15, Math.PI], ['on the deck', -3.4, 13.4, 0, 2.4]]) {
+      await inside(...at)
+      await g.run(0.4)
+      await g.shot(label)
+    }
   },
   // Land short of the target, pack the parachute and walk on.
   async landing(g) {
@@ -727,6 +803,46 @@ function player(page, scene, shots) {
       await cdp.detach()
     },
     pause: () => g.click('#menu'),
+    // Begin at a place by its name, on the board where that is how it starts.
+    async start(name) {
+      const k = starts.findIndex((s) => s.name === name)
+      assert.ok(k >= 0, name)
+      await page.goto(url.replace(/site=\d+/, 'site=' + k))
+      await page.waitForFunction(() => window.fallLineTest, null, { timeout: 180000 })
+      await g.launchpad()
+      await g.run(0.1)
+    },
+    // Press the button that offers to do something here.
+    async use(label) {
+      await call('draw')
+      assert.equal((await g.state()).use, label)
+      if (touch) await page.tap('#ride')
+      else await page.keyboard.press('KeyE')
+      await page.waitForTimeout(700)
+    },
+    // Steer the snowboard towards one point after another. In the air `spin`
+    // and `flip` hold the stick, `pop` is where he winds up and lets go.
+    ride: (points, seconds, { pop, spin = 0, flip = 0, until } = {}) =>
+      page.evaluate(
+        ([points, seconds, pop, spin, flip, until]) => {
+          const T = fallLineTest,
+            done = until ? (0, eval)('(' + until + ')') : () => false
+          let i = 0,
+            s = T.state()
+          for (let n = Math.round(seconds * 60); n > 0 && s.phase === 'board' && !done(s); n--) {
+            while (i < points.length - 1 && Math.hypot(points[i][0] - s.x, points[i][1] - s.z) < 9) i++
+            const off = Math.atan2(points[i][0] - s.x, s.z - points[i][1]) - s.yaw
+            if (s.board.air > 0.05) T.stick(spin, flip)
+            else T.stick(Math.max(-1, Math.min(1, 2.2 * Math.atan2(Math.sin(off), Math.cos(off)))), 0)
+            T.load(!!pop && s.board.air === 0 && Math.hypot(pop[0] - s.x, pop[1] - s.z) < pop[2])
+            s = T.advance(1 / 60)
+          }
+          T.stick(0, 0)
+          T.load(false)
+          return s
+        },
+        [points, seconds, pop, spin, flip, until?.toString()],
+      ),
     async launchpad() {
       if ((await g.state()).screen === 'home') await g.click('#enter')
       assert.equal((await g.state()).screen, 'play')

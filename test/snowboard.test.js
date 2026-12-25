@@ -1,0 +1,283 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
+import { gunzipSync } from 'node:zlib'
+import { Ride, fresh, snowOf } from '../src/board.js'
+import { planPark } from '../src/park.js'
+import { follow, unpack } from '../src/riders.js'
+import { planChair } from '../src/slopes.js'
+import { Run } from '../src/run.js'
+import { starts } from '../src/world.js'
+import { places, scenery, world } from './mountain.js'
+
+const { blocked, forest, stone, built, plan } = await scenery(2),
+  park = planPark(places, world.base),
+  loose = snowOf(places, world),
+  ride = new Ride({ ground: park.top, powder: loose, park, blocked }),
+  dt = 1 / 120
+const down = (a) => [Math.sin(a), -Math.cos(a)]
+// Somebody on a slope as plain as a roof, 25 degrees, falling away to -z.
+const roof = (soft = 0) => new Ride({ ground: (x, z) => 1000 + z * 0.466, powder: () => soft, park: null, blocked: () => false })
+const rider = (r, { x = 0, z = 0, yaw = 0, v = 0 } = {}) => {
+  const o = { x, z, y: r.ground(x, z), yaw, b: fresh(yaw) }
+  const [a, c] = down(yaw)
+  // Along the snow, not straight out into the air.
+  const fall = (r.ground(x + a, z + c) - r.ground(x - a, z - c)) / 2,
+    k = v / Math.hypot(1, fall)
+  Object.assign(o.b, { vx: a * k, vy: fall * k, vz: c * k })
+  return o
+}
+const speed = (o) => Math.hypot(o.b.vx, o.b.vy, o.b.vz)
+const go = (r, o, seconds, stick = {}, each) => {
+  const said = []
+  for (let i = 0; i < seconds / dt; i++) {
+    const what = r.step(o, dt, typeof stick === 'function' ? stick(o, i * dt) : stick)
+    if (what) said.push(what)
+    if (each?.(o, what)) break
+  }
+  return said
+}
+
+test('straight down he picks up speed until the air holds him, and powder is slower', () => {
+  const hard = roof(0),
+    deep = roof(1),
+    a = rider(hard, { v: 2 }),
+    b = rider(deep, { v: 2 })
+  go(hard, a, 30)
+  go(deep, b, 30)
+  assert.ok(speed(a) * 3.6 > 55 && speed(a) * 3.6 < 95, speed(a) * 3.6 + ' km/h')
+  assert.ok(speed(b) < speed(a) - 2)
+  assert.ok(b.b.sink > 0.1 && a.b.sink === 0, 'powder has to swallow the board')
+})
+
+test('leaning carves him round, and braking brings him to a stand that holds', () => {
+  const r = roof(0),
+    o = rider(r, { v: 12 })
+  go(r, o, 1.2, { x: 1 })
+  assert.ok(o.b.vx > 5, 'no turn to the right')
+  assert.ok(speed(o) > 7, 'a carve is not a brake')
+  go(r, o, 1.9, { x: -1 })
+  assert.ok(o.b.vx < 0, 'no turn back')
+  go(r, o, 7, { y: -1 })
+  assert.ok(speed(o) < 0.05, 'still moving at ' + speed(o))
+  const { x, z } = o
+  go(r, o, 5)
+  assert.ok(Math.hypot(o.x - x, o.z - z) < 0.3, 'he slides away while standing')
+})
+
+test('the longer his knees are wound up the higher he goes, and he comes down on his feet', () => {
+  const r = roof(0),
+    tall = [0.06, 0.45].map((hold) => {
+      const o = rider(r, { v: 9 }),
+        said = go(r, o, 3, (_, t) => ({ jump: t < hold }))
+      assert.deepEqual(said, ['air', 'land'])
+      return o.b.done.air
+    })
+  assert.ok(tall[1] > tall[0] * 1.2, tall.join())
+})
+
+// Off the lip of a table at the speed the run-in gives him.
+const tables = park.pieces.filter((p) => p.jump)
+function launch(j, hold, air) {
+  const o = rider(ride, { x: j.x, z: j.z + 46, v: 14 })
+  let best = null
+  const said = go(
+    ride,
+    o,
+    12,
+    (q) => (q.b.air ? air?.(q) ?? {} : { x: Math.max(-1, Math.min(1, (j.x - q.x) * 0.4 - q.yaw * 2.4)), jump: hold && q.z - j.z < 9 && q.z - j.z > 0.9 }),
+    (q, what) => {
+      if (q.b.done && (!best || q.b.done.air > best.air)) best = { ...q.b.done, parts: q.b.parts.map((p) => p.name) }
+      if (q.b.done) (q.b.done = null), (q.b.parts = [])
+      return q.z < j.z - 50 || (what && !['air', 'land', 'rail', 'off'].includes(what))
+    },
+  )
+  return { best, said, o }
+}
+test('every table throws him over its deck, and a pop makes more of it', () => {
+  assert.deepEqual(tables.map((j) => j.size), ['S', 'M', 'L', 'XL', 'M'])
+  for (const j of tables) {
+    const a = launch(j, false),
+      b = launch(j, true)
+    assert.ok(a.best.air > 0.9, j.size + ' ' + a.best.air)
+    assert.ok(b.best.air > a.best.air - 0.02 && b.best.air > 1.2, j.size + ' popped ' + b.best.air)
+    for (const q of [a, b]) assert.ok(q.said.every((w) => ['air', 'land', 'rail', 'off'].includes(w)), j.size + ' ' + q.said.at(-1))
+  }
+})
+
+test('he can spin, somersault and grab, and is told what it was', () => {
+  const L = tables[2]
+  const spin = launch(L, true, (q) => (Math.abs(q.b.spin) < 5.6 ? { x: 1, grab: true } : {}))
+  assert.match(spin.best.parts.join(), /Backside 360|Backside 540/)
+  const flip = launch(L, true, (q) => (q.b.flip < 5.2 ? { y: -1 } : {}))
+  assert.match(flip.best.parts.join(), /Backflip/)
+  // Still upside down when the snow comes: that hurts.
+  const bad = launch(tables[1], false, () => ({ y: -0.62 }))
+  assert.ok(bad.said.at(-1) !== 'land', bad.said.join())
+})
+
+test('every bar can be ridden from one end to the other', () => {
+  assert.ok(new Set(park.rails.map((r) => r.name)).size >= 10)
+  for (const bar of park.rails) {
+    const a = park.on(bar, 0),
+      b = park.on(bar, 1.5),
+      yaw = Math.atan2(b.x - a.x, a.z - b.z),
+      [dx, dz] = down(yaw)
+    const o = rider(ride, { x: a.x - dx * 7, z: a.z - dz * 7, yaw, v: 8.5 })
+    let far = 0
+    const said = go(
+      ride,
+      o,
+      6,
+      (q) => {
+        const off = (q.x - a.x) * -dz + (q.z - a.z) * dx
+        return q.b.rail || q.b.air ? {} : { x: Math.max(-1, Math.min(1, -off * 1.2 - (q.yaw - yaw) * 3)) }
+      },
+      (q, what) => {
+        if (q.b.rail === bar) far = Math.max(far, q.b.s)
+        return what === 'off' || (what && !['air', 'land', 'rail'].includes(what))
+      },
+    )
+    assert.ok(said.includes('rail'), bar.name + ' at ' + [bar.x, bar.z].map(Math.round) + ': ' + said)
+    assert.ok(far > bar.long * 0.8, bar.name + ' slid only ' + far.toFixed(1) + ' of ' + bar.long.toFixed(1))
+  }
+})
+
+test('up on a rail the stick turns the board across it', () => {
+  const bar = park.rails.find((r) => r.name === 'Double rail'),
+    a = park.on(bar, 1),
+    b = park.on(bar, 2),
+    yaw = Math.atan2(b.x - a.x, a.z - b.z),
+    o = rider(ride, { x: a.x, z: a.z, yaw, v: 8 })
+  Object.assign(o, { y: a.y + 0.2 })
+  Object.assign(o.b, { air: 0.3, start: [o.x, o.y, o.z], base: yaw, tilt: [0, 1, 0], vy: -1 })
+  go(ride, o, 0.5, (q) => ({ x: q.b.rail ? 1 : 0 }), (q, w) => w === 'off')
+  assert.ok(o.b.rail, 'missed it')
+  assert.ok(Math.abs(Math.sin(o.yaw - yaw)) > 0.8, 'not across it')
+})
+
+test('the snow is loose everywhere but on the runs and in the park', () => {
+  for (const p of places.pistes) for (const [x, z] of p.points.slice(4, -4)) assert.ok(loose(x, z) < 0.05, p.name)
+  assert.ok(loose(...places.park.points[0]) < 0.05)
+  for (const p of places.powder) {
+    const [x, z] = p.points[p.points.length >> 1]
+    assert.ok(loose(x, z) > 0.9, p.name)
+  }
+  assert.equal(loose(0, -400), 0)
+})
+
+const table = JSON.parse(await readFile(new URL('../public/world/riders.json', import.meta.url), 'utf8')),
+  crew = unpack(gunzipSync(await readFile(new URL('../public/world/riders.bin', import.meta.url))), table)
+test('the others ride on this very snow, down to the end, and not through trees', () => {
+  assert.ok(crew.lines.length > 25)
+  const o = {}
+  for (const l of crew.lines) {
+    let hit = 0,
+      top = -Infinity
+    for (let t = 0; t < l.n / crew.rate; t += 1.7) {
+      follow(crew, l, t, o)
+      const over = o.y - park.top(o.x, o.z)
+      assert.ok(over > -0.5 && over < 12, l.name + ' is ' + over.toFixed(1) + ' off the snow at ' + t)
+      if (forest.collide(o.x, o.y + 1, o.z) || stone.collide(o.x, o.y + 1, o.z) || built.collide(o.x, o.y + 1, o.z)) hit++
+      top = Math.max(top, o.y)
+    }
+    assert.equal(hit, 0, l.name + ' goes through something')
+    follow(crew, l, l.n, o)
+    assert.ok(top - o.y > 70, l.name + ' gets nowhere')
+  }
+})
+
+function him(name) {
+  const r = new Run(world, blocked)
+  r.deck = (x, z, feet) => Math.max(built.level(x, z, feet), park.over(x, z) > 0.04 ? world.height(x, z) + park.over(x, z) : -Infinity)
+  r.ride = ride
+  r.reset(starts.find((s) => s.name === name))
+  return r
+}
+test('he starts on the board where the start says so, and takes it off when he stands', () => {
+  for (const s of starts.filter((q) => q.board)) {
+    const r = him(s.name)
+    if (r.mode === 'walk') assert.ok(r.strapIn(), s.name)
+    assert.equal(r.mode, 'board', s.name)
+    for (let i = 0; i < 6 * 120; i++) r.step(dt, { turn: 0, forward: i < 240 ? 0.5 : 0 })
+    assert.equal(r.mode, 'board', s.name + ': ' + r.reason)
+    assert.ok(r.speed > 2, s.name + ' is flat')
+    for (let i = 0; i < 9 * 120; i++) r.step(dt, { turn: 0, forward: -1 })
+    assert.ok(r.stepOff(), 'cannot get off at ' + s.name + ', ' + r.speed)
+    assert.equal(r.mode, 'walk')
+  }
+})
+
+test('the lift takes him from the village to the lodge and from the lodge to the top', () => {
+  const [a, b] = places.lifts.map((l) => planChair(l, world.height)),
+    r = him('Ski village')
+  assert.ok(Math.hypot(r.x - a.x0, r.z - a.z0) < 40, 'the village is not at the lift')
+  let time = 100
+  for (const lift of [a, b]) {
+    const low = r.y,
+      { k, wait } = lift.next(time)
+    time += wait
+    r.sitDown(lift, k)
+    let done = false
+    for (let i = 0; i < 900 && !done; i++) done = r.carriedUp((time += 1))
+    assert.ok(done, 'never got to the top')
+    r.jumpDown()
+    assert.ok(r.y > low + 500, 'only ' + (r.y - low) + ' m up')
+    assert.ok(Math.hypot(r.x - lift.x1, r.z - lift.z1) < 30)
+    for (let i = 0; i < 240; i++) r.step(dt, { forward: 0 })
+    assert.ok(['walk', 'board'].includes(r.mode), r.mode)
+  }
+  // The second one starts within sight of where the first one ends.
+  assert.ok(Math.hypot(a.x1 - b.x0, a.z1 - b.z0) < 90)
+})
+
+test('the lodge can be walked through, from the terrace to the gallery', async () => {
+  const { furnishLodge, FLIGHT, GALLERY } = await import('../src/lodge.js'),
+    { homes, doors } = plan.village,
+    H = homes.at(-1),
+    { site, glow, ...bare } = H,
+    room = furnishLodge(structuredClone(bare))
+  assert.ok(H.grand)
+  for (const part of [room.solid, room.clear]) for (const k of ['position', 'normal', 'paint', 'skin']) assert.ok(part[k].every(Number.isFinite), k)
+  assert.ok(room.solid.index.length / 3 < 130000)
+  assert.ok(room.lamps.length <= 7 && room.panes.length <= 8)
+  for (const o of room.blocks) plan.built.add(o)
+  const mine = doors.filter((d) => d.house === H)
+  assert.equal(mine.length, 2)
+  const r = new Run(world, built.collide)
+  r.deck = built.level
+  const [x, z] = site.world(-17, H.doorZ)
+  Object.assign(r, { x, z, y: world.height(x, z) + 0.96, exploring: true })
+  const go = (u, v) => {
+    const [a, c] = site.world(u, v)
+    let i = 0
+    for (; i < 1500 && Math.hypot(r.x - a, r.z - c) > 0.35; i++) {
+      r.yaw = r.rig = Math.atan2(a - r.x, r.z - c)
+      r.step(1 / 60, { forward: 0.6 })
+    }
+    return i < 1500
+  }
+  assert.ok(go(-11, H.doorZ), 'cannot get up on the porch')
+  assert.equal(go(-7.5, H.doorZ), false, 'the closed door did not stop him')
+  mine.forEach((d) => (d.solid.open = true))
+  for (const [what, u, v, y] of [
+    ['in at the door', -7.6, H.doorZ, 0],
+    ['past the sofas', -1.2, 5.75, 0],
+    ['to the foot of the stairs', H.A - 0.75, FLIGHT.from + 0.7, 0],
+    ['up to the gallery', H.A - 0.75, FLIGHT.to - 0.8, GALLERY],
+    ['to the books', -1.6, -3.4, GALLERY],
+    ['back down', H.A - 0.75, FLIGHT.to - 0.8, GALLERY],
+    ['off the stairs', H.A - 0.75, FLIGHT.from + 0.7, 0],
+    ['to the bar', 4.2, -4.4, 0],
+    ['to the hire desk', -4.4, -4.6, 0],
+    ['round the fire', -4.2, 4.9, 0],
+    ['to the big window', 0, H.B - 0.8, 0],
+    ['out on the deck', 0, H.hd + 2.2, -0.02],
+    ['off the deck', 2.9, H.hd + 11.5, null],
+  ]) {
+    const there = go(u, v),
+      [a, c] = site.local(r.x, r.z)
+    assert.ok(there, what + ': stuck at ' + [a, c].map((q) => q.toFixed(1)))
+    if (y !== null) assert.ok(Math.abs(r.y - 0.96 - H.top - y) < 0.12, what + ': at height ' + (r.y - 0.96 - H.top).toFixed(2))
+  }
+})

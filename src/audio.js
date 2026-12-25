@@ -97,6 +97,9 @@ export class Sound {
     // The hollow note of moving air in a tunnel of ice.
     this.cave = [layer(-0.3, 0.41, 5.5, master), layer(0.3, 0.63, 7, master)]
 
+    // A board on snow: the soft rush under it, the bite of its edge, steel on steel.
+    this.board = [layer(0, 0.8, 0, master), layer(0, 1.15, 0.6, master), layer(0, 1.4, 3.2, master)]
+
     // Two loose edges beat at different rates. Offset their slower motions
     // too, so the suit doesn't sound like a motor held at one speed.
     this.fabric = [-1, 1].map((side) => {
@@ -247,6 +250,20 @@ export class Sound {
       const f = 1100 + 900 * Math.random(),
         side = Math.random() * 1.6 - 0.8
       for (const [at, k] of [[0, 1], [0.13, 0.4], [0.29, 0.2]]) this.burst(0.05 * s * k, 0.09, f, f * 1.5, at, side * (1 - at), true, 0.003)
+    } else if (kind === 'pop') {
+      // The tail snaps off the snow.
+      this.burst(0.3 * s, 0.09, 1500 * pitch, 380, 0, 0, false, 0.003)
+      this.burst(0.2 * s, 0.3, 2600 * pitch, 900, 0.02, 0.1, false, 0.05)
+    } else if (kind === 'stomp') {
+      this.burst(0.5 * s, 0.22, 420 * pitch, 90, 0, 0, false, 0.006)
+      this.burst(0.26 * s, 0.45, 1900 * pitch, 420, 0.02, 0, false, 0.03)
+    } else if (kind === 'clank') {
+      // Edges meet steel.
+      for (const [f, l, k] of [[1240, 0.4, 0.07], [2110, 0.28, 0.05], [3370, 0.18, 0.035]]) this.burst(k * s, l, f * pitch, f * pitch * 0.995, 0, 0, true, 0.002)
+      this.burst(0.3 * s, 0.1, 2400 * pitch, 700, 0, 0, false, 0.002)
+    } else if (kind === 'strap') {
+      // The ratchets of two bindings.
+      for (let i = 0; i < 10; i++) this.burst(0.09 * s, 0.03, 3200 * vary(), 1500, i * 0.045 + (i > 4 ? 0.22 : 0), i > 4 ? 0.2 : -0.2, false, 0.001)
     } else if (kind === 'gate') {
       // Two bright notes and air rushing past the ring.
       this.burst(0.2 * s, 0.5, 660, 655, 0, 0, true, 0.006)
@@ -322,6 +339,8 @@ export class Sound {
       // Under the ice, and on snow.
       ice = 0,
       snow = 0,
+      // On a snowboard: { speed, scrape, loose, rail }.
+      board = null,
     } = {},
   ) {
     const c = this.ctx
@@ -356,6 +375,18 @@ export class Sound {
       mod(tone.filter.frequency, (i ? 318 : 187) * (1 + 0.35 * air + 0.3 * gust), 0.2)
       mod(tone.gain.gain, ice * (0.1 + 0.62 * air) * (1 + gust), 0.18)
     })
+    {
+      const [hiss, edge, bar] = this.board,
+        v = board ? unit(board.speed / 22) : 0,
+        bite = board ? board.scrape * unit(board.speed / 9) : 0,
+        loose = board?.loose ?? 0
+      mod(hiss.filter.frequency, 420 + 900 * v - 180 * loose, 0.06)
+      mod(hiss.gain.gain, board && !board.rail ? (0.05 + 0.5 * v) * (0.7 + 0.5 * loose) * (1 + gust) : 0, 0.05)
+      mod(edge.filter.frequency, 900 + 1500 * v - 700 * loose, 0.05)
+      mod(edge.gain.gain, board && !board.rail ? bite * (0.62 - 0.3 * loose) : 0, 0.04)
+      mod(bar.filter.frequency, 1500 + 900 * v, 0.04)
+      mod(bar.gain.gain, board?.rail ? 0.16 + 0.3 * v : 0, 0.02)
+    }
     const [fall, run] = this.water,
       hush = (1 - 0.8 * indoors) * (1 - 0.5 * air)
     mod(fall.filter.frequency, 210 + 520 * roar + 60 * gust, 0.25)
