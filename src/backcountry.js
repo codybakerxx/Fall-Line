@@ -104,7 +104,7 @@ function footbridge(k, built, a, b, land) {
   const n = ceil(L / 0.24)
   for (let i = 0; i < n; i++) {
     const v = ((i + 0.5) / n - 0.5) * L
-    k.box((r() - 0.5) * 0.05, rise * v - 0.055 + 0.012 * r(), v, 1.16, 0.055, 0.205, at(old, floor(r() * 4)), BOARDS, 1.3)
+    k.plank((r() - 0.5) * 0.05, rise * v - 0.055 + 0.012 * r(), v, 1.16, 0.055, 0.205, at(old, floor(r() * 4)), i * 5 + floor(x))
   }
   for (const e of L > 6 ? [-1, 1] : [1]) {
     const m = max(2, ceil(L / 1.9) + 1)
@@ -118,37 +118,37 @@ function footbridge(k, built, a, b, land) {
   const s = new Site(built, x, y, z, yaw)
   s.floor(0, 0, 0, 1.25, L + 0.5, rise)
 }
-// A dome tent with a fly, its door half open.
-function tent(k, color, seed) {
-  const n = 14,
-    m = 6,
+// A dome tent with a fly, its door half open. Cloth hangs in a little between the poles.
+function tent(k, color) {
+  const n = 32,
+    m = 9,
     W = 1.35,
     D = 1.15,
     H = 1.12,
     light = color.map((v) => min(1, v * 1.35 + 0.05)),
+    skirt = color.map((v) => v * 0.5),
     P = (i, j) => {
       const a = (i / n) * 2 * PI,
-        t = (j / m) * (PI / 2),
-        // Pulled in between the poles.
-        s = 1 - 0.05 * Math.abs(sin(a * 2)) * cos(t)
-      return [W * cos(a) * cos(t) ** 0.8 * s, H * sin(t) ** 0.92 - 0.03, D * sin(a) * cos(t) ** 0.8 * s]
-    }
-  for (let i = 0; i < n; i++)
-    for (let j = 0; j < m; j++) {
-      const door = i >= 2 && i <= 4 && j < 3
-      const f = [P(i + 1, j), P(i, j), P(i, j + 1), P(i + 1, j + 1)]
-      k.face(j === m - 1 ? f.slice(0, 3) : f, door ? hex(0x23211f) : j < 1 ? color.map((v) => v * 0.55) : (i >> 1) % 2 ? color : light, CLOTH, 1)
-    }
+        t = min(1.545, (j / m) * (PI / 2)),
+        s = 1 - 0.075 * Math.abs(sin((a - 0.785) * 2)) * cos(t) ** 0.7
+      return [W * cos(a) * cos(t) ** 0.72 * s, H * sin(t) ** 0.94 * (1 - 0.05 * (1 - s) * 10 * sin(t)) - 0.03, D * sin(a) * cos(t) ** 0.72 * s]
+    },
+    rings = Array.from({ length: m + 1 }, (_, j) => Array.from({ length: n }, (_, i) => P(i, m - j)))
+  k.loft(rings, (r, i) => {
+    const j = m - 1 - r,
+      door = i >= 6 && i <= 9 && j < 5 && !(i === 9 && j > 3)
+    return [door ? hex(0x211f1d) : j < 1 ? skirt : (i >= 4 && i < 12) || (i >= 20 && i < 28) ? light : color, CLOTH]
+  }, { crease: 0.2 })
   for (const o of [0.785, 2.356]) {
     let p = null
-    for (let i = 0; i <= 12; i++) {
-      const t = (i / 12) * PI,
-        q = [W * 1.02 * cos(t) * cos(o), H * 1.02 * sin(t), D * 1.02 * cos(t) * sin(o)]
-      if (p) k.tube(p, q, 0.012, 0.012, hex(0x2a2d30), STEEL, 4)
+    for (let i = 0; i <= 16; i++) {
+      const t = (i / 16) * PI,
+        q = [W * 1.01 * cos(t) * cos(o) * Math.abs(cos(t)) ** -0.24, H * 1.015 * sin(t), D * 1.01 * cos(t) * sin(o) * Math.abs(cos(t)) ** -0.24].map((v) => (Number.isFinite(v) ? v : 0))
+      if (p) k.tube(p, q, 0.009, 0.009, hex(0x4a4d50), STEEL, 5)
       p = q
     }
   }
-  for (const [x, z] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) k.tube([x * 0.62, 0.72, z * 0.54], [x * 1.5, -0.02, z * 1.35], 0.006, 0.006, hex(0xd9d4c4), CLOTH, 3)
+  for (const [x, z] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) k.tube([x * 0.62, 0.72, z * 0.54], [x * 1.5, -0.02, z * 1.35], 0.005, 0.005, hex(0xd9d4c4), CLOTH, 3)
 }
 function campfire(k, r) {
   for (let i = 0; i < 9; i++) k.ball(0.42 * cos(i * 0.698), 0.05, 0.42 * sin(i * 0.698), 0.12, 0.1, 0.11, stone[i % 4], ROCK, 6)
@@ -164,7 +164,7 @@ function camp(k, built, land, [x, z, yaw], tents, colors) {
   }
   tents.forEach(([u, v, turn], i) => {
     const [px, pz] = put(u, v, turn)
-    tent(k, hex(colors[i]), i)
+    tent(k, hex(colors[i]))
     built.add({ x: px, z: pz, y: land(px, pz) - 1, top: land(px, pz) + 0.95, w: 1.05, d: 0.95, cos: cos(yaw + turn), sin: sin(yaw + turn) })
   })
   put(0, 0)
@@ -181,8 +181,81 @@ function camp(k, built, land, [x, z, yaw], tents, colors) {
   put(0.75, 1.15, 0.6)
   k.loft([[0, 0.17], [0.08, 0.2], [0.42, 0.19], [0.6, 0.12], [0.66, 0.02]].map(([y, w]) => Array.from({ length: 8 }, (_, i) => [w * cos((i / 8) * 2 * PI), y, w * 0.7 * sin((i / 8) * 2 * PI)])).reverse(), () => [jackets[2], CLOTH], { crease: 0.4 })
   put(-3.6, -2.2, 0.4)
-  k.box(0, 0, 0, 1.15, 0.72, 0.62, hex(0x6d5238), PAINT)
-  k.sign(0, 0.42, 0.315, 0, 0.13, cells['high-bear'], null, 0)
+  // Steel, on feet, with two doors and a sloping lid, as the rangers put them up.
+  const steel = hex(0x4b4a3c),
+    door = hex(0x5b5a49)
+  for (const u of [-0.5, 0.5]) for (const v of [-0.24, 0.24]) k.box(u, -0.25, v, 0.06, 0.4, 0.06, steel, PAINT)
+  k.box(0, 0.12, 0, 1.15, 0.7, 0.62, steel, PAINT)
+  k.box(0, 0.82, 0.02, 1.21, 0.035, 0.7, hex(0x3f3e33), PAINT)
+  for (const e of [-1, 1]) {
+    k.box(e * 0.28, 0.16, 0.315, 0.52, 0.6, 0.02, door, PAINT)
+    k.tube([e * 0.07, 0.4, 0.35], [e * 0.07, 0.54, 0.35], 0.011, 0.011, hex(0x9a9a92), STEEL, 6)
+  }
+  k.sign(0, 0.62, 0.34, 0, 0.09, cells['high-bear'], null, 0)
+}
+// A canoe, bow and stern alike. Upside down when it is put away for the night.
+function canoe(k, color, [x, y, z], turned = false) {
+  const n = 14,
+    side = 7,
+    up = turned ? -1 : 1,
+    hull = (t, w, inner) => {
+      const v = 2 * t - 1,
+        beam = 0.44 * (1 - Math.abs(v) ** 2.3) + 0.012,
+        keel = -0.3 + 0.14 * v ** 4,
+        rim = 0.04 + 0.2 * Math.abs(v) ** 3.2,
+        a = w * (PI / 2),
+        q = inner ? 0.955 : 1
+      return [x + up * beam * q * Math.sign(sin(a)) * Math.abs(sin(a)) ** 0.75, y + up * (rim + (keel - rim) * cos(a) ** 0.8 * (inner ? 0.94 : 1)), z + v * 2.35 * (inner ? 0.985 : 1)]
+    }
+  const rings = Array.from({ length: n + 1 }, (_, i) => {
+    const out = [],
+      back = []
+    for (let j = 0; j <= side; j++) out.push(hull(i / n, (2 * j) / side - 1, false))
+    for (let j = 0; j <= side; j++) back.push(hull(i / n, 1 - (2 * j) / side, true))
+    return [...out, ...back]
+  })
+  k.loft(rings, (r, i) => [i < side ? color : i === side || i === 2 * side + 1 ? hex(0x8a6a42) : hex(0xa98b5e), i < side ? PAINT : BOARDS], { crease: 0.55 })
+  if (!turned) {
+    for (const v of [-1.25, 1.15]) k.box(x, y - 0.06, z + v, 0.62, 0.025, 0.24, hex(0xb08d5a), BOARDS, 2)
+    k.tube([x - 0.42, y + 0.04, z - 0.1], [x + 0.42, y + 0.04, z - 0.1], 0.016, 0.016, hex(0xa9834e), LOGS, 6)
+    // A paddle across the seats.
+    k.tube([x + 0.16, y + 0.0, z - 1.2], [x + 0.05, y + 0.02, z + 0.35], 0.014, 0.014, hex(0xc09a62), LOGS, 6)
+    k.box(x + 0.03, y + 0.005, z + 0.6, 0.15, 0.014, 0.5, hex(0xc09a62), BOARDS, 2)
+  }
+}
+// A landing stage out into the lake, a boat at the side of it and two on the grass.
+function dock(k, built, land, { x, z, yaw, level, long }) {
+  const r = rng(77),
+    y = level + 0.52
+  k.frame(x, y, z, yaw)
+  const site = new Site(built, x, y, z, yaw),
+    bed = (u, v) => land(x + u * cos(yaw) + v * sin(yaw), z - u * sin(yaw) + v * cos(yaw)) - y
+  const deck = (u, v, w, d) => {
+    const n = Math.round(d / 0.17)
+    for (let i = 0; i < n; i++) k.plank(u + (r() - 0.5) * 0.05, -0.045 + 0.008 * r(), v + ((i + 0.5) / n) * d, w + 0.05 * r(), 0.045, 0.155, at(old, floor(r() * 4)), i * 5)
+    for (const e of [-1, 1]) k.box(u + e * (w / 2 - 0.16), -0.2, v + d / 2, 0.09, 0.15, d, old[1], BOARDS, 1)
+  }
+  deck(0, 0, 1.7, long)
+  deck(0, long, 5.2, 2.2)
+  site.floor(0, 0, long / 2, 1.7, long, 0)
+  site.floor(0, 0, long + 1.1, 5.2, 2.2, 0)
+  const post = (u, v, high) => k.tube([u, bed(u, v) - 0.4, v], [u, high, v], 0.095, 0.085, old[(floor(v) + (u > 0 ? 1 : 0)) % 4], LOGS, 9)
+  for (let v = 1; v < long; v += 2.9) for (const e of [-1, 1]) post(e * 0.92, v, v > 5 && e > 0 ? 0.62 : 0.03)
+  for (const u of [-2.55, 0, 2.55]) post(u, long + 2.24, 0.6)
+  for (const u of [-2.65, 2.65]) post(u, long + 0.2, 0.03)
+  // The boat rides on the water, with a line round a post.
+  k.frame(x + 1.62 * cos(yaw) + 9.2 * sin(yaw), level + 0.27, z - 1.62 * sin(yaw) + 9.2 * cos(yaw), yaw + 0.06)
+  canoe(k, hex(0xa32a1f), [0, 0, 0])
+  k.tube([-0.05, 0.14, -2.2], [-0.68, 0.72, -2.5], 0.009, 0.009, hex(0xd8d0b8), CLOTH, 4)
+  for (const [u, v, turn, c] of [[3.6, -3.4, 1.35, 0x2f6b4a], [4.3, -4.7, 1.5, 0xc98a22]]) {
+    const px = x + u * cos(yaw) + v * sin(yaw),
+      pz = z - u * sin(yaw) + v * cos(yaw),
+      py = land(px, pz)
+    k.frame(px, py, pz, yaw + turn)
+    for (const e of [-1.3, 1.3]) k.tube([-0.55, 0.1, e], [0.55, 0.1, e], 0.1, 0.09, old[2], LOGS, 8)
+    canoe(k, hex(c), [0, 0.36, 0], true)
+    built.add({ x: px, z: pz, y: py - 0.5, top: py + 0.7, w: 0.45, d: 2.2, cos: cos(yaw + turn), sin: sin(yaw + turn) })
+  }
 }
 // Split rails between crossed posts, silver with age.
 function fence(k, points, land) {
@@ -243,7 +316,7 @@ function shed(k, site, u, y, v, w, h, d, rise, { roof = rust[0], open = false, d
       k.face(s > 0 ? [f[1], f[0], f[3], f[2]] : f, old[3], BOARDS, 1.5)
     }
   }
-  for (const a of [-1, 1]) for (const b of [-1, 1]) k.box(u + a * (hw - 0.12), y - down, v + b * (hd - 0.12), 0.2, down, 0.2, old[1], LOGS, 1)
+  for (const a of [-1, 1]) for (const b of [-1, 1]) k.box(u + a * (hw - 0.12), y - down, v + b * (hd - 0.12), 0.2, down, 0.2, old[1], BOARDS, 1.8)
   if (open) k.box(u, y, v + hd + 0.015, 1.3, 2.1, 0.03, hex(0x0f0c0a), PLAIN)
   site.box(u, y - down, v, w, h + down + rise * 0.6, d)
 }
@@ -492,7 +565,7 @@ export function planBackcountry(places, world, built) {
     const [x, z, yaw] = [142.5, 7981, 0.5],
       y = land(x, z)
     k.frame(x, y, z, yaw)
-    for (const e of [-1, 1]) k.box(e * 1.15, -0.6, 0, 0.17, 3.1, 0.17, pine[1], LOGS, 1)
+    for (const e of [-1, 1]) k.box(e * 1.15, -0.6, 0, 0.17, 3.1, 0.17, pine[1], BOARDS, 1.6)
     k.box(0, 0.75, 0, 2.15, 1.3, 0.07, pine[2], BOARDS, 1)
     k.box(-0.42, 0.87, 0.045, 1.05, 1.0, 0.015, hex(0xd8d2b2), PLAIN)
     // The map on it: green, the lakes, the trail.
@@ -514,8 +587,9 @@ export function planBackcountry(places, world, built) {
   k = fresh(800)
   fence(k, [[172, 7965], [205, 7925], [226, 7870], [230, 7810], [212, 7748]], land)
   // Tents by the water.
-  camp(fresh(700), built, land, [-130, 4440, 2.6], [[-3.6, 2.6, 0.6], [3.4, 2.9, -0.6], [0.4, -4.4, 2.8]], [0xe0762a, 0x3c8f8a, 0xd8b43a])
-  camp(fresh(700), built, land, [893, 3412, 1.2], [[-3.2, 2.2, 0.7], [2.9, 2.6, -0.5]], [0xc23b34, 0x3f6fae])
+  camp(fresh(700), built, land, [-84, 4460, 2.6], [[-3.6, 2.6, 0.6], [3.4, 2.9, -0.6], [0.4, -4.4, 2.8]], [0xe0762a, 0x3c8f8a, 0xd8b43a])
+  camp(fresh(700), built, land, [954, 3516, 2.2], [[-3.2, 2.2, 0.7], [2.9, 2.6, -0.5]], [0xc23b34, 0x3f6fae])
+  dock(fresh(900), built, land, { x: 68.5, z: 7470, yaw: -PI / 2, level: 1494, long: 14 })
   // The mine in Silver Basin.
   const strands = [],
     [mx, mz, myaw] = [-1256, 2798, 1.95]
@@ -541,8 +615,8 @@ export function planBackcountry(places, world, built) {
       y = land(x, z)
     // The mouth of the tunnel: three heavy timbers and the dark.
     k.frame(x, y, z, yaw)
-    for (const e of [-1, 1]) k.box(e * 1.15, -0.4, 0, 0.34, 2.9, 0.34, old[1], LOGS, 1)
-    k.box(0, 2.45, 0, 3.1, 0.36, 0.42, old[0], LOGS, 1)
+    for (const e of [-1, 1]) k.box(e * 1.15, -0.4, 0, 0.34, 2.9, 0.34, old[1], BOARDS, 3)
+    k.plank(0, 2.45, 0, 3.1, 0.36, 0.42, old[0], 4)
     k.box(0, -0.4, -0.55, 2.1, 2.9, 0.6, hex(0x080706), PLAIN)
     // Logs on both sides keep the hill from sliding into the doorway.
     for (const e of [-1, 1])

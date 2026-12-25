@@ -142,18 +142,25 @@ def shape():
     for p in summits.values():                                   # a summit is as high as it says on the sign
         d = np.hypot(x - p[0], z - p[1]); m = d < 90; h += (p[2] - h[m].max()) * np.exp(-(np.maximum(d - 30, 0) / 150) ** 2)
     for l in LAKES.values(): h = basin(h, x, z, l)
+    # A lake lies in a hollow and not in a pit: no bank higher than its distance from the water allows. Here and there a headland stays.
+    from scipy.ndimage import distance_transform_edt, binary_closing
+    for lx, lz, level, rx, rz, deep, turn in LAKES.values():
+        r = 2.6 * max(rx, rz); i0, i1, j0, j1 = [int(v / C5) for v in (lx - r - x[0, 0], lx + r - x[0, 0], lz - r - z[0, 0], lz + r - z[0, 0])]; b = np.s_[max(j0, 0):j1, i0:i1]; hh = h[b]; pool, _ = label(binary_closing(np.pad(hh < level, 12), iterations=9)[12:-12, 12:-12]); own = pool == pool[int((lz - z[b][0, 0]) / C5), int((lx - x[b][0, 0]) / C5)]
+        d = gaussian_filter(distance_transform_edt(~own) * C5, 1.0) * (1 + 1.6 * np.clip(fbm(x[b], z[b], 95, 3, .5, 777) - .10, 0, 1) * 3); cap = level + .25 + .09 * d + .0105 * d * d; over = hh - cap
+        # The bed falls away slowly at first, so the shallows are pale, and then to the depth of the lake.
+        din = gaussian_filter(distance_transform_edt(own) * C5, 1.0); fall = .05 * din + .0042 * din * din; bed = level - .1 - deep * (1 - np.exp(-fall / deep)) * (1 + .22 * fbm(x[b], z[b], 60, 3, .5, 778)); h[b] = np.where(own, bed, cap + np.where(over > 0, np.minimum(over, 3 * np.tanh(over / 40)), over))
     a, b_, top = TAILINGS[0], TAILINGS[1], TAILINGS[0][2]; heap = top - .72 * np.maximum(segment(x, z, a, b_) - 7 + 2.5 * fbm(x, z, 26, 3, .5, 776), 0); h = np.maximum(h, np.where(segment(x, z, a, b_) < 60, heap, -9e3))
     for lx, lz, lr, soft_ in [(*LOT, 22)] + [(*p, 9) for p in PADS]: d = np.hypot(x - lx, z - lz); lvl = float(np.median(h[d < lr])); h += (lvl - h) * (1 - ss(lr, lr + soft_, d))
     mx, mz, mr = MEADOW; d = np.hypot(x - mx, z - mz); lvl = float(np.median(h[d < mr])); h += (lvl - h) * (1 - ss(mr, mr + 120, d)); log('lakes; field at', round(lvl, 1))
     # Water: from every spring down to the edge or into a lake.
-    wet = np.zeros(x.shape, bool)
-    for lx, lz, level, rx, rz, deep, turn in LAKES.values(): wet |= (np.hypot(x - lx, z - lz) < 1.5 * max(rx, rz)) & (h < level - .02)
+    wet = np.zeros(x.shape, bool); full = np.full(x.shape, -9e3)          # `full`: how high the water stands, so that an outlet starts there and not at the bottom of the lake
+    for lx, lz, level, rx, rz, deep, turn in LAKES.values(): w_ = (np.hypot(x - lx, z - lz) < 1.5 * max(rx, rz)) & (h < level - .02); wet |= w_; full[w_] = level - .05
     dam = h.copy()
     rec, order, f = flow_order(dam); W = x.shape[1]; creeks, taken = {}, np.zeros(h.size, bool)
     for name, (sx, sz), w0, w1 in CREEKS:
         k = int((sz - z[0, 0]) / C5) * W + int((sx - x[0, 0]) / C5); p = downstream(rec, k, 4000); cut = np.flatnonzero(taken[p]); p = p[:cut[0] + 6] if len(cut) else p; taken[p] = True
         for dk in (1, -1, W, -W): taken[np.clip(p + dk, 0, h.size - 1)] = True
-        q = smooth_path(np.stack([x.ravel()[p], z.ravel()[p]], 1)); y = np.minimum.accumulate(sample(h, q[:, 0], q[:, 1], x[0, 0] - C5 / 2, z[0, 0] - C5 / 2, C5)); t = np.linspace(0, 1, len(q)); half = w0 + (w1 - w0) * t ** .7; creeks[name] = np.column_stack([q, half, y])
+        q = smooth_path(np.stack([x.ravel()[p], z.ravel()[p]], 1)); y = np.minimum.accumulate(sample(np.maximum(h, full), q[:, 0], q[:, 1], x[0, 0] - C5 / 2, z[0, 0] - C5 / 2, C5)); t = np.linspace(0, 1, len(q)); half = w0 + (w1 - w0) * t ** .7; creeks[name] = np.column_stack([q, half, y])
         # A bed that only ever falls. Under a lake it stays as deep as it is.
         d, kk = reach(q, x, z, 24.); m = np.isfinite(d) & ~wet; bed = y[kk] - .7 - .10 * half[kk] + .5 * np.maximum(d - half[kk] - 1.2, 0); h = np.where(m, np.minimum(h, bed), h)
     for lx, lz, level, rx, rz, deep, turn in LAKES.values():                 # nothing beside a lake lies lower than its water, except its outlet, and that only farther on
@@ -216,6 +223,7 @@ def paint():
     # Trees: spruce up to 2,950 m, thinning out in groves; aspen on the lower slopes. Avalanches keep some strips clear.
     chute = ss(.35, .75, gaussian_filter(ss(1.5, 4, hollow) * ss(2100, 2500, h), 3) * 2.4); line = ss(3050, 2780, h + 130 * f1 + 60 * f2); wood = np.clip(ss(-.26, .10, 1.05 * f2 + .95 * f1 + .01 + .20 * ss(2600, 2100, h) - .55 * ss(330, 60, field - 130) - .30 * ss(1.0, .3, sb) * ss(1760, 1560, h)), 0, 1) * line * (1 - ss(.92, 1.22, slope)) * (1 - .92 * chute) * ss(5, 12, d) * ss(4, 16, lake) * ss(150, 260, field) * (1 - .8 * scree) * (1 - snow)
     lot = 1 - ss(LOT[2] - 1, LOT[2] + 4, np.hypot(x - LOT[0], z - LOT[1]) + 3 * f3); lane = reach(walks['road'][:, :2], x, z, 30.)[0]; lane = 1 - ss(3.2, 5.5, np.minimum(lane, 30)); heap = 1 - ss(20, 30, segment(x, z, *TAILINGS) + 6 * f3 + .35 * (3716 - h)); scree = np.maximum.reduce([scree, lot, heap * (1 - rock)]); snow *= 1 - heap
+    for px, pz, _ in PADS[1:]: snow *= ss(16, 32, np.hypot(x - px, z - pz) + 14 * f2)          # nobody camps on the snow
     for cx, cz, r in CLEAR: wood = wood * ss(r - 3, r + 5, np.hypot(x - cx, z - cz) + 3 * f3)
     aspen = np.clip(ss(.02, .20, fbm(x, z, 430, 4, .5, 821) + .02 + .16 * ss(2150, 1800, h) - .5 * ss(2250, 2520, h + 160 * f1) - .22 * ss(1300, 1900, np.abs(x))), 0, 1)
     # Where flowers stand thick: damp, not steep, out in the open.

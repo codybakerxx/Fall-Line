@@ -36,9 +36,13 @@ export function addWater(scene, world, maps, sky, lakes) {
     vec3 landColor(vec3 q){
       vec3 g=isNear(q.xz)?textureLod(ground,nearAt(q.xz),2.).rgb:textureLod(farGround,farAt(q.xz),1.).rgb;
       vec3 l=siteLight(q.xz);
+      // Under the trees the survey is dark. What the water sees is their sunlit tops.
+      if(isNear(q.xz))l.x=mix(l.x,texture2D(farLight,farAt(q.xz)).x*.8,smoothstep(.12,.5,l.z));
       vec2 e=vec2(14.,0.);
       vec3 n=normalize(vec3(groundAt(q.xz-e.xy,false)-groundAt(q.xz+e.xy,false),28.,groundAt(q.xz-e.yx,false)-groundAt(q.xz+e.yx,false)));
-      g=mix(g,vec3(.040,.054,.026),smoothstep(.12,.5,l.z));
+      // Woods: dark spruce, and low down the bright green of the aspens.
+      float gay=highland(q.xz)*smoothstep(2150.,1750.,q.y)*smoothstep(.38,.58,texture2D(drift,q.xz/340.).g);
+      g=mix(g,mix(vec3(.040,.054,.026),vec3(.115,.155,.040),gay*.85),smoothstep(.12,.5,l.z));
       return g*(sunColor*max(dot(n,sunDir),0.)*l.x*cloudShade(q)+skyColor*l.y*(.5+.5*n.y));
     }
     void main(){

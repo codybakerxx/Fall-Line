@@ -290,8 +290,8 @@ HOLES = [('window', 60, 3330, 0, 1.0), ('gate', -70, 4040, 0, 1.15), ('mid', 70,
 TEETH = [((640, 2290), (1240, 3560), 13, (.35, .85)), ((-640, 2230), (-1380, 2230), 7, (.35, .7)), ((-1700, 2330), (-1560, 3320), 9, (.4, .9)), ((-1540, 3360), (-1080, 3830), 6, (.35, .7)), ((1290, 4210), (1900, 3850), 6, (.4, .9))]
 LOT = (177, 7999, 15)                                         # where they park: x, z, radius
 # Where no tree stands: round the tents, the old mill and the view of it, the mine.
-CLEAR = [(177, 7999, 42), (-130, 4440, 13), (893, 3412, 12), (-150, 6846, 13), (-158, 6875, 17), (-172, 6900, 19), (-190, 6930, 18), (-1240, 2812, 40)]
-PADS = [(-1249, 2838, 12), (-130, 4440, 7), (893, 3412, 7)]          # level ground: before the tunnel, and for the tents
+CLEAR = [(177, 7999, 42), (-84, 4460, 14), (954, 3516, 13), (64, 7504, 14), (-150, 6846, 13), (-158, 6875, 17), (-172, 6900, 19), (-190, 6930, 18), (-1240, 2812, 40)]
+PADS = [(-1249, 2838, 12), (-84, 4460, 7), (954, 3516, 7), (64, 7504, 6)]          # level ground: before the tunnel, and for the tents
 TAILINGS = [(-1218, 2782, 3716), (-1196, 2768, 3714)]        # the crest of the heap below the mine, with its height
 MEADOW = (205, 7345, 58)                                      # the landing field: x, z, radius
 # Footpaths by their stations. highland.py looks for the way between them that a walker would take.

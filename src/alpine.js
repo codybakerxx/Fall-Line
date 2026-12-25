@@ -165,7 +165,9 @@ function sunflowers(b, seed, n, tall, size, fine) {
       s = size * (0.8 + 0.35 * r())
     stem(b, [at[0] * 0.45, 0, at[2] * 0.45], at, 0.0055, stalk, fine)
     if (fine) petals(b, at, look, 12, s, s * 0.15, -0.06, gold, light, { point: 0.6 })
-    else petals(b, at, look, 6, s, s * 0.36, -0.05, gold, light, { point: 0.6 })
+    else petals(b, at, look, 8, s, s * 0.2, -0.05, gold, light, { point: 0.6 })
+    // Green behind, for whoever comes from the west.
+    disc(b, at.map((v, k) => v - look[k] * 0.006), look.map((v) => -v), s * 0.46, greens[1], greens[2], fine ? 7 : 5, 0.3)
     disc(b, at.map((v, k) => v + look[k] * 0.005), look, s * 0.34, hex(0x9a6414), hex(0x6b3d12), fine ? 7 : 4, 0.45)
   }
 }
@@ -345,7 +347,7 @@ function log(b, seed, fine) {
   b.n = b.n.map((v) => v * 0.5)
 }
 // From some way off a plant is a few leaves and dabs of colour.
-function dabs(b, seed, colors, n, wide, low, tall, size, leaves = greens) {
+function dabs(b, seed, colors, n, wide, low, tall, size, plate = false, leaves = greens) {
   const r = rng(seed)
   n = Math.round(n * 1.4)
   size *= 0.8
@@ -356,7 +358,9 @@ function dabs(b, seed, colors, n, wide, low, tall, size, leaves = greens) {
       s = size * (0.8 + 0.4 * r()),
       [f, u, v] = across([cos(a * 1.7) * 0.8 + 0.5, 0.75, sin(a * 1.7) * 0.8 - 0.25]),
       at = [cos(a) * k, low + (tall - low) * r(), sin(a) * k]
-    b.face([[1, 0], [0, 1], [-1, 0], [0, -1]].map(([p, q]) => at.map((m, j) => m + (u[j] * p + v[j] * q) * s + f[j] * 0)), colors[i % colors.length], CLOTH)
+    // Plates of flowers look up, whatever side he comes from.
+    if (plate) disc(b, at, [cos(a) * 0.3, 1, sin(a) * 0.3], s, colors[i % colors.length], colors[i % colors.length], 6, 0.3)
+    else b.face([[1, 0], [0, 1], [-1, 0], [0, -1]].map(([p, q]) => at.map((m, j) => m + (u[j] * p + v[j] * q) * s + f[j] * 0)), colors[i % colors.length], CLOTH)
   }
 }
 // Cobbles or plates of talus, a few that lie together. Worn round by water, or
@@ -435,7 +439,7 @@ export const kinds = [
   {
     name: 'parsnip', flat: true, step: 1.7, share: 0.7, reach: REACH.tall, size: [0.75, 1.35], clump: 0.96, steep: 0.9, wave: 26, far: 9, least: 24,
     where: (g, wet, h) => g.lush * (1 - smooth(3050, 3300, h)) * (0.3 + 0.8 * smooth(26, 4, wet)),
-    builds: [three(parsnip, [71], [0xe9e6d6], 6, 0.24, 0.8, 1.0, 0.1)],
+    builds: [three(parsnip, [71], [0xdfe0c8, 0xd3d8b8], 4, 0.2, 0.8, 1.0, 0.1, true)],
   },
   {
     name: 'hellebore', flat: true, step: 1.6, share: 0.42, reach: REACH.tall, size: [0.75, 1.3], clump: 1, steep: 0.9, wave: 33, far: 9,
