@@ -72,15 +72,15 @@ Measured with `cost()` in the test build at places on the cliff, in the forest, 
 
 | Preset | Triangles, millions | Draw calls |
 | --- | ---: | ---: |
-| Low | 0.5 to 1.7 | 73 to 171 |
-| Medium | 1.3 to 3.6 | 127 to 306 |
-| High | 2.8 to 9.4 | 133 to 550 |
+| Low | 0.4 to 1.7 | 64 to 210 |
+| Medium | 0.6 to 3.6 | 67 to 310 |
+| High | 1.1 to 9.4 | 133 to 600 |
 
 The most on High is on the terrace in front of the lodge.
 
 ## Memory on a phone
 
-Safari on an iPhone shuts a page down when it takes too much memory and shows "A problem repeatedly occurred". Nothing appears in the console. `npm run memory` opens the game on Low, prints the script memory at the worst moment of loading and once it is open, and fails over the limits written at the top of `tools/memory.mjs`. Run it after adding buildings, pictures or data files. It measures Chromium, not Safari, so compare the numbers with each other rather than with what a phone allows.
+Safari on an iPhone shuts a page down when it takes too much memory and shows "A problem repeatedly occurred". Nothing appears in the console. `npm run memory` opens the game on Low, prints the script memory at the worst moment of loading and once it is open, and fails over the limits written at the top of `tools/memory.mjs`. Run it after adding buildings, pictures or data files. It cleans up before every look, so the numbers are steady from run to run and leave out what is thrown away between two looks. It measures Chromium, not Safari, so compare the numbers with each other rather than with what a phone allows.
 
 - On Low and Medium the copy in main memory goes once the graphics card has a mesh or a picture (`src/thrift.js`). Pass a new static mesh through `release`, and name the attributes that are written again later. A lost graphics context then means loading the page again.
 - A `Builder` that makes many things in a row should `flush()` between them.

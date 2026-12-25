@@ -169,6 +169,38 @@ export function addBoulders(stone, plants, world) {
   return out
 }
 
+// A rock a few dozen pixels wide needs few faces. Points that share a cell of
+// a coarse grid move to one of their own number, so it is only a new index over
+// the vertices that are there: `v` holds six shorts for each, -1 to 1 of `half`.
+export function thin(v, index, half, cells) {
+  const cell = (2 * Math.max(...half)) / cells,
+    first = new Map(),
+    out = [],
+    seen = new Set()
+  const at = (i) => {
+    let key = 0
+    for (let k = 0; k < 3; k++) key = key * 64 + Math.floor(((v[i * 6 + k] / 32767) * half[k] + half[k]) / cell + 0.5)
+    if (!first.has(key)) first.set(key, i)
+    return first.get(key)
+  }
+  for (let i = 0; i < index.length; i += 3) {
+    const [a, b, c] = [at(index[i]), at(index[i + 1]), at(index[i + 2])]
+    if (a === b || b === c || a === c) continue
+    const least = Math.min(a, b, c),
+      most = Math.max(a, b, c),
+      key = (least * 65536 + most) * 65536 + a + b + c - least - most
+    if (seen.has(key)) continue
+    seen.add(key)
+    out.push(a, b, c)
+  }
+  return new Uint16Array(out)
+}
+// Which of the four copies of a rock to draw: d metres away, r its radius.
+export function copyFor(d, r, sharp) {
+  const q = (d - r * 0.6) / (r + 1.5)
+  return q < sharp / 12 ? 0 : q < sharp / 2.4 ? 1 : r > d * 0.028 ? 2 : 3
+}
+
 export async function addCrags(scene, world, maps, shadows, read) {
   const quality = world.quality
   let [bytes, table, plants] = await Promise.all([
@@ -204,13 +236,22 @@ export async function addCrags(scene, world, maps, shadows, read) {
     #endif
     ${airGLSL}${surfaceGLSL}${iceGLSL}${shadows.glsl}
     void main(){
-      vec3 n=normalize(N),flatN=n;float dist=distance(P,cameraPosition),cavity=.5;
+      vec3 n=normalize(N);float dist=distance(P,cameraPosition),cavity=.5;
+      #ifndef WALL
+      // The simpler a copy, the more of its faces lie folded over, with a normal
+      // that looks into the rock. Whatever he sees faces him, or a rock would
+      // brighten when the finest copy takes over.
+      vec3 to=(cameraPosition-P)/dist;float in_=dot(n,to);if(in_<.12)n=normalize(n+(.12-in_)*1.5*to);
+      #endif
+      vec3 flatN=n;
       #ifdef ICY
       vec3 w=pow(abs(n),vec3(4.));w/=w.x+w.y+w.z;float dimple;vec3 m=n;wrapStone(7.,P/vec3(11.,8.,11.),w,m,.8,dimple);
       if(dist<150.){vec3 k=m;float q;wrapStone(7.,P/2.9+.4,w,k,.5,q);m=normalize(mix(m,k,1.-smoothstep(60.,150.,dist)));}
       n=m;cavity=dimple;vec3 grain=vec3(1.),base=iceAt(P*1.7,dimple)*1.15;
       #elif defined(WALL)
-      vec3 grain=cliffStone(P,normalize(S),n,dist,cavity),base=strata(P,normalize(S));
+      vec3 wall=normalize(S),grain=vec3(1.),base=strata(P,wall);float face=faceAt(dist);
+      if(face>0.)grain=cliffStone(P,wall,n,dist,cavity);
+      if(face<1.){vec3 m=flatN;float q;vec3 e=stone(P,m,dist,q);grain=mix(e,grain,face);n=normalize(mix(m,n,face));cavity=mix(q,cavity,face);}
       #else
       vec3 grain=stone(P,n,dist,cavity),base=strata(P,n);
       #endif
@@ -225,6 +266,10 @@ export async function addCrags(scene, world, maps, shadows, read) {
       float bank=1.-smoothstep(.2,2.6,rise+speck*2.6);albedo=mix(albedo,soil*mix(vec3(1.),tone(4.,P.xz/6.),.6),bank*.85);n=normalize(mix(n,normalize(n+vec3(0.,.8,0.)),bank*.6));
       albedo=mix(albedo,vec3(.8,.83,.88),k*(1.-red)*smoothstep(2080.,2260.,P.y+90.*(texture2D(drift,P.xz/70.).r-.5)));
       float white=frostAt(P.xz);
+      #ifdef WALL
+      float gr=grainAt(P.xz),shelf=shelfAt(P,wall.y,(n.y-flatN.y)+max(flatN.y-wall.y,0.)*.6,gr,red,white);
+      albedo=mix(albedo,shelfTone(gr,white)*mix(grain,vec3(1.),white*.8),shelf*shelfCover(red,white));n=normalize(mix(n,vec3(0.,1.,0.),shelf*.35));
+      #endif
       if(white>.01){
         // Snow on every ledge, rime on the faces that look into the wind.
         float lie=smoothstep(.38,.62,mix(flatN.y,n.y,.55)+(cavity-.5)*.30+speck*.40),rime=0.;
@@ -236,10 +281,16 @@ export async function addCrags(scene, world, maps, shadows, read) {
         albedo=mix(albedo,vec3(.62,.67,.74),white*max(max(lie,rime),bank));n=normalize(mix(n,normalize(flatN+vec3(0.,.6,0.)),white*lie*.6));
       }
       vec3 site=siteLight(P.xz);
+      #ifndef WALL
       // Tall stone stands clear of the canopy that shades the survey.
       site.x=max(site.x,smoothstep(6.,16.,foot)*step(.5,texture2D(lightMap,st+sunDir.xz*.0012).x+smoothstep(14.,26.,foot)));
+      #endif
       float shadow=ridgeShade(P,flatN,dist);
       float ao=mix(.32,1.,cave)*(.66+.62*cavity)*(.66+.34*smoothstep(-1.,5.,foot));
+      #ifdef WALL
+      // As bright as the painted face behind it, on the average.
+      ao=(.52+.85*cavity)*mix(.42,1.28,cave);
+      #endif
       float rough=.74;
       #ifdef ICY
       rough=.12;ao=mix(ao,1.,.35);
@@ -263,16 +314,18 @@ export async function addCrags(scene, world, maps, shadows, read) {
     const own = { ...uniforms, halfSize: { value: new T.Vector3(...shape.half) } }
     const material = new T.ShaderMaterial({ uniforms: own, defines: { LEVEL: quality, ...(icy.has(shape.name) ? { ICY: 1 } : {}) }, vertexShader: vertex, fragmentShader: fragment, side: T.DoubleSide })
     const shadowMaterial = new T.ShaderMaterial({ uniforms: own, vertexShader: vertex, fragmentShader: depth, side: T.DoubleSide })
-    const levels = shape.lods.map((l) => {
+    // Three modelled copies, and a fourth of a few hundred faces for far away.
+    const levels = [...shape.lods, { ...shape.lods.at(-1), few: true }].map((l) => {
       const g = new T.InstancedBufferGeometry(),
-        raw = bytes.slice(l.v, l.v + l.nv * 12).buffer
+        raw = bytes.slice(l.v, l.v + l.nv * 12).buffer,
+        faces = new Uint16Array(bytes.slice(l.i, l.i + l.ni * 2).buffer)
       const i16 = new T.InterleavedBuffer(new Int16Array(raw), 6),
         i8 = new T.InterleavedBuffer(new Int8Array(raw), 12)
       g.setAttribute('position', new T.InterleavedBufferAttribute(i16, 3, 0, true))
       g.setAttribute('facing', new T.InterleavedBufferAttribute(i8, 3, 8, true))
       g.setAttribute('cavityAt', new T.InterleavedBufferAttribute(i8, 1, 11, true))
-      g.setIndex(new T.BufferAttribute(new Uint16Array(bytes.slice(l.i, l.i + l.ni * 2).buffer), 1))
-      const list = new T.InstancedInterleavedBuffer(new Float32Array(Math.min(items.length, 700) * 8), 8)
+      g.setIndex(new T.BufferAttribute(l.few ? thin(i16.array, faces, shape.half, 9) : faces, 1))
+      const list = new T.InstancedInterleavedBuffer(new Float32Array(Math.min(items.length, 1200) * 8), 8)
       list.setUsage(T.DynamicDrawUsage)
       g.setAttribute('place', new T.InterleavedBufferAttribute(list, 4, 0))
       g.setAttribute('pose', new T.InterleavedBufferAttribute(list, 4, 4))
@@ -291,7 +344,10 @@ export async function addCrags(scene, world, maps, shadows, read) {
   const frustum = new T.Frustum(),
     m = new T.Matrix4(),
     ball = new T.Sphere()
-  const sharp = [22, 36, 56, 95][quality],
+  // At 250 km/h a rock 100 m off is next to him in a second and a half, so it
+  // has to be the finished one long before that.
+  const sharp = [72, 84, 110, 150][quality],
+    least = [0.0012, 0.0012, 0.001, 0.0008][quality],
     dressing = new Set(['crag', 'ledge', 'face'])
   return {
     ...stone,
@@ -303,18 +359,16 @@ export async function addCrags(scene, world, maps, shadows, read) {
       const eye = camera.position
       for (const { shape, items, levels } of groups) {
         // Dressing on a cliff is the colour of the cliff and goes first.
-        const least = dressing.has(shape.name) ? 0.005 : 0.0016
+        const small = dressing.has(shape.name) ? least * 1.65 : least
         for (const l of levels) l.n = 0
         for (const o of items) {
           const d = Math.hypot(o.x - eye.x, o.y - eye.y, o.z - eye.z)
-          // Drop anything smaller than about a pixel and a half.
-          if (o.r / d < least) continue
+          // Drop anything smaller than a pixel or two.
+          if (o.r / d < small) continue
           ball.center.set(o.x, o.y + o.shape.half[1] * o.scale * 0.5, o.z)
           ball.radius = o.r
           if (d > 90 + o.r && !frustum.intersectsSphere(ball)) continue
-          const q = (d - o.r * 0.6) / (o.r + 1.5)
-          const level = q < sharp / 12 ? 0 : q < sharp / 2.4 ? 1 : 2
-          const l = levels[Math.min(levels.length - 1, level)]
+          const l = levels[copyFor(d, o.r, sharp)]
           if (l.n >= l.cap) continue
           l.list.array.set([o.x, o.y, o.z, o.scale, o.yaw, o.lean, o.flip, 0], l.n++ * 8)
         }

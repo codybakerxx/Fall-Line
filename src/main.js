@@ -2396,7 +2396,6 @@ async function start() {
   $('progress').textContent = 'Planting the forest'
   sights.push(await addCrags(scene, world, maps, shadows, read))
   await next()
-  sights.push(addWalls(scene, world, shadows, sights[0], tier))
   sights.push((ice = addIce(scene, world, maps, shadows)))
   await next()
   sights.push((resort = await addResort(scene, world, maps, shadows, read)))
@@ -2415,6 +2414,9 @@ async function start() {
   sights.push(addDesert(scene, world, maps, shadows, red.flat()))
   await next()
   sights.push(await addForest(scene, world, maps, shadows, read))
+  await next()
+  // Last, because the room it needs would only be in the way until now.
+  sights.push(addWalls(scene, world, shadows, sights[0], tier))
   await next()
   $('progress').textContent = 'Preparing the exit'
   await ready

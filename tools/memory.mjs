@@ -8,8 +8,10 @@ import { join } from 'node:path'
 import { chromium } from 'playwright-core'
 import { build, preview } from 'vite'
 
-// Megabytes of script memory: at the worst moment, and once it is open.
-const LIMIT = { opening: 620, open: 330 }
+// Megabytes of script memory: at the worst moment, and once it is open. It
+// cleans up before every look, so the numbers hardly change from run to run.
+// What is thrown away between two looks comes on top, up to 200 MB of it.
+const LIMIT = { opening: 380, open: 330 }
 const outDir = await mkdtemp(join(tmpdir(), 'fall-line-memory-'))
 await build({ logLevel: 'error', build: { outDir, emptyOutDir: true } })
 const server = await preview({ logLevel: 'error', build: { outDir }, preview: { port: 0, host: '127.0.0.1' } })
@@ -21,7 +23,7 @@ try {
   await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/`)
   let opening = 0
   for (const end = Date.now() + 120000; ; ) {
-    const [ready, used] = await page.evaluate(() => [document.querySelector('#loading').hidden, performance.memory.usedJSHeapSize])
+    const [ready, used] = await page.evaluate(() => (gc(), [document.querySelector('#loading').hidden, performance.memory.usedJSHeapSize]))
     opening = Math.max(opening, used / 1e6)
     if (ready) break
     if (Date.now() > end) throw Error('It never opened')

@@ -130,7 +130,8 @@ vec3 foliage(vec3 albedo,vec3 n,vec3 p,float open,float occlusion,float shadow,f
   float white=frostAt(p.xz);
   if(white>.01){
     // Snow lies on whatever faces up and stays off the inside of the crown.
-    float lie=n.y*1.15+(occlusion-.55)*.9+(dot(albedo,vec3(.3,.6,.1))-.05)*2.4+(texture2D(drift,p.xz/3.1+p.y/2.3).a-.5)*.9+(b-.5)*.5;
+    // The boughs of a modelled tree look up more than its photograph does.
+    float lie=n.y*1.15-(thin>.9?.34:0.)+(occlusion-.55)*.9+(dot(albedo,vec3(.3,.6,.1))-.05)*2.4+(texture2D(drift,p.xz/3.1+p.y/2.3).a-.5)*.9+(b-.5)*.5;
     // On the bark it sticks to the weather side, in long streaks.
     float bark=smoothstep(.0,.016,albedo.r-albedo.g)*step(abs(n.y),.45);
     if(bark>0.)lie=mix(lie,dot(n.xz,vec2(-.62,.78))*.75+(texture2D(drift,vec2(dot(p.xz,vec2(.9,.6)),p.y*.16)/1.7).a-.5)*1.5+(texture2D(drift,p.xz/2.3+p.y/9.).g-.5)*.8,bark);
@@ -157,12 +158,18 @@ export async function addForest(scene, world, maps, shadows, read) {
     read('boughs.bin').then(gunzip),
   ])
   const forest = plantForest(world, plants, quality)
-  const [near, detail] = [
-    [62, 0],
-    [95, 26],
-    [150, 52],
-    [210, 80],
+  // How far trees are modelled. A photograph is 128 dots high on Low and
+  // Medium and 256 on the others, and it may only take over from a tree where it
+  // has a dot for every pixel. Nearer than that it is a blur, and he would see
+  // it turn into a tree right in front of him. Then how far the finest ones are
+  // used, and how far trees throw live shadows.
+  const [near, detail, shade] = [
+    [220, 0, 0],
+    [270, 30, 75],
+    [250, 60, 235],
+    [340, 90, 255],
   ][quality]
+  const reach = [9000, 12000, 14000, 16000][quality]
   const uniforms = {
     ...air,
     ...shadows.uniforms,
@@ -173,6 +180,7 @@ export async function addForest(scene, world, maps, shadows, read) {
     boughAlpha: { value: maps.boughsAlpha },
     nearLimit: { value: near },
     share: { value: 1 },
+    reach: { value: reach },
   }
   // --- photographs -------------------------------------------------------
   const buffer = new T.InstancedInterleavedBuffer(forest.data, STRIDE)
@@ -184,7 +192,7 @@ export async function addForest(scene, world, maps, shadows, read) {
     alphaToCoverage: quality > 1,
     defines: { BLEND: quality > 0 ? 1 : 0 },
     vertexShader: `
-    attribute vec4 root,trait;uniform float nearLimit,share;
+    attribute vec4 root,trait;uniform float nearLimit,share,reach;
     varying vec3 P;varying vec3 weight;varying vec2 a,b,c;varying vec4 info;flat varying vec2 slot,ga,gb,gc;varying float fade;
     ${spin}
     // Undo the camera's position on the view hemisphere.
@@ -198,7 +206,8 @@ export async function addForest(scene, world, maps, shadows, read) {
       float size=root.w,rank=fract(trait.w);
       vec3 center=root.xyz+vec3(0.,size*.5,0.),view=cameraPosition-center;float L=length(view);
       float grow=1.-smoothstep(share-.08,share,rank);
-      fade=smoothstep(nearLimit*.78,nearLimit*.90,distance(cameraPosition,root.xyz));
+      fade=smoothstep(nearLimit*.74,nearLimit*.88,distance(cameraPosition,root.xyz));
+      grow*=1.-smoothstep(reach*.86,reach,L);
       if(fade<=0.||grow<=0.){gl_Position=vec4(2.,2.,2.,1.);return;}
       vec3 z=view/L,x=normalize(vec3(z.z,0.,-z.x)+vec3(1e-5,0.,0.)),y=cross(z,x);
       vec3 q=(x*position.x*.30+y*position.y*.56);
@@ -339,15 +348,17 @@ export async function addForest(scene, world, maps, shadows, read) {
     }`
   const card = new T.ShaderMaterial({ uniforms, side: T.DoubleSide, alphaToCoverage: quality > 1, vertexShader: boughVertex, fragmentShader: boughFragment(false) })
   const cardDepth = new T.ShaderMaterial({ uniforms, side: T.DoubleSide, vertexShader: boughVertex, fragmentShader: boughFragment(true) })
-  const limits = [
-    [0, 700],
-    [60, 700],
-    [190, 1100],
-    [420, 1700],
+  // Room for each species: the finest, those with a shadow, those beyond.
+  const room = [
+    [0, 0, 160],
+    [50, 160, 420],
+    [170, 1000, 420],
+    [300, 1500, 900],
   ][quality]
   const batches = kinds.map((k) =>
-    k.lods.map((l, level) => {
-      if (!limits[level]) return null
+    [k.lods[0], k.lods[1], k.lods[1]].map((l, level) => {
+      const cap = room[level]
+      if (!cap) return null
       const g = new T.InstancedBufferGeometry(),
         raw = cards.buffer.slice(cards.byteOffset + l.v, cards.byteOffset + l.v + l.nv * 16)
       const i16 = new T.InterleavedBuffer(new Int16Array(raw), 8),
@@ -357,8 +368,7 @@ export async function addForest(scene, world, maps, shadows, read) {
       g.setAttribute('leaf', new T.InterleavedBufferAttribute(u16, 2, 4, true))
       g.setAttribute('facing', new T.InterleavedBufferAttribute(i8, 4, 12, true))
       g.setIndex(new T.BufferAttribute(new Uint16Array(cards.buffer.slice(cards.byteOffset + l.i, cards.byteOffset + l.i + l.ni * 2)), 1))
-      const cap = Math.ceil(limits[level] * (level ? 0.6 : 0.5)),
-        list = new T.InstancedInterleavedBuffer(new Float32Array(cap * STRIDE), STRIDE)
+      const list = new T.InstancedInterleavedBuffer(new Float32Array(cap * STRIDE), STRIDE)
       list.setUsage(T.DynamicDrawUsage)
       g.setAttribute('root', new T.InterleavedBufferAttribute(list, 4, 0))
       g.setAttribute('trait', new T.InterleavedBufferAttribute(list, 4, 4))
@@ -366,14 +376,13 @@ export async function addForest(scene, world, maps, shadows, read) {
       mesh.frustumCulled = false
       mesh.renderOrder = 0
       scene.add(mesh)
-      shadows.add(mesh, cardDepth, level ? 2 : 2)
+      if (level < 2) shadows.add(mesh, cardDepth, 2)
       return { mesh, g, list, cap, n: 0 }
     }),
   )
   const frustum = new T.Frustum(),
     m = new T.Matrix4(),
     sphere = new T.Sphere()
-  const reach = [3800, 6500, 12000, 14000][quality]
   return {
     ...forest,
     update(camera) {
@@ -389,11 +398,13 @@ export async function addForest(scene, world, maps, shadows, read) {
         sphere.center.set(d[o], d[o + 1] + size * 0.5, d[o + 2])
         sphere.radius = size * 0.6
         // Trees just out of frame can still throw a shadow into it.
-        if (dist > 70 && !frustum.intersectsSphere(sphere)) return
+        if (dist > (shade ? 70 : 10) && !frustum.intersectsSphere(sphere)) return
         const row = batches[d[o + 5]]
-        let b = row[0] && dist < detail * (0.6 + size * 0.02) ? row[0] : row[1]
-        if (b.n >= b.cap) b = row[1]
-        if (b.n >= b.cap) return
+        // Never leave one out: its photograph is hidden here as well.
+        let k = row[0] && dist < detail * (0.6 + size * 0.02) ? 0 : dist < shade ? 1 : 2
+        while (row[k] && row[k].n >= row[k].cap) k++
+        const b = row[k] ?? row.find((b) => b && b.n < b.cap)
+        if (!b) return
         b.list.array.set(d.subarray(o, o + STRIDE), b.n++ * STRIDE)
       })
       for (const row of batches)
