@@ -11,6 +11,7 @@ def ry(a): c, s = np.cos(a), np.sin(a); return np.array([[c, 0, s], [0, 1, 0], [
 def rz(a): c, s = np.cos(a), np.sin(a); return np.array([[c, -s, 0], [s, c, 0], [0, 0, 1]], np.float32)
 def bough(name, bare=False):
     """Triangles of a composite bough, base at the origin, one unit long on +X, game axes."""
+    if name[0] == 'q': from aspen import spray; return spray()
     P, U, L = [], [], []
     spine = None
     for part, yaw, sc, roll, drop, *at in BOUGHS[name]:
@@ -43,6 +44,7 @@ def mats_for(name, look=None):
     t = lambda a, f: SRC % (a, f); lk = look or {}
     if name[0] == 'p': return [material('pb', t('pine_sapling_medium', 'pine_sapling_medium_bark_diff_1k.jpg')), material('pt', t('pine_sapling_medium', 'pine_sapling_medium_twig_diff_1k.jpg'), val=1.5, sat=1.1)]
     if name[0] == 'l': return [material('lb', t('tree_small_02', 'tree_small_02_branch_diff_1k.jpg')), material('lt', t('tree_small_02', 'tree_small_02_leaves_diff_1k.jpg'), sat=.95, val=1.1)]
+    if name[0] == 'q': from aspen import LEAF, WOOD; return [material('qb', WOOD, val=.55, sat=.8), material('qt', LEAF)]
     return [material('fb', t('fir_sapling_medium', 'fir_sapling_medium_branches_diff_1k.jpg')), material('ft', t('fir_sapling_medium', 'fir_sapling_medium_twigs_diff_1k.jpg'))]
 def trunk(k, lean, sides=12, rings=14):
     if 'limbs' in k: return wood(k, sides, rings)
@@ -106,6 +108,7 @@ def render_tree(k):
     for b in boughs:
         o = bpy.data.objects.new('b', ms[b[5]]); o.matrix_world = M(*place(k, b, lean)); col.objects.link(o)
     v, uv, T = trunk(k, lean); bark = material('bark', SRC % (('tree_small_02', 'tree_small_02_diff_1k.jpg') if pale(k) else ('pine_sapling_medium', 'pine_sapling_medium_bark_diff_1k.jpg') if 'pine' in k['name'] else ('fir_tree_01', 'fir_tree_01_bark_diff_1k.jpg')), sat=.25 if pale(k) or 'snag' in k['name'] else .9, val=2.3 if pale(k) else 1.5 if 'snag' in k['name'] else 1)
+    if k['name'] == 'aspen': from aspen import WOOD; bark = material('aspen', WOOD)
     col.objects.link(bpy.data.objects.new('t', blend_mesh(bpy, 't', v[T], uv[T], np.zeros(len(T)), [bark])))
     F = frames()
     for q, R in enumerate(F):
@@ -216,18 +219,19 @@ def near_mesh(k, level, cells):
         for a, b in zip(x, y):
             p = np.array([[a, b + H, 0], [a, b - H, 0]]) * [min(s, 1.18), 1, 1]; rows.append(p @ R.T + o); e = (a + .02) / 1.04; uvs.append(np.array([[u + e * w, v + h * (.5 - (b + H) / .52)], [u + e * w, v + h * (.5 - (b - H) / .52)]])); fl.append(a * bg[2] * 2.2)
         quad(rows, uvs, np.array(fl), nn)
-    v, uv, T = trunk(k, lean, 8 if level == 0 else 4, 8 if level == 0 else 3); b = sum(len(q) for q in V); u0, v0, w0, h0 = cells['bark-birch' if pale(k) else 'bark']
+    v, uv, T = trunk(k, lean, 8 if level == 0 else 4, 8 if level == 0 else 3); b = sum(len(q) for q in V); u0, v0, w0, h0 = cells['bark-aspen' if k['name'] == 'aspen' else 'bark-birch' if pale(k) else 'bark']
     V.append(v); nn = np.stack([v[:, 0], np.zeros(len(v)), v[:, 2]], 1); N.append(nn / np.maximum(np.linalg.norm(nn, axis=1, keepdims=True), 1e-6)); F.append(np.zeros(len(v))); U.append(np.stack([u0 + (uv[:, 1] / 9) * w0, v0 + (.08 + .84 * np.abs(uv[:, 0] * 2 - 1)) * h0], 1)); I.extend((T + b).ravel())
     V, N, U, F = np.concatenate(V), np.concatenate(N), np.concatenate(U), np.concatenate(F)
     g, ext = depth(k); lo, hi = RANGE[k['name']]; sky = np.clip((openness((V + N * .012).astype(np.float32), g, BOX[0], ext) - lo) / (hi - lo), .02, 1)
     q = np.zeros(len(V), dtype=[('p', '<i2', 4), ('t', '<u2', 2), ('n', 'i1', 4)]); q['p'][:, :3] = np.round(np.clip(V, -1.2, 1.2) / 1.2 * 32767); q['p'][:, 3] = np.round(np.clip(F, 0, 1) * 32767); q['t'] = np.round(np.clip(U, 0, 1) * 65535); q['n'][:, :3] = np.round(N * 127); q['n'][:, 3] = np.round(sky * 127)
     return q.tobytes(), np.array(I, '<u2').tobytes(), len(V), len(I)
-GRADE = dict(birch=(1.24, 1.03, .56), aspen=(1.42, 1.22, .62), l=(1.24, 1.03, .56), pine=(.80, 1.16, .92), p=(.80, 1.16, .92))      # summer colour, the scans were cut in dull light
+GRADE = dict(birch=(1.24, 1.03, .56), aspen=(1, 1, 1), l=(1.24, 1.03, .56), pine=(.80, 1.16, .92), p=(.80, 1.16, .92))      # summer colour, the scans were cut in dull light
 def grade(name, c): return c * np.array(next((v for k, v in GRADE.items() if name.startswith(k)), (1, 1, 1)), np.float32)
 def graded(k, c):
     """The far picture of a tree in summer colour. White bark stays white."""
     out = grade(k['name'], c)
     if not pale(k): return out
+    if k['name'] == 'aspen': return out
     w = np.clip((.42 - (1 - c.min(-1) / np.maximum(c.max(-1), 1e-3))) / .10, 0, 1)[..., None]; g = c.mean(-1, keepdims=True); return out * (1 - w) + (g + (c - g) * .35) * np.array((1.12, 1.10, 1.02), np.float32) * w
 def crown(k, micro):
     """Sky light through the crown, stretched to the full range, with a little needle-scale shade."""
@@ -254,17 +258,19 @@ def pack():
     cv2.imwrite(out + 'trees.webp', col[..., 2::-1], [cv2.IMWRITE_WEBP_QUALITY, 82]); cv2.imwrite(out + 'trees-n.webp', half(np.dstack([nor[..., 3], octa(nor[..., :3])[..., ::-1]])), [cv2.IMWRITE_WEBP_QUALITY, 88])
     cv2.imwrite(out + 'trees-a.webp', col[..., 3], [cv2.IMWRITE_WEBP_QUALITY, 82])
     cv2.imwrite(out + 'trees-low.webp', half(col[..., :3])[..., ::-1], [cv2.IMWRITE_WEBP_QUALITY, 80]); cv2.imwrite(out + 'trees-a-low.webp', half(col[..., 3]), [cv2.IMWRITE_WEBP_QUALITY, 84])
-    # Boughs: 4 x 5 cells and two bark strips.
-    W, H, A = 1024, 512, (4096, 2816); bc = np.zeros((A[1], A[0], 3), np.uint8); ba = np.zeros((A[1], A[0]), np.uint8); cells = {}
+    # Boughs: 4 x 5 cells and three bark strips.
+    W, H, A = 1024, 512, (4096, 3072); bc = np.zeros((A[1], A[0], 3), np.uint8); ba = np.zeros((A[1], A[0]), np.uint8); cells = {}
     names = [(n, v) for n in list(BOUGHS) + ['s0-bare'] for v in ('top', 'side')]
     for i, (n, v) in enumerate(names):
-        d = read('/tmp/fr/b_%s_%s.exr' % (n, v)); x, y = i % 4 * W, i // 4 * H; a = d['a']; c = grade(n, dilate(d['rgb'], a, .5)); a = a * RIM if n[0] == 'l' else a; bc[y:y + H, x:x + W] = q(srgb(c * (.35 + .65 * dilate(d['ao'][..., None], a, .5)))); ba[y:y + H, x:x + W] = q(a)
+        d = read('/tmp/fr/b_%s_%s.exr' % (n, v)); x, y = i % 4 * W, i // 4 * H; a = d['a']; c = grade(n, dilate(d['rgb'], a, .5)); a = a * RIM if n[0] in 'lq' else a; bc[y:y + H, x:x + W] = q(srgb(c * (.35 + .65 * dilate(d['ao'][..., None], a, .5)))); ba[y:y + H, x:x + W] = q(a)
         cells[(n, v)] = (x / A[0], y / A[1], W / A[0], H / A[1])
     for n in ('s0-bare',): cells[('s1-bare', 'top')] = cells[(n, 'top')]; cells[('s1-bare', 'side')] = cells[(n, 'side')]
     from cards import SRC
     for j, (n, f, gain, sat) in enumerate((('bark', ('fir_tree_01', 'fir_tree_01_bark_diff_1k.jpg'), 1.0, .9), ('bark-birch', ('tree_small_02', 'tree_small_02_diff_1k.jpg'), 1.9, .25))):
-        im = cv2.imread(SRC % f)[..., ::-1].astype(np.float32) / 255; g = im.mean(-1, keepdims=True); im = np.clip((g + (im - g) * sat) * gain ** .45, 0, 1); im = cv2.resize(np.rot90(im)[:512], (1024, 128), interpolation=cv2.INTER_AREA); y = 2560 + j * 128
+        im = cv2.imread(SRC % f)[..., ::-1].astype(np.float32) / 255; g = im.mean(-1, keepdims=True); im = np.clip((g + (im - g) * sat) * gain ** .45, 0, 1); im = cv2.resize(np.rot90(im)[:512], (1024, 128), interpolation=cv2.INTER_AREA); y = 2688 + j * 128        # a row of nothing above, or bark would bleed into the lowest boughs
         bc[y:y + 128] = q(np.hstack([im] * 4)); ba[y:y + 128] = 255; cells[n] = (0, y / A[1], 1, 128 / A[1])
+    from aspen import STRIP
+    bc[2944:3072] = cv2.imread(STRIP)[..., ::-1]; ba[2944:3072] = 255; cells['bark-aspen'] = (0, 2944 / A[1], 1, 128 / A[1])
     for n, z in (('', 82), ('-low', 80)):
         f = half if n else (lambda t: t)
         cv2.imwrite(out + 'boughs%s.webp' % n, f(bc)[..., ::-1], [cv2.IMWRITE_WEBP_QUALITY, z]); cv2.imwrite(out + 'boughs-a%s.webp' % n, f(ba), [cv2.IMWRITE_WEBP_QUALITY, 86])

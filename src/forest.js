@@ -323,7 +323,7 @@ export async function addForest(scene, world, maps, shadows, read) {
           : `
       // A bough right in front of the lens gives way.
       float d=distance(cameraPosition,P),fade=(1.-smoothstep(nearLimit*.88,nearLimit,d))*smoothstep(.9,3.6,d);
-      vec2 e=fwidth(st)*vec2(4096.,2816.);float mip=max(0.,log2(max(e.x,e.y)));al*=1.+.22*min(mip,5.);
+      vec2 e=fwidth(st)*vec2(4096.,3072.);float mip=max(0.,log2(max(e.x,e.y)));al*=1.+.22*min(mip,5.);
       #ifdef ALPHA_TO_COVERAGE
         float edge=max(fwidth(al),.05);al=clamp((al-.40)/edge+.5,0.,1.);if(al<=.02)discard;
       #else

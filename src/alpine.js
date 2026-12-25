@@ -317,15 +317,23 @@ function log(b, seed, fine) {
   const r = rng(seed),
     grey = hex(0x8d8478),
     dark = hex(0x5f554b),
-    sides = fine ? 9 : 5,
+    sides = fine ? 13 : 6,
+    many = fine ? 14 : 7,
+    // Ridges that run its whole length, where the bark has gone.
+    ridge = Array.from({ length: sides }, () => 0.9 + 0.2 * r()),
     rings = []
-  for (let i = 0; i <= 7; i++) {
-    const t = i / 7,
-      rad = 0.21 * (1 - 0.62 * t) * (i === 0 ? 1.25 : 1),
-      bend = 0.12 * sin(t * 3.1 + seed)
-    rings.push(Array.from({ length: sides }, (_, k) => [(t - 0.5) * LOG, 0.15 + cos((k / sides) * 6.283) * rad * (0.93 + 0.14 * r()), bend + sin((k / sides) * 6.283) * rad]))
+  for (let i = 0; i <= many; i++) {
+    const t = i / many,
+      rad = 0.21 * (1 - 0.62 * t) * (1 + 0.45 * Math.exp(-t * 16)),
+      bend = 0.16 * sin(t * 3.1 + seed) + 0.03 * sin(t * 17 + seed)
+    rings.push(Array.from({ length: sides }, (_, k) => {
+      const a = ((k + t * 1.2) / sides) * 6.283,
+        q = rad * ridge[k] * (0.97 + 0.06 * r())
+      return [(t - 0.5) * LOG + (i === 0 ? (r() - 0.5) * 0.12 : 0), 0.13 + 0.05 * sin(t * 5 + seed * 2) + cos(a) * q, bend + sin(a) * q]
+    }))
   }
-  b.loft(rings, (i, k) => [mixed(grey, dark, 0.15 + 0.5 * (((k ?? i) * 7) % 3) / 3), CLOTH], { crease: 0.7 })
+  b.loft(rings, (i) => [mixed(grey, dark, 0.2 + 0.45 * r()), CLOTH], { crease: 0.7 })
+  b.face([...rings[0]].reverse(), mixed(hex(0xa58c66), dark, 0.25), CLOTH)
   for (let i = 0; i < (fine ? 12 : 5); i++) {
     const t = 0.25 + 0.7 * r(),
       a = i * TURN,

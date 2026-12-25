@@ -12,6 +12,7 @@ BOUGHS = dict(
     s2=[('firB2', 0, 1, 0, 0), ('firA2', 19, .9, .3, 0), ('firA6', -20, .9, -.3, 0), ('firA4', 2, .66, .8, -.06)],
     f0=[('firA0', 0, 1, 0, 0), ('firA1', 21, .8, .2, 0), ('firB1', -22, .78, -.2, 0)],
     p0=None, p1=None, l0=None, l1=None,
+    q0=None,                        # aspen, drawn by aspen.py
 )
 def spray(parts, seed, n, near, far, spread, first):
     """A long bough carrying many small twigs, so needles and leaves keep their true size."""
@@ -50,7 +51,7 @@ KINDS = [
     dict(name='birch-broad', b=['l1', 'l0'], base=.12, r=.25, pw=.42, seed=12, trunk=.0112, round=1, limbs=27, rise=(.80, .62), droop=.20, bend=.018, crown=.84),
     dict(name='snag', b=['s0', 's1'], base=.16, r=.085, pw=.55, lift=(-.45, .2), n=60, seed=11, trunk=.0125, patchy=.6, bare=1),
     # Quaking aspen: a pale pole, bare for almost half its height, under a narrow, airy crown.
-    dict(name='aspen', b=['l0', 'l1'], base=.40, r=.135, pw=.45, seed=23, trunk=.0098, round=1, limbs=30, rise=(.72, .60), droop=.30, bend=.007, crown=.95),
+    dict(name='aspen', b=['q0'], base=.36, r=.165, pw=.45, seed=23, trunk=.0098, round=1, limbs=52, rise=(.95, .30), droop=.12, bend=.007, crown=.95, oval=1, tumble=.42),
 ]
 pale = lambda k: k['name'].startswith(('birch', 'aspen'))
 def stem(k, t):
@@ -62,6 +63,7 @@ def limbs(k):
     for i in range(n):
         t = (i + .5) / n; z = k['base'] + (k['crown'] - k['base']) * t ** .92 + g.normal(0, .008); az += 2.399963 + g.normal(0, .42)
         L = k['r'] * (1.42 * (1 - t) ** .66 * (.66 + .34 * min(1, t / .3)) + .10) * g.uniform(.66, 1.16) * (1 + .18 * np.cos(az - side))
+        if k.get('oval'): L = k['r'] * (.22 + .82 * np.sin(np.pi * (.15 + .78 * t)) ** .8) * g.uniform(.62, 1.14) * (1 + .15 * np.cos(az - side))
         if g.random() < .16: L *= g.uniform(.35, .6)
         up = k['rise'][0] + .25 * t + g.normal(0, .12); p = np.array([*stem(k, z)[:1], z, *stem(k, z)[1:]]); pts = [p]; a = az
         for j in range(6): e = up * (1 - k['rise'][1] * (j / 5) ** 1.2); a += g.normal(0, .13); p = p + L / 6 * np.array([np.cos(e) * np.cos(a), np.sin(e), np.cos(e) * np.sin(a)]); pts.append(p)
@@ -72,12 +74,12 @@ def grow_leafy(k):
     """Sprays of twigs along every limb, looser and hanging towards the ends."""
     g = np.random.default_rng(k['seed'] + 77); out = []
     for pts, _, L in limbs(k):
-        m = int(np.clip(round(3 + 17 * L), 4, 9)); s = np.linspace(.36, 1, m) + g.normal(0, .03, m)
+        m = int(np.clip(round(3 + 17 * L), 4, 9)); s = np.linspace(.22 if k.get('oval') else .36, 1, m) + g.normal(0, .03, m)
         for j, t in enumerate(np.clip(s, .2, 1)):
             u = t * 6; i = min(5, int(u)); f = u - i; p = pts[i] * (1 - f) + pts[i + 1] * f; d = pts[i + 1] - pts[i]; a = np.arctan2(d[2], d[0]); e = np.arctan2(d[1], np.hypot(d[0], d[2]))
             tip = j == m - 1; yaw = 0 if tip else (-1) ** j * g.uniform(.35, 1.45); pitch = e * (.75 if tip else .35) - k['droop'] * g.uniform(.2, 1.5) * t + g.normal(.12, .22)
-            size = k['r'] * g.uniform(.40, .66) * (1.05 - .25 * t) * (1.05 if tip else 1)
-            out.append((float(p[1]), float((a + yaw) % 6.2832), float(size), float(np.clip(pitch, -1.25, 1.2)), float(g.normal(0, .5)), int(g.integers(len(k['b']))), float(p[0]), float(p[2])))
+            pitch += g.normal(0, k.get('tumble', 0)); size = k['r'] * g.uniform(.40, .66) * (1.05 - .25 * t) * (1.05 if tip else 1)
+            out.append((float(p[1]), float((a + yaw) % 6.2832), float(size), float(np.clip(pitch, -1.25, 1.2)), float(g.normal(0, .5 + 1.6 * k.get('tumble', 0))), int(g.integers(len(k['b']))), float(p[0]), float(p[2])))
     return out, np.zeros(2)
 def grow(k):
     """Boughs as (height, azimuth, length, pitch, roll, bough index[, x, z of the foot]), for height 1."""
