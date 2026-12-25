@@ -123,10 +123,14 @@ export function frostland(x, z) {
 }
 
 // Undo tools/mountain/pack.py: low bytes, then high bytes, of zigzag
-// residuals against the left, upper and upper-left neighbours.
-export function decodeHeights(bytes, n, step, rows = n) {
+// residuals against the left, upper and upper-left neighbours. The heights stay
+// whole numbers, in steps of NEAR_STEP or FAR_STEP metres from 512 m below the
+// sea, because a phone has no room for them twice as wide.
+export const NEAR_STEP = 0.08
+export const FAR_STEP = 0.4
+export function decodeHeights(bytes, n, rows = n) {
   const size = n * rows,
-    out = new Float32Array(size),
+    out = new Uint16Array(size),
     row = new Int32Array(n),
     prev = new Int32Array(n)
   for (let j = 0, k = 0; j < rows; j++) {
@@ -135,7 +139,7 @@ export function decodeHeights(bytes, n, step, rows = n) {
       const e = (z >>> 1) ^ -(z & 1)
       const guess = j ? (i ? row[i - 1] + prev[i] - prev[i - 1] : prev[0]) : i ? row[i - 1] : 0
       row[i] = guess + e
-      out[k] = row[i] * step - 512
+      out[k] = row[i]
     }
     prev.set(row)
   }
@@ -179,7 +183,7 @@ function hummock(x, z) {
   return mix(mix(a, b, u), mix(c, d, u), v)
 }
 // Catmull-Rom through the survey. The shader evaluates the same curve.
-function cubic(h, n, rows, x, z) {
+function cubic(h, step, n, rows, x, z) {
   x = clamp(x, 1, n - 2.001)
   z = clamp(z, 1, rows - 2.001)
   const i = Math.floor(x),
@@ -196,15 +200,15 @@ function cubic(h, n, rows, x, z) {
     q3 = v * v * (0.5 * v - 0.5)
   const r = (k) => h[k - 1] * w0 + h[k] * w1 + h[k + 1] * w2 + h[k + 2] * w3
   const k = j * n + i
-  return r(k - n) * q0 + r(k) * q1 + r(k + n) * q2 + r(k + 2 * n) * q3
+  return (r(k - n) * q0 + r(k) * q1 + r(k + n) * q2 + r(k + 2 * n) * q3) * step - 512
 }
 
 export async function openWorld(read, quality = 2) {
   const [near, far, hollows] = await Promise.all([
     ...[
-      ['near.bin', CELLS, 0.08, ROWS],
-      ['far.bin', FAR_CELLS, 0.4],
-    ].map(async ([name, n, step, rows]) => decodeHeights(await gunzip(await read(name)), n, step, rows)),
+      ['near.bin', CELLS, ROWS],
+      ['far.bin', FAR_CELLS],
+    ].map(async ([name, n, rows]) => decodeHeights(await gunzip(await read(name)), n, rows)),
     Promise.all([read('ice.bin').then(gunzip), read('ice.json')]).then(([b, t]) => ({ bytes: b, table: JSON.parse(new TextDecoder().decode(t)) })),
   ])
   Object.assign(hollows, readHollows(hollows.bytes, hollows.table))
@@ -216,10 +220,10 @@ export async function openWorld(read, quality = 2) {
   // The mountain as it lies there, with every hollow in the ice filled in.
   function top(x, z) {
     const rim = edge(x, z)
-    if (rim >= 80) return cubic(near, CELLS, ROWS, (x - X0) / cell - 0.5, (z - Z0) / cell - 0.5) + hummock(x, z)
-    const outer = cubic(far, FAR_CELLS, FAR_CELLS, (x - X0 + 2 * SPAN) / farCell - 0.5, (z - Z0 + 2 * SPAN) / farCell - 0.5)
+    if (rim >= 80) return cubic(near, NEAR_STEP, CELLS, ROWS, (x - X0) / cell - 0.5, (z - Z0) / cell - 0.5) + hummock(x, z)
+    const outer = cubic(far, FAR_STEP, FAR_CELLS, FAR_CELLS, (x - X0 + 2 * SPAN) / farCell - 0.5, (z - Z0 + 2 * SPAN) / farCell - 0.5)
     if (rim <= 0) return outer
-    const inner = cubic(near, CELLS, ROWS, (x - X0) / cell - 0.5, (z - Z0) / cell - 0.5) + hummock(x, z)
+    const inner = cubic(near, NEAR_STEP, CELLS, ROWS, (x - X0) / cell - 0.5, (z - Z0) / cell - 0.5) + hummock(x, z)
     return mix(outer, inner, smooth(0, 80, rim))
   }
   // The same without the hummocks: what a board and bent knees make of it.

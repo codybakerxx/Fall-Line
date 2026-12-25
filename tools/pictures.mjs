@@ -5,7 +5,7 @@
 import { mkdir, writeFile } from 'node:fs/promises'
 import { fields, starts } from '../src/world.js'
 import { kindOf, levels, slug } from '../src/levels.js'
-import { BLUE, ICEFALL, LINE, NARROWS, TUNNEL } from './ace.js'
+import { BLUE, ICEFALL, KNIFE, LINE, MONARCH, NARROWS, TUNNEL } from './ace.js'
 
 const W = 480,
   H = 300,
@@ -24,6 +24,11 @@ const special = {
   'lift-station': [[-4.4, -1.8, 1.2], [20, 3, 3], 62],
   'terrain-park': [[-7, 2.6, 2.6], [16, -1.2, -2.6], 58],
   'blue-hall': [[-4.6, 1.7, 2.2], [14, -0.8, 0.9], 66],
+  'monarch-peak': [[-8, 3.4, 3.4], [16, 0.5, -5.4], 62],
+  'flower-basin': [[-4.2, 1.7, 1.0], [16, -1, 1.4], 62],
+  'mirror-lake': [[-7, 2.4, 2.0], [30, -4, 1.6], 60],
+  'old-mill': [[-5, 2.2, 1.7], [16, -1.4, 2.6], 64],
+  'silver-basin': [[-7, 2.4, 1.8], [24, -2, 1.6], 60],
 }
 
 export default async (g) => {
@@ -96,14 +101,16 @@ export default async (g) => {
     await g.action()
     await g.run(4.5)
     const f = fields[l.start.goal]
-    await g.drop(f.x + 16, f.z + 44, 38)
+    // The Fourteeners fall to the south, everything else to the north.
+    const way = l.area === 'high' ? -1 : 1
+    await g.drop(f.x + 16 * way, f.z + 44 * way, 38)
     await g.run(0.4)
     await snap(l.picture, [[-15, 7, 10], [16, -3, -9], 58])
     if (l.area === 'fjord') await snap('mode-target', [[-10, -5, 15], [14, 1.5, -14], 62])
   }
   // Every run, just before one of its rings.
-  const ways = [LINE, GORGE, NARROWS, BLUE, TUNNEL, ICEFALL],
-    near = [2, 3, 2, 2, 5, 4]
+  const ways = [LINE, GORGE, NARROWS, BLUE, TUNNEL, ICEFALL, MONARCH, KNIFE],
+    near = [2, 3, 2, 2, 5, 4, 2, 1]
   for (const [i, l] of levels('rings').entries()) {
     const also = { 0: 'mode-rings', 2: 'mode-clock' }[i]
     if (!want(l.picture) && !want(also)) continue
@@ -148,5 +155,6 @@ export default async (g) => {
   await by('mode-foot', 'Fern canyon', () => g.run(0.5), [[-5, 2.2, 1.5], [16, -0.6, 0.8], 60])
   await by('area-fjord', 'Last cliff', fall(5), [[-9, 4, 4], [16, 2, -6], 62])
   await by('area-red', 'Canyon edge', fall(4), [[-9, 4, 4], [16, -2, -7], 62])
+  await by('area-high', 'Monarch Peak', fall(9), [[-10, 4, 4], [16, 1, -4.4], 62])
   await by('area-ice', 'Frozen falls', () => g.run(0.5), [[-6, 2.5, 1.8], [16, -0.6, 1.5], 60])
 }

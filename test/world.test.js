@@ -21,7 +21,7 @@ test('packed heights decode to the numbers that went in', () => {
       raw[j * n + i] = z & 255
       raw[n * n + j * n + i] = (z >> 8) & 255
     }
-  assert.deepEqual([...decodeHeights(raw, n, 1)].map((v) => v + 512), want)
+  assert.deepEqual([...decodeHeights(raw, n)], want)
 })
 
 test('the mountain starts with a cliff and runs downhill to the fjord', () => {

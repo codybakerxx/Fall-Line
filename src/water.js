@@ -67,7 +67,7 @@ export function addWater(scene, world, maps, sky, lakes) {
       float F=.02+.98*pow(1.-nv,5.);F=mix(F,F*.62+.02,clamp(lost*60.,0.,1.));
       #ifdef LAKE
       // A dark still lake is a mirror first of all.
-      F=mix(F,min(1.,F*1.35+.05),smoothstep(.5,.15,K.w));
+      F=mix(min(F,.36),min(1.,F*1.35+.05),smoothstep(.45,.15,K.w));
       #endif
       vec3 r=reflect(v,n);r.y=abs(r.y)+.004;r=normalize(r);
       vec3 up=skyAt(normalize(r+vec3(0.,.05+lost*3.,0.)));
@@ -90,7 +90,7 @@ export function addWater(scene, world, maps, sky, lakes) {
       float day=site.x*cloudShade(P);
       #ifdef LAKE
       // Rock flour in the water scatters blue-green; what lies under it is pale stone.
-      vec3 body=K.rgb*(.35+1.15*day);
+      vec3 body=K.rgb*(.55+1.35*day);
       vec2 u=P.xz+v.xz*min(depth/nv,14.)*.55+s*depth*2.;float stones=texture2D(drift,u/3.1).a*.6+texture2D(drift,u/9.7).b*.7+texture2D(drift,u/1.1).a*.35;
       vec3 floorC=vec3(.235,.215,.165)*(.35+.85*stones)*(sunColor*.62*day+skyColor*.5);
       vec3 through=exp(-depth*(1.+.6/nv)*vec3(.46,.105,.085));

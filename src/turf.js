@@ -2,7 +2,7 @@ import * as T from 'three'
 import { uniforms as air, glsl as airGLSL } from './air.js'
 import { redGLSL, frostGLSL } from './air.js'
 import { surveyGLSL } from './ground.js'
-import { DEEP, SPAN, X0, Z0 } from './world.js'
+import { DEEP, NEAR_STEP, SPAN, X0, Z0 } from './world.js'
 import { targetGLSL } from './target.js'
 
 // Grass and flowers around the camera. Tufts sit on a grid fixed to the
@@ -87,7 +87,7 @@ export function addTurf(scene, world, maps, shadows) {
           float R=${(half * step).toFixed(2)};
           float show=(1.-smoothstep(R*.62,R*.97,away))*smoothstep(${(inner * 0.72 - 0.01).toFixed(2)},${inner.toFixed(2)},away);
           gl_Position=vec4(2.,2.,2.,1.);
-          if(show<.02||abs(cameraPosition.y-lineAt(survey,(at-vec2(${X0}.,${Z0}.))/5.-.5,NEAR_CELLS))>R*1.2)return;
+          if(show<.02||abs(cameraPosition.y-lineAt(survey,${NEAR_STEP},(at-vec2(${X0}.,${Z0}.))/5.-.5,NEAR_CELLS))>R*1.2)return;
           for(int i=0;i<${TEN};i++){vec4 f=floors[i];if(f.z<=0.)break;vec2 o=at-f.xy,t=turned[i];if(abs(o.x*t.x-o.y*t.y)<f.z&&abs(o.x*t.y+o.y*t.x)<f.w)return;}
           vec2 st=(at-vec2(${X0}.,${Z0}.))/vec2(${SPAN}.,${DEEP}.);
           vec4 mask=texture2D(cover,st);vec3 light=texture2D(lightMap,st).rgb;vec3 way=texture2D(ways,st).rgb;
