@@ -461,7 +461,7 @@ vec2 runSlope(vec2 p){vec2 g=vec2(runAt(p+vec2(2.,0.))-runAt(p-vec2(2.,0.)),runA
         tint=mix(tint,c,rock);n=normalize(mix(n,m,rock));
         // Grass holds on where a bed leaves a ledge, below the bare summits.
         float lies=ledgeSnow(P,white),shelf=shelfAt(P,flatN.y,n.y-flatN.y,grain,red,white);
-        base=mix(base,shelfTone(grain,lies),shelf*rock*shelfCover(red,lies));tint=mix(tint,vec3(1.),shelf*rock*lies*.8);n=normalize(mix(n,vec3(0.,1.,0.),shelf*rock*.35));ao=mix(ao,.52+.85*cavity,rock);rough=mix(rough,.72,rock);
+        base=mix(base,shelfTone(grain,lies)*mix(1.,.93,high*lies),shelf*rock*shelfCover(red,lies));tint=mix(tint,vec3(1.),shelf*rock*lies*.8);n=normalize(mix(n,vec3(0.,1.,0.),shelf*rock*.35));ao=mix(ao,.52+.85*cavity,rock);rough=mix(rough,.72,rock);
       }
       if(blue>.01){
         // Dimples the size of a plate, and bands of clear and cloudy ice.
@@ -489,7 +489,10 @@ vec2 runSlope(vec2 p){vec2 g=vec2(runAt(p+vec2(2.,0.))-runAt(p-vec2(2.,0.)),runA
           vec2 q=mat2(.61,.79,-.79,.61)*P.xz;float t=1.-smoothstep(300.,1000.,dist),k=dot(tone(4.,q/27.),vec3(.33));
           g*=mix(1.,clamp(1.+1.5*(k-1.),.4,1.6),t)*mix(1.,clamp(1.+1.1*(dot(g,vec3(.33))-1.),.45,1.6),t);u+=bump(4.,q/27.)*1.2*t;
           #endif
-          c+=scree*g*mix(vec3(1.),tone(4.,P.zx/2.7),z);b+=scree*(u+z*bump(4.,P.zx/2.7));}
+          g*=mix(vec3(1.),tone(4.,P.zx/2.7),z);
+          // The scan is of greenish stone. Up here it is granite and rust.
+          if(high>.01)g=mix(g,dot(g,vec3(.33))*vec3(1.05,1.,.93),high*.8);
+          c+=scree*g;b+=scree*(u+z*bump(4.,P.zx/2.7));}
         if(snow>.01){vec2 q=mat2(.61,.79,-.79,.61)*P.xz;float cup=texture2D(drift,q/11.).a-.5,ridge=texture2D(drift,q*vec2(1.,.28)/19.).b-.5,dust=texture2D(drift,P.xz/83.).r-.5;
           vec3 g=mix(vec3(1.),tone(7.,P.xz/9.),.8*(1.-.85*high))*(1.+(.30-.12*high)*cup+.24*ridge);
           g*=mix(vec3(1.),vec3(.76,.70,.62),smoothstep(-.05,.35,dust+cup*.5)*.7);
@@ -501,7 +504,7 @@ vec2 runSlope(vec2 p){vec2 g=vec2(runAt(p+vec2(2.,0.))-runAt(p-vec2(2.,0.)),runA
             float t=high*(1.-smoothstep(500.,1500.,dist)),run_=texture2D(drift,vec2(k.x/9.,k.y/140.)).a-.5;
             vec2 wave=vec2(.8,.6)*cos(dot(e,vec2(.8,.6))/3.1)*.05+vec2(-.45,.89)*cos(dot(e,vec2(-.45,.89))/4.7+1.)*.06+vec2(.97,-.24)*cos(dot(e,vec2(.97,-.24))/7.9+2.)*.06;
             n=normalize(n+vec3(wave.x,0.,wave.y)*t);g*=1.-t*(.20*smoothstep(-.05,.22,run_)*smoothstep(.12,.4,length(s))+.05);g*=mix(vec3(1.),vec3(.80,.73,.65),t*.75*smoothstep(.52,.70,texture2D(drift,P.xz/137.+.2).b+.25*run_));
-            float near_=1.-smoothstep(40.,190.,dist),u=texture2D(drift,P.xz/15.).a,w=texture2D(drift,q/12.7+.3).b,rim=1.-abs(u-w)*5.;g*=1.+high*near_*.20*(smoothstep(.2,1.,rim)-.45);}
+            float near_=1.-smoothstep(40.,190.,dist),u=texture2D(drift,P.xz/15.).a,w=texture2D(drift,q/12.7+.3).b,rim=1.-abs(u-w)*5.;g*=1.+high*near_*.10*(smoothstep(.2,1.,rim)-.45);}
           if(white>.01){
             // Fresh and soft: long wind-blown shapes instead of old summer dimples.
             float blown=texture2D(drift,mat2(.94,.34,-.34,.94)*P.xz*vec2(1.,.21)/57.).a-.5;g=mix(g,vec3(1.+.16*cup+.17*ridge+.26*blown)*mix(vec3(1.),vec3(.93,.97,1.03),smoothstep(0.,-.2,blown)),white);deep=mix(1.,.62,white);
@@ -561,7 +564,7 @@ vec2 runSlope(vec2 p){vec2 g=vec2(runAt(p+vec2(2.,0.))-runAt(p-vec2(2.,0.)),runA
           }
           base=mix(base,hue,bed*min(all_,1.)*.17*(1.-apart*.7));
         }
-        base=mix(base,min(base,mix(mix(vec3(.60,.63,.68),vec3(.50,.53,.58),high),vec3(.53,.57,.63),white)),snow);
+        base=mix(base,min(base,mix(mix(vec3(.60,.63,.68),vec3(.53,.56,.605),high),vec3(.53,.57,.63),white)),snow);
         base=mix(base,vec3(dot(base,vec3(.33)))*vec3(.98,1.,1.03),scree*white*.85);
         base=mix(base,base*vec3(.80,.90,1.),blue*.5);
         float hang=smoothstep(.34,.52,length(s))*(1.-smoothstep(.80,1.0,length(s)));
@@ -606,6 +609,8 @@ vec2 runSlope(vec2 p){vec2 g=vec2(runAt(p+vec2(2.,0.))-runAt(p-vec2(2.,0.)),runA
       float lift=pow(1.-max(dot(flatN,v),0.),3.);
       c+=albedo*sunColor*site.x*shadow*cloudShade(P)*turf*(.10+.55*pow(max(dot(-v,sunDir),0.),3.))*lift*vec3(1.1,1.15,.6);
       c+=snow*vec3(.02,.05,.09)*site.y;
+      // Snow lights snow: up in the bowls the shade on it is pale, and only a little blue.
+      if(high>.01){float lit_=site.x*shadow*cloudShade(P)*max(dot(n,sunDir),0.);c+=snow*high*albedo*skyColor*vec3(1.08,1.,.93)*mix(site.y,1.,.4)*(1.-smoothstep(.05,.6,lit_));}
       if(white>.01&&dist<90.){
         // Crystals that catch the sun one at a time.
         vec2 q=P.xz*38.;vec2 i=floor(q);float r=fract(sin(dot(i,vec2(127.1,311.7)))*43758.5);vec3 spark=normalize(vec3(fract(r*57.)-.5,.55,fract(r*113.)-.5)),half_=normalize(v+sunDir);

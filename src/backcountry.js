@@ -429,7 +429,7 @@ function tramway(fresh, built, land, strands) {
   })
 }
 // The old mill on its crib of logs, with a wheel in the spray of the falls.
-export const MILL = { x: -151, z: 6846, yaw: PI - 0.1, wheel: 2.5 }
+export const MILL = { x: -159.5, z: 6846, yaw: PI, wheel: 2.5 }
 function mill(k, built, land) {
   const y = land(MILL.x, MILL.z) + 3.2,
     site = new Site(built, MILL.x, y, MILL.z, MILL.yaw)
