@@ -26,7 +26,7 @@ npm run play -- --help
 | `map` | The whole map, a pin, zooming in, standing there, dropping in from above |
 | `canyon` | Off Red Rim and down the Narrows through the rocks, opening over the beach, then on foot at four starts |
 | `winter` | Off the crest, through the ice cathedral and the whole tunnel, out below the glacier, then on foot at five starts |
-| `fourteeners` | Off Monarch Peak, through six holes in the rock, onto the target by Mirror Lake, off the landing stage into the water, then on foot at five starts |
+| `fourteeners` | Off Monarch Peak, through five holes in the rock, onto the target by Mirror Lake, off the landing stage into the water, then on foot at five starts |
 | `snowboard` | Powder in the Bowl, a backflip off a table, a rail, into the trees and up again |
 | `resort` | The chairlift, then through the front door of the lodge, to the fire, the bar, the gallery and the deck |
 | `landing` | A steep canopy dive, a flared landing beside the target, packing the parachute and walking on |

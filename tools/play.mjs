@@ -497,7 +497,7 @@ const scenes = {
     await to(-4586, -2190, -4516, -2262, 'frozen falls')
     await to(-3420, -4270, -3420, -4340, 'snow field')
   },
-  // From the top of the Rockies through six holes in the rock to the target by
+  // From the top of the Rockies through five holes in the rock to the target by
   // the lake, then on foot: into the water, over a bridge, past the mill.
   async fourteeners(g) {
     await g.start('Monarch Peak')

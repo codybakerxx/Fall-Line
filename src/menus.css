@@ -197,12 +197,13 @@ h2 {
 #areas span {
   position: relative;
   z-index: 1;
-  padding: 9px 11px;
+  padding: 9px clamp(6px, 2vw, 11px);
   text-shadow: 0 1px 5px #06121c;
 }
 #areas strong {
   display: block;
-  font: 700 1.16rem/1 'Barlow Condensed';
+  /* The longest name has to fit a quarter of the narrowest phone. */
+  font: 700 clamp(0.76rem, 3.5vw, 1.16rem)/1 'Barlow Condensed';
   text-transform: uppercase;
 }
 #areas small {

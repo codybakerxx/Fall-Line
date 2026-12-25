@@ -18,7 +18,12 @@ export const modes = [
   { id: 'foot', name: 'Explore on foot', note: 'Villages, canyons, ice halls' },
 ]
 export const modeOf = (id) => modes.find((m) => m.id === id) ?? modes[0]
-export const areaOf = ({ x, z }) => (highland(x, z) > 0.5 ? 'high' : redland(x, z) > 0.5 ? 'red' : frostland(x, z) > 0.5 ? 'ice' : 'fjord')
+// Out of a plane it is the land ahead of him that counts, not what is under him.
+export const areaOf = ({ x, z, yaw = 0, air = 0 }) => {
+  const ahead = air ? 900 : 0,
+    p = [x + ahead * Math.sin(yaw), z - ahead * Math.cos(yaw)]
+  return highland(...p) > 0.5 ? 'high' : redland(...p) > 0.5 ? 'red' : frostland(...p) > 0.5 ? 'ice' : 'fjord'
+}
 export const kinds = {
   cliff: { name: 'Jump from a cliff', tag: 'Wingsuit' },
   sky: { name: 'Jump from a plane', tag: 'Sky drop' },

@@ -75,7 +75,7 @@ export const courses = [
   {
     name: 'Monarch line',
     par: 120,
-    note: 'From the top of the Rockies to the meadow: two lakes and six holes in the rock',
+    note: 'From the top of the Rockies to the meadow: three lakes and five holes in the rock',
     start: starts.findIndex((s) => s.name === 'Monarch Peak'),
     goal: 3,
     gates: [[-60, 2800, 210, 2.75, 22, 'Sapphire Lake'], 125, 126, [-60, 4330, 132, 3.1, 20, 'Spruce Lake'], 127, 128, 129, [70, 6450, 108, 3.1, 18, 'Over the aspens'], [-20, 6860, 146, 2.6, 18, 'Mirror Lake']],
