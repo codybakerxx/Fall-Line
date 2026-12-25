@@ -354,7 +354,7 @@ function dabs(b, seed, colors, n, wide, low, tall, size, leaves = greens) {
 // A cobble or a plate of talus, one of a few that lie together.
 function stones(b, seed, colors, n, wide, flat, fine) {
   const r = rng(seed),
-    sides = fine ? 7 : 5
+    sides = fine ? 9 : 6
   for (let i = 0; i < n; i++) {
     const a = i * TURN + r(),
       k = wide * sqrt((i + 0.2) / n),
@@ -386,7 +386,7 @@ function stones(b, seed, colors, n, wide, flat, fine) {
   }
   b.n = b.n.map((v) => v * 0.5)
 }
-const greys = [0x8f867a, 0x7d756c, 0xa39785, 0x9a7f68, 0x6d6964].map(hex)
+const greys = [0x8f8a82, 0x7a7671, 0xa09a90, 0x8f8174, 0x686663].map(hex)
 const both = (f, ...rest) => (b, fine) => f(b, ...rest, fine)
 // The same with a plainest version made of dabs.
 const three = (f, args, ...plain) => (b, fine) => (fine === null ? dabs(b, args[0], plain[0].map(hex), ...plain.slice(1)) : f(b, ...args, fine))
@@ -432,7 +432,7 @@ export const kinds = [
     builds: [three(parsnip, [71], [0xe9e6d6], 6, 0.24, 0.8, 1.0, 0.1)],
   },
   {
-    name: 'hellebore', flat: true, step: 1.5, share: 0.6, reach: REACH.tall, size: [0.75, 1.4], clump: 1, steep: 0.9, wave: 33, far: 9,
+    name: 'hellebore', flat: true, step: 1.6, share: 0.42, reach: REACH.tall, size: [0.75, 1.3], clump: 1, steep: 0.9, wave: 33, far: 9,
     where: (g, wet, h) => g.lush * (1 - smooth(3350, 3500, h)) * (0.08 + 0.92 * smooth(30, 6, wet)),
     builds: [both(hellebore, 81)],
   },

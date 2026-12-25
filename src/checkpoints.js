@@ -78,7 +78,7 @@ export const courses = [
     note: 'From the top of the Rockies to the meadow: two lakes and six holes in the rock',
     start: starts.findIndex((s) => s.name === 'Monarch Peak'),
     goal: 3,
-    gates: [[-60, 2800, 210, 2.75, 22, 'Sapphire Lake'], 125, 126, [-60, 4330, 110, 3.1, 20, 'Spruce Lake'], 127, 128, 129, [70, 6450, 108, 3.1, 18, 'Over the aspens'], [-20, 6860, 146, 2.6, 18, 'Mirror Lake']],
+    gates: [[-60, 2800, 210, 2.75, 22, 'Sapphire Lake'], 125, 126, [-60, 4330, 132, 3.1, 20, 'Spruce Lake'], 127, 128, 129, [70, 6450, 108, 3.1, 18, 'Over the aspens'], [-20, 6860, 146, 2.6, 18, 'Mirror Lake']],
   },
   {
     name: 'Knife Edge',
@@ -86,7 +86,7 @@ export const courses = [
     note: 'Off the east ridge, under the rainbow and high along the east side',
     start: starts.findIndex((s) => s.name === 'Knife Edge'),
     goal: 3,
-    gates: [[790, 3640, 200, 4.2, 20, 'Columbine Basin'], 134, [150, 4140, 215, 3.6, 20, 'The hanging valley'], [215, 4880, 150, 3.05, 20, 'Over the gorge'], [235, 5500, 210, 3.1, 18, 'The aspen side'], [290, 6200, 190, 3.05, 18, 'Below Osprey ledge'], [300, 6800, 245, 3.3, 18, 'Over the lake']],
+    gates: [[790, 3640, 200, 4.2, 20, 'Columbine Basin'], 134, [150, 4140, 215, 3.6, 20, 'The hanging valley'], [215, 4880, 150, 3.05, 20, 'Over the gorge'], [235, 5500, 210, 3.1, 18, 'The aspen side'], [290, 6200, 190, 3.05, 18, 'Below Osprey ledge'], [300, 6800, 278, 3.3, 18, 'Over the lake']],
   },
 ]
 // Where a gate hangs and how wide it may be: as wide as the rock lets it.

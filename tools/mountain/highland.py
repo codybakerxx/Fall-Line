@@ -75,7 +75,16 @@ def beds(h, x, z, cell):
     for thick, amp, sd in ((92, .72, 31), (41, .55, 32)):
         q = (h + .26 * x - .17 * z + 34 * fbm(x, z, 460, 4, .5, sd) + thick * .5 * fbm(x, z, 95, 4, .5, sd + 5)) / thick; k = np.floor(q); fr = q - k; on = np.clip(.2 + 1.5 * fbm(x, z, 430, 4, .5, 40), 0, 1) * (.5 + .45 * np.sin(k * 12.9898 + sd)); out += (1 - red) * (1 - gran) * bare * on * amp * thick * (ss(.32, .68, fr) - fr)
     # Palisades: joints that split the volcanic rock into columns, and the leaning ribs of the granite.
-    pal = np.clip(1.3 * fbm(x, z, 700, 3, .5, 752) + .35, 0, 1) * (1 - red); out += bare * pal * (1 - gran) * (15 * fbm(x, z, 62, 3, .55, 753, True) + 5 * fbm(x, z, 24, 2, .5, 754)); out += bare * gran * (17 * fbm(x + .8 * h, z * .4, 74, 3, .5, 755, True) + 4 * fbm(x, z, 26, 2, .5, 756)); return out + bare * red * 6 * fbm(x, z, 48, 3, .55, 757, True)
+    pal = np.clip(1.3 * fbm(x, z, 700, 3, .5, 752) + .35, 0, 1) * (1 - red); out += bare * pal * (1 - gran) * (15 * fbm(x, z, 62, 3, .55, 753, True) + 5 * fbm(x, z, 24, 2, .5, 754)); out += bare * gran * (6 * fbm(x + .8 * h, z * .4, 74, 3, .5, 755, True) + 4 * fbm(x, z, 26, 2, .5, 756)); return out + bare * red * 6 * fbm(x, z, 48, 3, .55, 757, True)
+def facets(h, x, z, still, cell, seed=91):
+    """Rock breaks along joints. Steep ground is cut into blocks, each moved a little as one piece: buttresses, corners and clefts with sharp edges, where erosion alone leaves smooth cones."""
+    rng = np.random.default_rng(seed); gy, gx_ = np.gradient(gaussian_filter(h, 14 / cell), cell); steep = ss(.72, 1.15, np.hypot(gx_, gy)); red = RED(x, z); amp = steep * (1 - .72 * red) * (1 - .22 * ss(.5, 1., still)); q = np.stack([x.ravel(), z.ravel()], 1)
+    for size, most in ((150, 36), (62, 17), (27, 6.5)):
+        # The joints lean: the corners of the blocks wander with height, and no two blocks are alike.
+        a = np.arange(x.min() - size, x.max() + size, size); b = np.arange(z.min() - size, z.max() + size, size); px, pz = np.meshgrid(a, b); P = np.stack([(px + rng.uniform(-.46, .46, px.shape) * size).ravel(), (pz + rng.uniform(-.46, .46, pz.shape) * size).ravel()], 1); push = rng.normal(0, .55, (len(P), 2)).clip(-1, 1) * most
+        w = np.stack([fbm(x, z, size * .9, 3, .5, seed + 1), fbm(x, z, size * .9, 3, .5, seed + 2)], -1).reshape(-1, 2) * size * .30; k = cKDTree(P).query(q + w, workers=2)[1]; dx, dz = (push[k, i].reshape(x.shape) * amp for i in (0, 1)); lift = rng.normal(0, .35, len(P))[k].reshape(x.shape) * most * amp * .5
+        h = sample(h, (x + dx).ravel(), (z + dz).ravel(), x[0, 0] - cell / 2, z[0, 0] - cell / 2, cell).reshape(x.shape) + lift; seed += 7
+    return h
 def basin(h, x, z, lake):
     """A bowl with water in it and a rim that holds it."""
     lx, lz, level, rx, rz, deep, turn = lake; c, s = np.cos(turn), np.sin(turn); m = np.hypot(x - lx, z - lz) < 3.2 * max(rx, rz); X, Z = x[m] - lx, z[m] - lz; u, v = X * c + Z * s, -X * s + Z * c
@@ -126,7 +135,7 @@ def shape():
     x, z = lattice(X0, Z0 + J0 * C5, N, ROWS - J0, C5); c = 2 * C5; x2, z2 = x[::2, ::2] + C5 / 2, z[::2, ::2] + C5 / 2; h, e, own = design(x2, z2); log('design', h.min(), h.max())
     still = peaks(x2, z2); hold = (ss(-30, 60, e) * .94 + .06) * (1 - .93 * still); h = weather(h, hold, still, c, (x2, z2), 40, .046, 1.2); log('weather', h.min(), h.max())
     up = lambda a: cv2.resize(a, (x.shape[1], x.shape[0]), interpolation=cv2.INTER_CUBIC)
-    h, e, still = up(h), up(e), up(still); h = h + 5 * fbm(x, z, 70, 4, .55, 771) * ss(-20, 40, e); floor_ = ss(-10, -60, e); h = beds(h, x, z, C5); h = weather(h, (ss(-30, 60, e) * .97 + .03) * (1 - .85 * still), still + .55 * GRANITE(x, z), C5, (x, z), 7, .03, 1.75); log('beds', h.min(), h.max())
+    h, e, still = up(h), up(e), up(still); h = h + 5 * fbm(x, z, 70, 4, .55, 771) * ss(-20, 40, e); floor_ = ss(-10, -60, e); h = beds(h, x, z, C5); h = weather(h, (ss(-30, 60, e) * .97 + .03) * (1 - .85 * still), still + .55 * GRANITE(x, z), C5, (x, z), 7, .03, 1.75); h = facets(h, x, z, still, C5); log('beds', h.min(), h.max())
     slope = np.hypot(*np.gradient(gaussian_filter(h, 5), C5)); turf = np.clip((1 - ss(.80, 1.12, slope)) * (.55 + .45 * ss(3500, 2700, h)), 0, 1) * (1 - still); h += turf * (.6 * gaussian_filter(h, 4) + .4 * gaussian_filter(h, 10) - h); h += turf * ss(-20, 60, e) * (9 * fbm(x, z, 210, 3, .5, 774) + 5 * np.abs(fbm(x, z, 84, 3, .5, 775)))
     sed = droplets(h, int(h.size * .14), 9, np.clip(.75 - .4 * still, .15, 1), C5); h = np.ascontiguousarray(h); talus(h, np.where(ss(.7, 1.1, np.hypot(*np.gradient(gaussian_filter(h, 2), C5))) > .5, 4., .86), .1, 3, C5)
     h += (gaussian_filter(h, 5) - h) * .8 * floor_ + 3.4 * floor_ * fbm(x, z, 90, 3, .5, 772) + 2.2 * (1 - floor_) * (1 - ss(.7, 1., np.hypot(*np.gradient(gaussian_filter(h, 3), C5)))) * fbm(x, z, 46, 3, .5, 773)
@@ -148,7 +157,7 @@ def shape():
         # A bed that only ever falls. Under a lake it stays as deep as it is.
         d, kk = reach(q, x, z, 24.); m = np.isfinite(d) & ~wet; bed = y[kk] - .7 - .10 * half[kk] + .5 * np.maximum(d - half[kk] - 1.2, 0); h = np.where(m, np.minimum(h, bed), h)
     for lx, lz, level, rx, rz, deep, turn in LAKES.values():                 # nothing beside a lake lies lower than its water, except its outlet, and that only farther on
-        r = max(rx, rz); d = np.hypot(x - lx, z - lz); b = d < 1.8 * r; pool, _ = label(b & (h < level)); own = pool[int((lz - z[0, 0]) / C5), int((lx - x[0, 0]) / C5)]; lift = level + .12 - np.maximum(d - 1.42 * r, 0) * .5; h = np.where(b & ((pool != own) | (d > 1.16 * r)), np.maximum(h, lift), h)
+        r = max(rx, rz); d = np.hypot(x - lx, z - lz); b = d < 1.8 * r; pool, _ = label(b & (h < level)); own = pool[int((lz - z[0, 0]) / C5), int((lx - x[0, 0]) / C5)]; lift = level + .12 - np.maximum(d - 1.42 * r, 0) * .5; h = np.where(b & ((pool != own) | (d > 1.16 * r)), np.maximum(h, lift), h); dh = h - level; h = np.where(b & (d < 1.42 * r) & (np.abs(dh) < .6), level + np.sign(dh) * np.minimum(np.abs(dh) * 2.6, .6), h)
     log('creeks', {k: len(v) * 4 for k, v in creeks.items()})
     # Footpaths. Lakes, creeks and each other's company are to be avoided or paid for.
     block_ = np.where(wet, 60., 0.); water = np.vstack([v[:, :2] for v in creeks.values()]); dw = reach(water, x, z, 40.)[0]; block_ += np.where(dw < 9, 4., 0.); walks = {}; soft_h = gaussian_filter(h, 1.5); at_ = lambda p: int((p[1] - z[0, 0]) / C5) * W + int((p[0] - x[0, 0]) / C5)
@@ -329,7 +338,7 @@ def stones():
     gy, gx = np.gradient(H, C5); sl = np.hypot(gx, gy); x, z = lattice(X0, Z0, N, ROWS, C5); mid = np.minimum(segment(x, z, (-40, 2500), (60, 4700)), segment(x, z, (60, 4700), (-100, 6900))); mid = np.minimum(mid, segment(x, z, (-860, 3560), (-860, 4300)) * 2); want = np.clip((sl - 1.0) / .6, 0, 1) * (mid < 520) * (z > 2300) * (highland(x, z) > .95); a_, b_ = np.where(rng.random(want.shape) < want * .045); order = rng.permutation(len(a_)); new = []
     for q in order:
         a, b = a_[q], b_[q]; X, Z = x[a, b], z[a, b]
-        if len(new) >= 900 or W.query([X, Z])[0] < 13 or B.query([X, Z])[0] < 10 or shut(X, Z, 6) or any((X - c[1]) ** 2 + (Z - c[3]) ** 2 < (9 + 3.2 * c[5]) ** 2 for c in new): continue
+        if len(new) >= 420 or GRANITE(np.array([[X]]), np.array([[Z]]))[0, 0] > .4 or W.query([X, Z])[0] < 13 or B.query([X, Z])[0] < 10 or shut(X, Z, 6) or any((X - c[1]) ** 2 + (Z - c[3]) ** 2 < (9 + 3.2 * c[5]) ** 2 for c in new): continue
         yaw = np.arctan2(-gx[a, b], -gy[a, b]) + rng.normal(0, .22); n = ('crag', 'ledge', 'face')[rng.choice(3, p=[.45, .35, .2])]; sc = min(float(np.exp(rng.normal(0, .35)) * dict(crag=.85, ledge=.75, face=.85)[n] * np.clip(sl[a, b] / 1.5, .7, 1.5)), 1.25); lean = -float(np.clip(1.57 - np.arctan(sl[a, b]), 0, .75)) * .8; back = half[n][2] * sc * .34; X, Z = X - np.sin(yaw) * back, Z - np.cos(yaw) * back
         new.append([n, round(float(X), 2), round(float(at_(X, Z)) - half[n][1] * sc * .42, 2), round(float(Z), 2), round(float(yaw), 3), round(sc, 3), round(lean, 3)])
     json.dump(dict(shapes=S['shapes'], formations=out, crags=clad + new), open('public/world/stone.json', 'w'), separators=(',', ':')); log('stones', len(out), n0[0], 'crags', len(new))

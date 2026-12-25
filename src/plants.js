@@ -171,6 +171,7 @@ export function sow(scene, world, maps, shadows, { kinds, planted, away, soft = 
   }
   let first = true,
     turn = 0
+  const seen = [1e9, 1e9]
   function update(camera) {
     const { x, y, z } = camera.position,
       none = away(x, z)
@@ -182,6 +183,10 @@ export function sow(scene, world, maps, shadows, { kinds, planted, away, soft = 
       first = true
       return
     }
+    // Somewhere else all at once: a new start, a drop from the map. All of it now.
+    if (hypot(seen[0] - x, seen[1] - z) > 60) first = true
+    seen[0] = x
+    seen[1] = z
     // From high up the small things cannot be seen at all.
     const up = y - world.height(x, z),
       begun = performance.now()

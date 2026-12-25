@@ -255,12 +255,13 @@ export async function addCrags(scene, world, maps, shadows, read) {
       #else
       vec3 grain=stone(P,n,dist,cavity),base=strata(P,n);
       #endif
+      float alp=highAt(P.xz);grain=mix(grain,vec3(1.),alp*.4);
       vec3 albedo=base*grain;
       // Turf and moss settle where soil can lie.
       vec2 st=nearAt(P.xz);vec3 soil=textureLod(ground,st,2.5).rgb;
       float speck=texture2D(drift,P.xz/7.).g-.5+(texture2D(drift,P.xz/1.7).a-.5)*.7;
       float k=smoothstep(.55,.95,mix(flatN.y,n.y,.6)+(cavity-.5)*.45+speck*.65);
-      float red=redAt(P.xz),high=highAt(P.xz),green=step(soil.r,soil.g)*k*(1.-smoothstep(1700.+1500.*high,2100.+1500.*high,P.y))*(1.-red)*(1.-step(.3,frostland(P.xz)));
+      float red=redAt(P.xz),high=alp,green=step(soil.r,soil.g)*k*(1.-smoothstep(1700.+1500.*high,2100.+1500.*high,P.y))*(1.-red)*(1.-step(.3,frostland(P.xz)));
       albedo=mix(albedo,mix(soil,vec3(.085,.098,.040),.5)*tone(2.,P.xz/3.1),green*.8);
       // Soil, turf and rubble bank up against the foot of the rock.
       float bank=1.-smoothstep(.2,2.6,rise+speck*2.6);albedo=mix(albedo,soil*mix(vec3(1.),tone(4.,P.xz/6.),.6),bank*.85);n=normalize(mix(n,normalize(n+vec3(0.,.8,0.)),bank*.6));
@@ -289,7 +290,7 @@ export async function addCrags(scene, world, maps, shadows, read) {
       float ao=mix(.32,1.,cave)*(.66+.62*cavity)*(.66+.34*smoothstep(-1.,5.,foot));
       #ifdef WALL
       // As bright as the painted face behind it, on the average.
-      ao=(.52+.85*cavity)*mix(.42,1.28,cave);
+      ao=(.52+.85*cavity)*mix(mix(.42,.72,high),1.28,cave);
       #endif
       float rough=.74;
       #ifdef ICY

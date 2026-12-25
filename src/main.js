@@ -15,7 +15,7 @@ import { addDesert } from './desert.js'
 import { lakesOf, thinAir, waterLevels } from './highland.js'
 import { MountainMap } from './map.js'
 import { describe, downhill, fromAbove, onFoot, standing } from './spots.js'
-import { openWorld, starts, fields, goalOf, redland, frostland, clamp, mix, smooth, DEEP, SPAN, X0, Z0 } from './world.js'
+import { openWorld, starts, fields, goalOf, highland, redland, frostland, clamp, mix, smooth, DEEP, SPAN, X0, Z0 } from './world.js'
 import { read, loadMaps } from './assets.js'
 import { handOver, thrift } from './thrift.js'
 import { uniforms as air, glsl as airGLSL, driftMap, airOnMaterials, sun } from './air.js'
@@ -1868,6 +1868,8 @@ function hud(clearance) {
   label.hidden =
     !!course ||
     !(air || run.exploring) ||
+    // No lift goes up the Fourteeners.
+    (!air && run.exploring && highland(run.x, run.z) > 0.5) ||
     riding ||
     sitting ||
     (boarding && run.speed > 3) ||
