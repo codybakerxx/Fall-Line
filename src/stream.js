@@ -168,7 +168,7 @@ export function addStream(scene, world, courses, tint = [0.012, 0.044, 0.042], b
   // Spray drifting off the foot of each fall.
   const puffs = []
   for (const f of plan.falls)
-    for (let i = 0; i < 20; i++) puffs.push(f.foot[0], f.foot[1], f.foot[2], Math.min(30, 8 + (f.top - f.to) * 0.24), i / 20, i * 2.4, f.half * 2, 0)
+    for (let i = 0; i < 20; i++) puffs.push(f.foot[0], f.foot[1], f.foot[2], Math.min(30, 5 + (f.top - f.to) * 0.24), i / 20, i * 2.4, f.half * 2, 0.1 + 0.32 * Math.min(1, (f.top - f.to) / 110) * Math.min(1, f.half / 3))
   if (puffs.length) {
     const q = new T.InstancedBufferGeometry(),
       plane = new T.PlaneGeometry(2, 2)
@@ -184,14 +184,14 @@ export function addStream(scene, world, courses, tint = [0.012, 0.044, 0.042], b
         uniforms: { ...air },
         transparent: true,
         depthWrite: false,
-        vertexShader: `attribute vec4 foot,seed;uniform float airTime;varying vec2 st;varying float a;varying vec3 P;
-        void main(){float t=fract(airTime*.11+seed.x);st=position.xy;a=smoothstep(0.,.18,t)*(1.-t)*(1.-t);
+        vertexShader: `attribute vec4 foot,seed;uniform float airTime;varying vec2 st;varying float a,thick;varying vec3 P;
+        void main(){thick=seed.w;float t=fract(airTime*.11+seed.x);st=position.xy;a=smoothstep(0.,.18,t)*(1.-t)*(1.-t);
           vec3 c=foot.xyz+vec3(cos(seed.y)*seed.z*.8+t*foot.w*.5,foot.w*(.15+.75*t),sin(seed.y)*seed.z*.8+t*foot.w*.7);
           float r=foot.w*(.35+.75*t);vec4 v=viewMatrix*vec4(c,1.);v.xy+=position.xy*r;P=c;gl_Position=projectionMatrix*v;}`,
-        fragmentShader: `varying vec2 st;varying float a;varying vec3 P;${airGLSL}
+        fragmentShader: `varying vec2 st;varying float a,thick;varying vec3 P;${airGLSL}
         void main(){float r=length(st);float n=texture2D(drift,st*.21+a*.3).g;float k=(1.-smoothstep(.15,1.,r))*smoothstep(.2,.8,n+.25*(1.-r));
           vec3 s=siteLight(P.xz);vec3 c=vec3(.75,.79,.82)*(sunColor*.34*s.x*cloudShade(P)+skyColor*.7);
-          gl_FragColor=vec4(haze(c,P,cameraPosition),a*k*.42);
+          gl_FragColor=vec4(haze(c,P,cameraPosition),a*k*thick);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
         }`,

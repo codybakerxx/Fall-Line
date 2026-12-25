@@ -288,6 +288,8 @@ export async function addCrags(scene, world, maps, shadows, read) {
       #endif
       float shadow=ridgeShade(P,flatN,dist);
       float ao=mix(.32,1.,cave)*(.66+.62*cavity)*(.66+.34*smoothstep(-1.,5.,foot));
+      // Up here the walls are painted in full light, so the crags on them are too.
+      ao=mix(ao,.95*mix(.55,1.,cave)*(.7+.6*cavity),high*.75);
       #ifdef WALL
       // As bright as the painted face behind it, on the average.
       ao=(.52+.85*cavity)*mix(mix(.42,.72,high),1.28,cave);

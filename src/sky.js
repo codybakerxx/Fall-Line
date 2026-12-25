@@ -23,7 +23,7 @@ export function addSky(scene, map) {
       float w=max(length(r.xz),.05)*6.2831853;
       vec2 st=vec2(a,v);
       vec3 c=textureGrad(sky,st,vec2(length(gx)/w,abs(dFdx(v))),vec2(length(gy)/w,abs(dFdy(v)))).rgb;
-      c=c*c*4.;
+      c=skyTop(c,r,e);c=c*c*4.;
       // The photograph was polarised. Bring the blue back to a summer sky.
       float lum=dot(c,vec3(.25,.65,.10));c=mix(vec3(lum),c,mix(.80,1.,smoothstep(.35,1.1,lum)))*mix(1.42,1.,smoothstep(.12,.9,lum));
       c*=mix(vec3(1.),vec3(.74,1.10,1.20),smoothstep(1.12,1.7,c.b/max(c.r,.01)));

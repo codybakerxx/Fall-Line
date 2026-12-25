@@ -86,7 +86,7 @@ export const courses = [
     note: 'Off the east ridge, under the rainbow and high along the east side',
     start: starts.findIndex((s) => s.name === 'Knife Edge'),
     goal: 3,
-    gates: [[790, 3640, 200, 4.2, 20, 'Columbine Basin'], 134, [150, 4140, 215, 3.6, 20, 'The hanging valley'], [215, 4880, 150, 3.05, 20, 'Over the gorge'], [235, 5500, 210, 3.1, 18, 'The aspen side'], [290, 6200, 190, 3.05, 18, 'Below Osprey ledge'], [300, 6800, 278, 3.3, 18, 'Over the lake']],
+    gates: [[790, 3640, 200, 4.2, 20, 'Columbine Basin'], 134, [290, 4270, 226, 3.45, 20, 'The hanging valley'], [215, 4880, 150, 3.05, 20, 'Over the gorge'], [235, 5500, 210, 3.1, 18, 'The aspen side'], [290, 6200, 190, 3.05, 18, 'Below Osprey ledge'], [300, 6800, 278, 3.3, 18, 'Over the lake']],
   },
 ]
 // Where a gate hangs and how wide it may be: as wide as the rock lets it.

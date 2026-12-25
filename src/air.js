@@ -55,6 +55,17 @@ float cloudShade(vec3 p){
   float n=texture2D(drift,q/7600.+airTime*vec2(.00062,.00021)).r*.68+texture2D(drift,q/2300.-airTime*vec2(.0004,-.0009)).g*.32;
   return 1.-.60*smoothstep(.505,.60,n);
 }
+// The photograph was never taken straight up: its clouds there are squeezed
+// round the pole. They thin out overhead into clear blue with a little high
+// cirrus, laid on a flat layer. "c" is a colour as the picture stores it.
+vec3 skyTop(vec3 c,vec3 r,float e){
+  if(e<34.)return c;
+  vec2 q=r.xz/(r.y+.12);float n=texture2D(drift,q*.33+.2).r*.65+texture2D(drift,q*1.1).g*.35;
+  float t=smoothstep(.30,.70,(e-36.)/30.+(n-.5)*1.3);
+  float wisp=texture2D(drift,vec2(q.x*.22+q.y*.10,q.y*.9-q.x*.4)+n*.12).a*texture2D(drift,q*.17+.6).g;
+  wisp*=.72+.56*texture2D(drift,vec2(q.x*.9+q.y*.5,q.y*4.6-q.x*2.4)+n*.3).b;
+  return mix(c,mix(vec3(.168,.226,.345),vec3(.45,.48,.54),smoothstep(.24,.66,wisp)*.55),t);
+}
 vec3 horizonColor(vec3 d){
   vec3 h=texture2D(horizon,vec2(atan(d.z,d.x)/6.2831853+.5,.5)).rgb;
   float s=max(dot(d,sunDir),0.);

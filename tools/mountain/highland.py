@@ -319,6 +319,8 @@ def stones():
                     c, s = np.cos(yaw), np.sin(yaw); hx, hz = X + c * cx * sc, Z - s * cx * sc; g0 = at_(hx, hz); base = float(at_(X, Z)) * .5 + min(at_(X + c * w * k, Z - s * w * k) for k in (-1, 0, 1)) * .5 - 3 * sc; eye = max(base + cy * sc, g0 + 6); d1, d2 = np.array([12, 24, 36, 50, 70, 95, 130.]), np.array([12, 24, 40, 60, 85, 120, 155, 200, 260.])
                     gone, come = (eye - d1 / 2.6 - at_(hx + s * d1, hz + c * d1)).min(), (eye + d2 / 1.6 - np.maximum(at_(hx - s * d2 - c * 7, hz - c * d2 + s * 7), at_(hx - s * d2 + c * 7, hz - c * d2 - s * 7))).min(); room = base + (cy + ry * .8) * sc - max(g0, base + (cy - ry) * sc); dw, db = W.query([X, Z])[0], B.query([hx, hz])[0]
                     v = 1.4 * min(gone, 20) + min(come, 22) + 1.2 * min(room, 1.6 * ry * sc) - .05 * np.hypot(ox, oz) - 2 * max(0, 9 - dw) - 60 * (lakes(X, Z) < w + 12)
+                    # Not with a corner out over a drop, where it would look like a slab set down on the ridge.
+                    v -= 1.5 * max(0, base - 2 - min(at_(X + c * u * w * 1.3 + s * t * half[n][2] * sc * .6, Z - s * u * w * 1.3 + c * t * half[n][2] * sc * .6) for u in (-1, 1) for t in (-1, 1)))
                     if v > best[0]: best = (v, X, Z, yaw, gone, come, room)
         print('  %-8s at %5.0f %5.0f  way out %5.1f in %5.1f opening %5.1f' % (n, *best[1:3], *best[4:])); stand(n, *best[1:4], sc, 3)
     rng = np.random.default_rng(41); holes_ = [q for q in out[n0[0]:]]
@@ -327,20 +329,23 @@ def stones():
             dx, dz = x - q[1], z - q[3]; u, v = dx * np.cos(q[4]) - dz * np.sin(q[4]), dx * np.sin(q[4]) + dz * np.cos(q[4]); u -= CORE[q[0]][0] * q[5] * q[7]
             if abs(u) < 24 + r and -230 < v < 150: return True
         return False
+    def drawn(x, z):
+        """The ridge as it is drawn from far off, on a grid of 40 m: a sharp crest is cut off, and a rock on it would hang in the sky."""
+        return min(float(sample(H[p::8, q::8], x, z, X0 + (q - 3.5) * C5, Z0 + (p - 3.5) * C5, 40.)) for p in (0, 4) for q in (0, 4))
     for (ax, az), (bx, bz), n, size in TEETH:
         L = np.hypot(bx - ax, bz - az); nx, nz = (bz - az) / L, -(bx - ax) / L
         for i in range(n):
             t = (i + rng.uniform(.15, .85)) / n; o = np.arange(-120, 121, 6.); x, z = ax + (bx - ax) * t + nx * o, az + (bz - az) * t + nz * o; k = int(np.argmax(sample(G2, x, z, X0, Z0, C5))); x, z = x[k] + rng.normal(0, 4), z[k] + rng.normal(0, 4); m = ('spire', 'fin', 'blade', 'spire', 'spire')[rng.integers(5)]; sc = rng.uniform(*size) * (.75 if m == 'blade' else 1)
-            if W.query([x, z])[0] < 9 + half[m][0] * sc or shut(x, z, 14): continue
+            if W.query([x, z])[0] < 9 + half[m][0] * sc or shut(x, z, 14) or float(at_(x, z)) - drawn(x, z) > 11: continue
             # Its foot goes down to the lowest ground it covers, or it would hang over both sides of the ridge.
             yaw = np.arctan2(bx - ax, bz - az) + rng.normal(0, .15) + (1.57 if m in ('fin', 'blade') else 0); c, s = np.cos(yaw), np.sin(yaw); w, d = half[m][0] * sc * .62, half[m][2] * sc * .62; foot = min(float(at_(x + c * u + s * v, z - s * u + c * v)) for u in (-w, 0, w) for v in (-d, 0, d)); stand(m, x, z, yaw, sc, (float(at_(x, z)) - foot) / sc + 5)
     print('  teeth', len(out) - n0[0] - len(HOLES))
     # Crags on the steep ground along the valley and round the Shield.
-    gy, gx = np.gradient(H, C5); sl = np.hypot(gx, gy); x, z = lattice(X0, Z0, N, ROWS, C5); mid = np.minimum(segment(x, z, (-40, 2500), (60, 4700)), segment(x, z, (60, 4700), (-100, 6900))); mid = np.minimum(mid, segment(x, z, (-860, 3560), (-860, 4300)) * 2); want = np.clip((sl - 1.0) / .6, 0, 1) * (mid < 520) * (z > 2300) * (highland(x, z) > .95); a_, b_ = np.where(rng.random(want.shape) < want * .045); order = rng.permutation(len(a_)); new = []
+    gy, gx = np.gradient(H, C5); sl = np.hypot(gx, gy); bulge = H - gaussian_filter(H, 5); x, z = lattice(X0, Z0, N, ROWS, C5); mid = np.minimum(segment(x, z, (-40, 2500), (60, 4700)), segment(x, z, (60, 4700), (-100, 6900))); mid = np.minimum(mid, segment(x, z, (-860, 3560), (-860, 4300)) * 2); want = np.clip((sl - 1.35) / .5, 0, 1) * (mid < 520) * (z > 2300) * (highland(x, z) > .95) * (bulge < 1.5); a_, b_ = np.where(rng.random(want.shape) < want * .045); order = rng.permutation(len(a_)); new = []
     for q in order:
         a, b = a_[q], b_[q]; X, Z = x[a, b], z[a, b]
-        if len(new) >= 420 or GRANITE(np.array([[X]]), np.array([[Z]]))[0, 0] > .4 or W.query([X, Z])[0] < 13 or B.query([X, Z])[0] < 10 or shut(X, Z, 6) or any((X - c[1]) ** 2 + (Z - c[3]) ** 2 < (9 + 3.2 * c[5]) ** 2 for c in new): continue
-        yaw = np.arctan2(-gx[a, b], -gy[a, b]) + rng.normal(0, .22); n = ('crag', 'ledge', 'face')[rng.choice(3, p=[.45, .35, .2])]; sc = min(float(np.exp(rng.normal(0, .35)) * dict(crag=.85, ledge=.75, face=.85)[n] * np.clip(sl[a, b] / 1.5, .7, 1.5)), 1.25); lean = -float(np.clip(1.57 - np.arctan(sl[a, b]), 0, .75)) * .8; back = half[n][2] * sc * .34; X, Z = X - np.sin(yaw) * back, Z - np.cos(yaw) * back
+        if len(new) >= 260 or GRANITE(np.array([[X]]), np.array([[Z]]))[0, 0] > .4 or W.query([X, Z])[0] < 13 or B.query([X, Z])[0] < 10 or shut(X, Z, 6) or any((X - c[1]) ** 2 + (Z - c[3]) ** 2 < (9 + 3.2 * c[5]) ** 2 for c in new): continue
+        yaw = np.arctan2(-gx[a, b], -gy[a, b]) + rng.normal(0, .22); n = ('crag', 'ledge', 'face')[rng.choice(3, p=[.08, .52, .4])]; sc = min(float(np.exp(rng.normal(0, .35)) * dict(crag=.85, ledge=.75, face=.85)[n] * np.clip(sl[a, b] / 1.5, .7, 1.5)), 1.25); lean = -float(np.clip(1.57 - np.arctan(sl[a, b]), 0, .75)) * .8; back = half[n][2] * sc * .55; X, Z = X - np.sin(yaw) * back, Z - np.cos(yaw) * back
         new.append([n, round(float(X), 2), round(float(at_(X, Z)) - half[n][1] * sc * .42, 2), round(float(Z), 2), round(float(yaw), 3), round(sc, 3), round(lean, 3)])
     json.dump(dict(shapes=S['shapes'], formations=out, crags=clad + new), open('public/world/stone.json', 'w'), separators=(',', ':')); log('stones', len(out), n0[0], 'crags', len(new))
 def base():

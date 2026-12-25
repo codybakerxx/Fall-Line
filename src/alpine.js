@@ -351,38 +351,36 @@ function dabs(b, seed, colors, n, wide, low, tall, size, leaves = greens) {
     b.face([[1, 0], [0, 1], [-1, 0], [0, -1]].map(([p, q]) => at.map((m, j) => m + (u[j] * p + v[j] * q) * s + f[j] * 0)), colors[i % colors.length], CLOTH)
   }
 }
-// A cobble or a plate of talus, one of a few that lie together.
-function stones(b, seed, colors, n, wide, flat, fine) {
+// Cobbles or plates of talus, a few that lie together. Worn round by water, or
+// broken off a cliff: `edge` is how sharp their corners stay.
+function stones(b, seed, colors, n, wide, flat, edge, fine) {
   const r = rng(seed),
-    sides = fine ? 9 : 6
+    sides = fine ? 9 : 6,
+    rows = fine ? [[-0.2, 0.86], [0.16, 1.02], [0.5, 0.93], [0.82, 0.6], [0.97, 0.22]] : [[-0.2, 0.86], [0.3, 1.02], [0.8, 0.6]]
   for (let i = 0; i < n; i++) {
     const a = i * TURN + r(),
       k = wide * sqrt((i + 0.2) / n),
-      s = (0.075 + 0.16 * r() * r()) * (i ? 1 : 1.5),
+      s = (0.07 + 0.17 * r() * r()) * (i ? 1 : 1.5),
       x = cos(a) * k,
       z = sin(a) * k,
       turn = r() * 6.28,
-      lean = [(r() - 0.5) * 0.5, (r() - 0.5) * 0.5],
-      long = 1 + 0.8 * r(),
-      h = s * flat * (0.7 + 0.5 * r()),
+      lean = [(r() - 0.5) * 0.4, (r() - 0.5) * 0.4],
+      long = 1 + 0.6 * r(),
+      h = s * flat * (0.75 + 0.5 * r()),
       c = colors[floor(r() * colors.length)],
-      ring = (scale, y) =>
+      // Lumps that run through all its rings, so that it is one stone.
+      lump = Array.from({ length: sides }, () => 1 + (r() - 0.5) * 2 * edge),
+      rings = rows.map(([y, w]) =>
         Array.from({ length: sides }, (_, q) => {
-          const t = (q / sides) * 2 * PI,
-            m = s * scale * (0.82 + 0.3 * sin(t * 2.3 + seed + i * 1.7)),
+          const t = (-q / sides) * 2 * PI,
+            m = s * w * lump[q] * (1 + (r() - 0.5) * edge * 0.5),
             u = cos(t) * m * long,
             v = sin(t) * m
-          return [x + u * cos(turn) - v * sin(turn), y + (u * lean[0] + v * lean[1]) * 0.6, z + u * sin(turn) + v * cos(turn)]
+          return [x + u * cos(turn) - v * sin(turn), h * y * (1 + (r() - 0.5) * edge * 0.3) + u * lean[0] + v * lean[1], z + u * sin(turn) + v * cos(turn)]
         }),
-      low = ring(1, -0.05),
-      mid = ring(1.03, h * 0.45),
-      top = ring(0.72, h)
-    for (let q = 0; q < sides; q++) {
-      const w = (q + 1) % sides
-      b.face([low[w], low[q], mid[q], mid[w]], mixed(c, [0.05, 0.05, 0.04], 0.45), CLOTH)
-      b.face([mid[w], mid[q], top[q], top[w]], c, CLOTH)
-    }
-    b.face([...top].reverse(), mixed(c, [0.5, 0.47, 0.42], 0.15), CLOTH)
+      )
+    b.loft(rings, (row) => [mixed(c, [0.04, 0.04, 0.035], row ? 0.1 * (1 - row / rows.length) : 0.45), CLOTH], { crease: edge > 0.15 ? 0.55 : 0.1 })
+    b.face([...rings.at(-1)], mixed(c, [0.5, 0.48, 0.44], 0.08), CLOTH)
   }
   b.n = b.n.map((v) => v * 0.5)
 }
@@ -454,12 +452,12 @@ export const kinds = [
   {
     name: 'cobble', step: 0.95, share: 0.9, reach: [32, 42, 52, 66], size: [0.7, 2.1], clump: 0.35, steep: 1.1, wave: 9, far: 10, banks: true,
     where: (g, wet, h) => smooth(2.6, 0.4, wet) * (0.55 + 0.45 * g.stones),
-    builds: [141, 142, 143].map((s) => both(stones, s, greys, 5, 0.42, 0.95)),
+    builds: [141, 142, 143].map((s) => both(stones, s, greys, 6, 0.42, 1.05, 0.1)),
   },
   {
     name: 'talus', step: 1.25, share: 0.7, reach: [34, 44, 54, 68], size: [0.8, 2.6], clump: 0.5, steep: 1.1, wave: 15, far: 11,
     where: (g, wet, h) => max(g.stones, 0.16 * g.meadow * smooth(2900, 3500, h)),
-    builds: [151, 152, 153].map((s) => both(stones, s, greys, 4, 0.5, 0.6)),
+    builds: [151, 152, 153].map((s) => both(stones, s, greys, 4, 0.5, 0.75, 0.24)),
   },
   {
     name: 'understory', flat: true, step: 1.1, share: 0.75, reach: [26, 32, 40, 52], size: [0.8, 1.7], clump: 0.6, steep: 1.0, wave: 21, far: 7,

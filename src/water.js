@@ -30,7 +30,7 @@ export function addWater(scene, world, maps, sky, lakes) {
       `
     vec3 skyAt(vec3 r){
       float e=degrees(asin(clamp(r.y,-1.,1.)));
-      vec3 c=textureLod(sky,vec2(atan(r.z,r.x)/6.2831853+.5,skyRow(e)),2.5).rgb;
+      vec3 c=textureLod(sky,vec2(atan(r.z,r.x)/6.2831853+.5,skyRow(e)),2.5).rgb;c=skyTop(c,r,e);
       return mix(horizonColor(r),c*c*4.,smoothstep(-.6,7.5,e));
     }
     vec3 landColor(vec3 q){
