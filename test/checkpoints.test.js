@@ -49,7 +49,7 @@ test('the ridge line can be flown clean and ends on the target', () => {
   assert.ok(c.clean && c.next === null && c.goal().land)
   assert.equal(c.made, courses[0].gates.length)
   assert.equal(c.total(r.landing), c.points + r.landing.points + 200)
-  assert.ok(c.points >= 600 && c.points <= 900)
+  assert.ok(c.points >= 800 && c.points <= 1200)
   c.reset()
   assert.ok(c.made === 0 && c.points === 0 && c.i === 0)
 })

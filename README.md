@@ -12,7 +12,7 @@ The other three starts are ready in the menu: **Ridge hut**, **Lift station** an
 
 ## Things to try
 
-- **Thread the arches.** 72 rocks have a hole you can fly through, from wide to tight, 13 of them on the green side. The game counts them, and the results show how many you made. The [route guide](docs/routes.md) has a line that links six.
+- **Thread the arches.** 125 rocks and ice shapes have a hole you can fly through, from wide to tight, 13 of them on the green side. The game counts them, and the results show how many you made. The [route guide](docs/routes.md) has a line that links seven.
 - **Pull up.** After a long tuck, pull back and bank at the same time. The display switches from glide ratio to **m/s climb**. The results show **Biggest climb**.
 - **Checkpoint runs.** Hit glowing rings in the hardest gaps, one after another. The marker shows where the next one is and how far.
 - **Stunts.** Hold the stunt modifier and push a direction for rolls, flips and tornado dives. Keep holding to go round again, or move to another direction to chain tricks.
@@ -141,7 +141,7 @@ Serve the contents of `dist/` over HTTP or HTTPS. The production build uses rela
 - [World, assets, controls and verification](docs/development.md)
 - [Flight equations, assumptions and measured trajectories](docs/flight.md)
 - [Motion study of 40 public videos](docs/motion-study.md)
-- [Arches, trails and a line through six holes](docs/routes.md)
+- [Arches, trails and a line through seven holes](docs/routes.md)
 - [How the mountain is built](tools/mountain/README.md)
 - [Video and photographic references](docs/references.md)
 - [Third-party notices](public/licenses)

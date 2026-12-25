@@ -173,7 +173,7 @@ const scenes = {
     await g.shot('backflips')
     await g.release('ShiftLeft', 'KeyS')
   },
-  // The automatic pilot flies the whole mountain, through six arches, and
+  // The automatic pilot flies the whole mountain, through seven arches, and
   // puts the canopy down by the rings.
   async line(g) {
     await g.takeoff()

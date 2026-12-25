@@ -4,14 +4,14 @@ Every formation here is invented. There is always a clear way round, and most of
 
 ## Arches
 
-114 formations can be flown through, thirteen of them on this side. The game shows a message when you make one and counts each arch once per run. Distances are measured on the map from Storegg.
+125 formations can be flown through, thirteen of them on this side. The game shows a message when you make one and counts each arch once per run. Distances are measured on the map from Storegg.
 
 | Arch | About how far down | Notes |
 | --- | ---: | --- |
 | 0 Great arch | 680 m | Straight ahead of the launch, the widest one |
 | 1 Needle's eye | 960 m | Small. Line up early |
 | 2 Arch | 1,150 m | Just left of the eye |
-| 3 Needle's eye | 1,520 m | High on the left, below the hut |
+| 3 Needle's eye | 1,520 m | On the left, below the hut. The floor of the hole slopes, so go through high |
 | 4 Arch | 1,780 m | Under the ridge |
 | 5 Twin arch | 2,450 m | Two holes side by side. Either one counts |
 | 6 Needle's eye | 2,780 m | Tall and narrow |
@@ -68,9 +68,9 @@ They are 34 to 60 m wide and 27 to 38 m high. Ice columns stand in the wide plac
 
 Long crevasses run beside the tunnels at the surface, 45 to 66 m deep, with snow bridges over them. The short ones lie across the glacier, most of them where it breaks over a step.
 
-## A line that links six
+## A line that links seven
 
-Tuck off the cliff for speed and take 0 and 1 straight ahead. Drift left past the hut to 4, follow the ridge down to 5, come back right for 7, then cross the trail and aim for the Gate. Turn right over the last trees and open the parachute above the village. It takes about two minutes. An automatic pilot flies this line in the tests and for pictures, steering with the same stick a player has, so it is known to be possible. It is tidier than a person will be.
+Tuck off the cliff for speed and take 0 and 1 straight ahead. Drift left to 3, the small eye on the slope, then past the hut to 4, follow the ridge down to 5, come back right for 7, then pass between the rocks and the barn, cross the trail and aim for the Gate. Turn right over the last trees and open the parachute above the village. It takes about two minutes. An automatic pilot flies this line in the tests and for pictures, steering with the same stick a player has, so it is known to be possible. It is tidier than a person will be.
 
 ## Checkpoint runs
 
@@ -78,7 +78,7 @@ Tuck off the cliff for speed and take 0 and 1 straight ahead. Drift left past th
 
 | Run | Rings |
 | --- | --- |
-| Ridge line | Arches 0, 1, 4, 5, 7 and 10 |
+| Ridge line | Arches 0, 1, 3, 4, 5 and 7, the gap by the barn, then arch 10 |
 | The Narrows | A ring under the rim, then rocks 13, 15, 16, 18, 19 and 20. Ends on the beach |
 | Blue Fork | From the Needles: a ring past the towers, then rocks 34, 36, 37, 38 and 39. Ends on the beach |
 | The blue tunnel | Cathedral 86, seven rings under the ice by way of east, cross, trunk, right and tail, then arch 85. Ends on the snow field |
