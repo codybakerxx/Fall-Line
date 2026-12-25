@@ -3,7 +3,7 @@ import { uniforms as air, glsl as airGLSL } from './air.js'
 import { Builder, CLOTH, hex, wood } from './build.js'
 import { surfaceGLSL } from './ground.js'
 import { meshOf } from './skins.js'
-import { SPAN, X0, Z0, fields, redland, rng, smooth } from './world.js'
+import { DEEP, SPAN, X0, Z0, fields, redland, rng, smooth } from './world.js'
 
 // What grows in the red country. On dry ground: saguaros, organ pipes, cholla,
 // ocotillo, yucca, sage, prickly pear, barrel cactus and bunch grass. Where it
@@ -353,7 +353,7 @@ export function riverside(points) {
 }
 export function addDesert(scene, world, maps, shadows, points) {
   const cover = maps.cover.probe,
-    lush = (x, z) => cover((x - X0) / SPAN, (z - Z0) / SPAN),
+    lush = (x, z) => cover((x - X0) / SPAN, (z - Z0) / DEEP),
     river = riverside(points),
     level = world.quality,
     uniforms = { ...air, ...shadows.uniforms, detail: { value: maps.detail }, relief: { value: maps.relief }, slopes: { value: null } },

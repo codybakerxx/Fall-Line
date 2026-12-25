@@ -1,6 +1,6 @@
 import * as T from 'three'
 import kinds from './trees.json' with { type: 'json' }
-import { SPAN, X0, Z0, gunzip, clamp } from './world.js'
+import { DEEP, SPAN, X0, Z0, gunzip, clamp } from './world.js'
 import { uniforms as air, glsl as airGLSL } from './air.js'
 import { surfaceGLSL } from './ground.js'
 
@@ -10,7 +10,7 @@ const STRIDE = 8
 const BLOCK = 640
 const NEAR_CELL = 40
 // Planted species to grown variants.
-const variants = [[0, 1, 1, 2], [3, 4, 3, 1], [5, 6], [8, 9], [10], [7]]
+const variants = [[0, 1, 1, 2], [3, 4, 3, 1], [5, 6], [8, 9], [10], [7], [8]]
 const hash = (n) => {
   n = Math.imul(n ^ (n >>> 15), 0x2c1b3c6d)
   n = Math.imul(n ^ (n >>> 12), 0x297a2d39)
@@ -38,10 +38,10 @@ export function plantForest(world, bytes, quality) {
   const p = readPlants(bytes),
     keep = [0.34, 0.62, 0.92, 1][quality]
   const blocks = SPAN / BLOCK,
-    lists = Array.from({ length: blocks * blocks }, () => [])
+    lists = Array.from({ length: (blocks * DEEP) / BLOCK }, () => [])
   for (let i = 0; i < p.n; i++) {
     if (hash(i * 7 + 3) > keep) continue
-    lists[Math.floor(p.z[i] / 6 / BLOCK) * blocks + Math.floor(p.x[i] / 6 / BLOCK)].push(i)
+    lists[Math.floor(p.z[i] / 4 / BLOCK) * blocks + Math.floor(p.x[i] / 6 / BLOCK)].push(i)
   }
   const count = lists.reduce((a, l) => a + l.length, 0),
     data = new Float32Array(count * STRIDE),
@@ -56,7 +56,7 @@ export function plantForest(world, bytes, quality) {
     for (let q = 0; q < list.length; q++, k++) {
       const i = list[q],
         x = X0 + p.x[i] / 6,
-        z = Z0 + p.z[i] / 6,
+        z = Z0 + p.z[i] / 4,
         size = p.s[i] / 256,
         o = k * STRIDE
       const v = variants[p.kind[i]]
@@ -76,19 +76,20 @@ export function plantForest(world, bytes, quality) {
   }
   // Compact lists of who stands in each 40 m square.
   const w = SPAN / NEAR_CELL,
-    first = new Uint32Array(w * w + 1),
+    rows = DEEP / NEAR_CELL,
+    first = new Uint32Array(w * rows + 1),
     who = new Uint32Array(count)
   const cell = (o) =>
     Math.floor((data[o + 2] - Z0) / NEAR_CELL) * w + Math.floor((data[o] - X0) / NEAR_CELL)
   for (let i = 0; i < count; i++) first[cell(i * STRIDE) + 1]++
-  for (let i = 0; i < w * w; i++) first[i + 1] += first[i]
+  for (let i = 0; i < w * rows; i++) first[i + 1] += first[i]
   const at = first.slice()
   for (let i = 0; i < count; i++) who[at[cell(i * STRIDE)]++] = i
   function around(x, z, radius, visit) {
     const a = clamp(Math.floor((x - radius - X0) / NEAR_CELL), 0, w - 1),
       b = clamp(Math.floor((x + radius - X0) / NEAR_CELL), 0, w - 1),
-      c = clamp(Math.floor((z - radius - Z0) / NEAR_CELL), 0, w - 1),
-      d = clamp(Math.floor((z + radius - Z0) / NEAR_CELL), 0, w - 1)
+      c = clamp(Math.floor((z - radius - Z0) / NEAR_CELL), 0, rows - 1),
+      d = clamp(Math.floor((z + radius - Z0) / NEAR_CELL), 0, rows - 1)
     for (let j = c; j <= d; j++)
       for (let i = a; i <= b; i++)
         for (let q = first[j * w + i]; q < first[j * w + i + 1]; q++) if (visit(who[q] * STRIDE) === true) return true

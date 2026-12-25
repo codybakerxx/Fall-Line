@@ -32,7 +32,7 @@ export function addWater(scene, world, maps, sky) {
       return mix(horizonColor(r),c*c*4.,smoothstep(-.6,7.5,e));
     }
     vec3 landColor(vec3 q){
-      vec2 st=(q.xz-NEAR0)/SPAN;vec3 g=isNear(q.xz)?textureLod(ground,st,2.).rgb:textureLod(farGround,st/5.+.4,1.).rgb;
+      vec3 g=isNear(q.xz)?textureLod(ground,nearAt(q.xz),2.).rgb:textureLod(farGround,farAt(q.xz),1.).rgb;
       vec3 l=siteLight(q.xz);
       vec2 e=vec2(14.,0.);
       vec3 n=normalize(vec3(groundAt(q.xz-e.xy,false)-groundAt(q.xz+e.xy,false),28.,groundAt(q.xz-e.yx,false)-groundAt(q.xz+e.yx,false)));

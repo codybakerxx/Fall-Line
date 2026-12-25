@@ -12,7 +12,7 @@ import * as T from 'three'
 import { addDesert } from './desert.js'
 import { MountainMap } from './map.js'
 import { describe, downhill, fromAbove, onFoot, standing } from './spots.js'
-import { openWorld, starts, fields, goalOf, redland, frostland, clamp, mix, smooth, SPAN, X0, Z0 } from './world.js'
+import { openWorld, starts, fields, goalOf, redland, frostland, clamp, mix, smooth, DEEP, SPAN, X0, Z0 } from './world.js'
 import { read, loadMaps } from './assets.js'
 import { handOver, thrift } from './thrift.js'
 import { uniforms as air, glsl as airGLSL, driftMap, airOnMaterials, sun } from './air.js'
@@ -464,7 +464,7 @@ function drawChart() {
     line('house', [...buildings, ...cabins.map((c) => ['house', ...c])].map(([, x, z]) => 'M' + (x - 5).toFixed(0) + ' ' + (z - 5).toFixed(0) + 'h10v10h-10z').join(''))
 }
 function pin(x, z) {
-  if (Math.max(Math.abs(x - X0 - SPAN / 2), Math.abs(z - Z0 - SPAN / 2)) > SPAN / 2 - 60) return chosen(null)
+  if (Math.min(x - X0, X0 + SPAN - x, z - Z0, Z0 + DEEP - z) < 60) return chosen(null)
   const spot = standing(world, blocked, (a, b, y) => resort.level(a, b, y), x, z)
   chosen({ name: 'Drop point', x, z, spot, pin: true })
 }
@@ -2146,7 +2146,7 @@ function drawWorld(point, time, speed = impact ? 0 : run.speed) {
     camera.near = near
     camera.updateProjectionMatrix()
   }
-  const light = probe((point.x - X0) / SPAN, (point.z - Z0) / SPAN)
+  const light = probe((point.x - X0) / SPAN, (point.z - Z0) / DEEP)
   const lift = smooth(40, 400, point.y - floor(point.x, point.z, point.y))
   indoors = held ? +!!hall : mix(indoors, +!!hall, 1 - Math.exp(-Math.abs(time - adaptedAt) * 4))
   if (indoors < 0.002) indoors = 0

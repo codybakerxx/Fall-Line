@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { SPAN, X0, Z0, gunzip, rng } from './world.js'
+import { X0, Z0, gunzip, rng } from './world.js'
 import { uniforms as air, glsl as airGLSL } from './air.js'
 import { surfaceGLSL, surveyGLSL } from './ground.js'
 import { readPlants } from './forest.js'
@@ -156,7 +156,7 @@ export function addBoulders(stone, plants, world) {
   for (let i = 0; i < p.n; i++) {
     const shape = stone.shapes.get(names[p.kind[i] % 6]),
       x = X0 + p.x[i] / 6,
-      z = Z0 + p.z[i] / 6
+      z = Z0 + p.z[i] / 4
     const scale = p.s[i] / 256 / (2 * shape.half[0]),
       yaw = random() * 6.283
     const h = shape.half[1] * scale
@@ -257,7 +257,7 @@ export async function addCrags(scene, world, maps, shadows, read) {
       #endif
       vec3 albedo=base*grain;
       // Turf and moss settle where soil can lie.
-      vec2 st=(P.xz-NEAR0)/SPAN;vec3 soil=textureLod(ground,st,2.5).rgb;
+      vec2 st=nearAt(P.xz);vec3 soil=textureLod(ground,st,2.5).rgb;
       float speck=texture2D(drift,P.xz/7.).g-.5+(texture2D(drift,P.xz/1.7).a-.5)*.7;
       float k=smoothstep(.55,.95,mix(flatN.y,n.y,.6)+(cavity-.5)*.45+speck*.65);
       float red=redAt(P.xz),green=step(soil.r,soil.g)*k*(1.-smoothstep(1700.,2100.,P.y))*(1.-red)*(1.-step(.3,frostland(P.xz)));

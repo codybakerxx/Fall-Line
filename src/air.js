@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { SPAN, X0, Z0, SUN, rng } from './world.js'
+import { DEEP, SPAN, X0, Z0, SUN, rng } from './world.js'
 
 // One sun, one sky and one haze for everything in the scene. Distant ridges
 // fade to the colour of the photographed horizon behind them.
@@ -15,33 +15,38 @@ export const uniforms = {
   horizon: { value: null },
   airTime: { value: 0 },
 }
-// 1 in the canyon country, 0 on the green side. See redland() in world.js.
+// The high Rockies in the south, then the canyon country: 1 inside, 0 outside.
+// See highland() and redland() in world.js.
 export const redGLSL = /* glsl */ `
+float highland(vec2 p){return smoothstep(-130.,130.,p.y-900.-880.*smoothstep(700.,2500.,abs(p.x))-70.*sin(p.x/430.+.6)-40.*sin(p.x/171.));}
 float redland(vec2 p){
   float e=2070.+120.*sin(p.y/610.+.8)+55.*sin(p.y/233.);
-  return smoothstep(-130.,130.,p.x-e)*smoothstep(-5000.,-4760.,p.y)*(1.-smoothstep(2500.,3600.,p.y+.25*(p.x-5000.)))*(1.-smoothstep(8200.,9800.,p.x+300.*sin(p.y/900.)));
+  return smoothstep(-130.,130.,p.x-e)*(1.-highland(p))*smoothstep(-5000.,-4760.,p.y)*(1.-smoothstep(2500.,3600.,p.y+.25*(p.x-5000.)))*(1.-smoothstep(8200.,9800.,p.x+300.*sin(p.y/900.)));
 }
 `
 // The same for the winter country. See frostland() in world.js.
 export const frostGLSL = /* glsl */ `
 float frostland(vec2 p){
   float e=2440.+110.*sin(p.y/540.+.3)+45.*sin(p.y/210.);
-  return smoothstep(-130.,130.,-p.x-e)*smoothstep(-5000.,-4760.,p.y)*(1.-smoothstep(2500.,3600.,p.y-.25*(p.x+5000.)))*(1.-smoothstep(8200.,9800.,-p.x+300.*sin(p.y/900.)));
+  return smoothstep(-130.,130.,-p.x-e)*(1.-highland(p))*smoothstep(-5000.,-4760.,p.y)*(1.-smoothstep(2500.,3600.,p.y-.25*(p.x+5000.)))*(1.-smoothstep(8200.,9800.,-p.x+300.*sin(p.y/900.)));
 }
 `
 export const glsl = /* glsl */ `
 uniform vec3 sunDir,sunColor,skyColor,bounce;
 uniform sampler2D lightMap,farLight,drift,horizon;
 uniform float airTime;
-const vec2 NEAR0=vec2(${X0}.,${Z0}.); const float SPAN=${SPAN}.;
+const vec2 NEAR0=vec2(${X0}.,${Z0}.); const float SPAN=${SPAN}.; const vec2 NEAR=vec2(${SPAN}.,${DEEP}.);
+// Where a point lies on the detailed maps, and on the outer ones.
+vec2 nearAt(vec2 p){return (p-NEAR0)/NEAR;}
+vec2 farAt(vec2 p){return (p-NEAR0)/(5.*SPAN)+.4;}
 ${redGLSL}${frostGLSL}
 // How wintry it is here, with a frayed edge.
 float frostAt(vec2 p){float f=frostland(p);return f<=.01?0.:f>=.99?1.:smoothstep(.30,.62,f+(texture2D(drift,p/520.).g-.5)*.6+(texture2D(drift,p/71.).a-.5)*.36);}
-bool isNear(vec2 p){vec2 q=(p-NEAR0)/SPAN;return min(q.x,q.y)>0.&&max(q.x,q.y)<1.;}
+bool isNear(vec2 p){vec2 q=nearAt(p);return min(q.x,q.y)>0.&&max(q.x,q.y)<1.;}
 // x direct sun past the ridges and the canopy, y open sky, z woodland
 vec3 siteLight(vec2 p){
-  if(isNear(p))return texture2D(lightMap,(p-NEAR0)/SPAN).xyz;
-  return texture2D(farLight,(p-NEAR0)/(5.*SPAN)+.4).xyz;
+  if(isNear(p))return texture2D(lightMap,nearAt(p)).xyz;
+  return texture2D(farLight,farAt(p)).xyz;
 }
 float cloudShade(vec3 p){
   vec2 q=p.xz+sunDir.xz/sunDir.y*(3400.-p.y);

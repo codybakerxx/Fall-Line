@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js'
 import { targetGLSL } from './target.js'
-import { SPAN, X0, Z0, CELLS, FAR_CELLS, MICRO, MICRO_CELL, micro } from './world.js'
+import { DEEP, SPAN, X0, Z0, CELLS, ROWS, FAR_CELLS, MICRO, MICRO_CELL, micro } from './world.js'
 import { uniforms as air, glsl as airGLSL } from './air.js'
 import { ICE } from './hollows.js'
 
@@ -16,39 +16,40 @@ const near2 = `vec2(${X0}.,${Z0}.)`
 export const surveyGLSL = /* glsl */ `
 uniform highp sampler2D survey,ranges,hummocks;
 vec4 cr(float t){return vec4(t*(-.5+t*(1.-.5*t)),1.+t*t*(1.5*t-2.5),t*(.5+t*(2.-1.5*t)),t*t*(.5*t-.5));}
-float curveAt(highp sampler2D m,vec2 p,float n){
-  p=clamp(p,vec2(1.),vec2(n-2.001));ivec2 i=ivec2(p);vec2 f=p-vec2(i);
+const vec2 NEAR_CELLS=vec2(${CELLS}.,${ROWS}.),FAR_CELLS=vec2(${FAR_CELLS}.);
+float curveAt(highp sampler2D m,vec2 p,vec2 n){
+  p=clamp(p,vec2(1.),n-2.001);ivec2 i=ivec2(p);vec2 f=p-vec2(i);
   vec4 a=cr(f.x),b=cr(f.y);float s=0.;
   for(int j=0;j<4;j++){int y=i.y+j-1;
     s+=b[j]*dot(a,vec4(texelFetch(m,ivec2(i.x-1,y),0).r,texelFetch(m,ivec2(i.x,y),0).r,texelFetch(m,ivec2(i.x+1,y),0).r,texelFetch(m,ivec2(i.x+2,y),0).r));}
   return s;
 }
-float lineAt(highp sampler2D m,vec2 p,float n){
-  p=clamp(p,vec2(0.),vec2(n-1.001));ivec2 i=ivec2(p);vec2 f=p-vec2(i);
+float lineAt(highp sampler2D m,vec2 p,vec2 n){
+  p=clamp(p,vec2(0.),n-1.001);ivec2 i=ivec2(p);vec2 f=p-vec2(i);
   return mix(mix(texelFetch(m,i,0).r,texelFetch(m,i+ivec2(1,0),0).r,f.x),mix(texelFetch(m,i+ivec2(0,1),0).r,texelFetch(m,i+ivec2(1,1),0).r,f.x),f.y);
 }
 float hummock(vec2 p){
   p/=${MICRO_CELL};ivec2 i=ivec2(floor(p));vec2 f=p-vec2(i);const int m=${MICRO - 1};
   return mix(mix(texelFetch(hummocks,i&m,0).r,texelFetch(hummocks,(i+ivec2(1,0))&m,0).r,f.x),mix(texelFetch(hummocks,(i+ivec2(0,1))&m,0).r,texelFetch(hummocks,(i+ivec2(1,1))&m,0).r,f.x),f.y);
 }
-bool surveyed(vec2 p){vec2 q=(p-${near2})/${SPAN}.;return min(q.x,q.y)>0.&&max(q.x,q.y)<1.;}
+bool surveyed(vec2 p){vec2 q=(p-${near2})/vec2(${SPAN}.,${DEEP}.);return min(q.x,q.y)>0.&&max(q.x,q.y)<1.;}
 float groundAt(vec2 p,bool fine){
-  vec2 rim=${SPAN / 2}.-abs(p-${near2}-${SPAN / 2}.);float in_=min(rim.x,rim.y),far=0.;
+  vec2 half_=vec2(${SPAN / 2}.,${DEEP / 2}.),rim=half_-abs(p-${near2}-half_);float in_=min(rim.x,rim.y),far=0.;
   // The two maps meet exactly at the rim, so no sky shows between them.
-  if(in_<80.){far=curveAt(ranges,(p-${near2}+${2 * SPAN}.)/${num((5 * SPAN) / FAR_CELLS)}-.5,${FAR_CELLS}.);if(in_<=0.)return far;}
-  vec2 q=(p-${near2})/${num(SPAN / CELLS)}-.5;float h=(fine?curveAt(survey,q,${CELLS}.):lineAt(survey,q,${CELLS}.))+(fine?hummock(p):0.);
+  if(in_<80.){far=curveAt(ranges,(p-${near2}+${2 * SPAN}.)/${num((5 * SPAN) / FAR_CELLS)}-.5,FAR_CELLS);if(in_<=0.)return far;}
+  vec2 q=(p-${near2})/${num(SPAN / CELLS)}-.5;float h=(fine?curveAt(survey,q,NEAR_CELLS):lineAt(survey,q,NEAR_CELLS))+(fine?hummock(p):0.);
   return in_<80.?mix(far,h,smoothstep(0.,80.,in_)):h;
 }
 `
-export function floatMap(data, n) {
-  const t = new T.DataTexture(data, n, n, T.RedFormat, T.FloatType)
+export function floatMap(data, n, rows = n) {
+  const t = new T.DataTexture(data, n, rows, T.RedFormat, T.FloatType)
   t.magFilter = t.minFilter = T.NearestFilter
   t.needsUpdate = true
   return t
 }
 export function surveyMaps(world) {
   return {
-    survey: { value: floatMap(world.near, CELLS) },
+    survey: { value: floatMap(world.near, CELLS, ROWS) },
     ranges: { value: floatMap(world.far, FAR_CELLS) },
     hummocks: { value: floatMap(micro, MICRO) },
   }
@@ -57,7 +58,7 @@ export function surveyMaps(world) {
 // near survey and the far one are two layers of one texture, because a phone
 // lets a shader read only sixteen.
 function slopeMaps(renderer, { survey, ranges }) {
-  const target = new T.WebGLArrayRenderTarget(CELLS, FAR_CELLS, 2, {
+  const target = new T.WebGLArrayRenderTarget(CELLS, ROWS, 2, {
     type: T.HalfFloatType,
     format: T.RGFormat,
     depthBuffer: false,
@@ -71,7 +72,7 @@ function slopeMaps(renderer, { survey, ranges }) {
     new T.ShaderMaterial({
       uniforms,
       vertexShader: 'void main(){gl_Position=vec4(position.xy,0.,1.);}',
-      fragmentShader: `uniform highp sampler2D h;uniform float wide;void main(){ivec2 p=ivec2(gl_FragCoord.xy),a=max(p-1,0),b=min(p+1,ivec2(${CELLS - 1}));
+      fragmentShader: `uniform highp sampler2D h;uniform float wide;void main(){ivec2 p=min(ivec2(gl_FragCoord.xy),textureSize(h,0)-1),a=max(p-1,0),b=min(p+1,textureSize(h,0)-1);
         gl_FragColor=vec4(texelFetch(h,ivec2(b.x,p.y),0).r-texelFetch(h,ivec2(a.x,p.y),0).r,texelFetch(h,ivec2(p.x,b.y),0).r-texelFetch(h,ivec2(p.x,a.y),0).r,0.,1.)/vec4(vec2(wide),1.,1.);}`,
       depthTest: false,
     }),
@@ -98,7 +99,8 @@ vec3 bump(float layer,vec2 p){vec3 c=texture(relief,vec3(p,layer)).rgb;return ve
 // Two turned copies, swapped by a slow noise, so no tile can be counted.
 vec3 looseTone(float l,vec2 p,float k){vec3 a=tone(l,p),b=tone(l,mat2(.78,.63,-.63,.78)*p*.83+.37);return mix(a,b,k);}
 vec3 looseBump(float l,vec2 p,float k){return mix(bump(l,p),bump(l,p.yx*.83+.37),k);}
-vec2 slopeAt(vec2 p){return isNear(p)?texture(slopes,vec3((p-NEAR0)/SPAN,0.)).xy:texture(slopes,vec3((p-NEAR0)/(5.*SPAN)+.4,1.)).xy;}
+// The outer map fills only the upper part of its layer.
+vec2 slopeAt(vec2 p){return isNear(p)?texture(slopes,vec3(nearAt(p),0.)).xy:texture(slopes,vec3(farAt(p)*vec2(1.,${num(FAR_CELLS / ROWS)}),1.)).xy;}
 // Project one layer from three sides. n is nudged, the colour ratio returned.
 vec3 wrapStone(float layer,vec3 p,vec3 w,inout vec3 n,float strength,inout float cavity){
   vec3 c=vec3(0.),d=vec3(0.);float h=0.;vec3 b;
@@ -305,7 +307,7 @@ export function addGround(scene, renderer, world, maps, shadows) {
 // Metres from the middle of the nearest ski run, 99 far from all of them. Read
 // texel by texel, because halfway between two runs the sign turns over.
 float runAt(vec2 p){
-  p=(p-${near2})/5.-.5;ivec2 i=ivec2(floor(p));vec2 f=p-vec2(i);if(min(i.x,i.y)<0||max(i.x,i.y)>${CELLS - 2})return 99.;
+  p=(p-${near2})/5.-.5;ivec2 i=ivec2(floor(p));vec2 f=p-vec2(i);if(min(i.x,i.y)<0||i.x>${CELLS - 2}||i.y>${ROWS - 2})return 99.;
   vec4 v=vec4(texelFetch(ways,i,0).a,texelFetch(ways,i+ivec2(1,0),0).a,texelFetch(ways,i+ivec2(0,1),0).a,texelFetch(ways,i+ivec2(1,1),0).a)*255./5.-25.6;
   vec4 w=abs(v);if(max(max(w.x,w.y),max(w.z,w.w))>25.2)return 99.;
   // Halfway between two runs the side changes, and the distance does not.
@@ -330,7 +332,7 @@ vec2 runSlope(vec2 p){vec2 g=vec2(runAt(p+vec2(2.,0.))-runAt(p-vec2(2.,0.)),runA
       // Openings in the ice: cut out while the walls inside are drawn, painted beyond that.
       vec2 cut=(P.xz-vec2(${ICE.x}.,${ICE.z}.))/vec2(${ICE.nx}.,${ICE.nz}.);
       if(min(cut.x,cut.y)>0.&&max(cut.x,cut.y)<1.){gap=texture2D(openings,cut).r*15.94-8.;if(gap<0.&&away<${ICE_REACH - 60}.)discard;}
-      vec2 st=(P.xz-NEAR0)/SPAN;bool here=isNear(P.xz);
+      vec2 st=nearAt(P.xz),sf=farAt(P.xz);bool here=isNear(P.xz);
       float dist=distance(P,cameraPosition);
       vec2 s=slopeAt(P.xz);
       // On a sheer wall five metres of survey span fifty of rock. Its ribs would
@@ -346,9 +348,9 @@ vec2 runSlope(vec2 p){vec2 g=vec2(runAt(p+vec2(2.,0.))-runAt(p-vec2(2.,0.)),runA
         s+=e*(.12+.30*smoothstep(.15,.7,length(s)))*smoothstep(4.,90.,P.y);
       }
       vec3 n=normalize(vec3(-s.x,1.,-s.y)),flatN=n;
-      vec3 base=here?texture2D(ground,st).rgb:texture2D(farGround,st/5.+.4).rgb;
+      vec3 base=here?texture2D(ground,st).rgb:texture2D(farGround,sf).rgb;
       vec3 site=siteLight(P.xz);float red=redAt(P.xz),white=frostAt(P.xz);
-      vec4 mask=here?texture2D(cover,st):vec4(smoothstep(.62,1.05,length(s)),0.,0.,smoothstep(.40,.56,texture2D(farGround,st/5.+.4).g/max(texture2D(farGround,st/5.+.4).r,.01)));
+      vec4 mask=here?texture2D(cover,st):vec4(smoothstep(.62,1.05,length(s)),0.,0.,smoothstep(.40,.56,texture2D(farGround,sf).g/max(texture2D(farGround,sf).r,.01)));
       if(!here){
         float crown=texture2D(drift,P.xz/173.).a-.5,tip=texture2D(drift,P.xz/61.).b-.5,woods=smoothstep(.40,.60,site.z+(texture2D(drift,P.xz/710.).a-.5)*.7+crown*.5+tip*.35);
         base=mix(base,mix(vec3(.030,.043,.021),vec3(.21,.24,.27),white)*(1.+1.5*crown+1.3*tip),woods);
@@ -530,7 +532,7 @@ vec2 runSlope(vec2 p){vec2 g=vec2(runAt(p+vec2(2.,0.))-runAt(p-vec2(2.,0.)),runA
   scene.add(mesh)
 
   // Height bounds per 80 m block, then per parent.
-  const bounds = [makeBounds(world.near, CELLS, 16), makeBounds(world.far, FAR_CELLS, 16)]
+  const bounds = [makeBounds(world.near, CELLS, ROWS, 16, SPAN / CELLS), makeBounds(world.far, FAR_CELLS, FAR_CELLS, 16, (5 * SPAN) / FAR_CELLS)]
   const frustum = new T.Frustum(),
     m = new T.Matrix4(),
     box = new T.Box3()
@@ -564,7 +566,10 @@ vec2 runSlope(vec2 p){vec2 g=vec2(runAt(p+vec2(2.,0.))-runAt(p-vec2(2.,0.)),runA
       count = 0
       for (let j = -2; j <= 2; j++)
         for (let i = -2; i <= 2; i++)
-          visit(X0 + i * SPAN, Z0 + j * SPAN, SPAN, top, !!(i || j), camera.position)
+          if (i || j < 0 || j > 1) visit(X0 + i * SPAN, Z0 + j * SPAN, SPAN, top, true, camera.position)
+          else if (!j) visit(X0, Z0, SPAN, top, false, camera.position)
+          // The detailed map ends halfway down the next square.
+          else for (const [u, v] of [[0, 0], [1, 0], [0, 1], [1, 1]]) visit(X0 + (u * SPAN) / 2, Z0 + SPAN + (v * SPAN) / 2, SPAN / 2, top - 1, v > 0, camera.position)
       geo.instanceCount = count
       nodes.clearUpdateRanges()
       nodes.addUpdateRange(0, count * 4)
@@ -573,18 +578,19 @@ vec2 runSlope(vec2 p){vec2 g=vec2(runAt(p+vec2(2.,0.))-runAt(p-vec2(2.,0.)),runA
     },
   }
 }
-function makeBounds(h, n, step) {
-  const w = n / step,
+function makeBounds(h, n, rows, step, width) {
+  // A square of blocks around the map. What lies past its end is never asked for.
+  const w = 2 ** Math.ceil(Math.log2(Math.max(n, rows) / step)),
     levels = []
   let lo = new Float32Array(w * w).fill(1e9),
     hi = new Float32Array(w * w).fill(-1e9)
-  for (let j = 0; j < n; j++)
+  for (let j = 0; j < rows; j++)
     for (let i = 0; i < n; i++) {
       const v = h[j * n + i]
       // Neighbouring blocks share the samples a curve can reach.
       for (const a of [i, i + 2, i - 2])
         for (const b of [j, j + 2, j - 2]) {
-          if (a < 0 || b < 0 || a >= n || b >= n) continue
+          if (a < 0 || b < 0 || a >= n || b >= rows) continue
           const k = Math.floor(b / step) * w + Math.floor(a / step)
           if (v < lo[k]) lo[k] = v
           if (v > hi[k]) hi[k] = v
@@ -604,7 +610,7 @@ function makeBounds(h, n, step) {
       }
     levels.push([c, d, t])
   }
-  const cell = (n === CELLS ? SPAN / CELLS : (5 * SPAN) / FAR_CELLS) * step
+  const cell = width * step
   return {
     block: cell,
     range(x, z, size) {

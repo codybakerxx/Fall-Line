@@ -2,6 +2,7 @@ import * as T from 'three'
 import { uniforms as air, glsl as airGLSL } from './air.js'
 import { redGLSL, frostGLSL } from './air.js'
 import { surveyGLSL } from './ground.js'
+import { DEEP, SPAN, X0, Z0 } from './world.js'
 import { targetGLSL } from './target.js'
 
 // Grass and flowers around the camera. Tufts sit on a grid fixed to the
@@ -86,13 +87,13 @@ export function addTurf(scene, world, maps, shadows) {
           float R=${(half * step).toFixed(2)};
           float show=(1.-smoothstep(R*.62,R*.97,away))*smoothstep(${(inner * 0.72 - 0.01).toFixed(2)},${inner.toFixed(2)},away);
           gl_Position=vec4(2.,2.,2.,1.);
-          if(show<.02||abs(cameraPosition.y-lineAt(survey,(at-${'vec2(' + (-5120).toFixed(1) + ',' + (-6900).toFixed(1) + ')'})/5.-.5,2048.))>R*1.2)return;
+          if(show<.02||abs(cameraPosition.y-lineAt(survey,(at-vec2(${X0}.,${Z0}.))/5.-.5,NEAR_CELLS))>R*1.2)return;
           for(int i=0;i<${TEN};i++){vec4 f=floors[i];if(f.z<=0.)break;vec2 o=at-f.xy,t=turned[i];if(abs(o.x*t.x-o.y*t.y)<f.z&&abs(o.x*t.y+o.y*t.x)<f.w)return;}
-          vec2 st=(at-vec2(-5120.,-6900.))/10240.;
+          vec2 st=(at-vec2(${X0}.,${Z0}.))/vec2(${SPAN}.,${DEEP}.);
           vec4 mask=texture2D(cover,st);vec3 light=texture2D(lightMap,st).rgb;vec3 way=texture2D(ways,st).rgb;
           float grain=texture2D(drift,at/23.).b-.5+(texture2D(drift,at/5.1).a-.5)*.7;
           float bare=max(max(smoothstep(.34,.5,mask.r+grain*.55),smoothstep(.34,.5,mask.g+grain*.5)),smoothstep(.3,.45,mask.b+grain*.35));
-          float path=length(way.rg*24.-12.05)+30.*step(3.2,length(texture2D(ways,st+vec2(1.5/10240.)).rg-way.rg)*24.);bare=max(bare,1.-smoothstep(way.b>.5?2.4:1.3,way.b>.5?3.2:2.4,path));
+          float path=length(way.rg*24.-12.05)+30.*step(3.2,length(texture2D(ways,st+1.5/vec2(${SPAN}.,${DEEP}.)).rg-way.rg)*24.);bare=max(bare,1.-smoothstep(way.b>.5?2.4:1.3,way.b>.5?3.2:2.4,path));
           bare=max(bare,smoothstep(.3,.75,light.b)*.75);
           // Nothing grows through snow or ice.
           float white=frostland(at);if(white>.02&&(white>.75||mask.a*white>.2||mask.b>.35))return;
