@@ -126,7 +126,7 @@ export function addStream(scene, world, courses, tint = [0.012, 0.044, 0.042], b
         float q0=texture2D(drift,P.xz/7.3).b,q1=texture2D(drift,P.xz/2.6+.4).a,stair=P.y/1.45+q0*3.4+(q1-.5)*1.2,step_=fract(stair),plunge=smoothstep(.28,.80,step_)*(1.-smoothstep(.93,1.,step_)),
           on=smoothstep(.05,.22,steep);
         float low=mix(.70-.23*quick,.86-.52*plunge-.10*smoothstep(.6,1.,steep),on);
-        foam=smoothstep(low,low+.24,lace)*smoothstep(.01,.08,steep);
+        foam=smoothstep(low-.05,low+.34,lace+(texture2D(drift,P.xz/.37+P.y*.6).a-.5)*.16)*smoothstep(.01,.08,steep);
         #endif
         // Falling water: ropes that stretch, tear into clumps and drift apart.
         float rope=texture2D(drift,vec2(u*.42+.17,t*.10)).a,strand=texture2D(drift,vec2(u*1.35,t*.21+.4)).b,clump=texture2D(drift,vec2(u*.25+.6,t*.62)).g,spit=texture2D(drift,vec2(u*2.9,t*1.3)).a;

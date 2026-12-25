@@ -104,7 +104,12 @@ export function relief(x, y, z, coarse = 0) {
 const STEEP = [1.12, 1.75]
 export const steepness = (s) => smooth(STEEP[0], STEEP[1], s)
 // The Fourteeners shed scree: what lies at this angle there is still loose.
-const loose = (x, z) => 0.32 * smooth(0.3, 0.7, highland(x, z))
+// Not on the granite: that is bare at any angle (rocksAt in src/ground.js).
+const granite = (x, z) => {
+  const t = max(0, min(1, ((x - 860) * 430 + (z - 2520) * 1200) / (430 * 430 + 1200 * 1200)))
+  return max(1 - smooth(480, 700, hypot(x + 960, z - 3930)), 1 - smooth(360, 560, hypot(x - 860 - 430 * t, z - 2520 - 1200 * t)))
+}
+const loose = (x, z) => 0.32 * smooth(0.3, 0.7, highland(x, z)) * (1 - 1.2 * granite(x, z))
 
 const RIM = 2.6,
   rim = (above) => smooth(0.8, 5, above)

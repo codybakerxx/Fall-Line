@@ -402,7 +402,7 @@ function far(b, build) {
       way = [[1, 0], [0, 1], [-1, 0], [0, -1]].map(([p, q]) => u.map((m, j) => (m * p + v[j] * q) * s * 0.82)),
       from = b.p.length
     // Between the flowers there is always some green.
-    b.face(way.map((o) => at.map((m, j) => m + o[j])), mixed(c, greens[1], 0.3), CLOTH)
+    b.face(way.map((o) => at.map((m, j) => m + o[j])), mixed(c, greens[1], 0.4), CLOTH)
     // Which way every corner of it lies from its middle.
     for (let k = from; k < b.p.length; k += 3) {
       const d = [0, 1, 2].map((j) => b.p[k + j] - at[j])
@@ -565,7 +565,7 @@ export function planted(kind, k, i, j, world, river, ground, coarse = world.qual
   if (luck > likes) return null
   // Drifts: each kind has its own patches, dense in the middle.
   const drift = noise(x + k * 311, z - k * 177, kind.wave, scatter) * 0.65 + noise(x - k * 97, z + k * 59, kind.wave * 3.1, scatter) * 0.35
-  if (luck > likes * (1 - kind.clump + kind.clump * smooth(0.41, 0.57, drift))) return null
+  if (luck > likes * (1 - kind.clump + kind.clump * smooth(0.445, 0.59, drift))) return null
   const e = 0.9,
     sx = (world.height(x + e, z) - world.height(x - e, z)) / (2 * e),
     sz = (world.height(x, z + e) - world.height(x, z - e)) / (2 * e)
