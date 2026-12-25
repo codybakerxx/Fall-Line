@@ -305,7 +305,7 @@ def pack():
     import cv2; half_w = {m['name']: m['half'][0] for m in meta}
     for n, t, side, turn, sc, sink in formations:
         x, z, a = along(L, t, side)
-        if n in CORE: x, z, a = fly(n, x, z, a, sc); stand(n, x, z, a, sc, 3)
+        if n in CORE: x, z, a = fly(n, x, z, a, sc); stand(n, x, z, a, sc, min(sink, 3))          # a sink below nought lifts it, where the slope would fill the hole
         else: stand(n, x, z, a + turn, sc, sink)
     for t, turn, sc in bridges:
         x, z, a = along(G, t, 0); c, s = np.cos(a), np.sin(a); rim = np.mean([sorted(ground(x + c * w * k, z - s * w * k) for w in (44, 54, 64, 74))[1] for k in (-1, 1)]); stand('bridge', x, z, a + turn, sc, 0, rim - 3)

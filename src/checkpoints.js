@@ -9,9 +9,9 @@ import { holes } from './holes.js'
 export const courses = [
   {
     name: 'Ridge line',
-    note: 'Six holes in the rock, then the target',
+    note: 'Seven holes in the rock and the gap by the barn, then the target',
     start: 0,
-    gates: [0, 1, 4, 5, 7, 10],
+    gates: [0, 1, 3, 4, 5, 7, [-125, -3282, 17, 0.3, 12, 'By the barn'], 10],
   },
   {
     name: 'The gorge',
@@ -104,8 +104,26 @@ export function hang(pick, arches, solid, height, under = height) {
     g.z += g.nx * shift
     g.y += clamp(rise, -6, 6)
   }
-  let r = 30
-  for (let a = 0; a < 6.28; a += 0.39) r = Math.min(r, free(Math.cos(a), Math.sin(a)))
+  const room = () => {
+    let r = 30
+    for (let a = 0; a < 6.28; a += 0.39) r = Math.min(r, free(Math.cos(a), Math.sin(a)))
+    return r
+  }
+  // Then feel round for where it is roomiest. A hole with a sloping floor is widest off its middle.
+  let r = room()
+  for (let step = 2; step > 0.4; )
+    if (
+      ![[1, 0], [-1, 0], [0, 1], [0, -1], [0.7, 0.7], [-0.7, 0.7], [0.7, -0.7], [-0.7, -0.7]].some(([u, v]) => {
+        const { x, y, z } = g
+        g.x += -g.nz * u * step
+        g.z += g.nx * u * step
+        g.y += v * step
+        const n = room()
+        if (n > r + 0.2) return (r = n)
+        Object.assign(g, { x, y, z })
+      })
+    )
+      step /= 2
   g.r = clamp(r - 0.4, 4, 15)
   return g
 }
@@ -212,6 +230,8 @@ export function gateLights(scene) {
         vec3 tint=mix(vec3(1.,.47,.10),vec3(.42,.76,1.),h.w);
         float light=(line*1.5*dash+glow*.5+veil*(1.-burst))*h.y*(1.-burst)*(1.+.18*sin(time*4.4));
         vec3 c=mix(tint,vec3(1.,.93,.8),clamp(line*dash,0.,1.)*.75);
+        // Nothing left of the glow where the square it is drawn on ends.
+        light*=smoothstep(1.,.72,max(abs(q.x),abs(q.y)));
         gl_FragColor=vec4(c*light*1.5,clamp(light*.62,0.,.9));
         #include <colorspace_fragment>
       }`,
