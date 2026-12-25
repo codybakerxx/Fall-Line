@@ -64,11 +64,14 @@ function cutOff(near, x, z, y) {
 // Shared by the flight probe and by physics. A tree is a trunk and a cone.
 export function plantForest(world, bytes, quality) {
   const p = readPlants(bytes),
-    keep = [0.34, 0.62, 0.92, 1][quality]
+    keep = [0.34, 0.62, 0.92, 1][quality],
+    // The woods of the Fourteeners are what he flies through: nearly all of them.
+    thick = [0.62, 0.8, 0.96, 1][quality]
   const blocks = SPAN / BLOCK,
     lists = Array.from({ length: (blocks * DEEP) / BLOCK }, () => [])
   for (let i = 0; i < p.n; i++) {
-    if (hash(i * 7 + 3) > keep) continue
+    const luck = hash(i * 7 + 3)
+    if (luck > keep && (luck > thick || highland(X0 + p.x[i] / 6, Z0 + p.z[i] / 4) < 0.5)) continue
     lists[Math.floor(p.z[i] / 4 / BLOCK) * blocks + Math.floor(p.x[i] / 6 / BLOCK)].push(i)
   }
   const count = lists.reduce((a, l) => a + l.length, 0),
@@ -392,8 +395,8 @@ export async function addForest(scene, world, maps, shadows, read) {
   const cardDepth = new T.ShaderMaterial({ uniforms, side: T.DoubleSide, vertexShader: boughVertex, fragmentShader: boughFragment(true) })
   // Room for each species: the finest, those with a shadow, those beyond.
   const room = [
-    [0, 0, 160],
-    [50, 160, 420],
+    [0, 0, 340],
+    [50, 160, 560],
     [170, 1000, 420],
     [300, 1500, 900],
   ][quality]

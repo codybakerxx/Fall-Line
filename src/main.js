@@ -11,6 +11,7 @@ import { pilotShadow } from './shadow.js'
 import * as T from 'three'
 import { addAlpine } from './alpine.js'
 import { addBackcountry } from './backcountry.js'
+import { addRailway } from './railway.js'
 import { addDesert } from './desert.js'
 import { lakesOf, thinAir, waterLevels } from './highland.js'
 import { MountainMap } from './map.js'
@@ -469,6 +470,7 @@ function drawChart() {
     lifts.map((l) => line('rope', path(l))).join('') +
     roads.map((q) => line('road', path(q))).join('') +
     trails.map((t) => line('trail', path(t.points))).join('') +
+    line('rail', path(resort.places.high.rail.filter((r) => !r[4]))) +
     line('rope', path(resort.lift.up.map((t) => [t.x, t.z]))) +
     line('house', [...buildings, ...cabins.map((c) => ['house', ...c])].map(([, x, z]) => 'M' + (x - 5).toFixed(0) + ' ' + (z - 5).toFixed(0) + 'h10v10h-10z').join(''))
 }
@@ -2352,7 +2354,8 @@ function loop(now) {
 // Lets tools/play.mjs fly the real game without drawing every frame. Only
 // `vite build --mode harness` includes this. The public build drops it, and
 // tools/check-cloudflare.mjs stops a release that still contains it.
-let wilds = null
+let wilds = null,
+  rail = null
 function testControls() {
   const state = () => ({
     screen: mode,
@@ -2407,6 +2410,11 @@ function testControls() {
     },
     scene,
     cycle: () => run.cycle,
+    // The engine of the first train in sight at a time.
+    train: (time) => {
+      rail.move(time)
+      return rail.rolling.find((o) => o.kind === 'engine') ?? {}
+    },
     walkers: () => wilds.walkers.map(({ x, y, z, yaw }) => ({ x, y, z, yaw })),
     cabins: () => resort.cabins.all.map(({ i, x, z, floor, door, stop, yaw }) => ({ i, x, z, floor, door, stop, yaw })),
     homes: () => resort.homes.homes.map(({ i, x, z, yaw, top, m, hw, hd, A, B, e, rise, doorZ, theme, side, name, roof }) => ({ i, x, z, yaw, top, m, hw, hd, A, B, e, rise, doorZ, theme, side, name, roof })),
@@ -2634,6 +2642,8 @@ async function start() {
   sights.push(addDesert(scene, world, maps, shadows, red.flat()))
   sights.push(addAlpine(scene, world, maps, shadows, resort.places.high))
   sights.push((wilds = addBackcountry(scene, world, maps, shadows, resort)))
+  await next()
+  sights.push((rail = addRailway(scene, world, shadows, resort)))
   await next()
   sights.push((forest = await addForest(scene, world, maps, shadows, read)))
   await next()
