@@ -244,3 +244,45 @@ test('snow ripples move the equipment independently under a steady hip, with no 
     assert.ok(range(body) < range(snow) * 0.18)
   }
 })
+
+test('the knees clear the edge even in the deepest two-handed and heel-side holds', async (t) => {
+  const pilot = await dress(t)
+  for (const grab of ['Melon', 'Stalefish', 'Rocket air']) for (const tweak of [0, 0.5, 1]) {
+    pilot.update({ snow: { gear: 'board', air: 1, airtime: 0.7, compact: 1, held: 0.6, crouch: 0.8, grab, tweak } })
+    checkBoots(pilot, 'board')
+    for (const knee of ['ShinL', 'ShinR']) {
+      const p = inGear(pilot.joints[knee].getWorldPosition(new T.Vector3()), pilot.pose.deck)
+      assert.ok(p.y > 0.21, [grab, knee, tweak, p.y].join(' '))
+    }
+  }
+})
+
+test('a hard landing has one smooth compression, a recovery and no second bounce', async () => {
+  const { posture } = await import('../src/kit.js')
+  for (const gear of ['board', 'ski']) {
+    const b = fresh(0, gear), r = { b, x: 0, y: 0, z: 0, yaw: 0 },
+      ride = new Ride({ ground: () => 0, blocked: () => false, powder: () => 0 })
+    b.vz = -14
+    b.vy = 11
+    ride.leave(r, 0, false)
+    for (let i = 0; i < 360 && b.air; i++) {
+      ride.step(r, 1 / 120)
+      posture(r)
+    }
+    assert.equal(b.air, 0)
+    const motion = []
+    for (let i = 0; i < 90; i++) {
+      ride.step(r, 1 / 120)
+      const s = posture(r)
+      assert.equal(posture(r).crouch, s.crouch)
+      motion.push(s.crouch)
+    }
+    const peak = motion.indexOf(Math.max(...motion))
+    assert.ok(peak > 10 && peak < 26 && motion[peak] > 0.75)
+    assert.ok(motion.at(-1) < 0.21)
+    for (let i = 1; i < motion.length; i++) {
+      const d = motion[i] - motion[i - 1]
+      assert.ok(Math.abs(d) < 0.085 && (i <= peak ? d >= -0.01 : d <= 0.01), [gear, i, d].join(' '))
+    }
+  }
+})

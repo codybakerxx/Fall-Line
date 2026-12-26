@@ -513,6 +513,8 @@ export class Ride {
     b.vy *= carry
     b.vz *= carry
     b.squash = clamp(0.1 + hit * 0.073 / soft, 0.05, 0.75)
+    b.impactAt = b.time
+    b.impactLoad = smooth(0.2, 0.64, air) * smooth(1.3, 10.5, hit / soft)
     b.whole = Math.round(b.flip / TAU)
     b.flip = b.flipping = 0
     b.scrape = min(1, 0.3 + hit * 0.08)

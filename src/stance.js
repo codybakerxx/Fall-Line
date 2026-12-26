@@ -169,10 +169,10 @@ const BOARD_GRABS = {
   Mute: { hands: [[0, 0.13, -0.04]], roll: -0.1, yaw: 0.1 },
   Crail: { hands: [[1, 0.12, -0.42]], pitch: 0.2, roll: -0.15 },
   'Tail grab': { hands: [[1, 0.02, 0.72]], pitch: -0.42, slide: -0.1 },
-  Stalefish: { hands: [[1, -0.13, 0.06]], roll: 0.34, yaw: -0.25, back: 1 },
-  Melon: { hands: [[0, -0.134, -0.145]], roll: 0.43, yaw: -0.19, pitch: 0.24, slide: 0.055, back: 1, hip: -0.34 },
+  Stalefish: { hands: [[1, -0.13, 0.06]], roll: 0.34, yaw: -0.25, back: 1, seat: -0.077 },
+  Melon: { hands: [[0, -0.134, -0.145]], roll: 0.43, yaw: -0.19, pitch: 0.24, slide: 0.055, back: 1, hip: -0.32, seat: -0.178 },
   Method: { hands: [[0, -0.13, -0.1]], roll: 0.85, yaw: 0.55, back: 1.6 },
-  'Rocket air': { hands: [[0, -0.05, -0.7], [1, 0.07, -0.68]], pitch: 0.62, slide: 0.16 },
+  'Rocket air': { hands: [[0, -0.05, -0.7], [1, 0.07, -0.68]], pitch: 0.4, slide: 0.13, seat: -0.23, hip: -0.42 },
 }
 // The same on skis: hand, which ski, and where on it. `cross` lays the skis over
 // each other.
@@ -226,12 +226,12 @@ export function riding(pose, o) {
     // On his heels he sits down over them, on his toes the knees go in and the
     // hips stay over the board.
     out = -0.093 - 0.09 * low - 0.036 * heel - 0.035 * toe + 0.035 * lead
-  pose.sway = mix(out + shake * 0.12, g?.back ? 0.055 * g.back : -0.17, k)
+  pose.sway = mix(out + shake * 0.12, g?.seat ?? (g?.back ? 0.055 * g.back : -0.17), k)
   pose.drop = mix(clamp(drop - give, -0.62, -0.03) + DECK, g?.hip ?? (g?.back ? -0.46 : -0.5), k)
   pose.slide = front * (0.018 + 0.05 * tuck - 0.08 * load + 0.045 * abs(lead) + 0.061 * sitting - 0.047 * pressure) + 0.06 * slide + front * (0.091 * stride - 0.048 * drive) - 0.14 * press
   // Turned across the board, opened towards the way he goes.
   const open = (mix(0.31, 0.18, air) + 0.62 * stride) * -front + clamp(-rel * 0.5, -0.6, 0.6) * brake
-  const bend = 0.23 * stride + 0.1 * press + mix(0.1, 0.66, max(0, low)) + 0.25 * tuck - 0.16 * reach + 0.16 * toe - 0.05 * heel
+  const bend = 0.23 * stride + 0.1 * press + 0.24 * (o.absorb ?? 0) + mix(0.1, 0.66, max(0, low)) + 0.25 * tuck - 0.16 * reach + 0.16 * toe - 0.05 * heel
   pose.pelvis[0] = 0
   pose.pelvis[1] = -PI / 2 + open + 0.28 * wind - 0.1 * lead
   pose.pelvis[2] = front * (0.072 * (pressure - abs(lead)) - 0.112 * sitting)
@@ -267,7 +267,7 @@ export function riding(pose, o) {
   pose.head[2] = 0.14 * square - 0.06 * lead
   look(pose, 1.04 * square, -0.19 * edge - 0.13 * lead, 0.74 * (1 - air) * (1 - brake) * smooth(0, -0.85, front))
   // Hands low over nose and tail, wider the less certain it is, thrown up as he jumps.
-  const wide = 0.49 + 0.19 * max(air, wobble) - 0.13 * tuck + 0.16 * pressure + 0.12 * abs(press),
+  const wide = 0.49 + 0.13 * (o.absorb ?? 0) + 0.19 * max(air, wobble) - 0.13 * tuck + 0.16 * pressure + 0.12 * abs(press),
     lift = 0.2 * reach + 0.18 * air * (1 - k) - 0.14 * (o.squash ?? 0) - 0.2 * max(0, low) - 0.22 * load
   for (let i = 0; i < 2; i++) {
     const s = i * 2 - 1,
@@ -337,7 +337,7 @@ export function skiing(pose, o) {
   // Shins against the tongues of the boots: hips stay behind the toes, knees ahead.
   pose.slide = 0.075 - 0.14 * press + 0.26 * max(0, low) - 0.05 * reach + 0.045 * brake - 0.045 * pressure
   const turned = clamp(-rel * 0.62, -0.85, 0.85) * max(brake, 0.35 * smooth(0.1, 0.5, abs(rel))) + 0.22 * edge * smooth(3, 10, speed) * (1 - air)
-  const bend = 0.2 * press + mix(0.24, 0.72, max(0, low)) + 0.62 * tuck - 0.3 * reach + 0.45 * (stroke ? bell(0.12, 0.42, 0.55, 0.95, u) : 0)
+  const bend = 0.2 * press + 0.29 * (o.absorb ?? 0) + mix(0.24, 0.72, max(0, low)) + 0.62 * tuck - 0.3 * reach + 0.45 * (stroke ? bell(0.12, 0.42, 0.55, 0.95, u) : 0)
   pose.pelvis[0] = -0.3 * bend
   pose.pelvis[1] = turned + 0.3 * wind * -1 + 0.35 * reverse
   pose.pelvis[2] = 0.18 * lean * (1 - air)
@@ -367,8 +367,8 @@ export function skiing(pose, o) {
       outer = -square * s,
       touch = plant && plant.side === s ? bell(0, 0.1, 0.16, 0.34, plant.t) : 0,
       flap = 0.02 * sin(time * 2.3 + i * 2) * smooth(2, 9, speed) + shake * 0.3 * s
-    const x = s * (mix(0.34, 0.12, tuck) + 0.12 * air + 0.05 * wobble + 0.05 * touch - 0.06 * thrust),
-      y = pose.drop + 0.025 + 0.03 * tuck + 0.085 * air + 0.12 * reach - 0.1 * load - 0.16 * outer + 0.24 * ready - 0.24 * thrust + 0.1 * touch + flap + 0.19 * press * s,
+    const x = s * (mix(0.34, 0.12, tuck) + 0.12 * air + 0.05 * wobble + 0.05 * touch - 0.06 * thrust + 0.12 * (o.absorb ?? 0)),
+      y = pose.drop + 0.025 + 0.03 * tuck + 0.085 * air + 0.12 * reach - 0.1 * load - 0.16 * outer + 0.24 * ready - 0.24 * thrust - 0.14 * (o.absorb ?? 0) + 0.1 * touch + flap + 0.19 * press * s,
       z = pose.slide - (mix(0.47, 0.59, tuck) - 0.105 * outer - 0.18 * lead * s + 0.16 * touch + 0.18 * ready - 0.68 * thrust - 0.3 * load + 0.1 * reach)
     hold(pose, i, [x, y, z], 1, 0.35 * (1 - tuck))
     pose.hand[i][0] = 0.25 * (1 - k)

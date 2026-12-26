@@ -462,7 +462,11 @@ function front(l = offer()) {
   save('mode', picked.mode)
   save('area', l.area)
   $('current').textContent = l.name
-  $('currentNote').textContent = l.note
+  const choosingLine = inPark(l.start)
+  $('home').classList.toggle('park', choosingLine)
+  $('currentNote').textContent = choosingLine
+    ? jumpLine ? 'Five jumps from S to XL' : 'Eleven boxes and rails straight ahead'
+    : l.note
   const ground = profile(l),
     { far } = wayDown.get(l.course ?? l.start)
   $('descent').hidden = l.kind === 'foot'
@@ -1717,7 +1721,7 @@ function tally(told) {
     const hard = b.squash
     sound.event('stomp', 0.35 + hard)
     kick = Math.min(0.7, hard * 0.8)
-    if (b.done?.air > 0.35) kit.burst(run, elapsed, clamp(0.3 + hard) * (0.5 + 0.7 * b.deep))
+    if (b.done?.air > 0.35) kit.burst(run, elapsed, clamp(0.3 + hard) * (0.8 + 0.45 * b.deep))
   }
   if (b.parts.length) {
     combo ??= { names: [], points: 0, quiet: 0 }
@@ -2632,7 +2636,7 @@ function render(dt, clearance = aboveLedges(run.x, run.y, run.z)) {
       if (home) target.x -= dist * 0.225 * camera.aspect * (1 - smooth(0.22, 0.6, narrow))
       camera.lookAt(target)
     }
-    camera.rotateX(snowChase ? 0.085 + 0.012 * narrow - 0.052 * snowFollow.float : home ? 0.128 + 0.014 * narrow : 0.126 * (1 - chute) + 0.024 * fly)
+    camera.rotateX(snowChase ? 0.085 + 0.012 * narrow - 0.052 * snowFollow.float : home ? 0.128 + (inPark(run.start) ? -0.135 : 0.014) * narrow : 0.126 * (1 - chute) + 0.024 * fly)
     camera.rotateZ(-bank * 0.24 - 0.093 * Math.sin(f?.roll || 0) - 0.05 * (f?.tilt || 0))
   }
   if (f && !home) {

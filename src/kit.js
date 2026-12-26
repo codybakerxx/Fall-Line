@@ -248,13 +248,19 @@ export function posture(run) {
     dt = max(0, b.time - body.time),
     follow = (key, value, rate) => (body[key] = mix(body[key] ?? value, value, 1 - Math.exp(-dt * rate)))
   body.time = b.time
+  // Extend to meet the snow, then flex through the impact and recover
+  // once. Time since touchdown also works on a sparse replay or photo.
+  const since = b.time - (b.impactAt ?? -1),
+    absorb = b.air || b.rail ? 0 : (b.impactLoad ?? 0) * smooth(0, 0.13, since) * smooth(0.58, 0.16, since),
+    brace = b.air ? smooth(0.34, 0.09, b.left ?? 1) * smooth(0.22, 0.5, b.air) : 0
   return {
     gear: b.gear,
     facing: b.tip,
     pressure: b.pressure ?? 0,
     compact: b.compact,
     squash: b.squash ?? 0,
-    crouch: follow('crouch', b.crouch, 25),
+    absorb,
+    crouch: max(follow('crouch', b.crouch, 25), 0.27 * brace, 0.84 * absorb),
     press: b.rail ? b.press || 0 : 0,
     edge: b.rail ? 0 : b.edge * (back ? -1 : 1),
     lean: b.rail ? 0 : b.lean * (1 - smooth(0, 0.28, b.air)),
@@ -635,12 +641,20 @@ export function addKit(scene, skins, { park, dust, ink }, height, low) {
     },
     // Down out of the air, or over on his face.
     burst(run, time, k) {
-      const { sole } = run,
-        n = Math.round((low ? 36 : 60) * k)
+      const { sole, b } = run, v = hypot(b.vx, b.vz),
+        dx = b.vx / max(0.1, v), dz = b.vz / max(0.1, v),
+        n = Math.round((low ? 60 : 96) * k)
       for (let i = 0; i < n; i++) {
-        const a = random() * 2 * PI,
-          v = 1 + 3 * random() * k
-        dust.puff(time, sole.x + 0.4 * cos(a), sole.y + 0.05, sole.z + 0.4 * sin(a), run.b.vx * 0.3 + v * cos(a), 0.8 + 2.4 * random() * k, run.b.vz * 0.3 + v * sin(a), 0.3 + 0.6 * random())
+        // Two fans from the running edges, thrown mostly across the
+        // slope. Preserve downslope velocity so the wake stays low.
+        const sign = i % 2 ? 1 : -1, across = sign * (b.gear === 'ski' ? 0.19 : 0.125),
+          back = random() - 0.25, lateral = sign * (0.4 + 5.2 * k * random()),
+          x = sole.x - dx * back - dz * across, z = sole.z - dz * back + dx * across,
+          keep = 0.14 + 0.48 * random(),
+          vx = b.vx * keep - dz * lateral, vz = b.vz * keep + dx * lateral,
+          vy = -(b.nx * vx + b.nz * vz) / max(0.26, b.ny) + 0.68 + 3.6 * k * random(),
+          size = random() < 0.48 ? 0.45 + 0.4 * random() : 0.055 + 0.17 * random()
+        dust.puff(time, x, snow(x, z) + 0.04, z, vx, vy, vz, size)
       }
     },
     flush: () => track.flush(),
