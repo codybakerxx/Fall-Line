@@ -41,7 +41,7 @@ import { Course, LATE, courses, gateLights, hang } from './checkpoints.js'
 import { areas, kinds, levels, medal, modeOf } from './levels.js'
 import { chips, clock, descent, face, headline, icon, lever, rows, shelf, splits, tabs, tiles, ways } from './menus.js'
 import { festivities } from './cheer.js'
-import { loadOutfit, tailor } from './outfit.js'
+import { loadOutfit, snowsuit, tailor } from './outfit.js'
 import { MAX_BANK, TILT, bodyPitch, bodyRoll, stuntReady, turnsSoFar } from './flight.js'
 import { Run } from './run.js'
 import { Sound } from './audio.js'
@@ -964,6 +964,23 @@ function strap() {
   controlTime = elapsed
   currentHelp = ''
 }
+// What he has chosen for the snow: it is remembered.
+const choose = {
+  gear(kind) {
+    save('gear', kind)
+    run.gear = kind
+    // Changed on the spot, if he stands on one of them.
+    if (run.mode === 'board' && run.b.gear !== kind) {
+      run.b.gear = kind
+      sound.event('strap')
+      kit.reset()
+    }
+  },
+}
+// A tap anywhere on the picture: one push with the back foot, or with the poles.
+function shove() {
+  if (run.mode === 'board' && !impact && run.ride.push(run.b)) sound.event('shove', 0.5)
+}
 // The next chair takes him, whatever he has on his feet.
 function takeLift(lift) {
   curtain(() => {
@@ -1210,6 +1227,7 @@ function controls() {
     if (k === 'KeyE') reach()
     if (k === 'KeyB' && mode === 'play' && !impact && (run.mode === 'board' || (run.mode === 'walk' && snowy()))) strap()
     if (k === 'KeyX') dive()
+    if (k === 'KeyF' && mode === 'play') shove()
     if (k === 'KeyQ') roll()
     if ((k === 'Space' || k === 'Enter') && !(k === 'Space' && mode === 'play' && run.mode === 'board' && !impact)) {
       action()
@@ -1323,6 +1341,7 @@ function controls() {
     if (mode !== 'play' && mode !== 'replay') return
     if (
       mode === 'play' &&
+      run.mode !== 'board' &&
       e.timeStamp - lastTap < 310 &&
       Math.hypot(e.clientX - tapX, e.clientY - tapY) < 20
     )
@@ -1358,7 +1377,7 @@ function controls() {
     mouse.y = e.clientY
   }
   canvas.onpointerup = (e) => {
-    if (!pinch && e.pointerId === mouse?.id && e.timeStamp - pressed < 320 && Math.hypot(e.clientX - downX, e.clientY - downY) < 12) tapDoor(e)
+    if (!pinch && e.pointerId === mouse?.id && e.timeStamp - pressed < 320 && Math.hypot(e.clientX - downX, e.clientY - downY) < 12) run.mode === 'board' ? shove() : tapDoor(e)
   }
   canvas.onlostpointercapture = (e) => {
     if (e.pointerId === mouse?.id) mouse = pinch
@@ -1567,7 +1586,7 @@ function tick(dt) {
       run.b.air ||= 0
       poise(run, pilot.root.quaternion, pilot.root.position)
       pilot.update({ time: elapsed, airspeed: run.speed, snow: posture(run) })
-      kit.show(pilot.root, false)
+      kit.show(pilot, null)
     } else pilot.root.position.set(run.x, run.contactY ?? run.y, run.z)
     if (!run.b) pilot.root.rotation.set(bodyPitch(run.f), -run.yaw, -bodyRoll(run.f), 'YXZ')
     if (!run.b) pilot.update({
@@ -2171,7 +2190,9 @@ function render(dt, clearance = aboveLedges(run.x, run.y, run.z)) {
     f ? -bodyRoll(f) : t ? -t.roll * swing : -(leap?.roll ?? 0),
     'YXZ',
   )
-  kit.show(pilot.root, boarding || (sitting && run.perch.kit))
+  // Into the wingsuit as soon as he flies, into the jacket as soon as he rides.
+  if (run.mode === 'air' && !run.hop) run.snowy = false
+  attire(run.snowy)
   if (boarding || sitting) pilot.update({ time: elapsed, airspeed: run.speed, snow: boarding ? posture(run) : null, chair: sitting ? { time: elapsed, board: run.perch.kit } : null })
   else pilot.update({
     time: elapsed,
@@ -2203,6 +2224,7 @@ function render(dt, clearance = aboveLedges(run.x, run.y, run.z)) {
     chute: f?.chute || 0,
     crashed: run.mode === 'crashed',
   })
+  kit.show(pilot, boarding ? 'ride' : sitting && run.perch.kit ? 'chair' : run.snowy && pilot.snowing && pilot.root.visible ? 'back' : null, run.b?.gear ?? run.gear)
   follow(dt)
   const introSwing = home ? Math.sin(elapsed * 0.133) * 0.027 : 0
   // Step aside while he packs, or his back would hide it all.
@@ -2302,6 +2324,12 @@ function render(dt, clearance = aboveLedges(run.x, run.y, run.z)) {
   camera.updateMatrixWorld()
   if (mode === 'play') hud(clearance)
   drawWorld(pilot.root.position, elapsed)
+}
+// The snow gear is fetched when it is first needed.
+let wardrobe = null
+function attire(snow) {
+  if (snow && !wardrobe) wardrobe = pilot.winterize(() => snowsuit(atlas, atlas.sky, mirrored, tier)).catch((e) => ((wardrobe = null), console.warn('No snow gear', e)))
+  pilot.dress(snow)
 }
 let adapted = 0,
   adaptedAt = -9
@@ -2456,7 +2484,8 @@ function loop(now) {
 // Lets tools/play.mjs fly the real game without drawing every frame. Only
 // `vite build --mode harness` includes this. The public build drops it, and
 // tools/check-cloudflare.mjs stops a release that still contains it.
-let wilds = null,
+let mirrored = null,
+  wilds = null,
   rail = null,
   aloft = null
 function testControls() {
@@ -2498,6 +2527,7 @@ function testControls() {
     recorded: tape.duration,
   })
   return {
+    gear: choose.gear,
     state,
     // A free camera for checking places the pilot is not.
     view(eye, look, fov = 62, time = elapsed) {
@@ -2711,7 +2741,7 @@ async function start() {
   shadow = pilotShadow(renderer, pilot, world)
   shadows = cascades(renderer, scene, tier, shadow.uniforms)
   dome = addSky(scene, maps.sky)
-  const reflections = skyReflections(renderer, maps.sky)
+  const reflections = (mirrored = skyReflections(renderer, maps.sky))
   if (tier) scene.environment = reflections
   scene.environmentIntensity = 0.62
   ground = addGround(scene, renderer, world, maps, shadows)
@@ -2772,6 +2802,7 @@ async function start() {
   const rocks = sights[0]
   arches = rocks.arches.length
   run = new Run(world, blocked, rocks.thread)
+  run.gear = preference('gear', 'board') === 'ski' ? 'ski' : 'board'
   // The snow of the park counts as a floor, and there is no walking into it.
   run.deck = (x, z, feet) => {
     const h = park.over(x, z)

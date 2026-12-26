@@ -395,7 +395,10 @@ static float shellOnly(V p) {
   d = smin(d, ellipsoid(m, v(.046f, .080f, .000f), v(.0500f, .0600f, .0800f)), .04f); // jaw
   return d;
 }
+static int SNOW;
+static void goggleEdge(float az, float *lo, float *hi);
 void visorEdge(float az, float *lo, float *hi) {
+  if (SNOW) { goggleEdge(az, lo, hi); return; }
   float a = fabsf(az) / 1.36f;
   a = clampf(a, 0, 1);
   *hi = .455f - .20f * powf(a, 1.7f) - .13f * powf(a, 8);
@@ -449,14 +452,7 @@ static S helmet(V p, int fine) {
   s.d /= SCALE;
   return s;
 }
-static float field(V p, int part, int fine) { return part ? helmet(p, fine).d : body(p, fine).d; }
-static V grad(V p, int part, int fine, float e) {
-  return norm(v(field(v(p.x + e, p.y, p.z), part, fine) - field(v(p.x - e, p.y, p.z), part, fine),
-                field(v(p.x, p.y + e, p.z), part, fine) - field(v(p.x, p.y - e, p.z), part, fine),
-                field(v(p.x, p.y, p.z + e), part, fine) - field(v(p.x, p.y, p.z - e), part, fine)));
-}
-
-// ---- artwork
+// The word on his chest is needed by both outfits.
 static const float *TEXT; static int TW, TH;
 void setText(const float *t, int w, int h) { TEXT = t; TW = w; TH = h; }
 static float text(float x, float y) { // 0..1 across the word, 0..1 down
@@ -466,6 +462,23 @@ static float text(float x, float y) { // 0..1 across the word, 0..1 down
   fx -= i; fy -= j;
   return mixf(mixf(TEXT[j * TW + i], TEXT[j * TW + a], fx), mixf(TEXT[b * TW + i], TEXT[b * TW + a], fx), fy);
 }
+static V lerp(V a, V b, float t) { return add(a, mul(sub(b, a), t)); }
+typedef struct { V c; float rough, metal; } P;
+#include "snow.h"
+static int SNOW = 0;
+void setOutfit(int snow) { SNOW = snow; }
+static S form(V p, int part, int fine) {
+  if (SNOW) return part ? snowHelmet(p, fine) : snowBody(p, fine);
+  return part ? helmet(p, fine) : body(p, fine);
+}
+static float field(V p, int part, int fine) { return form(p, part, fine).d; }
+static V grad(V p, int part, int fine, float e) {
+  return norm(v(field(v(p.x + e, p.y, p.z), part, fine) - field(v(p.x - e, p.y, p.z), part, fine),
+                field(v(p.x, p.y + e, p.z), part, fine) - field(v(p.x, p.y - e, p.z), part, fine),
+                field(v(p.x, p.y, p.z + e), part, fine) - field(v(p.x, p.y, p.z - e), part, fine)));
+}
+
+// ---- artwork
 static float terrain(V p) {
   V q = mul(p, 2.7f);
   return noise(add(q, v(5.3f, 2.2f, 8.1f))) + .45f * noise(add(mul(q, 2.1f), v(9, 2, 5))) + .18f * noise(add(mul(q, 4.3f), v(1, 8, 3)));
@@ -479,9 +492,8 @@ static float contour(V p, float wide) {
   float w = ((int)k % 5 == 0 ? 1.5f : 1.f) * wide;
   return ss(w + .0005f, w - .0003f, d) * ss(1.6f, 3.1f, slope);
 }
-static V lerp(V a, V b, float t) { return add(a, mul(sub(b, a), t)); }
-typedef struct { V c; float rough, metal; } P;
 static P paint(V p, V n, int part, S s) {
+  if (SNOW) return snowPaint(p, n, part, s);
   const V black = {.0105f, .0115f, .0140f}, coal = {.0225f, .0250f, .0300f}, ice = {.165f, .545f, .905f}, pale = {.42f, .76f, .98f}, white = {.80f, .90f, .97f};
   V m = v(fabsf(p.x), p.y, p.z);
   P o = {black, .72f, 0};
@@ -661,7 +673,7 @@ void shade(const float *p, const float *nn, int n, int part, float reach, float 
     for (int k = 0; k < 28; k++) { float d = field(add(q, mul(m, t)), part, 1); t -= d * .8f; if (fabsf(d) < .00005f || t < -.009f) break; }
     if (t < -.009f || t > reach + .002f) t = 0;
     V hit = add(q, mul(m, t));
-    S s = part ? helmet(hit, 1) : body(hit, 1);
+    S s = form(hit, part, 1);
     V g = grad(hit, part, 1, .00055f);
     if (dot(g, m) < .15f) g = norm(add(g, mul(m, .4f)));
     P c = paint(hit, g, part, s);
@@ -692,8 +704,10 @@ void weights(const float *pp, int n, float *out) {
     if (a.t > .25f && da < dl) { A = 1; G = 0; } // hands hang beside the hips
     // Between the legs neither thigh may pull on the other.
     G *= mixf(ss(-.004f, .046f, m.x), 1, ss(.17f, .32f, l.t));
-    S s = body(p, 0);
-    float pack = s.m == PACK || (s.m == GRAB && p.z > .05f) ? 1 : 0;
+    S s = form(p, 0, 0);
+    float pack = s.m == PACK || s.m == RUCK || (s.m == GRAB && p.z > .05f) ? 1 : 0;
+    // The skirt of a jacket only half follows the thighs.
+    if (s.m == JACKET && p.y < .05f && a.t < .25f) G *= .45f;
     if (pack) { A = G = 0; }
     float lower = ss(-.036f, .036f, a.t - ELBOW), glove = ss(-.018f, .014f, a.t - WRIST);
     float shin = ss(-.050f, .046f, l.t - KNEE), boot = ss(-.050f, .020f, l.t - ANKLE);
@@ -710,10 +724,11 @@ void weights(const float *pp, int n, float *out) {
 void visor(float az, float el, float lift, float *out) { // a point on the visor
   V d = v(sinf(az) * cosf(el), sinf(el), -cosf(az) * cosf(el));
   float t = .02f;
-  for (int k = 0; k < 60; k++) t -= shellOnly(add(EYE, mul(d, t))) * .7f;
+  for (int k = 0; k < 60; k++) t -= SNOW ? goggleShell(add(EYE, mul(d, t))) * .7f : shellOnly(add(EYE, mul(d, t))) * .7f;
   V p = add(EYE, mul(d, t)), e = {0};
   const float h = .003f;
-  e = norm(v(shellOnly(v(p.x + h, p.y, p.z)) - shellOnly(v(p.x - h, p.y, p.z)), shellOnly(v(p.x, p.y + h, p.z)) - shellOnly(v(p.x, p.y - h, p.z)), shellOnly(v(p.x, p.y, p.z + h)) - shellOnly(v(p.x, p.y, p.z - h))));
+#define LENS(q) (SNOW ? goggleShell(q) : shellOnly(q))
+  e = norm(v(LENS(v(p.x + h, p.y, p.z)) - LENS(v(p.x - h, p.y, p.z)), LENS(v(p.x, p.y + h, p.z)) - LENS(v(p.x, p.y - h, p.z)), LENS(v(p.x, p.y, p.z + h)) - LENS(v(p.x, p.y, p.z - h))));
   p = add(mul(add(p, mul(e, lift)), 1 / SCALE), sub(SEAT, HEAD));
   out[0] = p.x; out[1] = p.y; out[2] = p.z; out[3] = e.x; out[4] = e.y; out[5] = e.z;
 }

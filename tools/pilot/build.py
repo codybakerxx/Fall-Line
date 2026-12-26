@@ -123,12 +123,12 @@ def smooth_normals(p, part):
     return n
 
 
-def visor_mesh(across, up):
+def visor_mesh(across, up, wide=1.36):
     lo, hi = f(), f()
     p, n, uv = [], [], []
     o = np.empty(6, np.float32)
     for i in range(across + 1):
-        az = (i / across * 2 - 1) * 1.36
+        az = (i / across * 2 - 1) * wide
         L.visorEdge(f(az), ctypes.byref(lo), ctypes.byref(hi))
         for j in range(up + 1):
             L.visor(f(az), f(lo.value + (hi.value - lo.value) * j / up), f(.0011), ptr(o))
@@ -302,20 +302,23 @@ def main():
     ask = argparse.ArgumentParser()
     ask.add_argument('--quick', action='store_true')
     ask.add_argument('--out', default=PUBLIC)
+    ask.add_argument('--snow', action='store_true', help='what he wears on skis and on a snowboard: rider*.glb')
     opt = ask.parse_args()
     start = time.time()
     say = lambda s: print('%5.0f s  %s' % (time.time() - start, s), flush=True)
     word = np.ascontiguousarray(lettering().astype(np.float32) / 255)
     L.setText(ptr(word), word.shape[1], word.shape[0])
     h = .005 if opt.quick else .0028
+    L.setOutfit(int(opt.snow))
+    who, wear, wide = ('rider', 'snow', 1.02) if opt.snow else ('pilot', 'suit', 1.36)
     say('meshing')
-    body = surface(0, (-.76, -.97, -.24), (.76, .64, .22), h)
+    body = surface(0, (-.78, -.99, -.27), (.78, .66, .28), h)
     helm = surface(1, (-.13, .53, -.18), (.13, .85, .20), h * .75)
     say('%d + %d triangles sculpted' % (len(body[1]), len(helm[1])))
     head = np.array([0, .581, -.013], np.float32)
     # The first is for every preset but Low.
     os.makedirs(os.path.join(opt.out, 'pilot'), exist_ok=True)
-    for name, tail, faces, shell, size, quality in (('pilot-hi.glb', '', 30000, 7000, 2048, 88), ('pilot.glb', '-low', 8200, 1700, 1024, 80)):
+    for name, tail, faces, shell, size, quality in ((who + '-hi.glb', '', 30000, 7000, 2048, 88), (who + '.glb', '-low', 8200, 1700, 1024, 80)):
         if opt.quick: size //= 2
         parts = []
         for k, (mesh, target) in enumerate(((body, faces), (helm, shell))):
@@ -330,10 +333,10 @@ def main():
         color, normal, orm = bake(parts, size * (1 if opt.quick else 2), (.006, .005))
         for kind, art, q in (('', color, quality), ('-n', normal, quality), ('-s', orm, quality - 8)):
             data = webp(art, size, q)
-            open(os.path.join(opt.out, 'pilot', 'suit' + kind + tail + '.webp'), 'wb').write(data)
-            print('  suit%s%s.webp %.0f kB' % (kind, tail, len(data) / 1e3))
+            open(os.path.join(opt.out, 'pilot', wear + kind + tail + '.webp'), 'wb').write(data)
+            print('  %s%s%s.webp %.0f kB' % (wear, kind, tail, len(data) / 1e3))
         shell_part = (parts[1][0] - head,) + parts[1][1:]
-        write_glb(os.path.join(opt.out, name), parts[0] + (w,), shell_part, visor_mesh(*((56, 20) if faces > 9000 else (28, 10))))
+        write_glb(os.path.join(opt.out, name), parts[0] + (w,), shell_part, visor_mesh(*((56, 20) if faces > 9000 else (28, 10)), wide))
     say('done')
 
 

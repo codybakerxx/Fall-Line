@@ -1,5 +1,5 @@
 import { launch, stepFlight, bodyPitch, bodyRoll, carry } from './flight.js'
-import { clamp, fields, mix, starts, smooth } from './world.js'
+import { frostland, clamp, fields, mix, starts, smooth } from './world.js'
 import { score } from './target.js'
 import { fresh } from './board.js'
 
@@ -37,6 +37,8 @@ export class Run {
     this.deck = () => -Infinity
     // How a snowboard rides, a Ride from board.js. Also set by main.js.
     this.ride = null
+    // What he rides: 'board' or 'ski'.
+    this.gear = 'board'
     this.reset(0)
   }
   // `start` is one of `starts`, its number, or any other place like them.
@@ -83,6 +85,8 @@ export class Run {
       spring: 0,
       squash: null,
       roaming: foot,
+      // In the snow gear, not in the wingsuit. A walk in the winter country starts in it.
+      snowy: !!start.board || (foot && !start.car && frostland(start.x, start.z) > 0.5),
       mode: 'walk',
       f: null,
       distance: 0,
@@ -304,7 +308,8 @@ export class Run {
   strapIn() {
     if (this.mode !== 'walk' || !this.ride) return false
     this.mode = 'board'
-    this.b = fresh(this.yaw)
+    this.snowy = true
+    this.b = fresh(this.yaw, this.gear)
     this.b.vx = Math.sin(this.yaw) * this.speed * 0.8
     this.b.vz = -Math.cos(this.yaw) * this.speed * 0.8
     this.sole = { x: this.x, y: this.ride.ground(this.x, this.z), z: this.z, yaw: this.yaw, b: this.b }
