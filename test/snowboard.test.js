@@ -5,7 +5,7 @@ import { gunzipSync } from 'node:zlib'
 import { Ride, fresh, snowOf } from '../src/board.js'
 import { planPark, lines } from '../src/park.js'
 import { follow, unpack } from '../src/riders.js'
-import { planChair } from '../src/slopes.js'
+import { planChair, planCrew } from '../src/slopes.js'
 import { Run } from '../src/run.js'
 import { starts } from '../src/world.js'
 import { places, scenery, world } from './mountain.js'
@@ -210,6 +210,18 @@ test('the snow is loose everywhere but on the runs and in the park', () => {
 
 const table = JSON.parse(await readFile(new URL('../public/world/riders.json', import.meta.url), 'utf8')),
   crew = unpack(gunzipSync(await readFile(new URL('../public/world/riders.bin', import.meta.url))), table)
+test('park traffic follows its own feature and can yield the selected course', () => {
+  for (const low of [true, false]) {
+    const people = planCrew(crew, low)
+    for (const [key, count] of [['jumps', 3], ['rails', 2], ['pipe', 1]]) {
+      const group = people.filter(p => p.l.course === key)
+      assert.equal(new Set(group.map(p => p.l)).size, count)
+      assert.ok(group.every(p => !p.aside), 'offset gear would miss the ' + key + ' line')
+      assert.ok(people.some(p => p.l.course && p.l.course !== key))
+    }
+    assert.ok(people.some(p => !p.l.course && p.aside))
+  }
+})
 test('the others ride on this very snow, down to the end, and not through trees', () => {
   assert.ok(crew.lines.length > 25)
   const o = {}

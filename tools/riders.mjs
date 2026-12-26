@@ -49,9 +49,9 @@ const shows = [
   { most: 18.5, turns: (k) => [1, 2, -2, 2, 0][k], grab: () => true, flip: (k) => (k === 4 ? 1 : 0) },
   { most: 19.5, turns: (k) => [0, 0, 2, 0, -1][k], flip: (k) => (k === 3 ? 1 : 0), grab: (k) => k !== 3 },
 ]
-shows.forEach((how, k) => add('Jumps ' + (k + 1), line(park.JUMPS), { ...how, lips }, k === 1 ? 'ski' : 'board', 2))
-for (const [k, u] of [0, -6].entries()) add('Rails ' + (k + 1), line(u), { most: 9.5 }, 'board', 2)
-add('Pipe', over([park.park(369, -23)], Array.from({ length: 27 }, (_, i) => park.park(406 + i * 7, -23 + 6.2 * Math.sin((i / 26) * 4 * Math.PI + 0.4)))), { most: 12 }, 'board', 1)
+shows.forEach((how, k) => add('Jumps ' + (k + 1), line(park.JUMPS), { ...how, lips, course: 'jumps' }, k === 1 ? 'ski' : 'board', 2))
+for (const [k, u] of [0, -6].entries()) add('Rails ' + (k + 1), line(u), { most: 9.5, course: 'rails' }, 'board', 2)
+add('Pipe', over([park.park(369, -23)], Array.from({ length: 27 }, (_, i) => park.park(406 + i * 7, -23 + 6.2 * Math.sin((i / 26) * 4 * Math.PI + 0.4)))), { most: 12, course: 'pipe' }, 'board', 1)
 
 const values = [],
   table = []
@@ -63,7 +63,7 @@ for (const { name, points, how, kind, riders } of lines) {
   // Somebody who falls is not worth following. What is good before it is.
   if (n < RATE * 8 || (o.why && o.along < 0.6 * o.long)) continue
   const keep = o.why ? o.frames.slice(0, -RATE * 4) : o.frames
-  table.push({ name, kind, riders, from: values.length / FORM.length, n: keep.length })
+  table.push({ name, kind, riders, course: how.course, from: values.length / FORM.length, n: keep.length })
   for (const f of keep) values.push(...FORM.map(([, k, zero], i) => Math.round((f[i] - zero) * k)))
 }
 // Differences along every channel, low bytes then high bytes.

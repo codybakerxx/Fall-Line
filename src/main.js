@@ -311,6 +311,7 @@ function place(start = run.start, home = false, quiet = false) {
   cheered = alarm = chained = 0
   resort.cabins.take(-1)
   slopes.take(null)
+  slopes.reserve(lane?.key)
   kit.reset()
   combo = null
   eyeLevel = run.y

@@ -330,7 +330,7 @@ export function planCrew(crew, low) {
   crew.lines.forEach((l, i) => {
     const count = low ? Math.ceil(l.riders / 2) : l.riders,
       T_ = l.n / crew.rate
-    for (let k = 0; k < count; k++) all.push({ l, kind: l.kind, T: T_, lag: (T_ * (k + ((i * 0.37) % 1))) / count, aside: k ? (k % 2 ? 2.4 : -2.4) * Math.ceil(k / 2) : 0, seed: i * 7 + k })
+    for (let k = 0; k < count; k++) all.push({ l, kind: l.kind, T: T_, lag: (T_ * (k + ((i * 0.37) % 1))) / count, aside: k && !l.course ? (k % 2 ? 2.4 : -2.4) * Math.ceil(k / 2) : 0, seed: i * 7 + k })
   })
   return all
 }
@@ -494,6 +494,7 @@ export function addSlopes(scene, world, { skins, places, size, built }, shadows,
   let shown = true,
     eye = middle,
     who = middle,
+    reserved = null,
     taken = null,
     clock = null
   function move(time) {
@@ -508,6 +509,9 @@ export function addSlopes(scene, world, { skins, places, size, built }, shadows,
       const row = gearRows[f.kind]
       let n = 0
       for (const p of f.mine) {
+        // Recorded runs cannot safely sidestep a takeoff or change
+        // rails. Hold that group at the gate for this entire attempt.
+        if (reserved && p.l.course === reserved) continue
         spot(p, (time + p.lag) % p.T, c)
         const far = hypot(c.x - eye.x, c.z - eye.z)
         if (far > (low ? 500 : 1000)) continue
@@ -551,6 +555,10 @@ export function addSlopes(scene, world, { skins, places, size, built }, shadows,
     collide: (x, y, z) => lifts.some((l) => l.collide(x, y, z)),
     solid: () => false,
     move,
+    // Big Air shares its run-out with the entrance to the Superpipe.
+    reserve(key) {
+      reserved = key === 'bigair' ? 'pipe' : key
+    },
     // The chair he sits in has nobody else in it.
     take: (lift, k) => (taken = lift ? [lift, k] : null),
     // The foot of a lift within reach, or its head.
