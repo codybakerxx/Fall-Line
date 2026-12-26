@@ -2610,7 +2610,8 @@ async function start() {
   addWater(scene, world, maps, maps.sky)
   await next()
   $('progress').textContent = 'Planting the forest'
-  sights.push(await addCrags(scene, world, maps, shadows, read))
+  const crags = await addCrags(scene, world, maps, shadows, read)
+  sights.push(crags)
   await next()
   sights.push((ice = addIce(scene, world, maps, shadows)))
   await next()
@@ -2625,7 +2626,7 @@ async function start() {
   const red = [resort.places.river, ...resort.places.creeks]
   brooks.push(addStream(scene, world, red, [0.02, 0.105, 0.1]))
   brooks.push(addStream(scene, world, resort.places.melt, [0.03, 0.13, 0.17]))
-  brooks.push(addRivers(scene, world, resort.places.high.creeks))
+  brooks.push(addRivers(scene, world, resort.places.high.creeks, crags.all))
   const lakes = lakesOf(resort.places)
   mirror = addMirror(renderer, scene, tier, (camera, on) => {
     ground.update(camera)

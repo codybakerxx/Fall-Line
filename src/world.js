@@ -86,7 +86,7 @@ export const starts = [
   { name: 'Flower basin', route: 'On foot · columbine and larkspur between the spruces', x: -206, z: 4248, yaw: 2.09, foot: true },
   { name: 'Sapphire Lake', route: 'On foot · the blue lake under the summits', x: -100, z: 2963, yaw: 0.34, foot: true },
   { name: 'Silver Basin', route: 'On foot · the old mine and its ore tramway', x: -1238, z: 2842, yaw: -1.4, foot: true },
-  { name: 'Old mill', route: 'On foot · an old water wheel, high over the lake', x: -181, z: 6848, yaw: 1.6, foot: true },
+  { name: 'Old mill', route: 'On foot · a water wheel under the falls and the railway', x: -186, z: 6922, yaw: 0.42, foot: true },
   { name: 'Mirror Lake', route: 'On foot · the whole valley stands on its head in the water', x: 60, z: 7490, yaw: 0, foot: true },
   { name: 'Trailhead', route: 'On foot · 5.8 miles and 9,500 feet to the top', x: 150, z: 7992, yaw: 0, foot: true },
   { name: 'Columbine Lake', route: 'On foot · turquoise water under the Knife Edge', x: 905, z: 3322, yaw: 2.28, foot: true },

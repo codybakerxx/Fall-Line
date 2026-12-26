@@ -382,6 +382,16 @@ def plant():
     # Boulders: at the feet of the talus fans, on the moraines round the lakes, and erratics out in the meadows.
     old = np.load(T + 'winter_rocks.npy'); old = old[highland(old[:, 0], old[:, 1]) < .5]; x, z = scatter(6.2, -1500, 1500, 1900, 8300); y, sl = sample(q, x, z, X0, Z0, C5), part('hslope', x, z); dl, dc, dp = part('dlake', x, z), part('dcreek', x, z), part('dpath', x, z); g = noise(x, z, 60, 871); sc = whole('scree', x, z)
     p = .17 * sc * (sl < .95) + .022 * ss(2600, 3100, y) * (1 - ss(.7, 1., sl)) + .0065 + .15 * np.exp(-((dl - 5) / 5) ** 2) + .22 * np.exp(-(dc / 4.5) ** 2) + .035 * np.exp(-(dp / 12) ** 2) * ss(2700, 3300, y); p *= ss(-.3, .3, g) * (np.minimum(line_.query(np.stack([x, z], 1), distance_upper_bound=30)[0], 30) > 7) * np.all([np.hypot(x - a, z - b) > r + 13 for a, b, r in PADS], axis=0) * (sl < 1.1) * (dl > 1) * (dp > 1.6) * (np.hypot(x - MEADOW[0], z - MEADOW[1]) > MEADOW[2] + 30) * (1 - .7 * ss(.4, .7, whole('snow', x, z))); ok = rng.random(x.size) < p; x, z, sc = x[ok], z[ok], sc[ok]; size = np.clip(np.exp(rng.normal(.20, .76, x.size)) * (1 + .5 * sc), .4, 11)
+    # And in the rivers: at the lips, where they part the water, and here and there on the way.
+    seen = hi['wet'].astype(np.float32); mid = []
+    for k in hi.files:
+        if not k.startswith('creek_'): continue
+        c = hi[k]; c = c[(np.abs(c[:, 0]) < 1500) & (c[:, 1] < 8300) & (c[:, 1] > 1900) & (sample(seen, c[:, 0], c[:, 1], X0, z0, C5) < .2)]
+        if len(c) < 9: continue
+        t = np.gradient(c[:, :2], axis=0); t /= np.hypot(*t.T)[:, None] + 1e-9; quick = ss(.2, 1.2, np.r_[c[:-1, 3] - c[1:, 3], 0])
+        for r_ in range(3):
+            on = rng.random(len(c)) < (.20 + .34 * quick) * ss(1.0, 5., c[:, 2]) ** .6; u = rng.uniform(-.95, .95, len(c)) * c[:, 2]; w_ = np.clip(np.exp(rng.normal(.62, .48, len(c))) * (.55 + .07 * c[:, 2]), .7, .62 * c[:, 2] + .5); mid.append(np.stack([c[:, 0] - t[:, 1] * u, c[:, 1] + t[:, 0] * u, w_], 1)[on])
+    mid = np.vstack(mid); log('in the water', len(mid)); x, z, size = np.r_[x, mid[:, 0]], np.r_[z, mid[:, 1]], np.r_[size, mid[:, 2]]
     rocks = pack(np.vstack([old, np.stack([x, z, size, rng.integers(0, 6, x.size), whole('sun', x, z)], 1)]), T + 'high_rocks.bin', rng); log('trees', len(trees), 'rocks', len(rocks), 'new', len(x))
 def places():
     """Creeks, footpaths and lakes for the game to draw: src/highland.js reads them."""
@@ -389,7 +399,12 @@ def places():
     wet = hi['wet'].astype(np.float32); under = lambda x, z: sample(wet, x, z, X0, Z0 + J0 * C5, C5)          # 1 out on a lake
     for k in hi.files:
         if not k.startswith('creek_'): continue
-        c = hi[k]; ok = (np.abs(c[:, 0]) < SPAN / 2 - 60) & (c[:, 1] < Z0 + ROWS * C5 - 70) & (under(c[:, 0], c[:, 1]) < .5); a = 0
+        c = hi[k]; ok = (np.abs(c[:, 0]) < SPAN / 2 - 60) & (c[:, 1] < Z0 + ROWS * C5 - 70) & (under(c[:, 0], c[:, 1]) < .5)
+        # Where it has run into a wider one it is that one's water.
+        for o in hi.files:
+            if o.startswith('creek_') and o != k and hi[o][:, 2].mean() > c[:, 2].mean():
+                far, j = cKDTree(hi[o][:, :2]).query(c[:, :2]); inside = np.flatnonzero(far < .55 * hi[o][j, 2]); ok[inside[inside > inside[0] + 1] if len(inside) else inside] = False
+        a = 0
         while a < len(c):                        # a creek ends where it runs into a lake, and goes on at its outlet
             if not ok[a]: a += 1; continue
             b = a
