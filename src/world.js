@@ -85,7 +85,7 @@ export const starts = [
   { name: 'Osprey ledge', route: 'A quick one, over the aspens to the target', x: 545, z: 6470, yaw: 3.35, altitude: 2230, short: true },
   { name: 'Rocky sky', route: 'Out of a plane, 1,500 m over the peaks', x: 0, z: 1500, yaw: 3.14, air: 1500 },
   { name: 'Flower basin', route: 'On foot · columbine and larkspur between the spruces', x: -206, z: 4248, yaw: 2.09, foot: true },
-  { name: 'Swing bridge', route: 'On foot · ropes and planks, 39 m over the river', x: 226.6, z: 4565.6, yaw: 4.475, foot: true },
+  { name: 'Swing bridge', route: 'On foot · ropes and planks, 39 m over the river', x: 179.4, z: 4507.6, yaw: 4.78, foot: true },
   { name: 'Sapphire Lake', route: 'On foot · the blue lake under the summits', x: -100, z: 2963, yaw: 0.34, foot: true },
   { name: 'Silver Basin', route: 'On foot · the old mine and its ore tramway', x: -1238, z: 2842, yaw: -1.4, foot: true },
   { name: 'Old mill', route: 'On foot · a water wheel under the falls and the railway', x: -187, z: 6940, yaw: 0.36, foot: true },

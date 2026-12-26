@@ -552,7 +552,7 @@ export function addRailway(scene, world, shadows, resort) {
     near(x, y, z) {
       let d = 1e9
       for (const o of rolling) if (o.kind === 'engine') d = min(d, hypot(o.x - x, o.y - y, o.z - z))
-      return { off: d, beat: (clock * PACE) / (2 * PI * R) * 4 }
+      return { off: d, beat: ((clock * PACE) / (2 * PI * R)) * 2 }
     },
     collide: (x, y, z) => abs(x - middle.x) < 1500 && abs(z - middle.z) < 1300 && !!hit(x, y, z),
     update(camera, time) {

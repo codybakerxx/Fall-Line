@@ -245,6 +245,19 @@ export class Sound {
       // A log settling, or just resin.
       this.burst(0.11 * s, 0.03 + 0.05 * Math.random(), 1700 + 2600 * Math.random(), 700, 0, Math.random() - 0.5, false, 0.0015)
       if (Math.random() < 0.12) this.burst(0.16 * s, 0.2, 420 * pitch, 130, 0.01, Math.random() - 0.5, false, 0.01)
+    } else if (kind === 'chuff') {
+      // One stroke of the engine: steam thrown up the stack, and the weight of it on the rails.
+      this.burst(0.5 * s, 0.24, 780 * pitch, 190, 0, 0, false, 0.02)
+      this.burst(0.16 * s, 0.16, 2300 * pitch, 700, 0.01, 0, false, 0.02)
+      this.burst(0.2 * s, 0.2, 74, 48, 0, 0, true, 0.02)
+    } else if (kind === 'whistle') {
+      // Three pipes that slide up to their notes, breath over them, and the mountain answering.
+      for (const [at, k, long] of [[0, 1, 1.5], [1.75, 1, 0.5], [1.12, 0.2, 1.5]])
+        for (const f of [311, 392, 466]) this.burst(0.052 * s * k, long, f * 0.955, f, at, 0, true, 0.12)
+      for (const [at, long] of [[0, 1.5], [1.75, 0.5]]) this.burst(0.06 * s, long, 2600, 1900, at, 0, false, 0.1)
+    } else if (kind === 'burner') {
+      this.burst(0.42 * s, 0.75, 460 * pitch, 300, 0, 0, false, 0.12)
+      this.burst(0.12 * s, 0.7, 1900 * pitch, 1300, 0, 0, false, 0.12)
     } else if (kind === 'drip') {
       // One drop into a puddle, and the walls answering.
       const f = 1100 + 900 * Math.random(),

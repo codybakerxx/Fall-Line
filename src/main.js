@@ -151,6 +151,28 @@ let atlas,
   course = null,
   lights = null
 let hearWater
+// The train and the balloons can be heard as he comes near them.
+const heard = { beat: 0, whistle: 12, burn: 0 }
+function passing(dt) {
+  if (!rail?.near || run.z < 2800) return
+  const { off, beat } = rail.near(run.x, run.y, run.z),
+    loud = Math.min(1, 60 / Math.max(off, 24)) ** 1.35
+  if (Math.floor(beat) !== heard.beat) {
+    heard.beat = Math.floor(beat)
+    if (off < 700) sound.event('chuff', 1.3 * loud)
+  }
+  heard.whistle -= dt
+  if (heard.whistle < 0 && off < 1300) {
+    heard.whistle = 26 + 22 * Math.random()
+    sound.event('whistle', 1.1 * Math.min(1, 160 / Math.max(off, 60)))
+  }
+  heard.burn -= dt
+  const fire = aloft?.burner(run.x, run.y, run.z) ?? 1e9
+  if (heard.burn < 0 && fire < 160) {
+    heard.burn = 0.5
+    sound.event('burner', Math.min(1, 14 / Math.max(fire, 6)))
+  }
+}
 // The ski resort: its lifts and people, the terrain park, his board.
 let slopes, park, kit
 let run, renderer, camera, scene, pilot, world, ground, dome, sunlight, skylight, hearth, probe
@@ -2313,6 +2335,7 @@ function loop(now) {
       underwater: !!impact && impact.center.y < impact.sea,
     })
     if (buried > 0.4 && Math.random() < dt * 0.8) sound.event('drip')
+    if (mode === 'play') passing(dt)
     // Logs crackle as often as he is close to them.
     if (indoors > 0.5 && !impact && Math.random() < dt * 9 * resort.homes.warmth(run.x, run.y, run.z)) sound.event('crack', 0.35 + resort.homes.warmth(run.x, run.y, run.z))
     if (raw < 10) {

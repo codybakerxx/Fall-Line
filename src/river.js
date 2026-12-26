@@ -238,6 +238,6 @@ export function addRivers(scene, world, courses, stones = []) {
   plan.update = (camera) => {
     for (const m of parts) m.visible = m.geometry.boundingSphere.distanceToPoint(camera.position) < m.userData.reach
   }
-  addSpray(scene, plan.falls)
+  addSpray(scene, plan.falls, 26)
   return plan
 }

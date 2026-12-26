@@ -173,7 +173,7 @@ def railway(h, x, z):
     t = np.linspace(0, 1, len(c)); y = RAIL_LEVEL[0] + (RAIL_LEVEL[1] - RAIL_LEVEL[0]) * t; ground = at_(h); gap = cv2.dilate(cv2.erode((ground < y - 3.2).astype(np.uint8), np.ones((3, 1), np.uint8)), np.ones((5, 1), np.uint8)).ravel() > 0; return c, y, gap, ground
 def spans(h, c, x, z):
     """Where a hanging bridge can cross the gorge: both ends equally high, far over the water, nothing in the way."""
-    at_ = lambda p, q: sample(h, np.asarray(p), np.asarray(q), x[0, 0] - C5 / 2, z[0, 0] - C5 / 2, C5); out = []; k = np.linspace(.08, .92, 11)
+    at_ = lambda p, q, a=h: sample(a, np.asarray(p), np.asarray(q), x[0, 0] - C5 / 2, z[0, 0] - C5 / 2, C5); out = []; k = np.linspace(.08, .92, 11); steep = np.hypot(*np.gradient(gaussian_filter(h, 1.2), C5))
     for z0, z1 in ((4480, 4680), (6240, 6420)):
         best = (-1e9,)
         for i in np.flatnonzero((c[:, 1] > z0) & (c[:, 1] < z1)):
@@ -185,10 +185,16 @@ def spans(h, c, x, z):
                         p, s = c[i, :2] + n * r, c[i, :2] - n * l; a1, a2 = (float(v) for v in at_([p[0], s[0]], [p[1], s[1]])); m = min(a1, a2) - c[i, 3]
                         if abs(a1 - a2) > 2.5 or m < 11: continue
                         if (at_(s[0] + (p - s)[0] * k, s[1] + (p - s)[1] * k) > min(a1, a2) - .06 * (l + r) * 4 * k * (1 - k) - 1.5).any(): continue
-                        v = min(m, 45) - .30 * (l + r)
+                        e = at_([p[0], s[0]], [p[1], s[1]], steep); v = min(m, 45) - .30 * (l + r) - 22 * np.maximum(e - .55, 0).sum()          # and level enough to stand there
                         if v > best[0]: best = (v, *s, a2, *p, a1)
         out.append(best[1:]); log('bridge', np.round(best[1:], 1), 'long', round(float(np.hypot(best[1] - best[4], best[2] - best[5]))))
     return np.array(out)
+def landings(h, hang, x, z):
+    """A shelf at both ends of a bridge, wide enough to stand on."""
+    for a in hang:
+        for p, o in ((a[:3], a[3:]), (a[3:], a[:3])):
+            w = np.array([p[0] - o[0], p[1] - o[1]]); w /= np.hypot(*w); d = np.hypot(x - p[0] - 4.5 * w[0], z - p[1] - 4.5 * w[1]); m = d < 40; h[m] = np.clip(h[m], p[2] - np.maximum(d[m] - 6.5, 0) * 1.3, p[2] + .1 + np.maximum(d[m] - 6.5, 0) * 2.2)
+    return h
 def shape():
     x, z = lattice(X0, Z0 + J0 * C5, N, ROWS - J0, C5); c = 2 * C5; x2, z2 = x[::2, ::2] + C5 / 2, z[::2, ::2] + C5 / 2; h, e, own = design(x2, z2); log('design', h.min(), h.max())
     still = peaks(x2, z2); hold = (ss(-30, 60, e) * .94 + .06) * (1 - .93 * still); h = weather(h, hold, still, c, (x2, z2), 40, .046, 1.2); log('weather', h.min(), h.max())
@@ -271,7 +277,7 @@ def water():
             nx, nz = -t[1] * side, t[0] * side; r_ = c[i, 2] + 6.6; px, pz = c[i, 0] + nx * r_, c[i, 1] + nz * r_; g_ = float(sample(h, [px], [pz], x[0, 0] - C5 / 2, z[0, 0] - C5 / 2, C5)[0]) - c[i, 3]; dr = reach(rails[:, :2], np.array([[px]]), np.array([[pz]]))[0][0, 0]; v = min(fall_, 16) - 6 * still_ - 1.4 * abs(g_ - 2.0) - 3 * max(0, 17 - dr)
             if v > best[0]: best = (v, px, pz, float(np.arctan2(nz, -nx)), c[i, 3], g_, fall_)
     mill = np.array(best[1:5]); log('mill at %.1f %.1f, bank %.1f m over the water, fall %.1f m' % (*best[1:3], *best[5:]))
-    hang = spans(h, creeks['monarch'], x, z)
+    hang = spans(h, creeks['monarch'], x, z); h = landings(h, hang, x, z)
     # Footpaths. Lakes, creeks and each other's company are to be avoided or paid for.
     block_ = np.where(wet, 60., 0.); water_ = np.vstack([v[:, :2] for v in creeks.values()]); broad = np.concatenate([v[:, 2] for v in creeks.values()]); dw, kw = reach(water_, x, z, 60.); dw = dw - broad[kw]; block_ += np.where(dw < 7, 4., 0.) + np.where(dw < 1, 5., 0.); walks = {}; soft_h = gaussian_filter(h, 1.5); at_ = lambda p: int((p[1] - z[0, 0]) / C5) * W + int((p[0] - x[0, 0]) / C5)
     for name, P in paths_high.items():
