@@ -149,7 +149,7 @@ vec3 stone(vec3 p,inout vec3 n,float dist,out float cavity){
 vec3 roundStone(float layer,vec3 p,vec4 way,float top,inout vec3 n,float strength,out float cavity){
   vec3 c=vec3(0.),d=vec3(0.),b,q,px=dFdx(p),py=dFdy(p);float h=0.,side=1.-top;
   for(int i=0;i<2;i++){
-    float k=way.x+float(i),w=side*(i==0?1.-way.y:way.y);if(w<.02)continue;
+    float k=mod(way.x+float(i),8.),w=side*(i==0?1.-way.y:way.y);if(w<.02)continue;
     float a=k*.78539816;vec2 t=vec2(-sin(a),cos(a)),u=vec2(dot(p.xz,t)+k*.37,p.y+k*.19);
     // The heading jumps between pixels, so the footprint is given by hand.
     vec2 gx=vec2(dot(px.xz,t),px.y),gy=vec2(dot(py.xz,t),py.y);
@@ -163,7 +163,12 @@ vec3 roundStone(float layer,vec3 p,vec4 way,float top,inout vec3 n,float strengt
 vec3 cliffStone(vec3 p,vec3 wall,inout vec3 n,float dist,out float cavity){
   float q=mod(atan(n.z,n.x)/.78539816,8.);vec4 way=vec4(floor(q),smoothstep(.32,.68,fract(q)),0.,0.);
   float top=smoothstep(.62,.80,abs(n.y));
-  float t=smoothstep(.40,.60,texture2D(drift,vec2(dot(p.xz,vec2(.8,.6)),p.y)/61.).g+.25*(texture2D(drift,vec2(dot(p.xz,vec2(.8,.6)),p.y)/13.).a-.5));
+  // Bend the projected grain with the same large folds that change the
+  // exposed rock type. A fracture cannot repeat in a grid across a cliff.
+  vec2 uv=vec2(dot(p.xz,vec2(.8,.6)),p.y);
+  vec4 fold=texture2D(drift,uv/61.);
+  float t=smoothstep(.40,.60,fold.g+.25*(texture2D(drift,uv/13.).a-.5));
+  p+=(fold.rba-.5)*vec3(3.4,1.6,3.4);
   float a=.5,b=.5;vec3 m=n,k=n,c=vec3(0.);
   if(t<.99)c+=(1.-t)*roundStone(0.,p/12.6+.17,way,top,m,.62,a);
   if(t>.01)c+=t*roundStone(1.,p/9.3+.41,way,top,k,.8,b);
@@ -369,7 +374,7 @@ float shelfAt(vec3 p,float flatness,float lift,float grain,float red,float white
   float up=p.y+.22*p.x+.10*p.z,a=texture2D(drift,vec2(up/83.,.41)+p.xz/1900.).g-.5,b=texture2D(drift,vec2(up/23.,.83)+p.xz/700.).b-.5,c=texture2D(drift,p.xz/61.+p.y/97.).r-.5;
   return mix(shelf,smoothstep(.44,.74,.30+1.5*a+.9*b+1.1*c+grain*.5+flatness*.42+lift*.8),white);
 }
-vec3 shelfTone(float grain,float white){return mix(vec3(.084,.100,.036)*(1.+grain),vec3(.60,.65,.72),white);}
+vec3 shelfTone(float grain,float white){return mix(vec3(.084,.100,.036)*(1.+grain),vec3(.574,.637,.73)*(1.+.16*grain),white);}
 float shelfCover(float red,float white){return mix(mix(.85,.62,red),.96,white);}
 // How much a sheer face shows one photograph at its true size.
 float faceAt(float dist){return 1.-smoothstep(190.,340.,dist);}
@@ -479,7 +484,6 @@ float runAt(vec2 p){
   if(min(min(w.x,w.y),min(w.z,w.w))>4.5)v=w*sign(f.x<.5?(f.y<.5?v.x:v.z):(f.y<.5?v.y:v.w));
   return mix(mix(v.x,v.y,f.x),mix(v.z,v.w,f.x),f.y);
 }
-vec2 runSlope(vec2 p){vec2 g=vec2(runAt(p+vec2(2.,0.))-runAt(p-vec2(2.,0.)),runAt(p+vec2(0.,2.))-runAt(p-vec2(0.,2.)));return length(g)>1.&&length(g)<20.?normalize(g):vec2(0.);}
 ` +
       airGLSL +
       surfaceGLSL +
@@ -653,28 +657,70 @@ vec2 runSlope(vec2 p){vec2 g=vec2(runAt(p+vec2(2.,0.))-runAt(p-vec2(2.,0.)),runA
               for(int a=0;a<9;a++){vec2 c_=vec2(float(a%3)-1.,float(a/3)-1.),r_=c_+.7*(texture2D(drift,(i+c_)*.137).ga-.5)-l;float d_=dot(r_,r_);if(d_<best.x){best=vec2(d_,best.x);toward=r_;}else if(d_<best.y)best.y=d_;}
               float bowl=smoothstep(.0,.55,best.x);n=normalize(n-vec3(toward.x,0.,toward.y)*.30*near_*(.4+bowl));g*=1.-near_*(.10*(1.-bowl)-.03);g*=mix(vec3(1.),vec3(.88,.84,.79),near_*.5*(1.-smoothstep(.0,.16,best.x)));}}
           if(white>.01){
-            // Fresh and soft: long wind-blown shapes instead of old summer dimples.
-            float blown=texture2D(drift,mat2(.94,.34,-.34,.94)*P.xz*vec2(1.,.21)/57.).a-.5;g=mix(g,vec3(1.+.16*cup+.17*ridge+.26*blown)*mix(vec3(1.),vec3(.93,.97,1.03),smoothstep(0.,-.2,blown)),white);deep=mix(1.,.62,white);
-            float off=here?runAt(P.xz):99.,crumb=(texture2D(drift,P.xz/3.1).a-.5)*1.1,rim=abs(off)+crumb,on=white*(1.-smoothstep(13.3,14.1,rim))*(1.-.94*max(fresh,0.));
+            // A long windward face and a broken blue lee. Use the same drift
+            // at every detail setting so that photographs and replays agree.
+            vec2 wind=mat2(.94,.34,-.34,.94)*P.xz;
+            vec4 face=texture2D(drift,wind*vec2(1.,.23)/53.)-.5;
+            vec2 blown=wind+face.rg*2.5;
+            vec4 furl=texture2D(drift,blown*vec2(1.,.19)/5.4)-.5;
+            float roll=face.a+.52*ridge+.34*cup,lip=smoothstep(.04,.23,furl.b+.40*face.g);
+            vec3 glaze=mix(vec3(.71,.81,.95),vec3(1.02,1.04,1.09),smoothstep(-.37,.18,roll));
+            g=mix(g,glaze*(1.+.13*cup+.14*furl.r+.045*lip),white);
+            deep=mix(deep,.48,white);
+            float off=here?runAt(P.xz):99.,crumb=(texture2D(drift,P.xz/3.1).a-.5)*1.1;
+            float rim=abs(off)+crumb,on=white*(1.-smoothstep(13.3,14.1,rim))*(1.-max(fresh,0.));
+            // Follow the cut without sampling the run atlas sixteen more times.
+            // The footprint in world metres also filters subpixel corduroy.
+            vec2 dx=dFdx(P.xz),dy=dFdy(P.xz),d=vec2(dFdx(off),dFdy(off));
+            vec2 across=d.x*dy-d.y*dx;
+            vec2 way=sign(dx.x*dy.y-dx.y*dy.x)*vec2(across.y,-across.x)/max(length(across),1e-10);
             const float SEEN=LEVEL>0?260.:140.;
             if(here&&on<.99&&dist<SEEN){
-              // Deep: pillows as wide as a table, one soft shoulder behind the other.
-              float t=white*(1.-on)*(1.-smoothstep(SEEN*.27,SEEN,dist)),h0=pillow(P.xz);vec2 lean=vec2(pillow(P.xz+vec2(.35,0.))-h0,pillow(P.xz+vec2(0.,.35))-h0)/.35;
-              n=normalize(n-vec3(lean.x,0.,lean.y)*1.15*t);g*=mix(1.,.90+.20*smoothstep(.45,1.35,h0),t);
+              // Low pillows, feathered across the prevailing wind. Keep the
+              // noise finer than a palm out of the normal of the whole slope.
+              float t=white*(1.-on)*(1.-smoothstep(SEEN*.27,SEEN,dist));
+              float h0=pillow(P.xz);
+              vec2 lean=vec2(pillow(P.xz+vec2(.35,0.))-h0,pillow(P.xz+vec2(0.,.35))-h0);
+              lean=lean*2.05+vec2(.94,-.34)*(.27*furl.g+.12*(lip-.5));
+              n=normalize(n-vec3(lean.x,0.,lean.y)*t);
+              g*=mix(vec3(1.),mix(vec3(.83,.89,.96),vec3(1.07),smoothstep(.53,1.36,h0)),t);
             }
             if(abs(off)<17.&&dist<420.){
-              // The groomer leaves a bank along both sides of a run.
-              float t=white*(1.-.75*max(fresh,0.))*(1.-smoothstep(160.,420.,dist)),bank=smoothstep(13.2,13.9,rim)*smoothstep(15.6,14.3,rim),back=smoothstep(14.6,15.4,rim)*smoothstep(17.,15.6,rim);
-              vec2 way=runSlope(P.xz)*sign(off);n=normalize(n+vec3(way.x,0.,way.y)*(-.95*bank+.35*back)*t);g*=1.-.16*smoothstep(12.7,13.5,rim)*smoothstep(14.1,13.6,rim)*t;
+              // Groomer berm. A cool trough, then the lip and a longer back.
+              float t=white*(1.-.86*max(fresh,0.))*(1.-smoothstep(160.,420.,dist));
+              float bank=smoothstep(13.2,13.9,rim)*(1.-smoothstep(14.3,15.4,rim)),back=smoothstep(14.6,15.4,rim)*(1.-smoothstep(15.6,17.,rim));
+              n=normalize(n+vec3(way.x,0.,way.y)*sign(off)*(-.63*bank+.32*back)*t);
+              g*=1.-vec3(.20,.14,.09)*smoothstep(12.7,13.5,rim)*(1.-smoothstep(13.6,14.1,rim))*t;
             }
             if(on>.01){
-              // Combed by the groomer, in passes five metres wide, and cut up by skis.
-              float px=fwidth(off),comb=1.-smoothstep(.025,.075,px),pass=abs(fract(off/4.8)-.5)*2.,u=off*48.,wave=sin(u)*comb*(.55+.45*smoothstep(.38,.62,texture2D(drift,P.xz/9.).g));
-              vec2 way=normalize(vec2(dFdx(off),dFdy(off))+1e-6);
-              g=mix(g,vec3(1.)*(1.-.085*comb*(.5+.5*sin(u+1.57))-.05*smoothstep(.965,1.,pass)+.022*sin(floor(off/4.8+.5)*4.1)),on);
-              float cut=0.;for(int i=0;i<3;i++){float k=float(i),c=(k*7.-7.+3.*sin(P.z/90.+k*2.))+(2.4+k*.7)*sin(P.z/(7.+k*2.6)+k*1.9);cut=max(cut,1.-smoothstep(.03+px,.10+px*1.6,abs(abs(off-c)-.17)));}
-              g*=1.-.24*cut*on*(.10/(.10+px*2.2))*(1.-smoothstep(120.,420.,dist));deep*=1.-.85*on;n=normalize(n+vec3(runSlope(P.xz).x,0.,runSlope(P.xz).y)*wave*.30*on);
+              // 4.8 m passes, 6 cm teeth. Soften the comb in worn patches.
+              float track=off+.06*face.b+.018*crumb,px=length(d),comb=1.-smoothstep(.009,.032,px);
+              float seam=fract(track/4.8+.5)-.5,join_=(1.-smoothstep(.004,.022+px*.27,abs(seam)))*.12/(.12+px);
+              float wear=smoothstep(-.22,.25,face.b+.55*furl.r+.33*cup);
+              float teeth=comb*(.90-.67*wear)*(1.-.46*max(-fresh,0.)),u=track*104.72;
+              vec3 pack=vec3(.935,.972,1.02)*(1.+.18*furl.r+.115*face.b+.10*cup);
+              pack*=1.-vec3(.12,.097,.071)*(teeth*(.5+.5*cos(u))+join_*.78+.30*wear);
+              // Old, partly filled cuts cross the grain. Vary both turn radii
+              // and spacing, with a slight mound on the outside of each turn.
+              float cut=0.,pile=0.;
+              for(int i=0;i<3;i++){
+                float k=float(i),q_=P.z/(9.7-1.6*k)+2.3*k;
+                float arc=sin(q_+.61*sin(q_*.41+k)),path=6.6*(k-1.)+2.6*sin(P.z/55.+k*1.9)+(2.8+.79*k)*arc;
+                float mark=off-path+.018*crumb;
+                if(i!=1)mark=abs(mark)-(.16+.033*arc);
+                float width=i==1?.12:.064;
+                cut=max(cut,1.-smoothstep(.012,width+px,abs(mark)));
+                pile=max(pile,1.-smoothstep(.01,.07+px,abs(abs(mark)-width-.018)));
+              }
+              float trace=(.47+.61*wear)*(.078/(.078+px))*(1.-smoothstep(65.,260.,dist));
+              pack*=1.+trace*(.095*pile-vec3(.27,.225,.17)*cut);
+              g=mix(g,pack,on);
+              deep*=1.-.64*on;
+              float edge=sign(seam)*join_*.11-sin(u)*teeth*.21*(1.-cut);
+              n=normalize(n+vec3(way.x,0.,way.y)*edge*on);
             }
+            // Suppressing the bump on packed snow must not suppress sky light.
+            b.z+=snow*white*(.16+.29*on);
           }
           c+=snow*g;b+=snow*deep*(bump(7.,P.xz/9.)*.8+bump(7.,q/31.)*1.1);}
         if(sand>.01){
@@ -777,10 +823,22 @@ vec2 runSlope(vec2 p){vec2 g=vec2(runAt(p+vec2(2.,0.))-runAt(p-vec2(2.,0.)),runA
       c+=snow*vec3(.02,.05,.09)*site.y*skyDim();
       // Snow lights snow: up in the bowls the shade on it is pale, and only a little blue.
       if(high>.01){float lit_=site.x*shadow*cloudShade(P)*max(dot(n,sunDir),0.);c+=snow*high*albedo*skyColor*vec3(1.08,1.,.93)*mix(site.y,1.,.4)*(1.-smoothstep(.05,.6,lit_));}
-      if(white>.01&&dist<90.){
-        // Crystals that catch the sun one at a time.
-        vec2 q=P.xz*38.;vec2 i=floor(q);float r=fract(sin(dot(i,vec2(127.1,311.7)))*43758.5);vec3 spark=normalize(vec3(fract(r*57.)-.5,.55,fract(r*113.)-.5)),half_=normalize(v+sunDir);
-        c+=snow*white*site.x*shadow*(1.-smoothstep(12.,90.,dist))*step(.93,r)*pow(max(dot(spark,half_),0.),60.)*(1.-smoothstep(.1,.5,length(fract(q)-.5)))*vec3(5.,5.2,5.6);
+      if(white>.01&&snow>.01){
+        // Broad, blue skylight on the shoulder of a drift and sun through
+        // the grains at a shallow angle. Neither is emissive after dark.
+        float day=site.x*shadow*cloudShade(P),wash=snow*white;
+        c*=mix(vec3(1.),vec3(.74,.849,.98),wash*(1.-.85*smoothstep(.23,.78,day*max(dot(n,sunDir),0.))));
+        c+=wash*lift*(skyColor*site.y*vec3(.31,.44,.63)+sunColor*day*pow(max(dot(-v,sunDir),0.),4.)*.29);
+        if(span_<.044&&dist<34.){
+          // An immobile patch of facets. Integrate away a glint before its
+          // footprint drops below a pixel, including at grazing angles.
+          vec2 q=P.xz*18.,i=floor(q);
+          float r=fract(sin(dot(i,vec2(127.1,311.7)))*43758.5);
+          vec3 spark=normalize(n+vec3(fract(r*57.)-.5,.0,fract(r*113.)-.5)*1.7);
+          float glint=step(.92,r)*pow(max(dot(spark,normalize(v+sunDir)),0.),38.);
+          float area=(1.-smoothstep(.008,.044,span_))*(1.-smoothstep(.09,.5,length(fract(q)-.5)));
+          c+=sunColor*wash*day*glint*area*1.3*(1.-smoothstep(20.,34.,dist));
+        }
       }
       c+=blue*vec3(.02,.10,.15)*site.y*(.5+.5*site.x)*skyDim();
       c=haze(c,P,cameraPosition);
@@ -823,38 +881,9 @@ vec2 runSlope(vec2 p){vec2 g=vec2(runAt(p+vec2(2.,0.))-runAt(p-vec2(2.,0.)),runA
     }
     if (count < capacity) nodes.setXYZW(count++, x, z, size, level)
   }
-  // The ground as it is drawn right under him: flat between the corners of the
-  // finest grid. With large tiles that is a hand higher or lower than the curve.
-  const cell = leaf / grid
-  function drawn(x, z) {
-    const u = (x - X0) / cell,
-      v = (z - Z0) / cell,
-      i = Math.floor(u),
-      j = Math.floor(v),
-      a = u - i,
-      b = v - j,
-      h = (p, q) => world.height(X0 + (i + p) * cell, Z0 + (j + q) * cell)
-    if (((i % 2) + (j % 2)) & 1) {
-      // Cut from the lower left to the upper right.
-      if (a + b < 1) {
-        const o = h(0, 0)
-        return o + (h(1, 0) - o) * a + (h(0, 1) - o) * b
-      }
-      const o = h(1, 1)
-      return o + (h(0, 1) - o) * (1 - a) + (h(1, 0) - o) * (1 - b)
-    }
-    const o = h(0, 0),
-      t = h(1, 1)
-    if (a < b) {
-      const c = h(0, 1)
-      return o + (c - o) * b + (t - c) * a
-    }
-    const c = h(1, 0)
-    return o + (c - o) * a + (t - c) * b
-  }
   return {
     uniforms,
-    drawn,
+    drawn: drawnHeight(world, leaf / grid),
     update(camera) {
       m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
       frustum.setFromProjectionMatrix(m)
@@ -873,6 +902,50 @@ vec2 runSlope(vec2 p){vec2 g=vec2(runAt(p+vec2(2.,0.))-runAt(p-vec2(2.,0.)),runA
     },
   }
 }
+
+// The nearest terrain triangles, using the same alternating diagonal as
+// addGround. Deck, edges and tracks all sample these corners many times per
+// frame. Keep one 8 x 8 window per terrain and grid size, even on long runs.
+export function drawnHeight(world, cell) {
+  const xs = new Int32Array(64),
+    zs = new Int32Array(64),
+    heights = new Float64Array(64).fill(NaN)
+  function corner(i, j) {
+    const k = (i & 7) | ((j & 7) << 3)
+    if (xs[k] !== i || zs[k] !== j || Number.isNaN(heights[k])) {
+      heights[k] = world.height(X0 + i * cell, Z0 + j * cell)
+      xs[k] = i
+      zs[k] = j
+    }
+    return heights[k]
+  }
+  return function drawn(x, z) {
+    const u = (x - X0) / cell,
+      v = (z - Z0) / cell,
+      i = Math.floor(u),
+      j = Math.floor(v),
+      a = u - i,
+      b = v - j
+    if (((i % 2) + (j % 2)) & 1) {
+      // Cut from the lower left to the upper right.
+      if (a + b < 1) {
+        const o = corner(i, j)
+        return o + (corner(i + 1, j) - o) * a + (corner(i, j + 1) - o) * b
+      }
+      const o = corner(i + 1, j + 1)
+      return o + (corner(i, j + 1) - o) * (1 - a) + (corner(i + 1, j) - o) * (1 - b)
+    }
+    const o = corner(i, j),
+      t = corner(i + 1, j + 1)
+    if (a < b) {
+      const c = corner(i, j + 1)
+      return o + (c - o) * b + (t - c) * a
+    }
+    const c = corner(i + 1, j)
+    return o + (c - o) * a + (t - c) * b
+  }
+}
+
 function makeBounds(h, metres, n, rows, step, width) {
   // A square of blocks around the map. What lies past its end is never asked for.
   const w = 2 ** Math.ceil(Math.log2(Math.max(n, rows) / step)),

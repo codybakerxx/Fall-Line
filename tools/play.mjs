@@ -678,10 +678,16 @@ const scenes = {
     assert.equal(s.board.rail, 'Kink rail')
     s = await g.ride([[-3154, -1720]], 0.4)
     await g.shot('kink rail')
-    // Into the trees, and up again.
-    await g.page.evaluate(() => fallLineTest.board({ x: -3356, z: -1700, yaw: -1.2, speed: 15 }))
-    for (let i = 0; i < 8 && (s = await g.ride([[-3700, -1900 - i * 40]], 4)).phase === 'board'; i++);
-    assert.equal(s.phase, 'crashed', 'He got through the forest')
+    // Aim at an actual 7.8 m tree present on Low through Ultra. Steering
+    // across a whole forest used to depend on the exact radius of the turns.
+    await g.page.evaluate(() => {
+      fallLineTest.stick(0, 0)
+      fallLineTest.board({ x: -3458.67, z: -1832, yaw: 0, speed: 15 })
+    })
+    s = await g.run(1, (s) => s.phase === 'crashed')
+    assert.equal(s.phase, 'crashed', 'He passed through the tree')
+    assert.equal(s.reason, 'Hit something solid')
+    assert.ok(Math.hypot(s.x + 3458.67, s.z + 1838.25) < 1, 'He missed the trunk')
     await g.run(1.5)
     await g.shot('down')
     s = await g.run(8, (s) => s.phase === 'board')

@@ -1,12 +1,10 @@
-import { BOARDS, Builder, CLOTH, LOGS, MATTE, PAINT, PLAIN, SIGN, STEEL, dark, hex, steel, wood } from './build.js'
+import { BOARDS, Builder, CLOTH, LOGS, MATTE, PAINT, PARK_SNOW, PLAIN, SIGN, STEEL, dark, hex, steel, wood } from './build.js'
 import { cells, plaque } from './signs.js'
 
 // How the things in park.js look: shaped snow with the lines the shapers spray
 // on it, steel and plastic to slide on, flags at the lips, a gate at the top.
 const { abs, atan2, cos, hypot, max, min, round, sin } = Math
-const snow = [0.53, 0.57, 0.63],
-  dye = [0.05, 0.19, 0.5],
-  tones = [0xe4572e, 0x1f77b4, 0xf2b134, 0x2a9d5c, 0x8d3fa8, 0xe8e6df].map(hex)
+const tones = [0xe4572e, 0x1f77b4, 0xf2b134, 0x2a9d5c, 0x8d3fa8, 0xe8e6df].map(hex)
 plaque('park gate', 'BAKER PARK', '#15181c', '#f4f1ea')
 for (const s of ['S', 'M', 'L', 'XL']) plaque('jump ' + s, s === 'XL' ? 'XL JUMP' : s + ' JUMP', { S: '#2a7d4c', M: '#1f5fae', L: '#c02a20', XL: '#17181b' }[s], '#f4f1ea')
 plaque('pipe', 'HALF PIPE', '#17181b', '#f4f1ea')
@@ -18,7 +16,11 @@ function drape(b, p, park, height) {
     nq = max(2, round((p.to - p.from) / long)),
     nu = max(2, round((2 * p.half) / fine)),
     start = b.p.length / 3,
-    used = []
+    size = (nu + 1) * (nq + 1),
+    used = new Uint8Array(size),
+    y = new Float32Array(size)
+  // Retain only one float and one occupancy byte per vertex for park.drawn.
+  p.sheet = { nu, nq, used, y }
   for (let j = 0; j <= nq; j++)
     for (let i = 0; i <= nu; i++) {
       const q = p.from + ((p.to - p.from) * j) / nq,
@@ -29,11 +31,15 @@ function drape(b, p, park, height) {
         nx = (park.top(x - e, z) - park.top(x + e, z)) / (2 * e),
         nz = (park.top(x, z - e) - park.top(x, z + e)) / (2 * e),
         l = hypot(nx, 1, nz)
-      used.push(h > 0.015)
-      b.p.push(x, max(park.top(x, z), h < 0.12 ? height(x, z) : -1e9) + (h > 0.015 ? 0.015 : -0.12), z)
+      const k = j * (nu + 1) + i
+      used[k] = h > 0.015
+      y[k] = max(park.top(x, z), h < 0.12 ? height(x, z) : -1e9) + (used[k] ? 0.015 : -0.12)
+      b.p.push(x, y[k], z)
       b.n.push(nx / l, 1 / l, nz / l)
-      b.c.push(...snow)
-      b.s.push(q / 2.4, u / 2.4, PLAIN)
+      // Encode the marking dimensions in the existing colour attribute.
+      // A separate decal mesh clipped through skis and curved landings.
+      b.c.push(p.jump ? p.wide / 16 : 0, p.jump ? p.gap / 32 : 0, p.pipe ? p.rim / 16 : 0)
+      b.s.push(q, u, PARK_SNOW)
     }
   for (let j = 0; j < nq; j++)
     for (let i = 0; i < nu; i++) {
@@ -42,17 +48,6 @@ function drape(b, p, park, height) {
       if (!(used[a] || used[a + 1] || used[c] || used[c + 1])) continue
       b.i.push(start + a, start + a + 1, start + c, start + a + 1, start + c + 1, start + c)
     }
-}
-// A strip of blue dye across the snow.
-function line(b, p, park, q, wide, thick = 0.14) {
-  const n = max(4, round(wide / 0.6))
-  for (let i = 0; i < n; i++) {
-    const c = [[q - thick, -wide / 2 + (wide * i) / n], [q - thick, -wide / 2 + (wide * (i + 1)) / n], [q, -wide / 2 + (wide * (i + 1)) / n], [q, -wide / 2 + (wide * i) / n]].map(([a, u]) => {
-      const [x, z] = park.from(p, a, u)
-      return [x, park.top(x, z) + 0.035, z]
-    })
-    b.face(c, dye, PLAIN)
-  }
 }
 // A bent beam: the same section carried along the points of a bar.
 function beam(b, r, w, t, top, side, layer) {
@@ -160,7 +155,6 @@ export function buildPark(park, height) {
     const b = mine(p) ? chunks[0] : near(p.x, p.z)
     drape(b, p, park, height)
     b.frame(0, 0, 0, 0)
-    for (const [q, w] of p.lines ?? []) line(b, p, park, q, w)
     if (p.jump) {
       for (const e of [-1, 1]) {
         const [x, z] = park.from(p, -0.3, e * (p.wide / 2 + 0.35))
@@ -171,15 +165,6 @@ export function buildPark(park, height) {
     } else if (p.pipe) {
       const [x, z] = park.from(p, -9, p.rim + 1)
       board(b, x, height(x, z), z, -p.yaw, 'pipe')
-      b.frame(0, 0, 0, 0)
-      for (const e of [-1, 1])
-        for (let q = 12; q < p.to - 10; q += 3) {
-          const c = [[q, e * p.rim], [q + 3.02, e * p.rim], [q + 3.02, e * (p.rim + 0.16)], [q, e * (p.rim + 0.16)]].map(([a, u]) => {
-            const [x_, z_] = park.from(p, a, u)
-            return [x_, park.top(x_, z_) + 0.045, z_]
-          })
-          b.face(e > 0 ? c : c.reverse(), dye, PLAIN)
-        }
     }
   }
   park.rails.forEach((r, k) => {

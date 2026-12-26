@@ -38,6 +38,19 @@ npm run play -- --help
 
 If no browser is found, run `npx playwright-core install chromium` once. To reach a moment that no scene covers, write a short file and pass it with `--script`. The helpers are listed in the `player` function in `tools/play.mjs`.
 
+### Snow contact and tricks
+
+Run these in sequence. Each one starts its own copy of the game.
+
+```sh
+npm run play -- snowboard resort live --size phone
+npm run play -- --script tools/carves.mjs --size landscape
+npm run play -- --script tools/edges.mjs --size phone
+npm run play -- --script tools/edges.mjs --size desktop
+```
+
+`carves` compares both sets of gear on the same slope. Check the edges against the snow and the boots against the bindings, including the transfer and the first tracks after landing. `edges` steps through the change of direction one frame at a time and sends two simultaneous touch points or keyboard events. The rider must spin right, take a Melon to the left, release and ride out. The desktop scene then feeds the normal gamepad loop a right spin and Mute left on skis, releases the bumper before the stick, and checks the landing. Repeat that move on hardware with LB and the right stick. Check that the camera stays steady until the stick returns to centre.
+
 ```js
 export default async (g) => {
   await g.takeoff()

@@ -35,8 +35,8 @@ function ribbonMaterial() {
     fragmentShader: `
       varying vec3 P,N;varying vec4 m;varying float far;${airGLSL}
       // The shape across: a flat floor, a wall on either hand, and what was thrown out of it lying on top.
-      float groove(float c){float a=abs(c);return -smoothstep(.66,.36,a)+.55*smoothstep(.44,.70,a)*smoothstep(1.,.72,a);}
-      float pair(float c){float a=abs(abs(c)-.45)/.45;return -.8*smoothstep(.62,.26,a)+.3*smoothstep(.3,.62,a)*smoothstep(1.,.64,a);}
+      float groove(float c){float a=abs(c);return -(1.-smoothstep(.36,.66,a))+.55*smoothstep(.44,.70,a)*(1.-smoothstep(.72,1.,a));}
+      float pair(float c){float a=abs(abs(c)-.45)/.45;return -.8*(1.-smoothstep(.26,.62,a))+.3*smoothstep(.3,.62,a)*(1.-smoothstep(.64,1.,a));}
       float shape(float c,float k){return k>.5?pair(c):groove(c);}
       float lumps(vec2 q){return texture2D(drift,q*.21).a*.45+texture2D(drift,mat2(.8,.6,-.6,.8)*q*.83).g*.35+texture2D(drift,mat2(.6,-.8,.8,.6)*q*2.3).a*.20-.5;}
       void main(){
@@ -46,11 +46,11 @@ function ribbonMaterial() {
         // Which way across is, from the ribbon itself.
         vec3 px=dFdx(P),py=dFdy(P);float cx=dFdx(m.x),cy=dFdy(m.x);vec3 a=px*cx+py*cy,side=normalize(a-n*dot(a,n)+1e-6),along=cross(n,side);
         // Metres: half the ribbon, how deep it is cut, and one step for a slope.
-        float W=wide*.5,D=mix(mix(.007,.028,smoothstep(.12,.6,m.z)),.21,powder)*mix(1.,.8,kind),e=max(.03,far*.0022);
+        float W=max(.01,wide*.5),D=mix(mix(.006,.021,smoothstep(.12,.6,m.z)),.09,powder)*mix(1.,.52,kind),e=max(.03,far*.0022);
         float near_=1.-smoothstep(18.,70.,far),q0=lumps(P.xz),qa=lumps(P.xz+side.xz*e),qb=lumps(P.xz+along.xz*e);
-        float ragged=mix(.16,.52,powder)*near_,c0=m.x+q0*ragged,ca=m.x+e/W+qa*ragged,cb=m.x+qb*ragged;
-        float loose=mix(.5,.95,powder)*near_;
-        float h0=shape(c0,kind)+q0*loose*smoothstep(1.,.6,abs(m.x)),ha=shape(ca,kind)+qa*loose*smoothstep(1.,.6,abs(m.x)),hb=shape(cb,kind)+qb*loose*smoothstep(1.,.6,abs(m.x));
+        float ragged=mix(.16,.60,powder)*near_*mix(1.,.58,kind),c0=m.x+q0*ragged,ca=m.x+e/W+qa*ragged,cb=m.x+qb*ragged;
+        float loose=mix(.27,.61,powder)*near_;
+        float h0=shape(c0,kind)+q0*loose*(1.-smoothstep(.6,1.,abs(m.x))),ha=shape(ca,kind)+qa*loose*(1.-smoothstep(.6,1.,abs(m.x))),hb=shape(cb,kind)+qb*loose*(1.-smoothstep(.6,1.,abs(m.x)));
         float soften=1./(1.+e*e*30.);
         vec3 d=normalize(n-(side*(ha-h0)+along*(hb-h0))*D/e*soften);
         vec3 s=siteLight(P.xz);
@@ -59,11 +59,11 @@ function ribbonMaterial() {
         float lean=dot(sunDir,side)/max(dot(sunDir,n),.12),dark=0.;
         for(int i=1;i<3;i++){float t=.13*float(i)*(.35+wide);dark=max(dark,smoothstep(0.,mix(.06,.14,powder),(shape(c0+sign(lean)*t/W,kind)-shape(c0,kind))*D-t/max(abs(lean),.05)));}
         now*=1.-dark*mix(.5,.55,powder);
-        float open=clamp(1.+shape(c0,kind)*mix(.12,.17,powder)+q0*.3*near_,.5,1.2)*(.80+.20*d.y);
-        float sunny=.47*s.x,lit=(1.-sunny)*open+sunny*min(now/level,1.75);
-        lit=mix(1.,lit,fade*smoothstep(1.,.88,abs(m.x))*min(1.,m.z*3.2));
+        float open=clamp(1.+shape(c0,kind)*mix(.087,.13,powder)+q0*.3*near_,.5,1.2)*(.80+.20*d.y);
+        float sunny=.29*s.x,lit=(1.-sunny)*open+sunny*min(now/level,1.75);
+        lit=mix(1.,lit,fade*(1.-smoothstep(.78,1.,abs(m.x)))*smoothstep(0.,.56,m.z));
         // Shade in the snow is blue.
-        vec3 k=lit<1.?pow(vec3(max(lit,.02)),vec3(1.14,1.03,.88)):vec3(lit);
+        vec3 k=lit<1.?pow(vec3(max(lit,.66)),vec3(1.14,1.03,.88)):vec3(lit);
         gl_FragColor=vec4(clamp(k*.5,0.,1.),1.);
       }`,
   })
@@ -172,24 +172,43 @@ export function spray(count) {
       uniforms,
       transparent: true,
       depthWrite: false,
-      vertexShader: `attribute vec4 at,go;uniform float now,tall;varying float see,grain,old;varying vec3 P;varying vec3 run;
+      vertexShader: `attribute vec4 at,go;uniform float now,tall;
+        varying float see,grain,old;varying vec3 P,run;varying vec2 seed;
         void main(){
-          float t=now-at.w,big=go.w,life=.55+1.1*big;if(t<0.||t>life){gl_Position=vec4(2.,2.,2.,1.);gl_PointSize=0.;return;}
-          float u=t/life,drag=2.6-1.2*big;old=u;
-          vec3 p=at.xyz+go.xyz*(1.-exp(-drag*t))/drag;p.y-=mix(3.4,1.1,big)*t*t;p.xz+=vec2(.8,.35)*t*t*big;
-          P=p;vec4 v=viewMatrix*vec4(p,1.);
-          // Which way it flies across the picture, and how fast still: a plume is drawn out along that.
-          vec3 w=mat3(viewMatrix)*(go.xyz*exp(-drag*t)-vec3(0.,2.*t,0.));run=vec3(normalize(vec2(w.x,-w.y)+1e-4),smoothstep(.6,4.,length(w.xy))*big);float d=length(v.xyz);
-          gl_Position=projectionMatrix*v;float size=mix(.05,1.15,big*big)*(.50+2.3*u*big);
-          float px=size*projectionMatrix[1][1]*tall*.5/max(d,.3);gl_PointSize=clamp(px,1.,tall*.22);
-          see=smoothstep(0.,.06,u)*pow(1.-u,1.3)*mix(.95,.92,big)*min(1.,px)*smoothstep(.4,1.6,d);grain=big;
+          float t=now-at.w,big=go.w,life=.35+1.02*big;
+          if(t<0.||t>life){gl_Position=vec4(2.,2.,2.,1.);gl_PointSize=0.;return;}
+          // Keep the texture tied to the parcel as it flies. The larger
+          // plumes carry finer grains with more drag and a slower fall.
+          seed=fract(at.xz*vec2(.317,.709)+go.zx*vec2(.47,.23));
+          float u=t/life,mist=smoothstep(.26,.57,big),drag=mix(.9,3.3,mist);
+          float velocity=exp(-drag*t),drop=mix(4.8,1.17,mist);
+          vec3 p=at.xyz+go.xyz*(1.-velocity)/drag;
+          p.y-=drop*t*t;p.xz+=vec2(.51,.17)*t*t*mist;
+          P=p;old=u;grain=mist;
+          vec4 v=viewMatrix*vec4(p,1.);
+          vec3 w=mat3(viewMatrix)*(go.xyz*velocity-vec3(0.,2.*drop*t,0.));
+          run=vec3(normalize(vec2(w.x,-w.y)+1e-4),smoothstep(.7,6.,length(w.xy))*(1.-u)*mix(1.,.38,mist));
+          gl_Position=projectionMatrix*v;
+          float size=mix(.016+.058*big,big*(.34+1.38*u),mist);
+          float d=max(.25,-v.z),px=size*projectionMatrix[1][1]*tall*.5/d;
+          gl_PointSize=clamp(px,1.,tall*.15);
+          see=smoothstep(0.,.045,u)*pow(1.-u,1.55)*min(1.,px)*smoothstep(.55,1.7,d);
         }`,
-      fragmentShader: `varying float see,grain,old;varying vec3 P,run;${airGLSL}
-        void main(){vec2 q=gl_PointCoord*2.-1.;float along=dot(q,run.xy),aside=dot(q,vec2(-run.y,run.x)),r=length(vec2(along,aside*(1.+1.9*run.z)));if(r>1.)discard;
-          vec2 k=mix(q,vec2(along*.45,aside*1.6),run.z),o=vec2(fract(P.x*.37+P.z*.11),fract(P.z*.29));float n=texture2D(drift,k*.10+o).a*.45+texture2D(drift,k*.27+o.yx).b*.35+texture2D(drift,k*.62-o).g*.30-.05,soft=pow(max(1.-r*r,0.),1.5),up=.5-.5*q.y;
-          float a=see*mix(1.-smoothstep(.5,1.,r),soft*mix(smoothstep(.34,.86,n+soft*.36)*1.25,.42+.5*n,smoothstep(.12,.7,old)),grain);if(a<.01)discard;
-          // Lit from above, blue underneath.
-          vec3 s=siteLight(P.xz),c=vec3(.95,.98,1.02)*(skyColor*mix(.46,1.15,up)+sunColor*s.x*cloudShade(P)*mix(.16,1.02,up*(.45+1.1*n)));
+      fragmentShader: `varying float see,grain,old;varying vec3 P,run;varying vec2 seed;${airGLSL}
+        void main(){
+          vec2 q=gl_PointCoord*2.-1.;
+          float along=dot(q,run.xy),aside=dot(q,vec2(-run.y,run.x));
+          float r=length(vec2(along,aside*(1.+1.2*run.z)));
+          if(r>1.)discard;
+          vec2 uv=q*(.22+.08*old)+seed;
+          float n=texture2D(drift,uv).a*.54+texture2D(drift,uv.yx*2.4+old*.08).g*.3
+            +texture2D(drift,uv*5.1).b*.16;
+          float soft=max(1.-r*r,0.);
+          float a=see*mix(soft,soft*soft*(.12+.68*smoothstep(.27,.71,n+.065*soft)),grain);
+          if(a<.006)discard;
+          vec3 s=siteLight(P.xz);
+          float up=.52-.42*q.y,glint=mix(1.7,.84,grain);
+          vec3 c=skyColor*(.68+.43*up)+sunColor*s.x*cloudShade(P)*glint*(.15+.49*up+.32*n);
           if(late.y>.02||headAt.w>.01)c+=.9*lampLight(P,vec3(0.,1.,0.))*(.55+.45*up);
           gl_FragColor=vec4(haze(c,P,cameraPosition),a);
           #include <tonemapping_fragment>
@@ -211,6 +230,11 @@ export function spray(count) {
       at.setXYZW(next, x, y, z, time)
       go.setXYZW(next, vx, vy, vz, big)
       next = (next + 1) % count
+      dirty = true
+    },
+    clear() {
+      for (let i = 0; i < count; i++) at.array[i * 4 + 3] = -99
+      next = 0
       dirty = true
     },
     update(time) {
