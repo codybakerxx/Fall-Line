@@ -156,16 +156,6 @@ svg.brand {
   letter-spacing: 0.185em;
   gap: 13px;
 }
-h1,
-h2 {
-  font-family: 'Barlow Condensed', Impact, sans-serif;
-  font-weight: 900;
-  font-style: italic;
-  text-transform: uppercase;
-  line-height: 0.88;
-  letter-spacing: -0.035em;
-  margin: 0;
-}
 .hot,
 .choose,
 .soft {
@@ -769,16 +759,12 @@ kbd {
 #tiltRight {
   right: calc(var(--side) - 6px);
 }
-.tilt svg.brand {
-  width: 38px;
-  height: 20px;
-  margin-top: 8px;
-}
-#tiltLeft svg {
-  transform: rotate(-52deg);
+.tilt svg {
+  width: 34px;
+  height: 34px;
 }
 #tiltRight svg {
-  transform: rotate(52deg);
+  transform: scaleX(-1);
 }
 #stunt.held,
 .tilt.held {
@@ -950,6 +936,11 @@ button:focus-visible {
 }
 #veil.drawn {
   opacity: 1;
+}
+/* Between two places on the title screen: shorter, and not quite dark. */
+#veil.blink {
+  opacity: 0.94;
+  transition-duration: 0.17s;
 }
 
 /* The next checkpoint: where it is and how far. */

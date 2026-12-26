@@ -10,12 +10,12 @@ export const areas = [
   { id: 'high', name: 'Fourteeners', note: 'High peaks, wildflowers and hiking trails', main: 'Monarch Peak' },
 ]
 export const modes = [
-  { id: 'free', name: 'Free play', note: 'Fly, walk or ride anywhere' },
-  { id: 'rings', name: 'Checkpoints', note: 'Hit every ring on the way down' },
-  { id: 'clock', name: 'Time trial', note: 'Race the clock to the target' },
-  { id: 'board', name: 'Snowboard', note: 'Runs, deep powder, terrain park' },
-  { id: 'target', name: 'Target landing', note: 'Put it down on the bullseye' },
-  { id: 'foot', name: 'Explore on foot', note: 'Villages, canyons, ice halls' },
+  { id: 'free', icon: 'wings', name: 'Free play', note: 'Fly, walk or ride anywhere' },
+  { id: 'rings', icon: 'ring', name: 'Checkpoints', note: 'Hit every ring on the way down' },
+  { id: 'clock', icon: 'clockIcon', name: 'Time trial', note: 'Race the clock to the target' },
+  { id: 'board', icon: 'snowboard', name: 'Snowboard', note: 'Runs, deep powder, terrain park' },
+  { id: 'target', icon: 'bull', name: 'Target landing', note: 'Put it down on the bullseye' },
+  { id: 'foot', icon: 'boot', name: 'On foot', note: 'Villages, canyons, ice halls' },
 ]
 export const modeOf = (id) => modes.find((m) => m.id === id) ?? modes[0]
 // Out of a plane it is the land ahead of him that counts, not what is under him.
@@ -25,10 +25,10 @@ export const areaOf = ({ x, z, yaw = 0, air = 0 }) => {
   return highland(...p) > 0.5 ? 'high' : redland(...p) > 0.5 ? 'red' : frostland(...p) > 0.5 ? 'ice' : 'fjord'
 }
 export const kinds = {
-  cliff: { name: 'Jump from a cliff', tag: 'Wingsuit' },
-  sky: { name: 'Jump from the sky', tag: 'Sky drop' },
-  board: { name: 'On the snowboard', tag: 'Snowboard' },
-  foot: { name: 'On foot', tag: 'On foot' },
+  cliff: { name: 'Cliffs', icon: 'wings' },
+  sky: { name: 'From the sky', icon: 'chute' },
+  board: { name: 'Snowboard', icon: 'snowboard' },
+  foot: { name: 'On foot', icon: 'boot' },
 }
 export const kindOf = (s) => (s.board ? 'board' : s.air || s.deck ? 'sky' : s.foot ? 'foot' : 'cliff')
 export const slug = (name) => name.toLowerCase().replace(/[^a-z0-9]+/g, '-')
@@ -44,7 +44,7 @@ const over = fields.map((f, i) => ({
   goal: i,
 }))
 const named = (name) => starts.find((s) => s.name === name)
-const place = (start) => ({ name: start.name, note: start.route.replace(/^(On foot|Snowboard) · /, '').replace(/^./, (c) => c.toUpperCase()), kind: kindOf(start), start, picture: slug(start.name), area: areaOf(start) })
+const place = (start) => ({ name: start.name, note: start.route.replace(/^(On foot|Snowboard) · /, '').replace(/^./, (c) => c.toUpperCase()).replace(/ · /g, ', '), kind: kindOf(start), start, picture: slug(start.name), area: areaOf(start) })
 const course = (def) => ({ name: def.name, note: def.note, kind: 'cliff', course: def, start: starts[def.start], picture: 'run-' + slug(def.name), area: areaOf(starts[def.start]) })
 
 // Everything a way to play has to offer, the main place of each side first.

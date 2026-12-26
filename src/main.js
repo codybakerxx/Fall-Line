@@ -38,8 +38,8 @@ import { addTurf } from './turf.js'
 import { createPilot } from './pilot.js'
 import { rings } from './target.js'
 import { Course, LATE, courses, gateLights, hang } from './checkpoints.js'
-import { levels, medal, modeOf } from './levels.js'
-import { clock, face, headline, home as homeTiles, icon, rows, shelf, splits, tabs, tiles } from './menus.js'
+import { areas, kinds, levels, medal, modeOf } from './levels.js'
+import { chips, clock, descent, face, headline, icon, lever, rows, shelf, splits, tabs, tiles, ways } from './menus.js'
 import { festivities } from './cheer.js'
 import { loadOutfit, tailor } from './outfit.js'
 import { MAX_BANK, TILT, bodyPitch, bodyRoll, stuntReady, turnsSoFar } from './flight.js'
@@ -252,7 +252,7 @@ function screen(name) {
   $('hud').hidden = name !== 'play' || !!impact
   $('after').hidden = name !== 'play' || !impact || !!run.b
   $('results').hidden = !impact?.finished
-  $('overlay').hidden = !['pause', 'result', 'graphics'].includes(name)
+  $('overlay').hidden = !['pause', 'result', 'settings'].includes(name)
   $('levels').hidden = name !== 'select'
   $('stand').hidden = !impact?.finished || !!run.b || !restingPlace()
   if (name !== 'play') $('award').hidden = true
@@ -265,7 +265,7 @@ function screen(name) {
   $('loading').hidden = !lost
   frozen = false
 }
-function place(start = run.start, home = false) {
+function place(start = run.start, home = false, quiet = false) {
   if (home) course = null
   course?.reset()
   sound.update(0, 0, false, 0)
@@ -288,7 +288,7 @@ function place(start = run.start, home = false) {
   look.reset()
   zoom = 0
   controlTime = elapsed
-  $('current').textContent = run.start.name
+  if (home && !quiet) front(levels(picked.mode).find((l) => l.start === run.start && (!shown?.course || l.name === shown.name)) ?? offer())
   $('award').hidden = true
   party?.stop()
   if (run.mode === 'air') {
@@ -301,6 +301,7 @@ function place(start = run.start, home = false) {
 function dialog(name, kicker, title, html, actions) {
   screen(name)
   $('kicker').textContent = kicker
+  $('kicker').hidden = !kicker
   $('headline').textContent = title
   $('details').innerHTML = html
   $('details').scrollTop = 0
@@ -316,97 +317,161 @@ function dialog(name, kicker, title, html, actions) {
   })
   sound.update(0, 0, false, 0)
 }
-function graphics() {
+// Quality, sound and what else he can set. A new quality loads the mountain anew.
+function settings() {
   overlayOrigin = mode
   let pending = tier
-  dialog(
-    'graphics',
-    'Settings',
-    'Graphics',
-    profiles
-      .map(
-        ([name, desc], i) =>
-          '<button data-tier="' +
-          i +
-          '"><span>' +
-          name +
-          '<small>' +
-          desc +
-          '</small></span><span class="tick"></span></button>',
-      )
-      .join('') +
-      '<button id="perf">Frame rate <span></span></button><small id="reloadNote"></small>',
-    [
+  const draw = () => {
+    dialog(
+      'settings',
+      '',
+      'Settings',
+      '<h4>Picture</h4><div class="segments" role="group" aria-label="Picture quality">' +
+        profiles.map(([name], i) => '<button data-tier="' + i + '" aria-pressed="' + (i === pending) + '">' + name + '</button>').join('') +
+        '</div><p class="aside">' + profiles[pending][1] + '.' +
+        (pending === tier ? '' : overlayOrigin === 'home' ? ' The mountain loads again.' : ' This flight ends and the mountain loads again.') +
+        '</p>' +
+        lever('sound', 'Sound', sound.enabled) +
+        (document.fullscreenEnabled ? lever('full', 'Full screen', document.fullscreenElement) : '') +
+        lever('perf', 'Show frame rate', statsVisible),
       [
-        'Done',
-        () => {
-          if (tier === pending) {
-            back()
-            return
-          }
-          save('tier', pending)
-          presetURL.searchParams.set('detail', pending)
-          presetURL.searchParams.set('site', Math.max(0, run.index))
-          location.replace(presetURL.href)
-        },
+        pending === tier
+          ? ['Done', back]
+          : [
+              'Load with ' + profiles[pending][0],
+              () => {
+                save('tier', pending)
+                presetURL.searchParams.set('detail', pending)
+                presetURL.searchParams.set('site', Math.max(0, run.index))
+                location.replace(presetURL.href)
+              },
+            ],
       ],
-      ['Cancel', back],
-    ],
-  )
-  function refresh() {
-    document.querySelectorAll('[data-tier]').forEach((b, i) => {
-      b.classList.toggle('selected', i === pending)
-      b.setAttribute('aria-pressed', i === pending)
-      b.lastElementChild.textContent = i === pending ? '✓' : ''
-      b.onclick = () => {
-        pending = i
-        refresh()
-      }
+    )
+    document.querySelectorAll('[data-tier]').forEach((b) => (b.onclick = () => ((pending = +b.dataset.tier), draw())))
+    $('perf').onclick = () => (togglePerf(), draw())
+    $('sound').onclick = () => (hush(), draw())
+    if ($('full'))
+      $('full').onclick = () => (document.fullscreenElement ? document.exitFullscreen() : stage.requestFullscreen()).then(draw, () => {})
+  }
+  // The dialog is drawn again and again, but he came from one place only.
+  draw()
+}
+function hush() {
+  sound.enabled = !sound.enabled
+  if (sound.enabled) sound.start()
+}
+// --- The home screen: the mountain itself, at the place where he would start.
+let shown = null
+const nameOf = (l) => (l.course ? 'run.' : '') + l.name
+// The heights along the way to the target, through the rings if there are any.
+const wayDown = new WeakMap()
+function profile(l) {
+  const key = l.course ?? l.start
+  if (wayDown.has(key)) return wayDown.get(key).ground
+  const s = l.start,
+    goal = fields[l.course?.goal] ?? goalOf(s),
+    gates = (l.course?.gates ?? []).map((g) => (Array.isArray(g) ? g : [sights[0].arches[g].x, sights[0].arches[g].z])),
+    line = [[s.x, s.z], ...gates, [goal.x, goal.z]],
+    along = [0]
+  for (let i = 1; i < line.length; i++) along.push(along[i - 1] + Math.hypot(line[i][0] - line[i - 1][0], line[i][1] - line[i - 1][1]))
+  const far = along.at(-1),
+    N = 64,
+    ground = Array.from({ length: N + 1 }, (_, k) => {
+      const d = (far * k) / N
+      let i = 1
+      while (i < line.length - 1 && along[i] < d) i++
+      const t = (d - along[i - 1]) / (along[i] - along[i - 1] || 1)
+      return world.height(line[i - 1][0] + (line[i][0] - line[i - 1][0]) * t, line[i - 1][1] + (line[i][1] - line[i - 1][1]) * t)
     })
-    $('perf').lastElementChild.textContent = statsVisible ? 'On' : 'Off'
-    $('buttons').firstElementChild.lastElementChild.textContent = pending === tier ? 'Done' : 'Apply & reload'
-    $('reloadNote').textContent =
-      pending === tier
-        ? 'Resolution adjusts to maintain frame rate.'
-        : overlayOrigin === 'home'
-          ? 'Loads this mountain with the new settings.'
-          : 'Reloading ends this flight and clears its replay.'
-  }
-  $('perf').onclick = () => {
-    togglePerf()
-    refresh()
-  }
-  refresh()
+  ground[0] = s.altitude ?? ground[0] + (s.air ?? 0)
+  wayDown.set(key, { ground, far })
+  return ground
+}
+function remembered(list, area) {
+  const mine = list.filter((l) => l.area === area),
+    last = preference('at.' + picked.mode + '.' + area, '')
+  return mine.find((l) => nameOf(l) === last) ?? mine.find((l) => l.main) ?? mine[0]
+}
+// Which place the home screen offers. The way to play comes first, then the side.
+function offer(list = levels(picked.mode)) {
+  return remembered(list, picked.area) ?? remembered(list, list[0].area)
+}
+function front(l = offer()) {
+  const list = levels(picked.mode)
+  shown = l
+  picked.area = l.area
+  save('mode', picked.mode)
+  save('area', l.area)
+  $('current').textContent = l.name
+  $('currentNote').textContent = l.note
+  const ground = profile(l),
+    { far } = wayDown.get(l.course ?? l.start)
+  $('descent').hidden = l.kind === 'foot'
+  $('descent').innerHTML = descent(ground, [fmt(ground[0]) + ' m', fmt(ground[0] - ground.at(-1)) + ' m down, ' + (far / 1000).toFixed(1) + ' km out'])
+  $('sides').innerHTML = tabs(list, l.area)
+  $('modes').innerHTML = ways(picked.mode)
+  $('modes').querySelector('[aria-pressed=true]').scrollIntoView?.({ block: 'nearest', inline: 'center' })
+  $('sides').querySelectorAll('button').forEach((b) => (b.onclick = () => travel(remembered(list, b.dataset.area))))
+  $('modes').querySelectorAll('button').forEach((b) => {
+    b.onclick = () => {
+      picked.mode = b.dataset.mode
+      travel(offer())
+    }
+  })
+}
+// Dark for a moment, and he stands somewhere else on the mountain.
+let going = 0
+function travel(l) {
+  if (!l) return
+  const mine = ++going,
+    veil = $('veil')
+  front(l)
+  if (run.start === l.start) return
+  veil.classList.add('blink')
+  setTimeout(() => {
+    if (mine !== going) return
+    if (mode === 'home') {
+      place(l.start, true, true)
+      render(0)
+    }
+    last = performance.now()
+    veil.classList.remove('blink')
+  }, held ? 0 : 190)
+}
+// The next side to the left or right.
+function sideways(by) {
+  const list = levels(picked.mode),
+    has = areas.filter((a) => list.some((l) => l.area === a.id)),
+    i = has.findIndex((a) => a.id === picked.area)
+  if (has.length > 1) travel(remembered(list, has[(i + by + has.length) % has.length].id))
+}
+function go(l) {
+  save('at.' + picked.mode + '.' + l.area, nameOf(l))
+  l.course ? race(courses.indexOf(l.course), picked.mode === 'clock') : begin(l.start)
 }
 function select(way) {
   if (mode !== 'map' && mode !== 'select') overlayOrigin = mode
   if (typeof way === 'string') picked.mode = way
-  const list = levels(picked.mode),
-    here = list.some((l) => l.area === picked.area)
-  if (!here) picked.area = list[0].area
+  const list = levels(picked.mode)
+  if (!list.some((l) => l.area === picked.area)) picked.area = list[0].area
   save('mode', picked.mode)
   save('area', picked.area)
   screen('select')
   sound.update(0, 0, false, 0)
+  const mine = list.filter((l) => l.area === picked.area),
+    sorts = Object.keys(kinds).filter((k) => mine.some((l) => l.kind === k))
+  if (!sorts.includes(picked.sort) || sorts.length < 2) picked.sort = 'all'
   $('levelMode').textContent = modeOf(picked.mode).name
-  $('levelTitle').textContent = list[0].course ? 'Pick a run' : 'Pick a place'
   $('areas').innerHTML = tabs(list, picked.area)
   $('areas').hidden = new Set(list.map((l) => l.area)).size < 2
-  $('openMap').hidden = picked.mode !== 'free'
-  $('shelf').innerHTML = shelf(list, picked.area, { mode: picked.mode, best: bestOf, height: heightOf })
+  $('sorts').hidden = sorts.length < 2 || picked.mode !== 'free'
+  $('sorts').innerHTML = chips([['all', 'All ' + mine.length], ...sorts.map((k) => [k, kinds[k].name, kinds[k].icon])], picked.sort, 'sort')
+  $('shelf').innerHTML = shelf(list, picked.area, { mode: picked.mode, sort: picked.sort, best: bestOf, height: heightOf, profile })
   $('shelf').scrollTop = 0
-  document.querySelectorAll('[data-area]').forEach((b) => {
-    b.onclick = () => {
-      picked.area = b.dataset.area
-      select()
-    }
-  })
-  document.querySelectorAll('[data-level]').forEach((b) => {
-    b.onclick = () => {
-      const l = list[+b.dataset.level]
-      l.course ? race(courses.indexOf(l.course), picked.mode === 'clock') : begin(l.start)
-    }
-  })
+  $('areas').querySelectorAll('button').forEach((b) => (b.onclick = () => ((picked.area = b.dataset.area), select())))
+  $('sorts').querySelectorAll('button').forEach((b) => (b.onclick = () => ((picked.sort = b.dataset.sort), select())))
+  document.querySelectorAll('[data-level]').forEach((b) => (b.onclick = () => go(list[+b.dataset.level])))
 }
 // What the cards say about a place: how high it is, and how well he has done.
 const heightOf = ({ start: s, course: c }) => (c ? '' : fmt(s.altitude ?? world.surface(s.x, s.z, s.inside ? -Infinity : Infinity) + (s.air ?? 0)) + ' m')
@@ -419,7 +484,7 @@ function bestOf({ start: s, course: c, name }) {
   return best ? 'Best ' + fmt(best) + (c || picked.mode === 'target' ? ' points' : ' m') : ''
 }
 // The way to play and the side of the mountain he chose last.
-const picked = { mode: preference('mode', 'free'), area: preference('area', 'fjord') }
+const picked = { mode: preference('mode', 'free'), area: preference('area', 'fjord'), sort: 'all' }
 // --- The map: every start on it, and a pin that can go anywhere.
 let chart = null,
   chartFrom = 'home',
@@ -599,7 +664,6 @@ const boardHelp = (stick, sides, up, down, jump, grab, off) => [
   ['Turn the board on a rail', sides],
   ['Step off', off],
 ]
-let keysOpen = false
 function pause() {
   if (mode === 'replay') {
     player.pause()
@@ -611,7 +675,7 @@ function pause() {
     'pause',
     course ? course.def.name : run.start.name,
     'Paused',
-    '<details class="keys"' + (keysOpen ? ' open' : '') + '><summary>Controls</summary>' + rows(
+    '<div class="keys">' + rows(
       run.mode === 'board'
         ? padState.connected
           ? boardHelp('the stick', 'Stick left / right', 'Stick up', 'Stick down', 'A', 'LB', 'B')
@@ -648,19 +712,18 @@ function pause() {
               ['View / center / restart', 'C / F / R'],
               ...tricks('Shift', canopy),
             ],
-    ) + '</details>',
+    ) + '</div>',
     [
-      ['Resume', resume, 'play'],
+      ['Resume', resume],
       [course ? 'Start over' : 'Restart', () => (course ? race(courses.indexOf(course.def), course.timed) : place()), 'reset'],
       ['Map', openMap, 'chartIcon'],
-      ['Change place', () => select(course ? (course.timed ? 'clock' : 'rings') : undefined), 'mountain'],
-      ...(tape.duration > 0 ? [['Watch replay', startReplay, 'camera']] : []),
-      ['Graphics', graphics, 'sliders'],
+      ['Places', () => select(course ? (course.timed ? 'clock' : 'rings') : undefined), 'gridIcon'],
+      ...(tape.duration > 0 ? [['Replay', startReplay, 'film']] : []),
+      ['Settings', settings, 'gear'],
+      ['Controls', () => $('details').classList.toggle('open'), 'keysIcon'],
       ['Main menu', () => place(run.index < 0 ? 0 : run.start, true), 'house'],
     ],
   )
-  const keys_ = document.querySelector('.keys')
-  keys_.ontoggle = () => (keysOpen = keys_.open)
 }
 function resume() {
   sound.start()
@@ -669,7 +732,7 @@ function resume() {
 }
 function back() {
   if (mode === 'map') closeMap()
-  else if (mode === 'select' || mode === 'graphics') {
+  else if (mode === 'select' || mode === 'settings') {
     if (overlayOrigin === 'pause') {
       screen('play')
       pause()
@@ -721,7 +784,7 @@ function report(safe) {
     big: points,
     unit: 'points',
     badge: ring === 0 ? 'Bullseye' : points >= best ? 'Your best' : '',
-    note: miss.toFixed(1) + ' m from the middle' + (ring ? ' · ' + rings[ring - 1][1] + ' points inside ' + rings[ring - 1][0] + ' m' : ''),
+    note: miss.toFixed(1) + ' m from the middle' + (ring ? '. ' + rings[ring - 1][1] + ' points inside ' + rings[ring - 1][0] + ' m' : ''),
   })
 }
 // Where he could stand up after a crash, or null: next to where he lies, or
@@ -764,7 +827,7 @@ function result() {
   const actions = [[course ? 'Run it again' : 'Fly again', () => (course ? race(courses.indexOf(course.def), course.timed) : place()), 'reset']]
   if (safe) actions.push(['Walk around', () => ((course = null), walkOn()), 'boot'])
   else if (restingPlace()) actions.push(['Get up', standAgain, 'boot'])
-  if (tape.duration > 0) actions.push(['Watch replay', startReplay, 'play'])
+  if (tape.duration > 0) actions.push(['Replay', startReplay, 'film'])
   if (impact)
     actions.push([
       'Look around',
@@ -775,11 +838,11 @@ function result() {
       },
       'camera',
     ])
-  actions.push([course ? 'Other runs' : 'Change place', () => select(course ? (course.timed ? 'clock' : 'rings') : undefined), 'mountain'])
+  actions.push([course ? 'Other runs' : 'Places', () => select(course ? (course.timed ? 'clock' : 'rings') : undefined), 'gridIcon'])
   actions.push(['Main menu', () => place(run.index < 0 ? 0 : run.start, true), 'house'])
   dialog(
     'result',
-    course ? course.def.name + (course.timed ? ' · Time trial' : '') : run.start.name,
+    course ? course.def.name + (course.timed ? ', time trial' : '') : run.start.name,
     safe ? (course && !missed ? (course.timed ? 'Finished' : 'Clean run') : run.reason) : course?.timed ? 'Did not finish' : run.reason,
     report(safe) + tiles(data),
     actions,
@@ -1056,20 +1119,36 @@ function pollPad(dt) {
     if (p.pressed(0)) {
       if (buttons.includes(document.activeElement)) document.activeElement.click()
       else if (mode === 'pause') resume()
-      else if (mode === 'graphics') buttons.find((b) => b.id !== 'back')?.click()
+      else if (mode === 'settings') buttons.find((b) => b.id !== 'back')?.click()
       else if (mode === 'select') document.querySelector('[data-level]')?.click()
       else action()
     }
   }
 }
+// A finger drawn across the picture turns to the next side of the mountain.
+function swipes(el) {
+  let from = null
+  el.onpointerdown = (e) => {
+    from = [e.clientX, e.clientY]
+    el.setPointerCapture(e.pointerId)
+  }
+  el.onpointerup = (e) => {
+    if (!from) return
+    const dx = e.clientX - from[0]
+    if (Math.abs(dx) > 34 && Math.abs(dx) > 1.3 * Math.abs(e.clientY - from[1])) sideways(dx < 0 ? 1 : -1)
+    from = null
+  }
+  el.onpointercancel = () => (from = null)
+}
 function controls() {
   keepScale()
   stage.classList.toggle('touchDevice', touch)
   stage.classList.toggle('compact', canvas.clientWidth < 530)
-  $('enter').onclick = $('skip').onclick = () => place()
+  $('skip').onclick = () => place()
+  $('enter').onclick = () => go(shown)
+  $('places').onclick = () => select()
+  swipes($('swipe'))
   $('results').onclick = () => impact?.finished && result()
-  $('modes').innerHTML = homeTiles()
-  document.querySelectorAll('[data-mode]').forEach((b) => (b.onclick = () => select(b.dataset.mode)))
   $('leave').onclick = back
   $('stand').onclick = standAgain
   $('chart').onclick = $('homeMap').onclick = $('openMap').onclick = openMap
@@ -1078,24 +1157,10 @@ function controls() {
   const closer = (k) => (pinned ? chart.go(pinned.x, pinned.z, chart.span * k, 0.14) : chart.go(chart.x, chart.z, chart.span * k))
   $('nearer').onclick = () => closer(0.5)
   $('farther').onclick = () => closer(2)
-  $('settings').onclick = graphics
+  $('settings').onclick = settings
   $('back').onclick = back
   $('menu').onclick = pause
   $('cam').onclick = switchCam
-  $('sound').onclick = () => {
-    sound.enabled = !sound.enabled
-    if (sound.enabled) sound.start()
-    $('sound')
-      .querySelector('use')
-      .setAttribute('href', sound.enabled ? '#volume' : '#quiet')
-    $('sound').setAttribute('aria-pressed', sound.enabled)
-  }
-  $('full').hidden = !document.fullscreenEnabled
-  $('full').onclick = () => {
-    ;(document.fullscreenElement ? document.exitFullscreen() : stage.requestFullscreen()).catch(
-      () => {},
-    )
-  }
   addEventListener('keydown', (e) => {
     if (e.metaKey || e.ctrlKey || e.altKey || e.repeat) return
     const k = e.code
@@ -1123,6 +1188,10 @@ function controls() {
     }
     if (k === 'KeyR' && ['play', 'result', 'pause'].includes(mode)) {
       place()
+      return
+    }
+    if (mode === 'home' && (k === 'ArrowLeft' || k === 'ArrowRight')) {
+      sideways(k === 'ArrowLeft' ? -1 : 1)
       return
     }
     if (k === 'KeyM' && ['play', 'home', 'pause', 'map'].includes(mode)) {
@@ -2058,15 +2127,16 @@ function follow(dt) {
 }
 function render(dt, clearance = aboveLedges(run.x, run.y, run.z)) {
   // The results take the foot of the screen, so he moves up out of their way.
-  if (mode === 'result') {
+  // On the title he stands over the name of the place.
+  if (mode === 'result' || (mode === 'home' && camera.aspect < 1)) {
     const { clientWidth: w, clientHeight: h } = canvas
-    camera.setViewOffset(w, h, 0, h * (camera.aspect < 1 ? 0.3 : 0.16), w, h)
+    camera.setViewOffset(w, h, 0, h * (mode === 'home' ? 0.13 : camera.aspect < 1 ? 0.3 : 0.16), w, h)
   }
   if (impact) {
     observeImpact(dt)
     return
   }
-  const home = mode === 'home' || (['select', 'graphics'].includes(mode) && overlayOrigin === 'home')
+  const home = mode === 'home' || (['select', 'settings'].includes(mode) && overlayOrigin === 'home')
   const t = run.touch,
     f = t ? null : run.f,
     fly = f?.flight || 0,

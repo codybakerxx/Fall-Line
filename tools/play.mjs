@@ -39,18 +39,25 @@ const scenes = {
     await settle()
     await g.shot('title')
     for (const [mode, label] of [['free', 'free play'], ['rings', 'checkpoints'], ['clock', 'time trial'], ['board', 'snowboard'], ['target', 'target landing'], ['foot', 'on foot']]) {
+      // The title shows the place itself, for every way to play.
       await g.click('[data-mode=' + mode + ']')
+      await settle()
+      await g.shot(label)
+      await g.click('#places')
       await settle()
       // Every tile has its picture.
       assert.deepEqual(
         await g.page.evaluate(() => [...document.querySelectorAll('#levels img')].filter((i) => i.complete && !i.naturalWidth).map((i) => i.src)),
         [],
       )
-      await g.still(label)
+      await g.still(label + ' places')
       if (mode === 'free') {
-        await g.click('[data-area=red]')
+        await g.click('#areas [data-area=red]')
         await settle()
         await g.still('red rim')
+        await g.click('[data-sort=foot]')
+        await settle()
+        await g.still('red rim on foot')
         // Only the button starts anything, not the card around it.
         await g.click('.level h3')
         assert.equal((await g.state()).screen, 'select')
@@ -59,17 +66,25 @@ const scenes = {
       assert.equal((await g.state()).screen, 'home')
     }
     await g.click('#settings')
-    await g.shot('graphics')
+    await g.shot('settings')
+    await g.click('[data-tier="2"]')
+    await g.shot('settings changed')
     await g.click('#back')
     await g.click('[data-mode=free]')
-    await g.click('[data-area=ice]')
-    await g.click('.level.main .hot')
+    // From side to side, and off.
+    await g.click('#sides [data-area=ice]')
+    await settle()
+    await g.shot('icefall')
+    await g.click('#enter')
     await g.page.waitForTimeout(200)
     const s = await g.state()
     assert.deepEqual([s.screen, s.site], ['play', 'North Icefall'])
     await g.pause()
     await settle()
     await g.still('pause')
+    await g.click('#buttons button:has-text("Controls")')
+    await settle()
+    await g.still('controls')
   },
   async walk(g) {
     await g.launchpad()
@@ -237,7 +252,7 @@ const scenes = {
   async checkpoints(g) {
     await g.click('[data-mode=rings]')
     await g.shot('choose a run')
-    await g.click('.level.main .hot')
+    await g.click('#enter')
     await g.page.waitForTimeout(200)
     await g.hold('KeyW')
     await g.run(8, (s) => s.ready)
@@ -446,17 +461,18 @@ const scenes = {
       await g.page.evaluate(() => fallLineTest.hold(true))
     }
     const card = async (name, from) => {
-      if (await g.page.isVisible('[data-area=' + tab[name] + ']')) await g.click('[data-area=' + tab[name] + ']')
+      if (await g.page.isVisible('#areas [data-area=' + tab[name] + ']')) await g.click('#areas [data-area=' + tab[name] + ']')
       await press('[aria-label="Start at ' + name + '"]')
       await there(name, from)
     }
     const button = (text) => g.click('#buttons button:has-text("' + text + '")')
     const change = async (name, from) => {
       if ((await g.state()).screen === 'play') await g.pause()
-      await button('Change place')
+      await button('Places')
       await card(name, from)
     }
     await g.click('[data-mode=free]')
+    await g.click('#places')
     await card('Ridge hut', 'the home screen')
     await g.start('Storegg')
     await g.takeoff()
