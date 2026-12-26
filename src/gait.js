@@ -123,7 +123,7 @@ const at = [0, 0, 0],
 
 // `cycle` counts strides, `pace` is metres per second, `walk` fades the gait in
 // from standing, `lean` is the rate of turn.
-export function onFoot(pose, { cycle = 0, pace = 0, walk = 0, lean = 0, time = 0, ground = null, crouch = 0 }) {
+export function onFoot(pose, { cycle = 0, pace = 0, walk = 0, lean = 0, time = 0, ground = null, crouch = 0, loaded = false }) {
   const v = pace,
     run = running(v),
     sprint = smooth(4.5, 7.4, v),
@@ -164,6 +164,9 @@ export function onFoot(pose, { cycle = 0, pace = 0, walk = 0, lean = 0, time = 0
     let dx = x - pose.sway,
       dy = y + heights[i] - STAND - drop,
       dz = z
+    // A runner with the skis or board on the pack keeps the heels down
+    // on recovery. Do this before IK so the shins follow the ankles.
+    if (loaded) dy -= smooth(0.02, 0.23, z) * max(0, dy + 0.56)
     const [px, py, pz] = pose.pelvis
     // Pelvis is posed X, then Y, then Z.
     let t = dy * cos(px) + dz * sin(px)
@@ -189,6 +192,8 @@ export function onFoot(pose, { cycle = 0, pace = 0, walk = 0, lean = 0, time = 0
     const reach = mix(mix(0.4, 0.56, run), 1.0, sprint) * walk
     const bend = mix(0.2, mix(mix(0.34, 1.32, run), 1.52, sprint), walk)
     pose.upper[i][0] = reach * swing - mix(0.02, mix(0.02, 0.16, run), walk) + 0.05 * (1 - walk) + 0.012 * breath
+    // Keep the elbow out of the sling on the backswing.
+    if (loaded) pose.upper[i][0] += 0.5 * smooth(0.5, 1.22, -pose.upper[i][0])
     pose.upper[i][1] = s * mix(0.12, mix(0.1, 0.3, run), walk)
     pose.upper[i][2] = s * (mix(0.2, mix(0.17, 0.2, run), walk) - 0.05 * max(0, swing) * run * walk + 0.008 * breath)
     pose.fore[i][0] = bend + walk * swing * mix(0.16, mix(0.2, 0.36, sprint), run)

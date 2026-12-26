@@ -1,8 +1,9 @@
 import * as T from 'three'
-import { Builder, PAINT, PLAIN, SIGN, STEEL, hex } from './build.js'
+import { Builder, CLOTH, PAINT, PLAIN, SIGN, STEEL, hex } from './build.js'
 import { cells, plaque } from './signs.js'
 import { clamp, mix, smooth } from './world.js'
 import { Track } from './tracks.js'
+import { SLING_HEIGHT, SLING_ANGLE } from './outerwear.js'
 import { DUCK, FEET, HEEL_X } from './stance.js'
 
 // His snowboard, his skis and poles: how they look, how it lies on the snow or turns in the air with
@@ -146,6 +147,8 @@ function ski(side) {
     b.box(e * 0.032, 0.047, 0.126, 0.017, 0.035, 0.052, steel, STEEL)
   }
   b.box(0, 0.082, 0.202, 0.066, 0.021, 0.068, blue, PAINT)
+  // Keep the toe and heel pieces, but do not carry a second pair of boots.
+  b.unbooted = b.i.length
   // The boot: a shell round the foot, a cuff round the shin that leans ahead.
   const shell = [[-0.212, 0.03, 0.06, 0.0], [-0.2, 0.05, 0.095, 0], [-0.15, 0.058, 0.125, 0], [-0.08, 0.057, 0.16, 0], [-0.02, 0.056, 0.2, 0], [0.05, 0.055, 0.21, 0], [0.11, 0.05, 0.2, 0], [0.135, 0.032, 0.16, 0]]
   const round = [[-1, 0], [-1, 0.45], [-0.82, 0.8], [-0.4, 1], [0.4, 1], [0.82, 0.8], [1, 0.45], [1, 0]]
@@ -193,11 +196,18 @@ export function poise(run, q, at) {
   // The head checks over the new shoulder on landing. During a spin he
   // keeps spotting the same way instead of looking back every half turn.
   const v = hypot(b.vx, b.vz),
-    first = v > 1 && b.vx * sin(sole.yaw) - b.vz * cos(sole.yaw) < 0 ? -1 : 1,
+    along = b.vx * sin(sole.yaw) - b.vz * cos(sole.yaw),
+    pivoting = b.rail || b.revert,
+    sideways = pivoting && abs(along) <= v * 0.12,
+    first = v > 1 && along < 0 ? -1 : 1,
     dt = max(0, b.time - (b.faced ?? b.time))
   b.faced = b.time
-  b.tip ??= first
-  if (!b.air || (b.left ?? 1) < 0.22) b.tip = mix(b.tip, first, 1 - Math.exp(-dt * 11))
+  // A sliding ski can sit exactly crosswise on a curved rail. Keep the
+  // same shoulder leading until the new end clearly points downstream.
+  b.tip ??= sideways ? (b.switch ? -1 : 1) : first
+  if (!sideways && (!b.air || (b.left ?? 1) < 0.22)) {
+    b.tip = mix(b.tip, first, 1 - Math.exp(-dt * (pivoting ? 8 : 11)))
+  }
   const lean = b.rail ? 0 : b.lean * 1.08 + 0.12 * b.wobble * sin(b.time * 15)
   if (b.air) {
     // Off the slope he left, slowly level, and onto the one he comes down to.
@@ -237,10 +247,17 @@ export function poise(run, q, at) {
 export function posture(run) {
   const { b } = run,
     v = hypot(b.vx, b.vz),
-    back = b.air ? b.tip < 0 : v > 1 && b.vx * sin(run.yaw) - b.vz * cos(run.yaw) < 0,
+    pivoting = b.rail || b.revert,
+    back = b.air || pivoting ? b.tip < 0 : v > 1 && b.vx * sin(run.yaw) - b.vz * cos(run.yaw) < 0,
     air = smooth(0, 0.25, b.air) * smooth(0, 0.25, b.left ?? 1)
-  let rel = v > 1 && !b.air ? Math.atan2(b.vx, -b.vz) - run.yaw - (back ? PI : 0) : 0
-  rel -= 2 * PI * Math.round(rel / (2 * PI))
+  // On a pivot the skier looks along the rail, blending the old leading
+  // shoulder into the new one instead of jumping from +90 to -90 degrees.
+  let rel = v > 1 && !b.air ? Math.atan2(b.vx, -b.vz) - run.yaw : 0
+  if (pivoting) rel = sin(rel) * (b.tip ?? 1)
+  else {
+    if (back) rel -= PI
+    rel -= 2 * PI * Math.round(rel / (2 * PI))
+  }
   // The controls release instantly, while the rider extends through the
   // pop. Retain the shoulder wind-up and let the limbs follow over a few
   // frames. Read-only repeats at the same game time preserve the pose.
@@ -276,7 +293,7 @@ export function posture(run) {
     tweak: b.tweak,
     held: b.air ? b.held : 0,
     wind: follow('wind', b.air ? 0 : b.wind * b.load, 16),
-    spin: follow('spin', b.air ? b.spinning : 0, 24),
+    spin: follow('spin', b.air ? b.spinning : b.rail ? b.pivot ?? 0 : b.revert ? b.rate : 0, 24),
     brake: b.brake,
     slide: b.rail ? smooth(0.2, 0.95, abs(sin(b.turn))) : 0,
     wobble: b.wobble,
@@ -449,10 +466,43 @@ function spring(fleet) {
   }
 }
 
+// The sling uses the same axes as the deck. The tips point along -Z,
+// bindings face out along +Y. Keep the mounting point low on the pack
+// and the tools high enough that the heel can come up behind in a stride.
+const skiGap = 0.067, poleGap = 0.126, poleRise = 0.068
+const boardLift = 0.09, skiLift = 0.158
+const sling = new T.Quaternion().setFromEuler(new T.Euler(PI / 2 - 0.138, 0, SLING_ANGLE, 'ZXY'))
+const poleAngle = new T.Quaternion().setFromAxisAngle(X, -PI / 2)
+
+function lashings(skis) {
+  const b = new Builder(),
+    web = hex(0x222935), edge = hex(0xd28032),
+    loop = hex(0x414955), latch = hex(0xb4bfcd)
+  // Shock pads between rucksack and bases. The lower one is thicker
+  // because the lower ends of the planks stand away from the heels.
+  for (const z of [-0.113, skis ? 0.114 : 0.043]) {
+    const bottom = -0.06 - 0.138 * z
+    b.box(0, bottom, z, 0.178, -bottom + (skis ? 0.008 : 0.012), 0.065, web, PLAIN)
+    const w = skis ? 0.138 : 0.13, height = skis ? poleRise + 0.008 : 0.027
+    for (const s of [-1, 1]) {
+      b.box(s * w, -0.021, z, 0.009, height + 0.029, 0.037, web, CLOTH)
+      b.box(s * 0.099, -0.021, z, 2 * (w - 0.099), 0.009, 0.037, web, CLOTH)
+      if (skis) b.box(s * 0.11, 0.019, z, 0.045, 0.04, 0.036, loop, PLAIN)
+    }
+    b.box(0, height, z, 2 * w, 0.008, 0.037, web, CLOTH)
+    for (const s of [-1, 1]) b.box(0, height + 0.008, z + s * 0.014, 2 * w, 0.0015, 0.003, edge, CLOTH)
+    b.box(0.045, height + 0.008, z, 0.056, 0.011, 0.046, latch, STEEL)
+    b.box(0.046, height + 0.019, z, 0.037, 0.004, 0.033, web, PLAIN)
+    b.box(0.055, height + 0.023, z, 0.012, 0.004, 0.027, edge, PAINT)
+  }
+  return b
+}
+
 export function addKit(scene, skins, { park, dust, ink }, height, low) {
   const board = skins.fleet(deck(), 1),
-    pair = [ski(-1), ski(1)].map((b) => skins.fleet(b, 1)),
+    pair = [ski(-1), ski(1)].map((b) => ({ ...skins.fleet(b, 1), unbooted: b.unbooted })),
     poles = skins.fleet(pole(), 2),
+    straps = [false, true].map((skis) => skins.fleet(lashings(skis), 1)),
     fleets = [board, ...pair, poles],
     track = new Track(low ? 420 : 1100, ink),
     e = new T.Euler(),
@@ -460,7 +510,7 @@ export function addKit(scene, skins, { park, dust, ink }, height, low) {
     q = new T.Quaternion(),
     r = new T.Quaternion(),
     d = new T.Vector3()
-  for (const f of fleets) f.mesh.visible = false
+  for (const f of [...fleets, ...straps]) f.mesh.visible = false
   for (const f of [board, ...pair]) spring(f)
   const snow = park.drawn
     ? (x, z) => max(height(x, z), park.drawn(x, z))
@@ -493,6 +543,28 @@ export function addKit(scene, skins, { park, dust, ink }, height, low) {
     shade.position.copy(p)
     shade.quaternion.copy(q)
   }
+  // Keep translation in torso space. Applying the deck rotation to its
+  // own offset puts its centre inside his chest on every walking frame.
+  const pack = new T.Vector3(), mount = new T.Vector3(), rack = new T.Quaternion()
+  const carry = (skis) => {
+    mount.set(0, SLING_HEIGHT, 0.292).applyQuaternion(turn).add(pack)
+    rack.copy(turn).multiply(sling)
+    place(straps[+skis], 0, mount, rack)
+    const count = skis ? 2 : 1
+    for (let i = 0; i < count; i++) {
+      const s = 2 * i - 1, f = skis ? pair[i] : board, shade = shades[skis ? i + 1 : 0]
+      p.set(skis ? s * skiGap : 0, 0, skis ? -skiLift : -boardLift).applyQuaternion(rack).add(mount)
+      f.bend(rack)
+      place(f, 0, p, rack)
+      shade.position.copy(p)
+      shade.quaternion.copy(rack)
+      if (!skis) return
+      p.set(s * poleGap, poleRise, -0.74).applyQuaternion(rack).add(mount)
+      place(poles, i, p, q.copy(rack).multiply(poleAngle))
+      shades[3 + i].position.set(0, 0, POLE / 2).applyQuaternion(rack).add(p)
+      shades[3 + i].quaternion.copy(rack)
+    }
+  }
   const down = new T.Vector3(0, -1, 0),
     hand = new T.Vector3()
   return {
@@ -509,22 +581,16 @@ export function addKit(scene, skins, { park, dust, ink }, height, low) {
         skis = gear === 'ski'
       board.mesh.visible = !!how && !skis
       pair[0].mesh.visible = pair[1].mesh.visible = !!how && skis
-      poles.mesh.visible = skis && how === 'ride'
+      poles.mesh.visible = skis && (how === 'ride' || how === 'back')
+      straps[0].mesh.visible = how === 'back' && !skis
+      straps[1].mesh.visible = how === 'back' && skis
       shades.forEach((m, i) => (m.visible = fleets[min(i, 3)].mesh.visible))
       if (!how) return
+      if (skis) for (const f of pair) f.mesh.geometry.setDrawRange(0, how === 'back' ? f.unbooted : Infinity)
       if (how === 'back') {
         joints.Torso.updateWorldMatrix(true, false)
-        joints.Torso.matrixWorld.decompose(hand, turn, p)
-        // Upright behind the rucksack: a board in one piece, skis as an A.
-        const back = turn.clone(),
-          at = hand.clone()
-        if (!skis) fix(board, back.multiply(new T.Quaternion().setFromAxisAngle(X, PI / 2)), at, { x: 0, y: -0.03, z: -0.215, pitch: 0, yaw: 0.2, roll: 0 })
-        else
-          pair.forEach((f, i) => {
-            const s = i * 2 - 1
-            fix(f, i ? back : back.multiply(new T.Quaternion().setFromAxisAngle(X, PI / 2)), at, { x: s * 0.175, y: 0.05, z: -0.22, pitch: 0, yaw: -s * 0.12, roll: s * 1.35 })
-          })
-        return
+        joints.Torso.matrixWorld.decompose(pack, turn, p)
+        return carry(skis)
       }
       if (!skis) return fix(board, root.quaternion, root.position, pose.deck)
       pair.forEach((f, i) => fix(f, root.quaternion, root.position, pose.skis[i]))

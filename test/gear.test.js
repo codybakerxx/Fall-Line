@@ -5,17 +5,17 @@ import * as T from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { fresh, GRABS, Ride } from '../src/board.js'
 import { SOLE } from '../src/gait.js'
-import { addKit, poise } from '../src/kit.js'
+import { addKit, poise, posture } from '../src/kit.js'
 import { createPilot } from '../src/pilot.js'
 import { drawnHeight } from '../src/ground.js'
 import { meshOf } from '../src/skins.js'
 
-async function dress(t) {
+async function dress(t, tier = 0) {
   t.mock.method(GLTFLoader.prototype, 'loadAsync', async function (url) {
     const b = await readFile(new URL('../public/' + url.slice(2), import.meta.url))
     return this.parseAsync(b.buffer.slice(b.byteOffset, b.byteOffset + b.length), '')
   })
-  return createPilot()
+  return createPilot(tier)
 }
 
 // Same equipment vertices and instance transforms as the moving skin shader.
@@ -258,7 +258,6 @@ test('the knees clear the edge even in the deepest two-handed and heel-side hold
 })
 
 test('a hard landing has one smooth compression, a recovery and no second bounce', async () => {
-  const { posture } = await import('../src/kit.js')
   for (const gear of ['board', 'ski']) {
     const b = fresh(0, gear), r = { b, x: 0, y: 0, z: 0, yaw: 0 },
       ride = new Ride({ ground: () => 0, blocked: () => false, powder: () => 0 })
@@ -284,5 +283,97 @@ test('a hard landing has one smooth compression, a recovery and no second bounce
       const d = motion[i] - motion[i - 1]
       assert.ok(Math.abs(d) < 0.085 && (i <= peak ? d >= -0.01 : d <= 0.01), [gear, i, d].join(' '))
     }
+  }
+})
+
+// Reconstruct each actual instance, including the second ski pole, instead of
+// sampling the intended pose. A deck translated in its tilted frame instead
+// of the torso frame can have the right angle and still occupy the chest.
+function carried({ spot, tilt }, i = 0) {
+  const q = new T.Quaternion().setFromEuler(new T.Euler(tilt.getX(i), spot.getW(i), tilt.getY(i), 'YXZ'))
+  return new T.Matrix4().makeRotationFromQuaternion(q).setPosition(spot.getX(i), spot.getY(i), spot.getZ(i))
+}
+for (const tier of [0, 2]) test('stowed gear clears the moving winter suit, helmet and scarf at tier ' + tier, async t => {
+  const pilot = await dress(t, tier)
+  await pilot.winterize(() => ({}))
+  pilot.dress(true)
+  const { kit, shown } = equipment(() => 0, { over: () => 0 })
+  const [board, left, right, poles, boardMount, skiMount] = shown
+  const parts = ['Snow suit', 'Snow shell', 'Snow visor', 'Scarf'].map(n => pilot.root.getObjectByName(n))
+  const v = new T.Vector3()
+  for (let i = 0; i < 48; i++) {
+    const cycle = i / 24, pace = i ? (i < 24 ? 4 : 7.4) : 0
+    pilot.root.rotation.set(0.12, cycle * Math.PI, 0.03)
+    pilot.root.position.set(-3409, 1750, -742 - i / 15)
+    pilot.update({ time: i / 60, pace, walk: +!!pace, lean: 2 * Math.sin(i / 4), cycle,
+      footing: (forward, side) => 0.56 * forward * Math.sin(i / 3) + side * 0.28 })
+    pilot.root.updateMatrixWorld(true)
+    kit.show(pilot, 'back', 'board')
+    assert.ok(board.mesh.visible && boardMount.mesh.visible && !poles.mesh.visible)
+    const rack = carried(boardMount), inverse = rack.clone().invert()
+    const origin = v.setFromMatrixPosition(rack).applyMatrix4(pilot.joints.Torso.matrixWorld.clone().invert())
+    assert.ok(origin.z > 0.27 && origin.z < 0.32 && Math.abs(origin.x) < 0.001)
+    const deck = carried(board).premultiply(inverse)
+    assert.ok(Math.abs(deck.elements[13]) < 0.001 && deck.elements[5] > 0.999)
+    kit.show(pilot, 'back', 'ski')
+    assert.ok(!board.mesh.visible && !boardMount.mesh.visible && skiMount.mesh.visible && poles.mesh.visible)
+    assert.deepEqual(carried(skiMount).elements, rack.elements)
+    for (const [j, ski] of [left, right].entries()) {
+      const s = 2 * j - 1, m = carried(ski).premultiply(inverse), pole = carried(poles, j).premultiply(inverse)
+      assert.ok(ski.mesh.visible && m.elements[5] > 0.999 && s * m.elements[12] > 0.062)
+      assert.ok(s * pole.elements[12] > 0.11 && pole.elements[6] < -0.999)
+      assert.ok(ski.mesh.geometry.drawRange.count < ski.mesh.geometry.index.count, 'second boot still attached')
+    }
+    // Both sets share this volume. Use the real skinned vertices after
+    // articulation. Include the pack, exclude the pads that attach to it.
+    for (const part of parts) {
+      const toRack = new T.Matrix4().multiplyMatrices(inverse, part.matrixWorld)
+      for (let j = 0; j < part.geometry.attributes.position.count; j++) {
+        part.getVertexPosition(j, v).applyMatrix4(toRack)
+        if (Math.abs(v.x) < 0.162 && v.z >= -1.04 && v.z <= 0.723 && v.y > -0.003) {
+          assert.fail(part.name + ' touches the load at frame ' + i + ', ' + v.toArray())
+        }
+      }
+    }
+  }
+  pilot.update({ snow: { gear: 'ski' } })
+  kit.show(pilot, 'ride', 'ski')
+  assert.ok(!skiMount.mesh.visible && poles.mesh.visible)
+  for (const ski of [left, right]) assert.equal(ski.mesh.geometry.drawRange.count, Infinity)
+  kit.show(pilot, null, 'ski')
+  assert.ok(shown.every(f => !f.mesh.visible) && kit.shades.every(m => !m.visible))
+})
+
+test('a rail pivot or revert carries through the shoulders without alternating sides near 90 degrees', () => {
+  for (const gear of ['ski', 'board']) for (const dir of [-1, 1]) for (const ground of [true, false]) {
+    const b = fresh(0, gear), q = new T.Quaternion(), at = new T.Vector3(),
+      run = { b, sole: { x: 0, z: 0, y: 0 } }
+    b.vz = -15
+    if (ground) b.revert = {}
+    else b.rail = {}
+    const advance = (yaw, speed) => {
+      run.yaw = run.sole.yaw = dir * yaw
+      b.time += 1 / 60
+      if (ground) b.rate = speed * dir
+      else b.pivot = speed * dir
+      poise(run, q, at)
+      return posture(run)
+    }
+    let pose = advance(0, 0)
+    for (let i = 1; i <= 12; ++i) pose = advance(Math.PI * i / 24, 7.85)
+    assert.ok(dir * pose.spin > 7)
+    for (let i = 0; i < 45; ++i) {
+      pose = advance(Math.PI / 2 + (i % 2 ? 0.09 : -0.09), 0)
+      assert.equal(pose.facing, 1)
+      assert.ok(-dir * pose.rel > 0.97)
+    }
+    assert.ok(Math.abs(pose.spin) < 0.01)
+    for (let i = 1; i <= 36; ++i) {
+      const prev = pose
+      pose = advance(Math.PI / 2 + Math.PI * Math.min(12, i) / 24, i <= 12 ? 7.85 : 0)
+      assert.ok(Math.abs(pose.rel - prev.rel) < 0.28)
+      assert.ok(Math.abs(pose.facing - prev.facing) < 0.26)
+    }
+    assert.ok(pose.back && pose.facing < -0.96)
   }
 })

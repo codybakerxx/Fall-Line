@@ -587,7 +587,7 @@ export async function createPilot(tier = 0) {
       }
     }
     if (feet > 0 && !flop)
-      blend(pose, onFoot(ground, { cycle: phase, pace, walk, lean, time, ground: footing, crouch: squash ? absorb(squash) : 0 }), feet)
+      blend(pose, onFoot(ground, { cycle: phase, pace, walk, lean, time, loaded: cloth.off, ground: footing, crouch: squash ? absorb(squash) : 0 }), feet)
     if (!flop && !touch) {
       springing(pose, spring * (1 - chute), { fall, pace, side, time })
       curled(pose, curl * (1 - chute) * (1 - 0.35 * spread))
@@ -623,7 +623,7 @@ export async function createPilot(tier = 0) {
       fore.rotation.set(...pose.fore[i])
       hand.rotation.set(...pose.hand[i])
     }
-    if (cloth.off) scarf.update(time, null, root)
+    if (cloth.off) scarf.update(time, null, root, true)
     bindCloth(time, spread, left, 0, airspeed, dive)
     canopy.update(crashed ? 0 : chute, bank, time, sides, trim, airspeed, stuntRate, loop, touch, footing)
   }
