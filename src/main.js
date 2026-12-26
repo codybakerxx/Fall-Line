@@ -448,6 +448,8 @@ function sideways(by) {
 }
 function go(l) {
   save('at.' + picked.mode + '.' + l.area, nameOf(l))
+  // He stands there already, so there is nothing to hide.
+  if (mode === 'home' && run.start === l.start && !l.course) return place(l.start)
   l.course ? race(courses.indexOf(l.course), picked.mode === 'clock') : begin(l.start)
 }
 function select(way) {

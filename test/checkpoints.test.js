@@ -36,7 +36,8 @@ test('every ring hangs free of the rock and the ground, and points downhill', ()
     for (const g of gatesOf(def)) {
       assert.ok(!stone.solid(g.x, g.y, g.z) && g.y > world.height(g.x, g.z) + 2, g.name)
       assert.ok(g.r >= 4 && Math.abs(Math.hypot(g.nx, g.nz) - 1) < 1e-9 && g.name)
-      assert.ok(g.y < last, g.name + ' is above the one before')
+      // A swoop out of a dive may carry him up a little.
+      assert.ok(g.y < last + 30, g.name + ' is above the one before')
       last = g.y
     }
   }

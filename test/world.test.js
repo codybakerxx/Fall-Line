@@ -132,9 +132,11 @@ for (const [quality, tag] of ['low', 'medium', 'high', 'ultra'].entries())
   })
 
 test('every start stands on solid, open ground', async () => {
-  const { blocked } = await scenery(3)
+  const { blocked, built } = await scenery(3)
   starts.forEach((s, i) => {
     const r = new Run(world, blocked)
+    // The basket of the balloon is a floor like that of a house.
+    if (s.deck) r.deck = built.level
     r.reset(i)
     assert.ok(!blocked(r.x, r.y, r.z), s.name)
     assert.equal(r.exploring, !!s.foot)

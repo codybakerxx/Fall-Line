@@ -79,7 +79,7 @@ export const courses = [
     note: 'From the top of the Rockies to the meadow: six holes in the rock, then over the railway',
     start: starts.findIndex((s) => s.name === 'Monarch Peak'),
     goal: 3,
-    gates: [[-36, 2800, 194, 2.75, 22, 'Sapphire Lake'], 125, 126, [-14, 4330, 130, 3.05, 20, 'Spruce Lake'], 127, 128, 129, 130, [-90, 6832, 144, 2.7, 18, 'Over the railway']],
+    gates: [[-36, 2800, 194, 2.75, 22, 'Sapphire Lake'], 125, 126, [-14, 4330, 130, 3.05, 20, 'Spruce Lake'], 127, 128, 129, 130, [-102, 6832, 132, 2.7, 18, 'Over the railway']],
   },
   {
     name: 'Knife Edge',

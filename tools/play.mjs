@@ -491,7 +491,7 @@ const scenes = {
     await g.takeoff()
     await g.run(200, (s) => s.impact !== null)
     await g.run(40)
-    await button('Watch replay')
+    await button('Replay')
     await g.click('#finishReplay')
     await change('Ridge hut', 'a replay')
     // Down on the target, points on the screen.
@@ -1037,6 +1037,7 @@ function player(page, scene, shots) {
       ),
     async launchpad() {
       if ((await g.state()).screen === 'home') await g.click('#enter')
+      await page.waitForFunction(() => fallLineTest.state().screen !== 'between')
       assert.equal((await g.state()).screen, 'play')
     },
     async takeoff() {
