@@ -1,0 +1,109 @@
+# Handoff
+
+Where the game stands, for whoever carries on: Claude, Codex or Cody. The rules for working together are in [AGENTS.md](../AGENTS.md). **Update this page at the end of every change**, so that it always describes `main`.
+
+*Last updated 26 December 2026, after pull request 23.*
+
+## Right now
+
+- `main` is live at https://fall-line.bomberbot.workers.dev and holds everything up to pull request 23.
+- No unfinished work is waiting in another branch. The old `claude/...` and `codex/...` branches are all merged.
+- Last checks: 202 tests pass, `npm run check:cloudflare` passes, memory on Low is 340 MB while opening and 315 MB open (limits 380 and 330).
+- **Not yet confirmed by Cody:** he reported on 26 December that the picture froze on skis. The cause was found and fixed before the merge (see below), but he has not said yet that it works on his iPhone.
+
+## What the game is now
+
+One mountain, 10 by 15 km, that opens in a browser. Cody plays it on an iPhone in Safari, where it runs on **Low**, upright and on its side. Judge every change there first.
+
+| Side | What is there |
+| --- | --- |
+| Fjord side (north) | Cliffs, forest, a village with houses to walk into, a gondola |
+| Red Rim (east) | Canyons, arches and cactus country |
+| North Icefall (west) | Glacier, ice tunnels, the ski resort with two chairlifts, a terrain park and a lodge |
+| Fourteeners (south) | High Rockies: rivers, aspens, flower meadows, trails, a steam train, balloons |
+
+54 places to start, eight checkpoint runs, and six ways to play: Free play, Checkpoints, Time trial, Ski or board, Target landing, On foot.
+
+## Latest changes
+
+### Pull request 23, Snow days
+
+- **Snow gear.** He changes out of the wingsuit into a cobalt jacket, black pants, helmet and goggles. `src/pilot.js` (`winterize`, `dress`), `src/outfit.js` (`snowsuit`), modelled in `tools/pilot/snow.h`.
+- **Skis as well as the board**, with poles. `src/board.js` is the physics, `src/stance.js` the body, `src/kit.js` the gear, tracks and spray.
+- **Riding.** A tap on Jump is a hop, held for a second it is about 2.7 m. Stick down turns board or skis across and stops him. A tap on the picture pushes off. Eight grabs by the direction of the stick, different ones for skis and board.
+- **Time of day.** Morning, day, golden hour, dusk, night, and a day that passes into night. `src/daylight.js`.
+- **Snow conditions, no falls, camera.** Under the sun button on the title screen, **Pause → Sky, snow**, and Settings.
+- **Maps.** A small one in the corner and a big one in 3D with search, lengths and slopes. `src/map.js`, `src/runs.js`, `src/chart.css`.
+- **The wide valley** past the trailhead has fields, a river, hedges and ranches. `src/valley.js`.
+- Aspens have light and shade up close, and far flowers stand up in patches. `src/forest.js`, `src/ground.js`.
+
+**The freeze.** On skis or the board the picture stood still while he moved on underneath. In `loop()` in `src/main.js` a local variable called `air` hid the import of the same name, so every frame failed before it was drawn. The scenes of `npm run play` step the clock by hand and never ran that code. The `live` scene now rides on skis and on the board with the real clock.
+
+### Pull request 22, Fuller Fourteeners
+
+Full rivers with steps and white water, new rock, more trees and flowers, balloons, rafts, a steam train and a mill. Tilt buttons in the air. New title screen, places and pause menu.
+
+## What is left
+
+Ideas and known weak spots, in no fixed order. Ask Cody what he wants first.
+
+- **On his phone:** how the held jump, turns and braking feel, the sounds, and the frame rate at night, in the 3D map and with Day into night. None of that can be judged without a device.
+- Rock faces above the ski runs repeat when seen from close by.
+- There are no goals or challenges on the snow, such as a score to reach. The game he sent as a reference has them.
+- At night he is a dark figure, even near lamps.
+- Replays cover flights only, not riding.
+- In thick forest, branches can hide him for a moment after a fall.
+- Later, in Cody's words: sections of the mountain that are unlocked over time, and more kinds of terrain on the same mountain.
+
+## Traps
+
+Each of these has cost somebody an hour.
+
+- **The normal loop and the test clock are two paths.** After changing `loop()`, `curtain()` or anything that reads `held`, run `npm run play -- live` as well. Sound, gamepad, replay and the map are only driven by the normal loop.
+- **`air` in `src/main.js` is the light and the weather**, imported from `src/air.js`. Do not call anything else that.
+- **Shaders are template strings.** A backtick in a shader comment ends the string and the game does not open.
+- **A new uniform in `src/air.js`** has to be declared in `airOnMaterials()` too, and has to survive the text replacements in `shade()` in `src/cascades.js`.
+- **After changing `src/board.js`, or land or park in the resort**, run `node tools/riders.mjs`. The other skiers follow lines recorded with the same physics.
+- **On Low the ground is drawn from corners 3.3 m apart**, a hand higher or lower than `world.height`. Anything that lies on the snow uses `ground.drawn(x, z)`.
+- **Backwards.** `b.edge` is his left and right as he travels, `b.lean` is that of the board. They differ in sign when he rides switch.
+- **Write file names out in full** in `src/outfit.js` and `src/assets.js`. `tools/check-cloudflare.mjs` reads them from there to see that nothing is missing.
+- **New starts go at the end of the list** in `src/world.js`. Links and saved distances count on the order.
+- **Memory.** An iPhone closes the page without a word when it takes too much. Run `npm run memory` after adding files or buildings: 315 of 330 MB are used.
+
+## Check a change
+
+```sh
+npm ci
+npm run check:cloudflare                              # tests, build, dry run
+npm run play -- snowboard resort live --size phone    # pictures land in shots/
+npm run memory
+```
+
+[The playtest notes](playtest.md) list every scene. In a script for `npm run play -- --script`, `window.fallLineTest` can also set `gear('ski')`, `snow('hard')` and `hour('night')`.
+
+## How Cody likes to work
+
+- Short, plain messages without code. Say what changed, what is weak and what he should try.
+- He sends screenshots and recordings of what he means. Look at them closely and compare the result with them.
+- He notices small things: a tree that looks fake, water that flickers, something that loads late. Compare frames back to back.
+- Make the creative decisions and carry on. Give him a preview link, and merge only when he says so.
+
+## Everything so far
+
+| Pull request | What it brought |
+| --- | --- |
+| 1, 2 | Previews on Cloudflare, and the rules for handing over |
+| 3, 4 | The test mode that plays the real game, hint and Deploy icon |
+| 5 | The world as one big mountain |
+| 6, 7 | New pilot, wingsuit and parachute, walking, stand-up landings, a scored target |
+| 8 | Jump, flip and roll, chained stunts, crash camera, checkpoint runs |
+| 9 | Real rock on the cliffs, lighter forest |
+| 10, 11 | A gondola to ride, houses to walk into |
+| 12 | Map, drop points, more starts |
+| 13, 14 | Red Rim, then steeper with four canyons |
+| 15 | North Icefall: glacier, ice tunnels, ski trails |
+| 16, 17 | Two more rings on Ridge line, the ski resort with snowboard, park, lifts and lodge |
+| 18, 19 | Far less memory on phones, trees and ledges that show much earlier |
+| 20 | New menus and game modes, time trial, landing cheer, camera and control fixes |
+| 21, 22 | The Fourteeners, then fuller rivers, rock and woods, tilt, easier menus |
+| 23 | Ski or board, time of day, 3D map |
