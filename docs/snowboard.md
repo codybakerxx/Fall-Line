@@ -21,7 +21,7 @@ The stick is his body, the jump button is his knees, and what comes of it is spe
 | Preload and jump | Hold Space and release | Hold A and release | Pull Jump down and flick up, or hold and release |
 | Grab Indy on the board or Safety on skis | Hold Shift | Hold LB | Hold Grab |
 | Choose a grab while still steering a spin | Shift and arrow keys | LB and right stick | Hold Grab for the center grip or swipe it in eight directions |
-| Open the wings with 14 m of air below | X | RT | Wings |
+| Open the wings with 14 m of air below | X | RT | Tap Wings above Grab, or left of Jump on short screens |
 
 | Grab direction | Snowboard | Skis |
 | --- | --- | --- |

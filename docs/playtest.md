@@ -48,6 +48,8 @@ npm run play -- --script tools/carves.mjs --size landscape
 npm run play -- --script tools/edges.mjs --size phone
 npm run play -- --script tools/edges.mjs --size desktop
 npm run play -- --script tools/flick.mjs --size phone
+npm run play -- --script tools/grab-wings.mjs --size phone --site 31
+npm run play -- --script tools/grab-wings.mjs --size landscape --site 31
 npm run play -- --script tools/quickspin.mjs --size phone --site 32
 npm run play -- --script tools/parkplay.mjs --size phone --site 31
 npm run play -- --script tools/venue.mjs --size phone --site 31
@@ -60,6 +62,8 @@ npm run play -- --script tools/carry.mjs --size desktop --site 32
 `quickspin` sends a tap on Jump and a short press about two thirds of the way out on the stick. It tests both events between frames, then delays steering by 130 and 200 ms. It repeats on keyboard and on both sets of gear. Check the three consecutive frames for movement against the background and the early direction label.
 
 `flick` taps to skate, drags Jump down, then flicks up without lifting. It sends two touches for a right spin through Indy, Melon and Nose grab before a switch landing. Inspect which boot lifts and check knee clearance as each grip changes.
+
+`grab-wings` remembers where Grab was just after takeoff on Big Air. When Wings appears, it presses that same spot, swipes across Wings, releases and grabs again. Check the snowboard landing and the held ski grab through the height threshold. Only the final direct tap on Wings should start flight.
 
 `venue` checks the Big Air and Superpipe menu starts, rides both walls, then switches in Pause to land a loaded, grabbed 180 off the stadium kicker. Check the rim stays visible and the landing comes into view near the apex. On the first center rail coast off the end. Wait for contact, steer one lane over and straighten before the next ramp. Repeat at full tuck. Watch for any burst of speed on exit.
 

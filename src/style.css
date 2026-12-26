@@ -1318,6 +1318,28 @@ button:focus-visible {
   transform: translate(var(--hand-x, 0px), var(--hand-y, 29px));
 }
 
+/* Dive normally shares the Stunt slot. On a high jump Grab is still active
+   when Wings appears, so give Wings a separate target above both thumbs. */
+.boarding #dive {
+  right: calc(var(--side) + 4px);
+  bottom: calc(var(--bottom) + 211px);
+  width: 96px;
+  height: 48px;
+  border-radius: 24px;
+  flex-direction: row;
+  gap: 6px;
+}
+.boarding #dive svg {
+  width: 24px;
+}
+@media (max-height: 520px) and (min-width: 480px) {
+  /* Keep clear of the minimap on short screens. */
+  .boarding #dive {
+    right: calc(var(--side) + 119px);
+    bottom: calc(var(--bottom) + 16px);
+  }
+}
+
 /* On snow the two thumb targets stay fixed, even during a long drag. */
 .boarding #jump {
   touch-action: none;
