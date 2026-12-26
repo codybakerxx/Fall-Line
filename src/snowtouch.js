@@ -142,6 +142,11 @@ export function bufferTurn(b, x, y, releasing = false) {
 }
 
 export function readTurn(b, x, y) {
-  if (!x && (!y || b.departY * y > 0) && b.time < b.tapTime && (b.air || b.rail)) return b.tapX
+  if (x || !(b.time < b.tapTime)) return x
+  // A ramp may delay a jump by more than the normal tap buffer. Feed
+  // the queued direction into the wind-up once, even if the tap and
+  // jump release arrived in the same frame.
+  if (b.launch && b.launch.direction !== Math.sign(b.tapX)) return b.tapX
+  if ((!y || b.departY * y > 0) && (b.air || b.rail)) return b.tapX
   return x
 }

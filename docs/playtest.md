@@ -49,6 +49,7 @@ npm run play -- --script tools/edges.mjs --size phone
 npm run play -- --script tools/edges.mjs --size desktop
 npm run play -- --script tools/flick.mjs --size phone
 npm run play -- --script tools/parkplay.mjs --size phone --site 31
+npm run play -- --script tools/venue.mjs --size phone --site 31
 npm run play -- --script tools/trickline.mjs --size phone --site 31
 npm run play -- --script tools/glades.mjs --size phone --site 54
 npm run play -- --script tools/slopes.mjs --size phone --site 32
@@ -57,7 +58,9 @@ npm run play -- --script tools/carry.mjs --size desktop --site 32
 
 `flick` taps to skate, drags Jump down, then flicks up without lifting. It sends two touches for a right spin through Indy, Melon and Nose grab before a switch landing. Inspect which boot lifts and check knee clearance as each grip changes.
 
-`parkplay` switches lines on the park start card, coasts into all eleven features from Terrain park, checks a nose and tail slide, then uses Pause to start at the jumps on skis. Inspect the two landings after a 360 Safety. On a phone, repeat with each lane button on the home screen and with the device sideways. Try a diagonal Jump flick, then a light trim against the spin.
+`venue` checks the Big Air and Superpipe menu starts, rides both walls, then switches in Pause to land a loaded, grabbed 180 off the stadium kicker. Check the rim stays visible and the landing comes into view near the apex. On the first center rail coast off the end. Wait for contact, steer one lane over and straighten before the next ramp. Repeat at full tuck. Watch for any burst of speed on exit.
+
+`parkplay` switches lines on the park start card, coasts into all six center features from Terrain park, checks a nose and tail slide, then uses Pause to start at the jumps on skis. Inspect the two landings after a 360 Safety. On a phone, repeat with each lane button on the home screen and with the device sideways. Try a diagonal Jump flick, then a light trim against the spin.
 
 `trickline` uses the keys to spin onto the first long box, rotate along it and pop off into a Melon. Check that the three parts score together. On the phone setting it then circles the touch stick to ride switch and presses Z to turn back. Try both directions by hand. The board should skid round on the snow while the camera keeps looking downhill. Sweep from speed to brake in a half circle and hold it there. He should stop without a revert.
 

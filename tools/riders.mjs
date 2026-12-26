@@ -45,9 +45,9 @@ places.powder.forEach((p, k) => {
 const line = (u, a = 132, b = 735) => [a, 170, 250, 360, 480, 600, b].filter((s) => s >= a && s <= b).map((s) => park.park(s, u)),
   lips = park.pieces.filter((p) => p.jump && !p.big).map((p) => park.z - 132 - p.z)
 const shows = [
-  { most: 12.5, turns: (k) => [0, 1, -1, 2, 1][k], grab: (k) => k > 0 },
-  { most: 13.5, turns: (k) => [1, 2, -2, 2, 0][k], grab: () => true, flip: (k) => (k === 4 ? 1 : 0) },
-  { most: 13, turns: (k) => [0, 0, 2, 0, -1][k], flip: (k) => (k === 3 ? 1 : 0), grab: (k) => k !== 3 },
+  { most: 18, turns: (k) => [0, 1, -1, 2, 1][k], grab: (k) => k > 0 },
+  { most: 18.5, turns: (k) => [1, 2, -2, 2, 0][k], grab: () => true, flip: (k) => (k === 4 ? 1 : 0) },
+  { most: 19.5, turns: (k) => [0, 0, 2, 0, -1][k], flip: (k) => (k === 3 ? 1 : 0), grab: (k) => k !== 3 },
 ]
 shows.forEach((how, k) => add('Jumps ' + (k + 1), line(park.JUMPS), { ...how, lips }, k === 1 ? 'ski' : 'board', 2))
 for (const [k, u] of [0, -6].entries()) add('Rails ' + (k + 1), line(u), { most: 9.5 }, 'board', 2)

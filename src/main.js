@@ -2071,11 +2071,16 @@ const stuntName = (f, own) => {
 const boardStatus = () => {
   const { b } = run
   if (b.revert) return 'Revert 180°'
-  if (b.rail) return b.grind || b.rail.name
+  if (b.rail) {
+    if (b.holdTurn > 0.43 && b.railSpin < 360) return 'Rail spin'
+    if (b.grind === '50-50' && Math.abs(Math.sin(b.turn)) > 0.36) return 'Rail pivot'
+    return b.grind || b.rail.name
+  }
   if (!b.air) return b.tuck > 0.6 ? 'Tuck' : b.brake > 0.5 && run.speed > 1 ? 'Braking' : b.stroke ? 'Pushing' : b.switch ? 'Switch' : b.deep > 0.6 ? 'Powder' : run.gear === 'ski' ? 'Skiing' : 'Snowboarding'
-  const half = Math.round(Math.abs(b.spin) / Math.PI) * 180,
+  const half = Math.floor((Math.abs(b.spin) + 0.16) / Math.PI) * 180,
+    turn = half ? half + '°' : b.intent < 0 ? 'Spin left' : b.intent > 0 ? 'Spin right' : '',
     flips = Math.round(Math.abs(b.flip) / (Math.PI * 2) + 0.2)
-  return [flips ? (b.flip > 0 ? 'Backflip' : 'Front flip') : '', half ? half + '°' : '', b.held > 0.04 ? b.grab : ''].filter(Boolean).join(' ') || 'Air'
+  return [flips ? (b.flip > 0 ? 'Backflip' : 'Front flip') : '', turn, b.held > 0.04 ? b.grab : ''].filter(Boolean).join(' ') || 'Air'
 }
 // The ride since he put his board on.
 const tour = { name: '', next: '', asked: -9, top: 0, down: 0, last: 0, points: 0 }
@@ -2217,9 +2222,11 @@ function hud(clearance) {
     ? wings
       ? (touch ? 'Tap Wings' : 'X') + ' to fly'
       : run.b.rail
-        ? run.b.holdTurn > 0.43 ? 'Jump to spin off' : 'Tap to slide · hold to spin · Jump to pop off'
-      : run.b.air > 0.35 && !run.b.held && tour.points < 400
-        ? padState.connected ? 'LB + right stick to grab · left to spin' : touch ? 'Swipe Grab · steer to spin' : 'Shift + arrows to grab · A D to spin'
+        ? run.b.holdTurn > 0.43
+          ? (padState.connected ? 'Press A' : touch ? 'Tap Jump' : 'Tap Space') + ' to pop off'
+          : padState.connected ? 'Left stick to slide · hold to spin' : touch ? 'Steer to slide · hold to spin' : 'Tap A/D to slide · hold to spin'
+      : (run.b.launch || (run.b.air && run.b.popped) || run.b.air > 0.08) && tour.points < 400
+        ? padState.connected ? 'Left stick to spin · LB to grab' : touch ? 'Steer to spin · swipe Grab for tricks' : 'A/D to spin · Shift + arrows to grab'
       : run.speed < 1.6 && elapsed - controlTime > 1.5
         ? touch ? 'Tap the picture to push off' : 'W or F to push off'
       : !run.b.air && !run.b.revert && run.speed > 4 && elapsed - controlTime >= 3.6 && elapsed - controlTime < 6

@@ -77,13 +77,20 @@ Both glades start in deep snow. Follow the dashed purple line on the map or pick
 
 ### Terrain park
 
-Select **Rails** or **Jumps** at the [park start](https://fall-line.bomberbot.workers.dev/?site=31). If you came through Places, open Pause to switch lines. Restart keeps the selected lane.
+Choose a start on the [park card](https://fall-line.bomberbot.workers.dev/?site=31). Switch lines in Pause. Restart keeps the line you selected.
 
-- **Rails** lines you up with eleven features. The first box gives you about 33 m to play with and the Battleship at the end nearly 45 m. Seven shorter features lie to the left. The approach helps you line up when you are close and pointing along a rail. A deliberate turn takes you out of the assist.
-- Ride straight for a 50-50. Tap left or right for a slide. Centre, then tap again to pivot through to switch. Hold sideways to keep spinning. Push forward or back to press the nose or tail.
-- Try a whole trick on the first box. Pop just before it, steer sideways in the air and centre as you come down onto it. Hold sideways along the box, load Jump and release before the end. Steer again as you pop off and swipe Grab with the other thumb. Ride away to see the spin on, rail spin and spin out scored together.
-- **Jumps** puts you on the right lane for S, M, L, XL and a final M tabletop. Try letting the ramps lift you on your first lap. Then add a pop, a spin and a grab. Get the bases facing the way you travel when you meet the landing.
-- The halfpipe is 176 m long. Look for smaller side hits and fallen trunks along the other runs.
+| Drop-in | What to try |
+| --- | --- |
+| [Rails](https://fall-line.bomberbot.workers.dev/?site=31) | Three lanes with six features each. The center box runs for 46 m and the final Battleship for 58 m. After the first box, aim six metres left for the rainbow or right for the kink. |
+| [Jumps](https://fall-line.bomberbot.workers.dev/?site=31&line=jumps) | Ride the S, M, L and two XL kickers straight through on your first lap. Then load Jump on the way up each face. Let go just before the blue edge and tap sideways. |
+| [Big Air](https://fall-line.bomberbot.workers.dev/?site=31&line=bigair) | Stay centered through the fast approach. The single 10.9 m kicker gives room for several rotations. Let go of the stick to line up the board or skis with the landing. |
+| [Superpipe](https://fall-line.bomberbot.workers.dev/?site=31&line=pipe) | Ride past the first blue lines, then hold left or right up a wall. Center the stick as you leave the rim. Steer back across on landing. Pump by loading Jump into the transition and releasing near the top. The walls are 6.7 m high and 20 m apart. |
+
+On a rail, ride straight for a 50-50. Tap sideways to set a slide, center, then tap again to pivot through to switch. Hold sideways to keep spinning. Push forward or back for a nose or tail press. The approach helps line up a near miss. A deliberate turn or sustained braking lets you ride past instead.
+
+Try linking three moves on the first box. Pop just before it, steer sideways in the air and center as you come down onto it. Hold sideways along the box, load Jump and release before the end. Steer as you pop off and swipe Grab with the other thumb. Ride away to see the entry, rail spin and exit scored together.
+
+The park uses original geometry and graphics. Visual references included [the Aspen Big Air venue](https://moparinsiders.com/jeep-takes-the-lead-at-x-games-aspen-2026/), [Dew Tour's modified pipe](https://www.snowboarder.com/news/scotty-james-and-jiayu-liu-take-dew-tour-gold-in-modified-pipe-presented-by-toyota), [Olympic halfpipe imagery](https://interativos.ge.globo.com/olimpiadas-de-inverno/especial/snowboard-halfpipe) and [X Games Superpipe dimensions](https://www.xgames.com/competitions/mens-ski-superpipe/). The layout and transitions are tuned to Fall Line's terrain.
 
 North Fall Lodge has two doors. Inside are the fire, the bar, board hire, long tables under the big window, and stairs to the gallery with a pool table and books.
 
@@ -102,6 +109,7 @@ On **Low** the ground is drawn from corners 3.3 m apart. `ground.drawn(x, z)` sa
 | `src/groom.js` | Builds the packed snow boundary for both the physics and the material |
 | `src/board.js` | The physics: edges, slip, drag, loose snow, take-off, spin, landing, rails. Draws nothing |
 | `src/park.js` | The shape of every table, pipe, box and rail. `over(x, z)` is the snow piled on the ground there, `rail()` finds a bar |
+| `src/superpipe.js` | Wall profile, steering along the transition, pump timing and re-entry |
 | `src/parkview.js`, `src/piste.js` | How the park looks, and signs, snow guns and groomers beside the runs |
 | `src/stance.js`, `src/kit.js` | How he stands on a board or on skis, the grabs, the gear itself, the track and the spray |
 | `src/snowview.js` | Follow camera and independent control of the grabbing hand |

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { gunzipSync } from 'node:zlib'
 import { Ride, fresh, snowOf } from '../src/board.js'
-import { planPark } from '../src/park.js'
+import { planPark, lines } from '../src/park.js'
 import { follow, unpack } from '../src/riders.js'
 import { planChair } from '../src/slopes.js'
 import { Run } from '../src/run.js'
@@ -555,5 +555,83 @@ test('a settled slide with a neutral pause is credited before a full rail rotati
   for (const gear of ['board', 'ski']) {
     const lap = parkLap(gear, 0, b => b.rail && (b.s < 2 || b.s >= 12) ? { turn: 1 } : {}, 225)
     assert.match(lap.parts[0].name, /^(Boardslide|Right slide) to Rail spin/)
+  }
+})
+
+test('the 18 park features give a real grind, gradual exits and time to line up', () => {
+  assert.equal(park.rails.filter(r => r.course).length, 18)
+  for (const gear of ['ski', 'board']) for (const lane of [-6, 0, 6]) for (const forward of [0, 1]) {
+    let start, end, exited, count = 0
+    const lap = parkLap(gear, lane, (b, r) => {
+      if (r.told === 'rail') {
+        start = b.time
+        if (end) assert.ok(start - end > 2.8, 'too close together ' + (start - end))
+      } else if (r.told === 'off') {
+        end = b.time
+        count++
+        exited = r.speed
+        assert.ok(end - start > 2.4, 'short grind ' + (end - start))
+        assert.ok(exited < 15.5, 'fast exit ' + exited)
+      } else if (end && b.time - end < 1) {
+        assert.ok(r.speed < 16.5 && r.speed - exited < 3.25, 'speed surge after grind ' + r.speed)
+      }
+      return { forward }
+    })
+    assert.equal(lap.bars.length, 6)
+    assert.equal(count, 6)
+  }
+})
+
+test('there is time to touch down, steer out of the middle and line up an adjacent rail', () => {
+  for (const gear of ['board', 'ski']) for (const side of [-1, 1]) for (const forward of [0, 1]) {
+    const lap = parkLap(gear, 0, (b, r) => {
+      const q = park.z - r.z
+      // Aim just over a second ahead. Let go nine metres before the second bar.
+      const error = park.x + side * 6 - r.x - b.vx * 1.15
+      const turn = q > 206 && q < 244 && !b.air && !b.rail ? Math.max(-1, Math.min(1, error * 0.225)) : 0
+      return { forward, turn }
+    }, 262)
+    assert.deepEqual(lap.bars, ['Box', side > 0 ? 'Kink rail' : 'Rainbow rail'])
+  }
+})
+
+test('a slightly early pop on the transition leaves the snow exactly once on each jump', () => {
+  for (const gear of ['board', 'ski']) for (const release of [2, 5, 8]) {
+    const lap = parkLap(gear, park.JUMPS, (b, r) => ({
+      forward: b.air ? 0 : 0.6,
+      load: tables.some(j => r.z - j.z < 18 && r.z - j.z > release),
+    }), 727)
+    assert.equal(lap.airs.length, 5)
+    assert.ok(lap.airs.every(t => t > 1.6), lap.airs.join())
+  }
+})
+
+test('Big Air from the start button clears the deck and lands one air on the prepared downslope', () => {
+  const lane = lines.find(l => l.key === 'bigair'), j = park.bigAir
+  for (const gear of ['board', 'ski']) for (const forward of [0, 1]) for (const release of [null, 7, 2, 0]) {
+    const r = new Run(world, blocked)
+    r.ride = new Ride({ ground: park.top, powder: loose, park, blocked })
+    if (gear === 'ski') r.ride.glide = r.ride.grip = 0.8
+    r.gear = gear
+    r.reset(starts.find(s => s.name === 'Terrain park'), false, lane.right, lane.ahead)
+    let height, apex = 0, air = 0, startsSeen = 0
+    for (let i = 0; i < 22 / dt && r.z > j.z - 115; i++) {
+      const left = r.z - j.z
+      r.step(dt, { forward: r.b.air ? 0 : forward, load: release !== null && left > release && left < 22 })
+      assert.equal(r.mode, 'board', r.reason)
+      if (r.told === 'air') {
+        startsSeen++
+        assert.ok(Math.abs(left) < 1.8, 'early takeoff ' + left)
+        height = r.y
+      }
+      if (r.b.air) apex = Math.max(apex, r.y - height)
+      if (r.told === 'land') {
+        air = r.b.done.air
+        assert.ok(park.landing(r.x, r.z) > 0.95, 'missed landing apron')
+      }
+    }
+    assert.equal(startsSeen, 1)
+    assert.ok(air > (release === null ? 3.3 : 3.8), 'airtime ' + air)
+    assert.ok(apex > (release === null ? 6 : 9), 'rise ' + apex)
   }
 })

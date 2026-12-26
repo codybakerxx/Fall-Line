@@ -1,5 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { PerspectiveCamera, Quaternion, Vector3 } from 'three'
+import { poise } from '../src/kit.js'
+import { SnowFollow } from '../src/snowview.js'
 import { Ride, fresh, snowOf } from '../src/board.js'
 import { planPark } from '../src/park.js'
 import { touchWall } from '../src/walls.js'
@@ -18,8 +21,8 @@ test('both pipe walls make a smooth transition from the floor to the decks', () 
     assert.equal(p.h(100, lip + side), 6.7)
     assert.equal(p.h(100, side * p.half), 0)
     assert.ok(p.slope(lip) * side > 3.5)
-    for (let u = -9.99; u <= 9.99; u += 0.03) {
-      const rise = (p.h(100, u + 0.001) - p.h(100, u - 0.001)) / 0.002
+    for (let x = 0; x < p.rim; x += 0.03) {
+      const u = x * side, rise = (p.h(100, u + 0.001) - p.h(100, u - 0.001)) / 0.002
       assert.ok(Math.abs(rise - p.slope(u)) < 0.003, `slope at ${u}`)
     }
   }
@@ -27,7 +30,7 @@ test('both pipe walls make a smooth transition from the floor to the decks', () 
 
 // Ride the real drop-in, steer across, let the radius take the rider up,
 // then grab. Only reverse the stick after putting the bases back down.
-function session(gear, side, pump = false) {
+function session(gear, side, pump, observe) {
   const b = fresh(p.yaw, gear), x = p.x, z = p.z + 36,
     r = { x, y: park.top(x, z), z, yaw: p.yaw, b }
   ride.normal(b, x, z)
@@ -39,9 +42,10 @@ function session(gear, side, pump = false) {
     if (q >= p.to + 8) return airs
     const steer = q > 22 && q < 193 && !b.air ? side : 0
     const result = ride.step(r, 1 / 120, {
-      x: steer, jump: pump && steer * u > 0 && Math.abs(u) < 7,
+      x: steer, jump: pump === 'late' ? q > 22 && side * u > 0 && b.air < 0.06 : pump && steer * u > 0 && Math.abs(u) < 7,
       grab: b.air > 0.1 && b.air < 0.8, reach: [0, 1],
     })
+    if (observe && i % 2 === 0) observe(r)
     if (b.inPipe) assert.ok(Math.abs(b.way - p.yaw) < 0.34, `camera on the wall at ${q}`)
     if (q < p.to - 20) assert.ok(Math.abs(u) < p.rim, `over the deck at ${q}`)
     if (result === 'air') {
@@ -71,9 +75,48 @@ for (const gear of ['board', 'ski']) {
         assert.ok(a.peak > 2 && a.peak < 8)
         assert.ok(a.turn < 0.5)
       }
-      const pumped = session(gear, side, true)
+      const pumped = session(gear, side, 'wall')
       assert.ok(pumped[0].peak > airs[0].peak + 1)
       assert.ok(pumped[0].turn > 2.5)
     }
   })
 }
+
+test('releasing Jump just after the lip preserves the spin and room to land before the run-out', () => {
+  for (const gear of ['board', 'ski']) {
+    const airs = session(gear, 1, 'late')
+    assert.ok(airs.length >= 4)
+    for (const a of airs) assert.ok(a.turn > 2.5)
+  }
+})
+
+test('the bases follow the wall and the chase view clears the fence on both sides', () => {
+  const view = new SnowFollow(), camera = new PerspectiveCamera(72, 390 / 844),
+    pivot = new Vector3(), last = new Quaternion(), pose = new Quaternion(), deck = new Vector3(),
+    floor = (x, z) => Math.max(world.height(x, z), park.top(x, z))
+  let frames = 0
+  session('board', 1, null, r => {
+    const { b } = r
+    if (b.inPipe && !b.air && Math.abs(b.nx) > 0.9) {
+      poise({ b, sole: r }, pose, deck)
+      deck.set(0, 0, -1).applyQuaternion(pose)
+      assert.ok(deck.angleTo(new Vector3(b.vx, b.vy, b.vz)) < 0.04)
+    }
+    view.update(b, r.y + 0.96, 1 / 60)
+    pivot.set(r.x, view.y - 0.085 * view.dip, r.z)
+    const room = view.chase(camera, pivot, b.way - view.lead * 0.145, -0.195 + 0.84 * view.pitch,
+      5.4 + 0.46 * view.speed + 0.35 * view.float, floor, ride.blocked, 1 / 60)
+    assert.ok(room > 5, 'camera boom compressed')
+    if (b.time > 0.02) assert.ok(last.angleTo(camera.quaternion) < 0.032, 'sudden pan')
+    last.copy(camera.quaternion)
+    if (b.air > 0.8 && b.left > 0.8) {
+      frames++
+      const side = Math.sign(b.pipeSide)
+      assert.ok((camera.position.x - r.x) * side > 0.7, 'sightline crosses the fence')
+      camera.updateMatrixWorld()
+      const base = deck.set(r.x, r.y, r.z).project(camera)
+      assert.ok(Math.abs(base.x) < 0.4 && Math.abs(base.y) < 0.6, 'rider is out of frame')
+    }
+  })
+  assert.ok(frames > 90)
+})

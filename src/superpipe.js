@@ -20,12 +20,13 @@ export function pipe({ long, tall }) {
     const d = Math.abs(u) - flat
     return d <= 0 ? 0 : Math.sign(u) * (d < bend ? d / Math.sqrt(radius * radius - d * d) : tangent)
   }
+  const taper = q => smooth(0, 14, q) * smooth(0, 21, long - q)
   return {
     // 75 columns place the last upright sample at ±9.996 m. A coarser
     // fraction of the wall under the lip must not cut across the deck.
-    slope, from: 0, to: long, half, fine: 2 * half / 75, rim, tall,
+    slope, taper, from: 0, to: long, half, fine: 2 * half / 75, rim, tall,
     h(q, u) {
-      return wall(u) * smooth(0, 14, q) * smooth(0, 21, long - q)
+      return wall(u) * taper(q)
     },
   }
 }
@@ -36,7 +37,7 @@ export function pipe({ long, tall }) {
 export function ridePipe(ride, r, p, dt, jump, was) {
   const b = r.b, u = (r.x - p.x) * p.c + (r.z - p.z) * p.s,
     q = (r.x - p.x) * p.s - (r.z - p.z) * p.c
-  if (q < 14 || q > p.to - 21 || Math.abs(u) > p.rim || b.revert || b.launch) return
+  if (q < 14 || q > p.to - 13 || Math.abs(u) > p.rim || b.revert || b.launch) return
   const downhill = b.vx * p.s - b.vz * p.c, cross = b.vx * p.c + b.vz * p.s
   if (downhill < 2) return
   const side = Math.sign(u), bank = Math.abs(u)
@@ -44,14 +45,14 @@ export function ridePipe(ride, r, p, dt, jump, was) {
   if (release && (bank < 4 || cross * side < 0)) return
   const grade = -(b.nx * p.s - b.nz * p.c) / b.ny,
     c = 1 / Math.hypot(1, grade), s = c * grade,
-    k = p.slope(u) * c,
+    wall = c * p.taper(q), k = p.slope(u) * wall,
     a = 1 / Math.hypot(1, k)
   let along = downhill * c + b.vy * s + 9.81 * -s * dt,
     round = (cross + k * (b.vy * c - downhill * s)) * a - 9.81 * c * k * a * dt
   if (release) {
     // Extend into the curve, saving the shoulder wind for the lip.
     round += side * (0.9 + 1.85 * was)
-    b.pump = { wind: b.wind * was, at: b.time }
+    b.pump = { wind: b.wind * was, load: was, at: b.time }
   }
   // Roll onto the new edge across the base, then let the radius of the
   // wall take over. Steering against the line checks the traverse.
@@ -66,8 +67,8 @@ export function ridePipe(ride, r, p, dt, jump, was) {
   // Walk the arc by its midpoint. Project to world space at the new
   // tangent, retaining the downhill component separately.
   const halfStep = u + 0.5 * dt * round * a,
-    next = u + dt * round / Math.hypot(1, p.slope(halfStep) * c),
-    kn = p.slope(next) * c, cn = 1 / Math.hypot(1, kn), sn = kn * cn,
+    next = u + dt * round / Math.hypot(1, p.slope(halfStep) * wall),
+    kn = p.slope(next) * wall, cn = 1 / Math.hypot(1, kn), sn = kn * cn,
     dq = dt * (along * c - round * s * (k * a + sn) / 2)
   const x = r.x + (next - u) * p.c + dq * p.s, z = r.z + (next - u) * p.s - dq * p.c
   const y = ride.ground(x, z)
@@ -76,7 +77,8 @@ export function ridePipe(ride, r, p, dt, jump, was) {
   r.y = y
   r.z = z
   ride.normal(b, x, z, 0.08)
-  let horizontal = round * cn, forward = along * c - round * sn * s
+  const forward = along * c - round * sn * s
+  let horizontal = round * cn, reserve
   b.vy = along * s + round * sn * c
   const exit = Math.abs(next) >= p.rim - 0.15 && side * round > 0
   if (exit) {
@@ -88,6 +90,7 @@ export function ridePipe(ride, r, p, dt, jump, was) {
     const room = (p.to - 10 - q) / forward
     const high = Math.max(1, Math.min(12.6, 4.90 * room - 4 / room))
     b.vy = Math.min(b.vy + 0.7, high + forward * grade)
+    reserve = high + forward * grade - b.vy
   }
   b.vx = forward * p.s + horizontal * p.c
   b.vz = horizontal * p.s - forward * p.c
@@ -99,7 +102,11 @@ export function ridePipe(ride, r, p, dt, jump, was) {
   ride.track(b, r, dt)
   if (exit) {
     const pop = b.pump && b.time - b.pump.at < 1.2
-    return ride.leave(r, pop ? b.pump.wind : 0, !!pop)
+    const out = ride.leave(r, pop ? b.pump.wind : 0, !!pop)
+    b.jumped = pop ? b.pump.load : 0
+    b.pump = null
+    b.reserve = reserve
+    return out
   }
   return ''
 }

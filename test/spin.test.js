@@ -77,3 +77,42 @@ test('a held carve across a natural lip stays straight until a fresh press or la
     assert.ok(Math.abs(b.spin - (action === 'coast' ? 0 : Math.PI)) < 0.2, action + ' turned ' + b.spin)
   }
 })
+
+test('a tap queued with Jump survives an assisted takeoff longer than the tap buffer', () => {
+  for (const gear of ['board', 'ski']) for (const dir of [-1, 1]) for (const delay of [0, 1, 19, 42]) {
+    const r = rider(gear), { b } = r
+    r.ride.park = { toLip: () => 0.4, rail: () => null }
+    for (let i = 0; i < 60; i++) r.step(dt, { load: true })
+    for (let i = 0; i < 250; i++) {
+      if (i === delay) {
+        bufferTurn(b, dir * 0.6, 0, true)
+        bufferTurn(b, 0, 0)
+      }
+      r.step(dt, { turn: readTurn(b, 0, 0) })
+      if (i === 40) assert.ok(b.launch && !b.air)
+      if (r.told === 'land' || r.mode !== 'board') break
+    }
+    assert.equal(r.told, 'land')
+    assert.ok(Math.abs(b.spin - dir * Math.PI) < 0.1, [gear, dir, delay, b.spin].join(' '))
+  }
+})
+
+test('the final push before liftoff can unwind a loaded carve and request the opposite spin', () => {
+  for (const gear of ['board', 'ski']) for (const dir of [-1, 1])
+    for (const delay of [0, 4, 9]) for (const buffered of [false, true]) {
+      const r = rider(gear), { b } = r
+      for (let i = 0; i < 120; i++) r.step(dt, { load: true, turn: i < 72 ? 0 : -dir })
+      assert.ok(b.wind * dir < -0.8)
+      for (let i = 0; i < 300; i++) {
+        if (buffered && i === delay) {
+          bufferTurn(b, dir, 0)
+          bufferTurn(b, 0, 0)
+        }
+        const turn = buffered ? readTurn(b, 0, 0) : i === delay ? dir : 0
+        r.step(dt, { turn })
+        if (r.told === 'land' || r.mode !== 'board') break
+      }
+      assert.equal(r.told, 'land')
+      assert.ok(Math.abs(b.spin - dir * Math.PI) < 0.2, [gear, dir, delay, buffered, b.spin].join(' '))
+    }
+})

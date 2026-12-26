@@ -216,13 +216,16 @@ export class Ride {
     else if (b.air > 0) {
       // Let go a moment after the lip, and it still counts.
       if (!jump && was > 0.02 && !b.popped && b.air < 0.17) {
-        b.vy += pop(was) * 0.92 * (1 - 0.62 * smooth(1, 5.5, b.vy))
+        // A late pop in the pipe still needs room to land on the wall.
+        b.vy += min(b.reserve ?? Infinity, pop(was) * 0.92 * (1 - 0.62 * smooth(1, 5.5, b.vy)))
         // A late release replaces the neutral landing chosen at the lip.
         // Free the steering hand without turning a held tuck into a flip.
         if (!grab || reach) {
           const wind = was * smooth(0.1, 0.5, abs(b.wind)) * sign(b.wind) * mix(0.5, 1, abs(b.wind))
-          b.spinning += wind * SPIN
-          if (abs(wind) > 0.22) b.intent = sign(wind)
+          if (!launchTurn || x * wind >= 0) {
+            b.spinning += wind * SPIN
+            if (abs(wind) > 0.22) b.intent = sign(wind)
+          }
           if (launchTurn) b.intent = sign(x)
           if (b.stale && !b.handLatch) b.stale[0] = 0
           b.spot = null
@@ -234,6 +237,9 @@ export class Ride {
     else out = this.carve(r, dt, x, y, jump, was)
     if (b.launch && launchTurn) b.launch.direction = sign(x)
     if ((out === 'air' || out === 'off') && launchTurn) b.intent = sign(x)
+    // During extension the edge can still check a wind-up in the wrong
+    // direction. Once flying, changes of direction cost angular momentum.
+    if (out === 'air' && b.popped && b.intent * b.spinning < 0) b.spinning = 0
     // Remember which way the steering stick actually pointed at the lip.
     // A separate grab is allowed to steer on frame one, but must never
     // convert an existing tuck or carve into an unintended trick.
@@ -374,7 +380,7 @@ export class Ride {
         lane * smooth(9, 16, speed) * mix(2.0, 1.12, b.tuck) +
         G * ny * mix(0.035, 0.062, b.deep) * this.glide +
         G * ny * (pivot ? 0.41 : 0.76 + 0.13 * b.brake + 0.14 * b.deep + bite) * cut +
-        speed * speed * (mix(mix(0.0092, 0.0056, b.tuck), mix(0.00525, 0.00465, b.tuck), fastTrack) + 0.0052 * b.deep + 0.0026 * abs(b.edge) * (1 - 0.5 * b.pressure))
+        speed * speed * (mix(mix(0.0092, 0.0056, b.tuck), mix(0.00525, 0.0048, b.tuck), fastTrack) + 0.0052 * b.deep + 0.0026 * abs(b.edge) * (1 - 0.5 * b.pressure))
       const kept = max(0, speed - drag * dt)
       b.scrape = clamp(side * smooth(1, 7, speed) + 0.48 * b.pressure + 0.3 * b.squash)
       const k = kept / max(1e-6, hypot(b.vx, b.vy, b.vz))
@@ -467,9 +473,17 @@ export class Ride {
     const v = hypot(b.vx, b.vz)
     // Film a pipe run from inside the channel. Following every traverse
     // would swing the camera through the wall on each re-entry.
-    const p = this.park?.superpipe, u = p && r.x - p.x
-    b.inPipe = !!p && abs(u) < p.rim + 0.5 && p.z - r.z > 4 && p.z - r.z < p.to - 6
-    const to = b.inPipe ? p.yaw + 0.028 * u : v > 1.2 ? atan2(b.vx, -b.vz) : cos(b.way - r.yaw) < 0 && v > 0.3 ? r.yaw + PI : v > 0.3 ? r.yaw : b.way
+    let to = v > 1.2 ? atan2(b.vx, -b.vz) : cos(b.way - r.yaw) < 0 && v > 0.3 ? r.yaw + PI : v > 0.3 ? r.yaw : b.way
+    const p = this.park?.superpipe
+    b.inPipe = false
+    b.pipeSide = 0
+    if (p && abs(r.x - p.x) < p.rim + 2) {
+      const u = r.x - p.x, q = p.z - r.z,
+        follow = smooth(-6, 4, q) * smooth(p.to + 9, p.to - 6, q) * smooth(p.rim + 2, p.rim, abs(u))
+      b.inPipe = follow > 0.95
+      b.pipeSide = follow * u / p.rim
+      to += follow * wrap(p.yaw + 0.075 * u / p.rim - to)
+    }
     b.way += wrap(to - b.way) * (1 - exp(-dt * mix(1.6, 5.2, smooth(1, 9, v))))
   }
   spring(r, nx, nz) {
@@ -506,6 +520,7 @@ export class Ride {
     b.popped = popped
     b.offRail = false
     b.start = [r.x, r.y, r.z]
+    b.reserve = null
     b.held = b.compact = b.hand = b.folded = b.sure = 0
     b.grab = b.wanted = ''
     b.spot = b.upright = b.left = null
