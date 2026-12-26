@@ -643,3 +643,17 @@ h4 + .found {
     top: calc(var(--top) + 52px);
   }
 }
+.compact #stats {
+  gap: 9px;
+}
+.compact #stats div {
+  min-width: 3em;
+}
+.compact #corner {
+  width: 118px;
+  height: 86px;
+}
+.compact #swap {
+  top: calc(var(--top) + 149px);
+  min-width: 118px;
+}

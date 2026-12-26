@@ -430,7 +430,9 @@ const scenes = {
     await g.run(0.5)
     await g.shot('standing there')
     await g.click('#chart')
-    await tap(width * 0.5, height * 0.3)
+    // It opens at a slant now: the middle of the picture is the ground he stands on.
+    await tap(width * 0.42, height * 0.56)
+    await g.page.waitForSelector('#mapCard:not([hidden]) [data-height="800"]')
     await g.click('[data-height="800"]')
     await g.click('[data-go=air]')
     await g.page.waitForTimeout(150)

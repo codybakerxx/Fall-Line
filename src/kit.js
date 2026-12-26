@@ -282,7 +282,7 @@ export function addKit(scene, skins, { park, dust, ink }, height, low) {
         // Upright behind the rucksack: a board in one piece, skis as an A.
         const back = turn.clone(),
           at = hand.clone()
-        if (!skis) fix(board, back.multiply(new T.Quaternion().setFromAxisAngle(X, PI / 2)), at, { x: 0, y: 0.325, z: -0.2, pitch: 0, yaw: 0.1, roll: 0 })
+        if (!skis) fix(board, back.multiply(new T.Quaternion().setFromAxisAngle(X, PI / 2)), at, { x: 0, y: 0.17, z: -0.2, pitch: 0, yaw: 0.16, roll: 0 })
         else
           pair.forEach((f, i) => {
             const s = i * 2 - 1

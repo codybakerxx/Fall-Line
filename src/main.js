@@ -447,6 +447,8 @@ function front(l = offer()) {
     { far } = wayDown.get(l.course ?? l.start)
   $('descent').hidden = l.kind === 'foot'
   $('descent').innerHTML = descent(ground, [fmt(ground[0]) + ' m', fmt(ground[0] - ground.at(-1)) + ' m down, ' + (far / 1000).toFixed(1) + ' km out'])
+  // Whoever looks at the winter side will soon need something warm.
+  if (l.area === 'ice' && pilot && !held) snowGear()
   // Skis or a board, wherever he starts on one.
   const outfit = $('outfit')
   outfit.hidden = l.kind !== 'board'
@@ -542,6 +544,7 @@ function openMap() {
   if (mode === 'map') return
   chartFrom = mode === 'select' ? overlayOrigin : mode
   if (!chart) drawChart()
+  setText($('mapHint'), 'Tap anywhere to pick a drop point, or a run by its name')
   screen('map')
   sound.update(0, 0, false, 0)
   chosen(null)
@@ -655,7 +658,9 @@ function seekOnMap(open) {
   show()
 }
 function pin(x, z) {
-  if (Math.min(x - X0, X0 + SPAN - x, z - Z0, Z0 + DEEP - z) < 60) return chosen(null)
+  const far = Math.min(x - X0, X0 + SPAN - x, z - Z0, Z0 + DEEP - z) < 60
+  setText($('mapHint'), far ? 'That is past the edge. Pick a place closer in' : 'Tap anywhere to pick a drop point')
+  if (far) return chosen(null)
   const spot = standing(world, blocked, (a, b, y) => resort.level(a, b, y), x, z)
   if (!$('mapStyle').hidden) return void ($('mapStyle').hidden = true)
   chosen({ name: 'Drop point', x, z, spot, pin: true })
@@ -1046,14 +1051,23 @@ function curtain(act) {
   setTimeout(() => {
     if (mine !== asked) return
     screen('play')
-    try {
-      act()
-    } finally {
+    const open = () => {
+      if (mine !== asked) return
+      frozen = false
       look.reset()
       controlTime = elapsed
       currentHelp = ''
       last = performance.now()
       veil.classList.remove('drawn')
+    }
+    try {
+      act()
+    } finally {
+      // Nobody should see him change: the snow gear is fetched behind the curtain.
+      if (run.snowy && !pilot.dressed && !held) {
+        frozen = true
+        Promise.race([snowGear(), new Promise((r) => setTimeout(r, 3500))]).then(open)
+      } else open()
     }
   }, held ? 0 : 420)
 }
@@ -2072,7 +2086,7 @@ function hud(clearance) {
   setText($('spd'), fmt(Math.abs(run.speed) * 3.6))
   setText($('alt'), fmt(boarding && !wings ? tour.down : h))
   $('alt').parentElement.classList.toggle('near', air && f.time > 2 && h < 25)
-  setText($('heightUnit'), air || wings ? 'm to the ground' : boarding ? 'm down' : 'm above sea')
+  setText($('heightUnit'), air || wings ? 'm to ground' : boarding ? 'm down' : 'm above sea')
   const climbing = air && f.vy > 0.1
   setText(
     $('ratio'),
@@ -2084,7 +2098,7 @@ function hud(clearance) {
         ? Math.min(9.9, f.speed / -f.vy).toFixed(1)
         : '–',
   )
-  setText($('ratioUnit'), boarding ? 'points' : climbing ? 'm/s climb' : 'glide')
+  setText($('ratioUnit'), boarding ? 'points' : climbing ? 'm/s up' : 'glide')
   document.querySelector('.glide').hidden = !boarding && (!air || f.time < 1)
   const hint = $('hint')
   use = air ? null : within()
@@ -2605,8 +2619,9 @@ function lamps(paint) {
 }
 // The snow gear is fetched when it is first needed.
 let wardrobe = null
+const snowGear = () => (wardrobe ??= pilot.winterize(() => snowsuit(atlas, atlas.sky, mirrored, tier)).catch((e) => ((wardrobe = null), console.warn('No snow gear', e))))
 function attire(snow) {
-  if (snow && !wardrobe) wardrobe = pilot.winterize(() => snowsuit(atlas, atlas.sky, mirrored, tier)).catch((e) => ((wardrobe = null), console.warn('No snow gear', e)))
+  if (snow) snowGear()
   pilot.dress(snow)
 }
 let adapted = 0,
@@ -3114,6 +3129,7 @@ async function start() {
       : 0,
     true,
   )
+  if (run.snowy) await Promise.race([snowGear(), new Promise((r) => setTimeout(r, 6000))])
   render(0)
   opened()
   last = performance.now()

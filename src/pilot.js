@@ -619,5 +619,5 @@ export async function createPilot(tier = 0) {
     canopy.update(crashed ? 0 : chute, bank, time, sides, trim, airspeed, stuntRate, loop, touch, footing)
   }
   update()
-  return { root, update, joints, refreshCloth, lod, wear, dress, winterize, pose, get snowing() { return cloth.off } }
+  return { root, update, joints, refreshCloth, lod, wear, dress, winterize, pose, get snowing() { return cloth.off }, get dressed() { return !!winter } }
 }
