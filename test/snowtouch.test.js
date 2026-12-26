@@ -62,12 +62,12 @@ test('a thumb on Grab owns all eight directions independently and a quick swipe 
 })
 
 test('quick and sampled diagonal Jump flicks wind up the same half turn in either direction', () => {
-  for (const sign of [-1, 1]) for (const samples of [1, 2, 5, 12]) for (const draw of [0, 40]) {
+  for (const sign of [-1, 1]) for (const samples of [1, 2, 3, 4, 5, 6, 8, 10, 12]) for (const draw of [0, 40]) {
     const { b, pad, step } = rider()
     pad.start(b, 7, 120, 140, 0)
     if (draw) pad.move(7, 120, 140 + draw, 32)
     for (let i = 1; i <= samples; i++) {
-      pad.move(7, 120 + sign * 40 * i / samples, 140 + draw - 46 * i / samples, 452 + 90 * i / samples)
+      pad.move(7, 120 + sign * 30 * i / samples, 140 + draw - 50 * i / samples, 452 + 90 * i / samples)
       step()
     }
     assert.equal(pad.active, false)
@@ -75,5 +75,16 @@ test('quick and sampled diagonal Jump flicks wind up the same half turn in eithe
     for (let i = 0; i < 280; i++) if (step() === 'land') count++
     assert.equal(count, 1)
     assert.ok(Math.abs(b.spin - sign * Math.PI) < 0.08, [sign, samples, draw, b.spin].join(' '))
+  }
+})
+
+test('the same upward flick has the same power regardless of touch event batching', () => {
+  for (const samples of [1, 2, 3, 4, 7, 12]) {
+    const { pad, b } = rider()
+    pad.start(b, 2, 50, 110, 10)
+    for (let i = 1; i <= samples; i++) pad.move(2, 50, 110 - 57 * i / samples, 10 + i * 100 / samples)
+    pad.sample(b)
+    assert.equal(b.load, 0.7)
+    assert.equal(b.wind, 0)
   }
 })

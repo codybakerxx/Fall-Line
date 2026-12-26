@@ -437,7 +437,7 @@ function parkLap(gear, lane = 0, stick = () => ({}), finish = 700) {
     bars = [], airs = []
   r.ride = ride
   r.gear = gear
-  r.reset({ ...start, x: start.x + lane })
+  r.reset(start, false, lane)
   for (let i = 0; i < 45 / dt && park.z - r.z < finish; i++) {
     const yaw = r.yaw, rail = r.b.rail, x = r.x
     r.step(dt, stick(r.b, r))
@@ -493,5 +493,16 @@ test('the five jumps chain from a coast to a full tuck, with room for a loaded p
       assert.ok(lap.airs.every((t) => t > 1), lap.airs.join())
       assert.ok(Math.min(...lap.airs.slice(2, 4)) > (preload ? 2.4 : 1.9), lap.airs.join())
     }
+  }
+})
+
+test('holding a separate grab while tucked through every tabletop never starts an accidental flip', () => {
+  for (const gear of ['board', 'ski']) for (const forward of [0.5, 1]) {
+    const lap = parkLap(gear, park.JUMPS, (b) => {
+      assert.ok(Math.abs(b.flip) < 0.001)
+      return { forward, stunt: true, reach: [0, 0] }
+    }, 738)
+    assert.equal(lap.airs.length, 5)
+    assert.ok(lap.parts.some(p => p.name.includes(gear === 'ski' ? 'Safety' : 'Indy')))
   }
 })

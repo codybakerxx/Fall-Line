@@ -154,6 +154,13 @@ export class Ride {
       out = this.fly(r, dt, x, y, grab, jump, reach)
     }
     else out = this.carve(r, dt, x, y, jump, was)
+    // Remember which way the steering stick actually pointed at the lip.
+    // A separate grab is allowed to steer on frame one, but must never
+    // convert an existing tuck or carve into an unintended trick.
+    if (out === 'air' || out === 'off') {
+      b.departX = x
+      b.departY = y
+    }
     if (!jump) {
       b.load = 0
       b.wind *= exp(-dt * 9)
@@ -367,6 +374,8 @@ export class Ride {
     b.grabs = []
     b.tweak = 0
     b.stale = null
+    b.departX = b.departY = 0
+    b.handSteering = false
     b.base = r.yaw
     b.scrape = 0
     // The slope he left is the one his board still lies along.
@@ -422,7 +431,7 @@ export class Ride {
     // The stick belongs to the hand from the first frame. After releasing
     // it, a held direction is still a grab direction until centred or reversed.
     const shared = grab && !reach
-    if (grab && reach && (!b.stale || b.handSteering)) b.stale = [0, 0]
+    if (grab && reach && b.handSteering) b.stale = [0, 0]
     b.handSteering = shared
     if (shared) {
       b.stale ??= [0, 0]
@@ -431,7 +440,10 @@ export class Ride {
     }
     // Whatever he was steering or tucking when the snow fell away is no trick.
     // Off a pop he has wound up for, the lean goes on into the spin.
-    if (!b.stale) b.stale = [b.popped && abs(b.wind) > 0.3 ? 0 : abs(x) > 0.15 ? sign(x) : 0, abs(y) > 0.3 ? sign(y) : 0]
+    if (!b.stale) {
+      const steer = grab && reach ? b.departX : x, tuck = grab && reach ? b.departY : y
+      b.stale = [b.popped && abs(b.wind) > 0.3 ? 0 : abs(steer) > 0.15 ? sign(steer) : 0, abs(tuck) > 0.3 ? sign(tuck) : 0]
+    }
     if (b.stale[0] && x * b.stale[0] < 0.15) b.stale[0] = 0
     if (b.stale[1] && y * b.stale[1] < 0.25) b.stale[1] = 0
     if (shared || b.stale[0]) x = 0
