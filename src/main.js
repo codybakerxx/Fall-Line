@@ -2528,6 +2528,7 @@ function testControls() {
   })
   return {
     gear: choose.gear,
+    shove,
     state,
     // A free camera for checking places the pilot is not.
     view(eye, look, fov = 62, time = elapsed) {

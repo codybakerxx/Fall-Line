@@ -251,9 +251,9 @@ export class Ride {
     {
       const go = speed > 0.6 ? atan2(b.vx, -b.vz) : r.yaw,
         aside = G * ny * (nx * cos(go) + nz * sin(go)),
-        need = atan2((speed * b.bend - aside) * smooth(0.5, 3, speed), G * ny),
+        need = 0.88 * atan2((speed * b.bend - aside) * smooth(0.5, 3, speed), G * ny),
         stop = sign(across(b.slip) || b.last) * (back < 0 ? -1 : 1) * 0.62 * b.brake * smooth(0.8, 5, speed)
-      b.lean += (clamp(mix(need, stop, min(1, b.brake * 1.4)), -1.02, 1.02) - b.lean) * (1 - exp(-dt * 9))
+      b.lean += (clamp(mix(need, stop, min(1, b.brake * 1.4)), -0.9, 0.9) - b.lean) * (1 - exp(-dt * 9))
     }
     // Let go: his legs straighten, and only then does he leave the snow, out of
     // it and not just upwards.

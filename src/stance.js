@@ -179,7 +179,7 @@ export function riding(pose, o) {
   pose.head[2] = 0.05 * edge
   // Hands low over nose and tail, wider the less certain it is, thrown up as he jumps.
   const wide = 0.46 + 0.16 * max(air, wobble) - 0.12 * tuck,
-    lift = 0.3 * reach + 0.26 * air * (1 - k) - 0.2 * max(0, low) - 0.22 * load
+    lift = 0.2 * reach + 0.18 * air * (1 - k) - 0.2 * max(0, low) - 0.22 * load
   for (let i = 0; i < 2; i++) {
     const s = i * 2 - 1,
       flap = 0.05 * sin(time * 2.3 + i * 2) * smooth(2, 9, speed) + shake * 0.3 * s
@@ -280,7 +280,7 @@ export function skiing(pose, o) {
       touch = plant && plant.side === s ? bell(0, 0.1, 0.16, 0.34, plant.t) : 0,
       flap = 0.02 * sin(time * 2.3 + i * 2) * smooth(2, 9, speed) + shake * 0.3 * s
     const x = s * (mix(0.34, 0.12, tuck) + 0.12 * air + 0.05 * wobble + 0.05 * touch - 0.06 * thrust),
-      y = pose.drop + 0.1 + 0.08 * tuck + 0.16 * air + 0.24 * reach - 0.1 * load + 0.1 * outer * -1 + 0.24 * ready - 0.24 * thrust + 0.1 * touch + flap,
+      y = pose.drop + 0.17 + 0.03 * tuck + 0.16 * air + 0.24 * reach - 0.1 * load + 0.1 * outer * -1 + 0.24 * ready - 0.24 * thrust + 0.1 * touch + flap,
       z = pose.slide - (mix(0.36, 0.52, tuck) + 0.05 * outer + 0.16 * touch + 0.18 * ready - 0.68 * thrust - 0.3 * load + 0.1 * reach)
     hold(pose, i, [x, y, z], 1, 0.35 * (1 - tuck))
     pose.hand[i][0] = 0.25
