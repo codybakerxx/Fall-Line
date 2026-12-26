@@ -48,12 +48,12 @@ npm run play -- --script tools/carves.mjs --size landscape
 npm run play -- --script tools/edges.mjs --size phone
 npm run play -- --script tools/edges.mjs --size desktop
 npm run play -- --script tools/flick.mjs --size phone
-npm run play -- --script tools/parkplay.mjs --size phone
+npm run play -- --script tools/parkplay.mjs --size phone --site 31
 ```
 
 `flick` taps to skate, drags Jump down, then flicks up without lifting. It sends two touches for a right spin through Indy, Melon and Nose grab before a switch landing. Inspect which boot lifts and check knee clearance as each grip changes.
 
-`parkplay` coasts into all eleven features from Terrain park, checks a nose and tail slide, then uses Pause to start at the jumps on skis. Inspect the two landings after a 360 Safety. On a phone, repeat with each lane button on the home screen and with the device sideways. Try a diagonal Jump flick, then a light trim against the spin.
+`parkplay` switches lines on the park start card, coasts into all eleven features from Terrain park, checks a nose and tail slide, then uses Pause to start at the jumps on skis. Inspect the two landings after a 360 Safety. On a phone, repeat with each lane button on the home screen and with the device sideways. Try a diagonal Jump flick, then a light trim against the spin.
 
 `carves` compares both sets of gear on the same slope. Check the edges against the snow and the boots against the bindings, including the transfer and the first tracks after landing. `edges` steps through the change of direction one frame at a time and sends two simultaneous touch points or keyboard events. The rider must spin right, take a Melon to the left, release and ride out. The desktop scene then feeds the normal gamepad loop a right spin and Mute left on skis, releases the bumper before the stick, and checks the landing. Repeat that move on hardware with LB and the right stick. Check that the camera stays steady until the stick returns to centre.
 

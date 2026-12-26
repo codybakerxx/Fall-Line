@@ -4,6 +4,11 @@ import assert from 'node:assert/strict'
 export default async function parkplay(g) {
   if ((await g.state()).site === 'Terrain park') {
     await g.still('choose a line')
+    await g.click('[data-lane="jumps"]')
+    assert.equal((await g.state()).x, -3129)
+    await g.still('jump line')
+    await g.click('[data-lane="rails"]')
+    assert.equal((await g.state()).x, -3150)
     await g.launchpad()
   } else await g.start('Terrain park')
   const point = (x, y = 0) => g.page.evaluate(([x, y]) => fallLineTest.stick(x, y), [x, y])
