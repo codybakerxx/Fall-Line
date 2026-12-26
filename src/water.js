@@ -122,12 +122,12 @@ export function addWater(scene, world, maps, sky, lakes, mirror) {
       float day=site.x*cloudShade(P);
       #ifdef LAKE
       // Rock flour in the water scatters blue-green; what lies under it is pale stone.
-      vec3 body=K.rgb*(.55+1.35*day);
+      vec3 body=K.rgb*(.55*skyDim()+1.35*day*sunDim());
       vec2 u=P.xz+v.xz*min(depth/nv,14.)*.55+s*depth*2.;float stones=texture2D(drift,u/3.1).a*.6+texture2D(drift,u/9.7).b*.7+texture2D(drift,u/1.1).a*.35;stones=mix(.82,stones,1.-smoothstep(40.,190.,L));
       vec3 floorC=vec3(.235,.215,.165)*(.35+.85*stones)*(sunColor*.62*day+skyColor*.5);
       vec3 through=exp(-depth*(1.+.6/nv)*vec3(.46,.105,.085));
       #else
-      vec3 body=vec3(.010,.052,.062)*(.35+1.15*day);
+      vec3 body=vec3(.010,.052,.062)*(.35*skyDim()+1.15*day*sunDim());
       vec3 floorC=vec3(.17,.175,.125)*(sunColor*.55*day+skyColor*.5);
       vec3 through=exp(-depth*(1.+.6/nv)*vec3(.62,.34,.36));
       #endif
@@ -141,6 +141,10 @@ export function addWater(scene, world, maps, sky, lakes, mirror) {
       // A thin moving line where ripples reach the stones.
       float wash=smoothstep(-.75,-.05,bed+.22*sin(t*.8+a.x*9.+p.x*.05));
       col=mix(col,vec3(.62,.66,.66)*(sunColor*.3*day+skyColor*.6),wash*.34*smoothstep(.35,.7,b.z+c.z*.6)*(1.-smoothstep(300.,1600.,L)));
+      #ifdef LAKE
+      // Stones at the very edge are wet and dark: a waterline, not a soft fade into the grass.
+      float rim=.16+L*.0011;col*=mix(.50,1.,smoothstep(rim*.15,rim,depth+.10*rim*(b.z-.5)));
+      #endif
       col=haze(col,P,cameraPosition);
       gl_FragColor=vec4(col,1.);
       #include <tonemapping_fragment>

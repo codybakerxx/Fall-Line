@@ -19,6 +19,20 @@ export const GLASS = 40,
   CLEAR = 47,
   // Cast concrete, plaster and stone flags: plain, with a little wear.
   MATTE = 48
+// Directions and colors do not need more than 16 bits. In fours, because graphics
+// cards read those straight away; together a third less for a phone to hold.
+function slim(list) {
+  if (list instanceof Int16Array) return list
+  const n = list.length / 3,
+    out = new Int16Array(n * 4)
+  for (let i = 0; i < n; i++)
+    for (let k = 0; k < 3; k++) {
+      const v = list[i * 3 + k]
+      if (v > 1 || v < -1) return list
+      out[i * 4 + k] = Math.round(v * 32767)
+    }
+  return out
+}
 
 export class Builder {
   constructor() {
@@ -235,6 +249,8 @@ export class Builder {
   // What a GPU wants, and what a worker can hand over without copying.
   arrays() {
     this.seal()
+    this.n = slim(this.n)
+    this.c = slim(this.c)
     return { position: this.p, normal: this.n, paint: this.c, skin: this.s, index: this.i }
   }
   // Between two things: pack what is there, since a growing list of numbers

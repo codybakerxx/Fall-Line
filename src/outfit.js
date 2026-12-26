@@ -125,6 +125,23 @@ export async function loadOutfit(tier) {
   return { suit, suitN, suitS, wings, canopy }
 }
 
+// The snow gear, painted by the same tools. Matt cloth, a satin helmet, and the
+// same mirror in the goggles as in the visor.
+export async function snowsuit(maps, sky, reflections, tier) {
+  const fine = tier > 0,
+    a = [2, 4, 8, 16][tier],
+    [map, normalMap, rough] = await Promise.all([
+      print(fine ? 'snow.webp' : 'snow-low.webp', { color: true, anisotropy: a }),
+      print(fine ? 'snow-n.webp' : 'snow-n-low.webp', { anisotropy: a }),
+      print(fine ? 'snow-s.webp' : 'snow-s-low.webp', { anisotropy: a }),
+    ])
+  const baked = { map, normalMap, roughnessMap: rough, metalnessMap: rough, aoMap: rough, roughness: 1, metalness: 1, envMap: reflections }
+  return {
+    suit: new T.MeshStandardMaterial({ name: 'Snow suit', ...baked, color: new T.Color(1.3, 1.22, 1.08).multiplyScalar(tier ? 1.5 : 1), envMapIntensity: 0.32 }),
+    shell: new T.MeshStandardMaterial({ name: 'Snow helmet', ...baked, color: new T.Color(1.28, 1.2, 1.06).multiplyScalar(tier ? 1.5 : 1), envMapIntensity: 0.4 }),
+    visor: mirror(maps, sky, tier),
+  }
+}
 export function tailor(prints, maps, sky, reflections, tier) {
   const fancy = tier >= 2
   const Lit = fancy ? T.MeshPhysicalMaterial : T.MeshStandardMaterial

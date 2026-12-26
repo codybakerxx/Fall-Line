@@ -80,11 +80,11 @@ export function sow(scene, world, maps, shadows, { kinds, planted, away, soft = 
     viewer = { value: new T.Vector3() },
     pixel = { value: 0.002 },
     uniforms = { ...air, ...shadows.uniforms, detail: { value: maps.detail }, relief: { value: maps.relief }, slopes: { value: null }, viewer, pixel },
-    vertexShader = `attribute vec3 paint;attribute vec4 spot,more;varying vec3 P,N,C;varying float up;uniform vec3 viewer;uniform float pixel;${soft ? 'attribute vec3 puff;uniform sampler2D drift;uniform float airTime;' : ''}
+    vertexShader = `attribute vec3 paint;attribute vec4 spot,more;varying vec3 P,N,C;varying float up;uniform vec3 viewer,clearing;uniform float pixel;${soft ? 'attribute vec3 puff;uniform sampler2D drift;uniform float airTime;' : ''}
       // The turn of a plant also carries how far its kind is drawn. Towards that
       // edge it shrinks into the ground, so none ever pops up.
       void main(){float R=floor(spot.w/8.),yaw=spot.w-8.*R,away=distance(spot.xz,viewer.xz),c=cos(yaw),s=sin(yaw);
-      vec3 v=position*more.x*(1.-smoothstep(R*.72,R*.97,away));
+      vec3 v=position*more.x*(1.-smoothstep(R*.72,R*.97,away))*step(clearing.z,distance(spot.xz,clearing.xy));
       ${soft ? 'float leaf=length(puff)*more.x;if(leaf>0.)v+=puff*more.x*max(0.,min(3.,1.15*pixel*distance(spot.xyz,viewer)/leaf)-1.);' : ''}
       v=vec3(c*v.x+s*v.z,v.y,-s*v.x+c*v.z);N=vec3(c*normal.x+s*normal.z,normal.y,-s*normal.x+c*normal.z);
       up=position.y;
@@ -111,7 +111,7 @@ export function sow(scene, world, maps, shadows, { kinds, planted, away, soft = 
             ? // A blade is lit much like the meadow it stands in, and glows when the sun is behind it.
               `bool stiff=dot(N,N)<.5;if(!stiff)n=normalize(n*.6+vec3(0.,.8,0.));else{
           // Stone and dead wood have a grain of their own.
-          vec3 w=pow(abs(n),vec3(5.));w/=w.x+w.y+w.z;float q;vec3 e=wrapStone(0.,P/1.1+C.r*7.,w,n,.9,q);c*=clamp(e,vec3(.42),vec3(1.7))*(.62+.76*q)*(.7+.6*texture2D(drift,P.xz*.9+P.y*vec2(.7,-.6)).a);}
+          vec3 plane=cross(dFdx(P),dFdy(P));plane*=sign(dot(plane,v))/max(length(plane),1e-9);n=normalize(mix(n,plane,.75));vec3 w=pow(abs(n),vec3(5.));w/=w.x+w.y+w.z;float q;vec3 e=wrapStone(1.,P/1.35+C.r*7.,w,n,.7,q);c*=clamp(e,vec3(.5),vec3(1.7))*(.68+.62*q)*(.75+.5*texture2D(drift,P.xz*.9+P.y*vec2(.7,-.6)).a);}
         c=lit(c,n,P,site,shadow,.35+.75*smoothstep(0.,.30,up),cameraPosition,.9);
         if(!stiff)c+=C*sunColor*site.x*shadow*cloudShade(P)*(.10+.75*pow(max(dot(-v,sunDir),0.),2.))*smoothstep(.02,.3,up);`
             : `c=lit(c,normalize(n+vec3(0.,.25,0.)),P,site,shadow,.45+.55*smoothstep(0.,.35,up),cameraPosition,.9);

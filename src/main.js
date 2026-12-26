@@ -1,5 +1,6 @@
 import './style.css'
 import './menus.css'
+import './chart.css'
 import { keepScale } from './scale.js'
 import { Orbit, Pad, chase, canopyFocus } from './view.js'
 import { optics } from './finish.js'
@@ -11,15 +12,21 @@ import { pilotShadow } from './shadow.js'
 import * as T from 'three'
 import { addAlpine } from './alpine.js'
 import { addBackcountry } from './backcountry.js'
+import { addValley } from './valley.js'
+import { addRailway } from './railway.js'
+import { addAloft, planAloft } from './aloft.js'
 import { addDesert } from './desert.js'
 import { lakesOf, thinAir, waterLevels } from './highland.js'
-import { MountainMap } from './map.js'
+import { CornerMap, LEAN, MountainMap } from './map.js'
+import { colours, rampCSS, runBook, steepColour } from './runs.js'
 import { describe, downhill, fromAbove, onFoot, standing } from './spots.js'
 import { openWorld, starts, fields, goalOf, highland, redland, frostland, clamp, mix, smooth, DEEP, SPAN, X0, Z0 } from './world.js'
 import { read, loadMaps } from './assets.js'
 import { handOver, thrift } from './thrift.js'
 import { uniforms as air, glsl as airGLSL, driftMap, airOnMaterials, sun } from './air.js'
 import { addSky } from './sky.js'
+import { Daylight, sunlit, times } from './daylight.js'
+import { planMasts } from './piste.js'
 import { addGround, surveyMaps } from './ground.js'
 import { addWater } from './water.js'
 import { addMirror, MIRRORED } from './mirror.js'
@@ -31,15 +38,16 @@ import { addSlopes } from './slopes.js'
 import { addResort } from './resort.js'
 import { createSplash } from './splash.js'
 import { addStream, waterside } from './stream.js'
+import { addRivers } from './river.js'
 import { addTurf } from './turf.js'
 import { createPilot } from './pilot.js'
 import { rings } from './target.js'
 import { Course, LATE, courses, gateLights, hang } from './checkpoints.js'
-import { levels, medal, modeOf } from './levels.js'
-import { clock, face, headline, home as homeTiles, icon, rows, shelf, splits, tabs, tiles } from './menus.js'
+import { areaOf, areas, kinds, levels, medal, modeOf } from './levels.js'
+import { chips, clock, descent, face, found, headline, hours, icon, lever, runCard, rows, segments, shelf, splits, tabs, tiles, ways } from './menus.js'
 import { festivities } from './cheer.js'
-import { loadOutfit, tailor } from './outfit.js'
-import { MAX_BANK, bodyPitch, bodyRoll, stuntReady, turnsSoFar } from './flight.js'
+import { loadOutfit, snowsuit, tailor } from './outfit.js'
+import { MAX_BANK, TILT, bodyPitch, bodyRoll, stuntReady, turnsSoFar } from './flight.js'
 import { Run } from './run.js'
 import { Sound } from './audio.js'
 import { gunzip } from './world.js'
@@ -94,7 +102,8 @@ let lens,
   mirror,
   forest,
   shadows,
-  statsVisible = preference('perf', '0') === '1'
+  statsVisible = preference('perf', '0') === '1',
+  cornerOn = preference('corner', '1') === '1'
 const counter = $('counter')
 counter.hidden = !statsVisible
 function togglePerf() {
@@ -148,6 +157,28 @@ let atlas,
   course = null,
   lights = null
 let hearWater
+// The train and the balloons can be heard as he comes near them.
+const heard = { beat: 0, whistle: 12, burn: 0 }
+function passing(dt) {
+  if (!rail?.near || run.z < 2800) return
+  const { off, beat } = rail.near(run.x, run.y, run.z),
+    loud = Math.min(1, 60 / Math.max(off, 24)) ** 1.35
+  if (Math.floor(beat) !== heard.beat) {
+    heard.beat = Math.floor(beat)
+    if (off < 700) sound.event('chuff', 1.3 * loud)
+  }
+  heard.whistle -= dt
+  if (heard.whistle < 0 && off < 1300) {
+    heard.whistle = 26 + 22 * Math.random()
+    sound.event('whistle', 1.1 * Math.min(1, 160 / Math.max(off, 60)))
+  }
+  heard.burn -= dt
+  const fire = aloft?.burner(run.x, run.y, run.z) ?? 1e9
+  if (heard.burn < 0 && fire < 160) {
+    heard.burn = 0.5
+    sound.event('burner', Math.min(1, 14 / Math.max(fire, 6)))
+  }
+}
 // The ski resort: its lifts and people, the terrain park, his board.
 let slopes, park, kit
 let run, renderer, camera, scene, pilot, world, ground, dome, sunlight, skylight, hearth, probe
@@ -165,6 +196,8 @@ let mist
 let stuntTouch = null,
   // The finger that bends his knees on the board.
   jumpTouch = null
+// The fingers on the two buttons that lay him over on one side.
+const tiltTouch = { left: null, right: null }
 let mode = 'loading',
   elapsed = 0,
   head = false,
@@ -210,8 +243,8 @@ function resize() {
 }
 function clear() {
   keys.clear()
-  stuntTouch = jumpTouch = null
-  $('stunt').classList.remove('held')
+  stuntTouch = jumpTouch = tiltTouch.left = tiltTouch.right = null
+  for (const id of ['stunt', 'tiltLeft', 'tiltRight']) $(id).classList.remove('held')
   sx = sy = 0
   stick = mouse = pinch = null
   $('stick').firstElementChild.style.transform = ''
@@ -225,20 +258,20 @@ function screen(name) {
   $('hud').hidden = name !== 'play' || !!impact
   $('after').hidden = name !== 'play' || !impact || !!run.b
   $('results').hidden = !impact?.finished
-  $('overlay').hidden = !['pause', 'result', 'graphics'].includes(name)
+  $('overlay').hidden = !['pause', 'result', 'settings'].includes(name)
   $('levels').hidden = name !== 'select'
   $('stand').hidden = !impact?.finished || !!run.b || !restingPlace()
   if (name !== 'play') $('award').hidden = true
   document.querySelector('.tools').hidden = name !== 'home' && name !== 'play'
   $('map').hidden = name !== 'map'
   $('chart').hidden = name !== 'play' || !!impact
-  $('settings').hidden = name !== 'home'
+  $('settings').hidden = $('sky').hidden = name !== 'home'
   $('menu').hidden = name !== 'play'
   $('cam').hidden = name !== 'play' || !!impact
   $('loading').hidden = !lost
   frozen = false
 }
-function place(start = run.start, home = false) {
+function place(start = run.start, home = false, quiet = false) {
   if (home) course = null
   course?.reset()
   sound.update(0, 0, false, 0)
@@ -248,6 +281,7 @@ function place(start = run.start, home = false) {
   impact = null
   mist.visible = false
   run.reset(start, home)
+  air.clearing.value.set(run.x, run.z, home ? 8 : 0)
   cheered = alarm = chained = 0
   resort.cabins.take(-1)
   slopes.take(null)
@@ -257,11 +291,12 @@ function place(start = run.start, home = false) {
   $('thread').classList.remove('show')
   screen(home ? 'home' : 'play')
   if (!home) sound.start()
-  head = false
+  freshTour()
+  head = !home && preference('view', 'chase') === 'eyes'
   look.reset()
   zoom = 0
   controlTime = elapsed
-  $('current').textContent = run.start.name
+  if (home && !quiet) front(levels(picked.mode).find((l) => l.start === run.start && (!shown?.course || l.name === shown.name)) ?? offer())
   $('award').hidden = true
   party?.stop()
   if (run.mode === 'air') {
@@ -274,6 +309,7 @@ function place(start = run.start, home = false) {
 function dialog(name, kicker, title, html, actions) {
   screen(name)
   $('kicker').textContent = kicker
+  $('kicker').hidden = !kicker
   $('headline').textContent = title
   $('details').innerHTML = html
   $('details').scrollTop = 0
@@ -289,100 +325,204 @@ function dialog(name, kicker, title, html, actions) {
   })
   sound.update(0, 0, false, 0)
 }
-function graphics() {
+// Quality, sound and what else he can set. A new quality loads the mountain anew.
+// The hour, the snow and what he wears on his feet.
+function conditions() {
+  overlayOrigin = mode
+  const draw = () => {
+    dialog(
+      'settings',
+      '',
+      'Time and snow',
+      '<h4>Time of day</h4>' + hours(times, daylight.kind) +
+        '<h4>Riding on</h4>' + segments('gear', [['board', 'Snowboard'], ['ski', 'Skis']], run.gear) +
+        '<h4>Snow</h4>' + segments('snow', [['groomed', 'Groomed'], ['powder', 'New snow'], ['hard', 'Hard and fast']], preference('snow', 'groomed')) +
+        lever('safe', 'No falls', run.ride.safe, 'He always stays on his feet'),
+      [['Done', back]],
+    )
+    document.querySelectorAll('[data-time]').forEach((b) => (b.onclick = () => (choose.time(b.dataset.time), draw(), still())))
+    document.querySelectorAll('[data-gear]').forEach((b) => (b.onclick = () => (choose.gear(b.dataset.gear), draw(), still())))
+    document.querySelectorAll('[data-snow]').forEach((b) => (b.onclick = () => (choose.snow(b.dataset.snow), draw(), still())))
+    $('safe').onclick = () => (choose.safe(!run.ride.safe), draw())
+  }
+  draw()
+}
+// The picture behind a dialog stands still, but it shows what he picked.
+function still() {
+  const { x, y, z } = run
+  drawWorld(new T.Vector3(x, y, z), elapsed)
+}
+function settings() {
   overlayOrigin = mode
   let pending = tier
-  dialog(
-    'graphics',
-    'Settings',
-    'Graphics',
-    profiles
-      .map(
-        ([name, desc], i) =>
-          '<button data-tier="' +
-          i +
-          '"><span>' +
-          name +
-          '<small>' +
-          desc +
-          '</small></span><span class="tick"></span></button>',
-      )
-      .join('') +
-      '<button id="perf">Frame rate <span></span></button><small id="reloadNote"></small>',
-    [
+  const draw = () => {
+    dialog(
+      'settings',
+      '',
+      'Settings',
+      '<h4>Picture</h4><div class="segments" role="group" aria-label="Picture quality">' +
+        profiles.map(([name], i) => '<button data-tier="' + i + '" aria-pressed="' + (i === pending) + '">' + name + '</button>').join('') +
+        '</div><p class="aside">' + profiles[pending][1] + '.' +
+        (pending === tier ? '' : overlayOrigin === 'home' ? ' Reloads the level.' : ' This flight ends, and the level reloads.') +
+        '</p>' +
+        '<h4>Camera</h4>' + segments('view', [['chase', 'Behind him'], ['eyes', 'Through his eyes']], preference('view', 'chase')) +
+        lever('sound', 'Sound', sound.enabled) +
+        lever('cornerMap', 'Map in the corner', cornerOn) +
+        (document.fullscreenEnabled ? lever('full', 'Full screen', document.fullscreenElement) : '') +
+        lever('perf', 'Show frame rate', statsVisible),
       [
-        'Done',
-        () => {
-          if (tier === pending) {
-            back()
-            return
-          }
-          save('tier', pending)
-          presetURL.searchParams.set('detail', pending)
-          presetURL.searchParams.set('site', Math.max(0, run.index))
-          location.replace(presetURL.href)
-        },
+        pending === tier
+          ? ['Done', back]
+          : [
+              'Reload in ' + profiles[pending][0],
+              () => {
+                save('tier', pending)
+                presetURL.searchParams.set('detail', pending)
+                presetURL.searchParams.set('site', Math.max(0, run.index))
+                location.replace(presetURL.href)
+              },
+            ],
       ],
-      ['Cancel', back],
-    ],
-  )
-  function refresh() {
-    document.querySelectorAll('[data-tier]').forEach((b, i) => {
-      b.classList.toggle('selected', i === pending)
-      b.setAttribute('aria-pressed', i === pending)
-      b.lastElementChild.textContent = i === pending ? '✓' : ''
-      b.onclick = () => {
-        pending = i
-        refresh()
-      }
+    )
+    document.querySelectorAll('[data-tier]').forEach((b) => (b.onclick = () => ((pending = +b.dataset.tier), draw())))
+    $('perf').onclick = () => (togglePerf(), draw())
+    $('sound').onclick = () => (hush(), draw())
+    $('cornerMap').onclick = () => (save('corner', (cornerOn = !cornerOn) ? 1 : 0), draw())
+    document.querySelectorAll('[data-view]').forEach((b) => (b.onclick = () => (save('view', b.dataset.view), (head = b.dataset.view === 'eyes'), draw())))
+    if ($('full'))
+      $('full').onclick = () => (document.fullscreenElement ? document.exitFullscreen() : stage.requestFullscreen()).then(draw, () => {})
+  }
+  // The dialog is drawn again and again, but he came from one place only.
+  draw()
+}
+function hush() {
+  sound.enabled = !sound.enabled
+  if (sound.enabled) sound.start()
+}
+// --- The home screen: the mountain itself, at the place where he would start.
+let shown = null
+const nameOf = (l) => (l.course ? 'run.' : '') + l.name
+// The heights along the way to the target, through the rings if there are any.
+const wayDown = new WeakMap()
+function profile(l) {
+  const key = l.course ?? l.start
+  if (wayDown.has(key)) return wayDown.get(key).ground
+  const s = l.start,
+    goal = fields[l.course?.goal] ?? goalOf(s),
+    gates = (l.course?.gates ?? []).map((g) => (Array.isArray(g) ? g : [sights[0].arches[g].x, sights[0].arches[g].z])),
+    line = [[s.x, s.z], ...gates, [goal.x, goal.z]],
+    along = [0]
+  for (let i = 1; i < line.length; i++) along.push(along[i - 1] + Math.hypot(line[i][0] - line[i - 1][0], line[i][1] - line[i - 1][1]))
+  const far = along.at(-1),
+    N = 64,
+    ground = Array.from({ length: N + 1 }, (_, k) => {
+      const d = (far * k) / N
+      let i = 1
+      while (i < line.length - 1 && along[i] < d) i++
+      const t = (d - along[i - 1]) / (along[i] - along[i - 1] || 1)
+      return world.height(line[i - 1][0] + (line[i][0] - line[i - 1][0]) * t, line[i - 1][1] + (line[i][1] - line[i - 1][1]) * t)
     })
-    $('perf').lastElementChild.textContent = statsVisible ? 'On' : 'Off'
-    $('buttons').firstElementChild.lastElementChild.textContent = pending === tier ? 'Done' : 'Apply & reload'
-    $('reloadNote').textContent =
-      pending === tier
-        ? 'Resolution adjusts to maintain frame rate.'
-        : overlayOrigin === 'home'
-          ? 'Loads this mountain with the new settings.'
-          : 'Reloading ends this flight and clears its replay.'
+  ground[0] = s.altitude ?? ground[0] + (s.air ?? 0)
+  wayDown.set(key, { ground, far })
+  return ground
+}
+function remembered(list, area) {
+  const mine = list.filter((l) => l.area === area),
+    last = preference('at.' + picked.mode + '.' + area, '')
+  return mine.find((l) => nameOf(l) === last) ?? mine.find((l) => l.main) ?? mine[0]
+}
+// Which place the home screen offers. The way to play comes first, then the side.
+function offer(list = levels(picked.mode)) {
+  return remembered(list, picked.area) ?? remembered(list, list[0].area)
+}
+function front(l = offer()) {
+  const list = levels(picked.mode)
+  shown = l
+  picked.area = l.area
+  save('mode', picked.mode)
+  save('area', l.area)
+  $('current').textContent = l.name
+  $('currentNote').textContent = l.note
+  const ground = profile(l),
+    { far } = wayDown.get(l.course ?? l.start)
+  $('descent').hidden = l.kind === 'foot'
+  $('descent').innerHTML = descent(ground, [fmt(ground[0]) + ' m', fmt(ground[0] - ground.at(-1)) + ' m down, ' + (far / 1000).toFixed(1) + ' km out'])
+  // Whoever looks at the winter side will soon need something warm.
+  if (l.area === 'ice' && pilot && !held) snowGear()
+  // Skis or a board, wherever he starts on one.
+  const outfit = $('outfit')
+  outfit.hidden = l.kind !== 'board'
+  if (!outfit.hidden) {
+    outfit.innerHTML = segments('gear', [['board', icon('snowboard') + 'Snowboard'], ['ski', icon('ski') + 'Skis']], run.gear)
+    outfit.querySelectorAll('button').forEach((b) => (b.onclick = () => (choose.gear(b.dataset.gear), front(l))))
   }
-  $('perf').onclick = () => {
-    togglePerf()
-    refresh()
-  }
-  refresh()
+  $('sides').innerHTML = tabs(list, l.area)
+  $('modes').innerHTML = ways(picked.mode)
+  $('modes').querySelector('[aria-pressed=true]').scrollIntoView?.({ block: 'nearest', inline: 'center' })
+  $('sides').querySelectorAll('button').forEach((b) => (b.onclick = () => travel(remembered(list, b.dataset.area))))
+  $('modes').querySelectorAll('button').forEach((b) => {
+    b.onclick = () => {
+      picked.mode = b.dataset.mode
+      travel(offer())
+    }
+  })
+}
+// Dark for a moment, and he stands somewhere else on the mountain.
+let going = 0
+function travel(l) {
+  if (!l) return
+  const mine = ++going,
+    veil = $('veil')
+  front(l)
+  if (run.start === l.start) return
+  veil.classList.add('blink')
+  setTimeout(() => {
+    if (mine !== going) return
+    if (mode === 'home') {
+      place(l.start, true, true)
+      render(0)
+    }
+    last = performance.now()
+    veil.classList.remove('blink')
+  }, held ? 0 : 190)
+}
+// The next side to the left or right.
+function sideways(by) {
+  const list = levels(picked.mode),
+    has = areas.filter((a) => list.some((l) => l.area === a.id)),
+    i = has.findIndex((a) => a.id === picked.area)
+  if (has.length > 1) travel(remembered(list, has[(i + by + has.length) % has.length].id))
+}
+function go(l) {
+  save('at.' + picked.mode + '.' + l.area, nameOf(l))
+  // He stands there already, so there is nothing to hide.
+  if (mode === 'home' && run.start === l.start && !l.course) return place(l.start)
+  l.course ? race(courses.indexOf(l.course), picked.mode === 'clock') : begin(l.start)
 }
 function select(way) {
   if (mode !== 'map' && mode !== 'select') overlayOrigin = mode
   if (typeof way === 'string') picked.mode = way
-  const list = levels(picked.mode),
-    here = list.some((l) => l.area === picked.area)
-  if (!here) picked.area = list[0].area
+  const list = levels(picked.mode)
+  if (!list.some((l) => l.area === picked.area)) picked.area = list[0].area
   save('mode', picked.mode)
   save('area', picked.area)
   screen('select')
   sound.update(0, 0, false, 0)
+  const mine = list.filter((l) => l.area === picked.area),
+    sorts = Object.keys(kinds).filter((k) => mine.some((l) => l.kind === k))
+  if (!sorts.includes(picked.sort) || sorts.length < 2) picked.sort = 'all'
   $('levelMode').textContent = modeOf(picked.mode).name
-  $('levelTitle').textContent = list[0].course ? 'Pick a run' : 'Pick a place'
   $('areas').innerHTML = tabs(list, picked.area)
-  $('areas').hidden = new Set(list.map((l) => l.area)).size < 2
-  $('openMap').hidden = picked.mode !== 'free'
-  $('shelf').innerHTML = shelf(list, picked.area, { mode: picked.mode, best: bestOf, height: heightOf })
+  $('sorts').hidden = sorts.length < 2 || picked.mode !== 'free'
+  $('sorts').innerHTML = chips([['all', 'All ' + mine.length], ...sorts.map((k) => [k, kinds[k].name, kinds[k].icon])], picked.sort, 'sort')
+  $('shelf').innerHTML = shelf(list, picked.area, { mode: picked.mode, sort: picked.sort, best: bestOf, height: heightOf, profile })
   $('shelf').scrollTop = 0
-  document.querySelectorAll('[data-area]').forEach((b) => {
-    b.onclick = () => {
-      picked.area = b.dataset.area
-      select()
-    }
-  })
-  document.querySelectorAll('[data-level]').forEach((b) => {
-    b.onclick = () => {
-      const l = list[+b.dataset.level]
-      l.course ? race(courses.indexOf(l.course), picked.mode === 'clock') : begin(l.start)
-    }
-  })
+  $('areas').querySelectorAll('button').forEach((b) => (b.onclick = () => ((picked.area = b.dataset.area), select())))
+  $('sorts').querySelectorAll('button').forEach((b) => (b.onclick = () => ((picked.sort = b.dataset.sort), select())))
+  document.querySelectorAll('[data-level]').forEach((b) => (b.onclick = () => go(list[+b.dataset.level])))
 }
 // What the cards say about a place: how high it is, and how well he has done.
-const heightOf = ({ start: s, course: c }) => (c ? '' : fmt(s.altitude ?? world.surface(s.x, s.z, s.inside ? -Infinity : Infinity) + (s.air ?? 0)) + ' m')
+const heightOf = ({ start: s, course: c }) => (c ? '' : (s.foot && !s.board ? 'At ' : 'Starts at ') + fmt(s.altitude ?? world.surface(s.x, s.z, s.inside ? -Infinity : Infinity) + (s.air ?? 0)) + ' m')
 function bestOf({ start: s, course: c, name }) {
   if (c && picked.mode === 'clock') {
     const t = Number(preference('clock.' + name, 0))
@@ -392,9 +532,11 @@ function bestOf({ start: s, course: c, name }) {
   return best ? 'Best ' + fmt(best) + (c || picked.mode === 'target' ? ' points' : ' m') : ''
 }
 // The way to play and the side of the mountain he chose last.
-const picked = { mode: preference('mode', 'free'), area: preference('area', 'fjord') }
+const picked = { mode: preference('mode', 'free'), area: preference('area', 'fjord'), sort: 'all' }
 // --- The map: every start on it, and a pin that can go anywhere.
 let chart = null,
+  book = null,
+  corner = null,
   chartFrom = 'home',
   drop = 800,
   pinned = null
@@ -402,15 +544,22 @@ function openMap() {
   if (mode === 'map') return
   chartFrom = mode === 'select' ? overlayOrigin : mode
   if (!chart) drawChart()
+  setText($('mapHint'), 'Tap a run, or anywhere to drop in')
   screen('map')
   sound.update(0, 0, false, 0)
   chosen(null)
-  const { x, z } = run
+  seekOnMap(false)
+  $('mapStyle').hidden = true
+  const { x, z } = run,
+    cold = frostland(x, z) > 0.5
   chart.you.style.setProperty('--turn', run.yaw + 'rad')
-  Object.assign(chart.here, { x, z })
-  chart.you.classList.toggle('away', chartFrom === 'home')
-  if (chartFrom === 'home') chart.look(0, -1780, 10700)
-  else chart.look(x, z, 3400)
+  chart.move(chart.here, x, z)
+  chart.here.off = chartFrom === 'home'
+  // The whole mountain first, or the slope he is on: from below, like the board
+  // at the foot of a lift.
+  if (chartFrom === 'home' && !cold) chart.look(0, -1780, 10700, 0, 0)
+  else if (cold && x > -3800) chart.look(-3330, -2560, 2300, Math.PI * 0.91, LEAN)
+  else chart.look(x, z, 3400, 0, LEAN)
 }
 function closeMap() {
   if (chartFrom === 'play') resume()
@@ -421,7 +570,8 @@ function closeMap() {
   else screen('home')
 }
 function drawChart() {
-  chart = new MountainMap(renderer, atlas, ground.uniforms, $('map'), { onPick: pin })
+  chart = new MountainMap(renderer, atlas, ground.uniforms, $('map'), world.height, { onPick: pin })
+  chart.topo = preference('map', 'topo') === 'topo'
   const node = (cls, html, tag = 'div') => {
     const n = document.createElement(tag)
     n.className = 'mark ' + cls
@@ -430,15 +580,16 @@ function drawChart() {
     return n
   }
   const icon = (name) => '<svg><use href="#' + name + '" /></svg>'
-  for (const o of sights[0].arches) chart.mark(node('arch', icon('ring')), o.x, o.z, 4200)
+  for (const o of sights[0].arches) chart.mark(node('arch', icon('ring')), o.x, o.z, 2100)
   for (const f of fields) chart.mark(node('goal', icon('ring') + '<b>Landing target</b>'), f.x, f.z)
   for (const [name, x, z] of resort.lift.stations.map((t, i) => [['Top station', '', 'Valley station'][i], t.x, t.z]).filter((q) => q[0])) chart.mark(node('name', name), x, z, 3000)
   for (const [name, x, z] of [['The gorge', 300, -3250], ['Fjord', 700, -5500], ['Bike trails', -150, -2150], ['The Narrows', 3010, -2560], ['Glacier', -3900, -700], ['Frost gorge', -4620, -2050], ['Ski resort', -3060, -1900], ['Spruce Lake', -78, 4322], ['Columbine Basin', 960, 3400], ['Aspens', 480, 6250]]) chart.mark(node('area', name), x, z, 7000)
-  // The runs by name, once he looks close enough to choose one.
-  for (const p of [...resort.places.pistes, ...resort.places.powder, { name: 'Terrain park', points: resort.places.park.points }]) {
-    if (p.name === 'Park out') continue
-    const [x, z] = p.points[Math.floor(p.points.length * 0.45)]
-    chart.mark(node('name', p.name), x, z, 2600)
+  // The runs and lifts by name, once he looks close enough to choose one.
+  for (const r of [...book.lifts, ...book.runs]) {
+    const [x, y, z] = r.points[Math.floor(r.points.length * (r.kind === 'lift' ? 0.62 : 0.45))],
+      b = node('name run ' + r.kind, '<i></i>' + r.name, 'button')
+    b.onclick = () => chosen(r)
+    r.mark = chart.mark(b, x, z, r.kind === 'powder' ? 2300 : 4300, y)
   }
   starts.forEach((s) => {
     const b = node('start ' + (s.air ? 'air' : s.foot ? 'foot' : 'cliff'), icon(s.air ? 'chute' : s.foot ? 'boot' : 'wings') + '<b>' + s.name + '</b>', 'button')
@@ -446,32 +597,72 @@ function drawChart() {
     chart.mark(b, s.x, s.z)
   })
   chart.you = node('you', '<i></i>')
-  chart.mark(chart.you, 0, 0)
-  chart.here = chart.marks.at(-1)
+  chart.here = chart.mark(chart.you, 0, 0)
   chart.pin = node('pin', icon('pin'))
-  chart.mark(chart.pin, 0, 0)
-  chart.spot = chart.marks.at(-1)
-  // Roads, trails and the lift as lines that keep their width.
-  const path = (points) => 'M' + points.map(([x, z]) => x.toFixed(0) + ' ' + z.toFixed(0)).join('L'),
-    line = (cls, d) => '<path class="' + cls + '" d="' + d + '"/>',
-    { roads, trails, stream, river, creeks, melt, pistes, powder, lifts, tunnels, cabins, buildings } = resort.places
-  $('lines').innerHTML =
-    line('stream', path(stream)) +
-    line('stream', path(river)) +
-    [...creeks, ...melt].map((c) => line('stream', path(c))).join('') +
-    Object.values(tunnels).map((t) => line('tunnel', path(t))).join('') +
-    powder.map((p) => line('piste powder', path(p.points))).join('') +
-    pistes.map((p) => line('piste ' + p.colour, path(p.points))).join('') +
-    line('piste park', path(resort.places.park.points)) +
-    lifts.map((l) => line('rope', path(l))).join('') +
-    roads.map((q) => line('road', path(q))).join('') +
-    trails.map((t) => line('trail', path(t.points))).join('') +
-    line('rope', path(resort.lift.up.map((t) => [t.x, t.z]))) +
-    line('house', [...buildings, ...cabins.map((c) => ['house', ...c])].map(([, x, z]) => 'M' + (x - 5).toFixed(0) + ' ' + (z - 5).toFixed(0) + 'h10v10h-10z').join(''))
+  chart.spot = chart.mark(chart.pin, 1e7, 0)
+  // Roads, trails and lifts as lines that keep their width.
+  const { roads, trails, stream, river, creeks, melt, tunnels, high } = resort.places
+  chart.line([stream, river, ...creeks, ...melt], { color: '#58b4d6', width: 1.7 })
+  chart.line(Object.values(tunnels), { color: '#1590c4', width: 3.6, dash: 5 })
+  chart.line(roads, { color: '#f4e6c4', edge: '#7a6a4a', width: 1.4 })
+  chart.line(trails.map((t) => t.points), { color: '#e98a2c', width: 1.8, dash: 5 })
+  chart.line([high.rail.filter((r) => !r[4])], { color: '#3b2a20', width: 2.6, dash: 3 })
+  chart.line(book.runs.filter((r) => r.kind === 'powder').map((r) => r.points), { solid: true, color: colours.powder, width: 2.4, dash: 4, from: 5200 })
+  const ridden = book.runs.filter((r) => r.kind !== 'powder')
+  chart.easy = ['blue', 'red', 'black', 'park'].flatMap((k) => chart.line(ridden.filter((r) => r.kind === k).map((r) => r.points), { solid: true, color: colours[k], width: k === 'park' ? 5 : 3, edge: '#ffffff', over: k === 'black' ? 0.2 : 0 }))
+  const slope = new Map(ridden.map((r) => [r.points, r.slope]))
+  chart.steep = chart.line([...slope.keys()], { solid: true, width: 4, edge: '#ffffff', paint: (way, i) => new T.Color(...steepColour(slope.get(way)[i]).map((v) => v / 255)).convertSRGBToLinear().toArray() })
+  chart.line(book.lifts.map((l) => l.points), { solid: true, color: colours.lift, width: 2.4, edge: '#ffffff', over: 2 })
+  paintRuns()
+}
+// By how hard they are said to be, or by how steep they really are.
+function paintRuns() {
+  const steep = preference('runs', 'sign') === 'steep'
+  for (const l of chart.easy) l.userData.off = steep
+  for (const l of chart.steep) l.userData.off = !steep
+  chart.stale = true
+}
+// Paper or photograph, and the colours of the runs.
+function mapStyle() {
+  const card = $('mapStyle'),
+    steep = preference('runs', 'sign') === 'steep'
+  card.innerHTML =
+    '<h4>Ground</h4>' + segments('map', [['photo', 'Photo'], ['topo', 'Topographic']], chart.topo ? 'topo' : 'photo') +
+    '<h4>Run colors</h4>' + segments('runs', [['sign', 'Difficulty'], ['steep', 'Steepness']], steep ? 'steep' : 'sign') +
+    (steep ? '<div class="ramp"><i style="background:' + rampCSS + '"></i><span>8°</span><span>25°</span><span>42°</span></div>' : '<div class="legend"><span class="run blue"><i></i>Easy</span><span class="run red"><i></i>Harder</span><span class="run black"><i></i>Expert</span><span class="run park"><i></i>Park</span><span class="run powder"><i></i>Off-piste</span><span class="run lift"><i></i>Lift</span></div>')
+  card.querySelectorAll('[data-map]').forEach((b) => (b.onclick = () => (save('map', b.dataset.map), (chart.topo = b.dataset.map === 'topo'), mapStyle())))
+  card.querySelectorAll('[data-runs]').forEach((b) => (b.onclick = () => (save('runs', b.dataset.runs), paintRuns(), mapStyle())))
+}
+// Everything that has a name, and what he types narrows it down.
+function seekOnMap(open) {
+  $('mapList').hidden = !open
+  $('mapFind').hidden = open || !!pinned
+  if (!open) return $('mapSearch').blur()
+  chosen(null)
+  $('mapFind').hidden = true
+  $('mapStyle').hidden = true
+  const list = [...book.runs, ...book.lifts, ...starts.map((s) => ({ kind: 'place', name: s.name, note: s.route, start: s }))]
+  const show = () => {
+    const words = $('mapSearch').value.trim().toLowerCase()
+    $('mapFound').innerHTML = found(book, list, words, fmt)
+    $('mapFound').querySelectorAll('[data-found]').forEach((b) => {
+      b.onclick = () => {
+        const p = list[+b.dataset.found]
+        seekOnMap(false)
+        chosen(p.start ?? p)
+      }
+    })
+  }
+  $('mapSearch').value = ''
+  $('mapSearch').oninput = show
+  show()
 }
 function pin(x, z) {
-  if (Math.min(x - X0, X0 + SPAN - x, z - Z0, Z0 + DEEP - z) < 60) return chosen(null)
+  const far = Math.min(x - X0, X0 + SPAN - x, z - Z0, Z0 + DEEP - z) < 60
+  setText($('mapHint'), far ? 'That is past the edge. Pick a place closer in' : 'Tap anywhere to pick a drop point')
+  if (far) return chosen(null)
   const spot = standing(world, blocked, (a, b, y) => resort.level(a, b, y), x, z)
+  if (!$('mapStyle').hidden) return void ($('mapStyle').hidden = true)
   chosen({ name: 'Drop point', x, z, spot, pin: true })
 }
 // The card at the foot of the map: what is picked, and ways to begin there.
@@ -480,9 +671,12 @@ function chosen(place_) {
   const card = $('mapCard'),
     p = place_
   card.hidden = !p
-  Object.assign(chart.spot, p?.pin ? { x: p.x, z: p.z } : { x: 1e7 })
-  chart.marks.forEach((m) => m.node.classList.toggle('chosen', !!p && !p.pin && m.x === p.x && m.z === p.z))
+  $('mapFind').hidden = !!p || !$('mapList').hidden
+  chart.move(chart.spot, p?.pin ? p.x : 1e7, p?.pin ? p.z : 0)
+  chart.marks.forEach((m) => m.node.classList.toggle('chosen', !!p && (m === p.mark || (!p.pin && !p.mark && m.x === p.x && m.z === p.z))))
+  chart.stale = true
   if (!p) return
+  if (p.points) return chosenRun(p, card)
   // Up from under the card.
   if (chart.screenOf(p.x, p.z)[1] > innerHeight * 0.6) chart.go(p.x, p.z, chart.span, 0.14)
   const ways = p.pin
@@ -504,11 +698,23 @@ function chosen(place_) {
     b.onclick = () => begin(b.dataset.go === 'start' ? p : b.dataset.go === 'foot' ? onFoot(world, p.spot) : fromAbove(world, p.x, p.z, drop))
   })
 }
+// A run or a lift: how long, how steep, and on skis or on a board from the top.
+function chosenRun(r, card) {
+  const mid = r.points[r.points.length >> 1],
+    lift = r.kind === 'lift'
+  chart.go(mid[0], mid[2], Math.max(900, r.length * 0.95), 0.2)
+  card.innerHTML = runCard(r, book, run.gear, fmt)
+  card.querySelectorAll('[data-gear]').forEach((b) => (b.onclick = () => (choose.gear(b.dataset.gear), chosenRun(r, card))))
+  card.querySelector('[data-go]').onclick = () => {
+    const [x, , z] = r.points[lift ? 0 : 1],
+      next = r.points[Math.min(5, r.points.length - 1)]
+    begin(lift ? { name: r.name, route: 'At the foot of the lift', x: x + 9, z: z + 9, yaw: Math.atan2(-9, 9), foot: true } : { name: r.name, route: 'From the top', x, z, yaw: r.yaw ?? Math.atan2(next[0] - x, z - next[2]), foot: true, board: true })
+  }
+}
 // Behind a curtain: a new place needs a frame or two to grow its trees.
 function begin(start, then) {
-  course = null
-  screen('play')
   curtain(() => {
+    course = null
     place(start)
     then?.()
     render(0)
@@ -551,28 +757,28 @@ function closeReplay() {
   }
 }
 const tricks = (button, canopy) => [
-  ['Hold ' + button + ' + ← →', 'Barrel rolls'],
-  [button + (canopy ? ' + ↑ ↓' : ' + ↑, or ↙ ↘'), 'Front flips, backflips'],
+  ['Barrel rolls', 'Hold ' + button + ' + ← →'],
+  ['Front flips, backflips', button + (canopy ? ' + ↑ ↓' : ' + ↑, or ↙ ↘')],
   ...(canopy
-    ? [[button + ' + a corner', 'Corkscrew']]
+    ? [['Corkscrew', button + ' + a corner']]
     : [
-        [button + ' + ↖ ↗', 'Tornado dive'],
-        [button + ' + ↓', 'Upside down, and back'],
+        ['Tornado dive', button + ' + ↖ ↗'],
+        ['Upside down, and back', button + ' + ↓'],
       ]),
 ]
 // On the board the stick is his body. What he does with it has names, and no
 // buttons.
 const boardHelp = (stick, sides, up, down, jump, grab, off) => [
   ['Carve, and spin in the air', sides],
-  ['Tuck, and front flip in the air', up],
-  ['Brake, and backflip in the air', down],
-  ['Pop off a lip or onto a rail', 'Hold ' + jump + ', let go'],
+  ['Faster, and front flip in the air', up],
+  ['Turn across and brake, and backflip in the air', down],
+  ['Jump', jump + '. Hold it longer to go higher'],
   ['Spin faster', 'Lean while you hold ' + jump],
-  ['Grab in the air', grab + ', with ' + stick],
+  ['Grabs in the air', grab + ', and any way with ' + stick],
   ['Turn the board on a rail', sides],
-  ['Step off', off],
+  ['Push, to get going', touch ? 'Tap the picture, or stick up' : 'F, or W'],
+  ['Walk, or change to ' + (run.gear === 'ski' ? 'a board' : 'skis'), off],
 ]
-let keysOpen = false
 function pause() {
   if (mode === 'replay') {
     player.pause()
@@ -584,7 +790,7 @@ function pause() {
     'pause',
     course ? course.def.name : run.start.name,
     'Paused',
-    '<details class="keys"' + (keysOpen ? ' open' : '') + '><summary>Controls</summary>' + rows(
+    '<div class="keys">' + rows(
       run.mode === 'board'
         ? padState.connected
           ? boardHelp('the stick', 'Stick left / right', 'Stick up', 'Stick down', 'A', 'LB', 'B')
@@ -595,8 +801,9 @@ function pause() {
         ? [
             ['Move / look', 'Left / right stick'],
             ['Sprint', 'Left stick to the edge'],
-            ['Jump, flip, dive / canopy', 'A'],
+            ['Jump, flip, dive, deploy', 'A'],
             ['Dive / roll', 'RT / B'],
+            ...(canopy ? [] : [['Tilt, straight ahead', 'LT / RT']]),
             ['View / center', 'Y / R3'],
             ...tricks('Bumper', canopy),
           ]
@@ -605,32 +812,44 @@ function pause() {
               ['Walk or fly', 'Left stick'],
               ['Sprint', 'Stick to the edge'],
               ['Look around', 'Drag the view'],
-              [canopy ? 'Dive / flare' : 'Tuck / pull up', 'Stick up / down'],
-              ['Jump, flip, dive / canopy', 'Orange button'],
+              [canopy ? 'Dive, flare' : 'Dive, pull up', 'Stick up, down'],
+              ['Jump, flip, dive, deploy', 'Orange button'],
+              ...(canopy ? [] : [['Tilt, straight ahead', 'Hold Tilt, left or right']]),
               ...tricks('Stunt', canopy),
             ]
           : [
               ['Move', 'W A S D'],
               ['Sprint / look', 'Shift / drag'],
-              [canopy ? 'Dive / flare' : 'Tuck / pull up', 'W / S'],
-              ['Jump, flip, dive / canopy', 'Space'],
+              [canopy ? 'Dive, flare' : 'Dive, pull up', 'W, S'],
+              ['Jump, flip, dive, deploy', 'Space'],
               ['Dive / roll', 'X / Q'],
+              ...(canopy ? [] : [['Tilt, straight ahead', 'Hold Q / E in the air']]),
               ['View / center / restart', 'C / F / R'],
               ...tricks('Shift', canopy),
             ],
-    ) + '</details>',
+    ) + '</div>',
     [
-      ['Resume', resume, 'play'],
+      ['Resume', resume],
       [course ? 'Start over' : 'Restart', () => (course ? race(courses.indexOf(course.def), course.timed) : place()), 'reset'],
       ['Map', openMap, 'chartIcon'],
-      ['Change place', () => select(course ? (course.timed ? 'clock' : 'rings') : undefined), 'mountain'],
-      ...(tape.duration > 0 ? [['Watch replay', startReplay, 'camera']] : []),
-      ['Graphics', graphics, 'sliders'],
-      ['Main menu', () => place(run.index < 0 ? 0 : run.start, true), 'house'],
+      ['Places', () => select(course ? (course.timed ? 'clock' : 'rings') : undefined), 'gridIcon'],
+      ...(tape.duration > 0 ? [['Replay', startReplay, 'film']] : []),
+      ['Sky, snow', conditions, 'day'],
+      ['Settings', settings, 'gear'],
+      ['Controls', () => legend(true), 'keysIcon'],
+      ['Main menu', home, 'house'],
     ],
   )
-  const keys_ = document.querySelector('.keys')
-  keys_.ontoggle = () => (keysOpen = keys_.open)
+}
+// From a place of his own choice it is the start on that side of the mountain.
+function home() {
+  if (run.index >= 0) return place(run.start, true)
+  picked.area = areaOf(run)
+  place(offer().start, true)
+}
+function legend(open) {
+  $('details').classList.toggle('open', open)
+  $('headline').textContent = open ? 'Controls' : 'Paused'
 }
 function resume() {
   sound.start()
@@ -639,13 +858,16 @@ function resume() {
 }
 function back() {
   if (mode === 'map') closeMap()
-  else if (mode === 'select' || mode === 'graphics') {
+  else if (mode === 'select' || mode === 'settings') {
     if (overlayOrigin === 'pause') {
       screen('play')
       pause()
     } else if (overlayOrigin === 'result') result()
-    else screen('home')
-  } else if (mode === 'pause') resume()
+    else {
+      screen('home')
+      front(shown)
+    }
+  } else if (mode === 'pause') $('details').classList.contains('open') ? legend(false) : resume()
 }
 // Keeps the higher of a stored number and a new one.
 function record(name, value) {
@@ -691,7 +913,7 @@ function report(safe) {
     big: points,
     unit: 'points',
     badge: ring === 0 ? 'Bullseye' : points >= best ? 'Your best' : '',
-    note: miss.toFixed(1) + ' m from the middle' + (ring ? ' · ' + rings[ring - 1][1] + ' points inside ' + rings[ring - 1][0] + ' m' : ''),
+    note: miss.toFixed(1) + ' m from the middle' + (ring ? '. ' + rings[ring - 1][1] + ' points inside ' + rings[ring - 1][0] + ' m' : ''),
   })
 }
 // Where he could stand up after a crash, or null: next to where he lies, or
@@ -734,7 +956,7 @@ function result() {
   const actions = [[course ? 'Run it again' : 'Fly again', () => (course ? race(courses.indexOf(course.def), course.timed) : place()), 'reset']]
   if (safe) actions.push(['Walk around', () => ((course = null), walkOn()), 'boot'])
   else if (restingPlace()) actions.push(['Get up', standAgain, 'boot'])
-  if (tape.duration > 0) actions.push(['Watch replay', startReplay, 'play'])
+  if (tape.duration > 0) actions.push(['Replay', startReplay, 'film'])
   if (impact)
     actions.push([
       'Look around',
@@ -745,11 +967,11 @@ function result() {
       },
       'camera',
     ])
-  actions.push([course ? 'Other runs' : 'Change place', () => select(course ? (course.timed ? 'clock' : 'rings') : undefined), 'mountain'])
+  actions.push([course ? 'Other runs' : 'Places', () => select(course ? (course.timed ? 'clock' : 'rings') : undefined), 'gridIcon'])
   actions.push(['Main menu', () => place(run.index < 0 ? 0 : run.start, true), 'house'])
   dialog(
     'result',
-    course ? course.def.name + (course.timed ? ' · Time trial' : '') : run.start.name,
+    course ? course.def.name + (course.timed ? ', time trial' : '') : run.start.name,
     safe ? (course && !missed ? (course.timed ? 'Finished' : 'Clean run') : run.reason) : course?.timed ? 'Did not finish' : run.reason,
     report(safe) + tiles(data),
     actions,
@@ -818,20 +1040,41 @@ function roll() {
 // One button, one key. `use` is what it would do now, or null.
 let use = null
 const reach = () => mode === 'play' && !impact && use?.act()
-// Behind a curtain, for steps that move him or the clock at once.
+// Behind a curtain, for steps that move him or the clock at once. While it
+// falls the game stands still in a screen of its own: a crash that has just
+// come to rest or a landing that is over would open the results otherwise, and
+// he would never get where he asked to go. The last one asked for counts.
+let asked = 0
 function curtain(act) {
   use = null
-  const veil = $('veil')
+  const veil = $('veil'),
+    mine = ++asked
+  screen('between')
+  // The last picture stays up until it is dark.
+  frozen = true
   veil.classList.add('drawn')
-  clear()
+  sound.update(0, 0, false, 0)
   setTimeout(() => {
-    if (mode === 'play') {
-      act()
+    if (mine !== asked) return
+    screen('play')
+    const open = () => {
+      if (mine !== asked) return
+      frozen = false
       look.reset()
       controlTime = elapsed
       currentHelp = ''
+      last = performance.now()
+      veil.classList.remove('drawn')
     }
-    veil.classList.remove('drawn')
+    try {
+      act()
+    } finally {
+      // Nobody should see him change: the snow gear is fetched behind the curtain.
+      if (run.snowy && !pilot.dressed && !held) {
+        frozen = true
+        Promise.race([snowGear(), new Promise((r) => setTimeout(r, 3500))]).then(open)
+      } else open()
+    }
   }, held ? 0 : 420)
 }
 function boardCabin(car) {
@@ -848,10 +1091,46 @@ function boardCabin(car) {
 // Into the bindings and out of them again.
 function strap() {
   if (run.mode === 'board' ? !run.stepOff() : !run.strapIn()) return
-  sound.event('strap')
+  sound.event(run.gear === 'ski' ? 'clip' : 'strap')
   kit.reset()
+  freshTour()
   controlTime = elapsed
   currentHelp = ''
+}
+// What he has chosen for the snow and the sky: it is remembered.
+const choose = {
+  gear(kind) {
+    save('gear', kind)
+    run.gear = kind
+    // Changed on the spot, if he stands on one of them.
+    if (run.mode === 'board' && run.b.gear !== kind) {
+      run.b.gear = kind
+      sound.event(run.gear === 'ski' ? 'clip' : 'strap')
+      kit.reset()
+    }
+  },
+  time(kind) {
+    save('time', kind)
+    if (kind === daylight.kind) return
+    daylight.set(kind)
+    adapted = 0
+  },
+  // Groomed as every morning, a foot of new snow, or hard and fast.
+  snow(kind) {
+    save('snow', kind)
+    air.fresh.value = { powder: 1, hard: -1 }[kind] ?? 0
+    run.ride.glide = kind === 'hard' ? 0.8 : 1
+    run.ride.grip = kind === 'hard' ? 0.8 : 1
+  },
+  safe(on) {
+    save('safe', on ? 1 : 0)
+    run.ride.safe = on
+  },
+}
+let planted = null
+// A tap anywhere on the picture: one push with the back foot, or with the poles.
+function shove() {
+  if (run.mode === 'board' && !impact && run.ride.push(run.b)) sound.event('shove', 0.5)
 }
 // The next chair takes him, whatever he has on his feet.
 function takeLift(lift) {
@@ -904,7 +1183,7 @@ function within() {
     if (run.b.air || run.b.rail) return null
     const lift = run.speed < 7 && slopes.lift(run.x, run.z)
     if (lift) return { label: 'Ride the lift', hint: '', act: () => takeLift(lift) }
-    return run.b.stood > 0.5 ? { label: 'Step off', hint: '', act: strap } : null
+    return run.b.stood > 0.5 ? { label: 'Walk', hint: '', act: strap } : null
   }
   if (run.mode === 'ride') {
     const { car } = run
@@ -917,7 +1196,7 @@ function within() {
   const lift = slopes.lift(run.x, run.z)
   if (lift) return { label: 'Ride the lift', hint: 'To go up, ', act: () => takeLift(lift) }
   const stop = resort?.stop(run.x, run.z)
-  if (!stop) return snowy() ? { label: 'Snowboard', hint: '', act: strap } : null
+  if (!stop) return snowy() ? { label: run.gear === 'ski' ? 'Skis on' : 'Strap in', hint: '', act: strap } : null
   const [u] = resort.sideOf(stop.k, run.x, run.z),
     up = stop.k === 2 ? true : stop.k === 0 ? false : u > 0
   return {
@@ -995,7 +1274,8 @@ function pollPad(dt) {
     if (p.pressed(11)) look.center()
     if (p.pressed(0)) action()
     if (p.pressed(1)) run.mode === 'board' ? strap() : roll()
-    if (p.pressed(7)) dive()
+    // In the wings the triggers lay him over.
+    if (p.pressed(7) && run.mode !== 'air') dive()
     if (p.pressed(2)) reach()
     if (p.pressed(9)) pause()
     if (p.pressed(3)) switchCam()
@@ -1013,46 +1293,80 @@ function pollPad(dt) {
     if (p.pressed(0)) {
       if (buttons.includes(document.activeElement)) document.activeElement.click()
       else if (mode === 'pause') resume()
-      else if (mode === 'graphics') buttons.find((b) => b.id !== 'back')?.click()
+      else if (mode === 'settings') buttons.find((b) => b.id !== 'back')?.click()
       else if (mode === 'select') document.querySelector('[data-level]')?.click()
       else action()
     }
   }
 }
+// A finger drawn across the picture turns to the next side of the mountain.
+function swipes(el) {
+  let from = null
+  el.onpointerdown = (e) => {
+    from = [e.clientX, e.clientY]
+    el.setPointerCapture(e.pointerId)
+  }
+  el.onpointerup = (e) => {
+    if (!from) return
+    const dx = e.clientX - from[0]
+    if (Math.abs(dx) > 34 && Math.abs(dx) > 1.3 * Math.abs(e.clientY - from[1])) sideways(dx < 0 ? 1 : -1)
+    from = null
+  }
+  el.onpointercancel = () => (from = null)
+}
 function controls() {
   keepScale()
   stage.classList.toggle('touchDevice', touch)
   stage.classList.toggle('compact', canvas.clientWidth < 530)
-  $('enter').onclick = $('skip').onclick = () => place()
+  $('skip').onclick = () => place()
+  $('enter').onclick = () => go(shown)
+  $('places').onclick = () => select()
+  swipes($('swipe'))
   $('results').onclick = () => impact?.finished && result()
-  $('modes').innerHTML = homeTiles()
-  document.querySelectorAll('[data-mode]').forEach((b) => (b.onclick = () => select(b.dataset.mode)))
   $('leave').onclick = back
   $('stand').onclick = standAgain
   $('chart').onclick = $('homeMap').onclick = $('openMap').onclick = openMap
   $('closeMap').onclick = closeMap
   // Towards the pin, if there is one.
-  const closer = (k) => (pinned ? chart.go(pinned.x, pinned.z, chart.span * k, 0.14) : chart.go(chart.x, chart.z, chart.span * k))
+  const closer = (k) => (pinned?.pin || pinned?.start ? chart.go(pinned.x, pinned.z, chart.span * k, 0.14) : chart.go(...chart.worldOf(chart.el.clientWidth / 2, chart.el.clientHeight / 2), chart.span * k))
+  $('lean').onclick = () => chart.lean(chart.goal ? chart.goal.tilt < 0.2 : undefined)
+  $('mapLook').onclick = () => {
+    $('mapStyle').hidden = !$('mapStyle').hidden
+    mapStyle()
+  }
+  $('findMe').onclick = () => {
+    chart.here.off = false
+    chart.go(run.x, run.z, Math.min(chart.span, 1500))
+  }
+  $('mapFind').onclick = () => seekOnMap(true)
+  $('mapListClose').onclick = () => seekOnMap(false)
+  $('corner').onclick = openMap
+  $('swap').onclick = () => choose.gear(run.gear === 'ski' ? 'board' : 'ski')
+  // A tap on the needle puts north up again. Dragged, it turns the map.
+  let needle = null
+  $('compass').onpointerdown = (e) => {
+    needle = { id: e.pointerId, x: e.clientX, y: e.clientY, far: 0 }
+    $('compass').setPointerCapture(e.pointerId)
+  }
+  $('compass').onpointermove = (e) => {
+    if (e.pointerId !== needle?.id) return
+    const dx = e.clientX - needle.x,
+      dy = e.clientY - needle.y
+    needle.far += Math.hypot(dx, dy)
+    if (needle.far > 6) chart.spin(dx, -dy)
+    Object.assign(needle, { x: e.clientX, y: e.clientY })
+  }
+  $('compass').onpointerup = $('compass').onpointercancel = () => {
+    if (needle && needle.far <= 6) chart.north()
+    needle = null
+  }
   $('nearer').onclick = () => closer(0.5)
   $('farther').onclick = () => closer(2)
-  $('settings').onclick = graphics
+  $('settings').onclick = settings
+  $('sky').onclick = conditions
   $('back').onclick = back
   $('menu').onclick = pause
   $('cam').onclick = switchCam
-  $('sound').onclick = () => {
-    sound.enabled = !sound.enabled
-    if (sound.enabled) sound.start()
-    $('sound')
-      .querySelector('use')
-      .setAttribute('href', sound.enabled ? '#volume' : '#quiet')
-    $('sound').setAttribute('aria-pressed', sound.enabled)
-  }
-  $('full').hidden = !document.fullscreenEnabled
-  $('full').onclick = () => {
-    ;(document.fullscreenElement ? document.exitFullscreen() : stage.requestFullscreen()).catch(
-      () => {},
-    )
-  }
   addEventListener('keydown', (e) => {
     if (e.metaKey || e.ctrlKey || e.altKey || e.repeat) return
     const k = e.code
@@ -1082,6 +1396,10 @@ function controls() {
       place()
       return
     }
+    if (mode === 'home' && (k === 'ArrowLeft' || k === 'ArrowRight')) {
+      sideways(k === 'ArrowLeft' ? -1 : 1)
+      return
+    }
     if (k === 'KeyM' && ['play', 'home', 'pause', 'map'].includes(mode)) {
       mode === 'map' ? closeMap() : openMap()
       return
@@ -1092,6 +1410,7 @@ function controls() {
     if (k === 'KeyE') reach()
     if (k === 'KeyB' && mode === 'play' && !impact && (run.mode === 'board' || (run.mode === 'walk' && snowy()))) strap()
     if (k === 'KeyX') dive()
+    if (k === 'KeyF' && mode === 'play') shove()
     if (k === 'KeyQ') roll()
     if ((k === 'Space' || k === 'Enter') && !(k === 'Space' && mode === 'play' && run.mode === 'board' && !impact)) {
       action()
@@ -1173,6 +1492,28 @@ function controls() {
         stuntTouch = null
         trick.classList.remove('held')
       }
+  // One on either side of the screen, for as long as it is held.
+  for (const [id, side] of [
+    ['tiltLeft', 'left'],
+    ['tiltRight', 'right'],
+  ]) {
+    const b = $(id)
+    b.onpointerdown = (e) => {
+      if (e.button) return
+      e.preventDefault()
+      tiltTouch[side] = e.pointerId
+      b.setPointerCapture(e.pointerId)
+      b.classList.add('held')
+    }
+    b.onpointercancel =
+      b.onlostpointercapture =
+      b.onpointerup =
+        (e) => {
+          if (e.pointerId !== tiltTouch[side]) return
+          tiltTouch[side] = null
+          b.classList.remove('held')
+        }
+  }
   let lastTap = 0,
     pressed = 0,
     downX,
@@ -1183,6 +1524,7 @@ function controls() {
     if (mode !== 'play' && mode !== 'replay') return
     if (
       mode === 'play' &&
+      run.mode !== 'board' &&
       e.timeStamp - lastTap < 310 &&
       Math.hypot(e.clientX - tapX, e.clientY - tapY) < 20
     )
@@ -1218,7 +1560,7 @@ function controls() {
     mouse.y = e.clientY
   }
   canvas.onpointerup = (e) => {
-    if (!pinch && e.pointerId === mouse?.id && e.timeStamp - pressed < 320 && Math.hypot(e.clientX - downX, e.clientY - downY) < 12) tapDoor(e)
+    if (!pinch && e.pointerId === mouse?.id && e.timeStamp - pressed < 320 && Math.hypot(e.clientX - downX, e.clientY - downY) < 12) run.mode === 'board' ? shove() : tapDoor(e)
   }
   canvas.onlostpointercapture = (e) => {
     if (e.pointerId === mouse?.id) mouse = pinch
@@ -1305,6 +1647,10 @@ function banner(title, note) {
 }
 const press = (...codes) => (codes.some((k) => keys.has(k)) ? 1 : 0)
 // Where the thumb, the pad or the keys point.
+// Until he has tried it once, he is told about it.
+let tilted = preference('tilted', '') !== ''
+// On which side he should lie: a finger, a key or a trigger. Both at once is level.
+const tilting = () => clamp((tiltTouch.right !== null) - (tiltTouch.left !== null) + press('KeyE') - press('KeyQ') + padState.tilt, -1, 1)
 const pushing = () => [
   clamp(sx + padState.x + press('KeyD', 'ArrowRight') - press('KeyA', 'ArrowLeft'), -1, 1),
   clamp(sy + padState.y + press('KeyW', 'ArrowUp') - press('KeyS', 'ArrowDown'), -1, 1),
@@ -1345,6 +1691,7 @@ function settleTricks(dt) {
     const n = combo.names.length,
       total = Math.round((combo.points * (1 + 0.25 * (n - 1))) / 10) * 10
     if (total >= 60) {
+      tour.points += total
       const best = record('trick', total)
       banner(combo.names.slice(-3).join(' + '), '+' + fmt(total) + (best.fresh && best.last ? ' · your best' : run.b?.sketchy ? ' · sketchy' : ''))
       sound.pulse(0.2, 0.18, 620 + Math.min(500, total * 0.3))
@@ -1393,10 +1740,13 @@ function tick(dt) {
   while (acc >= 1 / 120) {
     const before = run.mode,
       from = [run.x, run.y, run.z]
-    run.step(1 / 120, { turn, forward, analog, run: modifier, stunt: modifier || stuntTouch !== null, load })
+    run.step(1 / 120, { turn, forward, analog, run: modifier, stunt: modifier || stuntTouch !== null, load, tilt: tilting() })
     if (run.b && run.mode === 'board') {
       if (run.told || run.b.parts.length) tally(run.told)
       kit.ride(run, elapsed, 1 / 120)
+      // The tip of a pole at the start of a turn.
+      if (run.b.plant && run.b.plant !== planted && run.b.gear === 'ski') sound.event('pole', 0.6)
+      planted = run.b.plant
     }
     if (run.mode !== before) changed(before)
     if (run.mode === 'walk' && run.speed > 0.3 && resort.stop(run.x, run.z)) {
@@ -1408,6 +1758,10 @@ function tick(dt) {
       if (run.mode === 'air' && before === 'air') gatePassed(course.step(1 / 120, from, run))
     } else if (run.threaded.length > cheered) cheer()
     if (run.f && run.mode === 'air') chain(run.f)
+    if (!tilted && Math.abs(run.f?.tilt) > 1) {
+      tilted = true
+      save('tilted', 1)
+    }
     acc -= 1 / 120
   }
   if (run.mode === 'chair' && run.carriedUp(elapsed)) leaveChair()
@@ -1419,7 +1773,7 @@ function tick(dt) {
       run.b.air ||= 0
       poise(run, pilot.root.quaternion, pilot.root.position)
       pilot.update({ time: elapsed, airspeed: run.speed, snow: posture(run) })
-      kit.show(pilot.root, false)
+      kit.show(pilot, null)
     } else pilot.root.position.set(run.x, run.contactY ?? run.y, run.z)
     if (!run.b) pilot.root.rotation.set(bodyPitch(run.f), -run.yaw, -bodyRoll(run.f), 'YXZ')
     if (!run.b) pilot.update({
@@ -1435,6 +1789,7 @@ function tick(dt) {
       flight: run.f.flight,
       spread: run.f.spread,
       bank: run.f.bank / MAX_BANK,
+      tilt: run.f.tilt / TILT,
       stuntRate: run.f.stuntRate,
       chute: run.f.chute,
     })
@@ -1614,10 +1969,39 @@ const stuntName = (f, own) => {
 const boardStatus = () => {
   const { b } = run
   if (b.rail) return b.rail.name
-  if (!b.air) return b.tuck > 0.6 ? 'Tuck' : b.brake > 0.5 && run.speed > 1 ? 'Braking' : b.deep > 0.6 ? 'Powder' : 'Snowboard'
+  if (!b.air) return b.tuck > 0.6 ? 'Tuck' : b.brake > 0.5 && run.speed > 1 ? 'Braking' : b.stroke ? 'Pushing' : b.deep > 0.6 ? 'Powder' : run.gear === 'ski' ? 'Skiing' : 'Snowboarding'
   const half = Math.round(Math.abs(b.spin) / Math.PI) * 180,
     flips = Math.round(Math.abs(b.flip) / (Math.PI * 2) + 0.2)
   return [flips ? (b.flip > 0 ? 'Backflip' : 'Front flip') : '', half ? half + '°' : '', b.held > 0.15 ? b.grab : ''].filter(Boolean).join(' ') || 'Air'
+}
+// The ride since he put his board on.
+const tour = { name: '', next: '', asked: -9, top: 0, down: 0, last: 0, points: 0 }
+function freshTour() {
+  const name = book?.under(run.x, run.z)?.name ?? 'Off-piste'
+  Object.assign(tour, { name, next: name, asked: elapsed, top: run.y, down: 0, last: run.y, points: 0 })
+}
+// The map in the corner, twenty times a second at most.
+let drawnAt = -9
+function cornerMap(boarding, air) {
+  const box = $('corner'),
+    shown_ = cornerOn && indoors < 0.5 && !impact && !run.touch && !(ice.shade(run.x, run.y, run.z) > 0.3)
+  if (box.hidden === shown_) box.hidden = !shown_
+  if (!shown_ || (Math.abs(elapsed - drawnAt) < 0.05 && !held)) return
+  drawnAt = elapsed
+  const goal = course ? course.def.gates[course.i] && course.gates[course.i] : air ? goalOf(run.start) : null
+  corner.draw(run.x, run.z, boarding ? run.b.way : run.yaw, air ? 3600 : boarding ? 1150 : run.mode === 'chair' || run.mode === 'ride' ? 1500 : 760, goal && { x: goal.x, z: goal.z, color: course ? '#e0a520' : undefined })
+}
+function drawCorner() {
+  corner = new CornerMap(renderer, atlas, ground.uniforms, $('corner').firstElementChild)
+  const { roads, trails, stream, river, creeks, melt, buildings, cabins, lodge, high } = resort.places
+  for (const w of [stream, river, ...creeks, ...melt]) corner.line(w, '#5aa9cb', 1.2)
+  for (const w of roads) corner.line(w, '#b59c69', 1.4)
+  for (const t of trails) corner.line(t.points, '#d9812b', 1.3, [3, 3])
+  corner.line(high.rail.filter((r) => !r[4]), '#3b2a20', 1.4)
+  for (const r of book.runs) corner.line(r.points, colours[r.kind], r.kind === 'powder' ? 1.3 : r.kind === 'park' ? 3 : 2, r.kind === 'powder' ? [2, 3] : null, true)
+  for (const l of book.lifts) corner.line(l.points, colours.lift, 1.7, null, true)
+  for (const [, x, z] of [...buildings, ...cabins.map((c) => ['cabin', ...c])]) corner.dot(x, z, '#8a5a33')
+  corner.dot(lodge[0], lodge[1], '#c0561f')
 }
 function hud(clearance) {
   const f = run.mode === 'air' ? run.f : null,
@@ -1646,6 +2030,8 @@ function hud(clearance) {
             ? stuntName(f, { roll: 'Barrel roll' })
             : f.inverted
               ? 'Inverted'
+              : Math.abs(f.tilt) > 0.7
+                ? 'Knife edge'
               : f.tuck > 0.68
                 ? 'Tucked dive'
                 : f.vy > 1
@@ -1677,20 +2063,49 @@ function hud(clearance) {
           ? 'Explore'
           : run.start.name,
   )
+  // On the snow: the name of the run, how far down he has come, his points.
+  if (boarding) {
+    if (elapsed - tour.asked > 0.4 || elapsed < tour.asked) {
+      tour.asked = elapsed
+      const r = book.under(run.x, run.z)?.name ?? (frostland(run.x, run.z) > 0.5 ? 'Off-piste' : 'Wild ground')
+      // A corner of another run is not a change of run.
+      if (r === tour.next) tour.name = r
+      tour.next = r
+    }
+    tour.top = Math.max(tour.top, run.y)
+    tour.down += Math.max(0, tour.last - run.y)
+    tour.last = run.y
+  }
+  $('runName').hidden = $('pace').hidden = !boarding
+  if (boarding) {
+    setText($('runName'), tour.name)
+    $('pace').style.setProperty('--k', clamp((run.speed * 3.6) / 110).toFixed(3))
+  }
+  cornerMap(boarding, air)
+  $('swap').hidden = !(boarding ? run.speed < 1.2 && !run.b.air : run.mode === 'walk' && !run.leap && run.exploring && snowy())
+  if (!$('swap').hidden) {
+    setText($('swap').lastElementChild, run.gear === 'ski' ? 'Snowboard' : 'Skis')
+    const u = $('swap').querySelector('use'),
+      sign = run.gear === 'ski' ? '#snowboard' : '#ski'
+    if (u.getAttribute('href') !== sign) u.setAttribute('href', sign)
+  }
   setText($('spd'), fmt(Math.abs(run.speed) * 3.6))
-  setText($('alt'), fmt(h))
-  setText($('heightUnit'), air ? 'm clearance' : 'm above sea')
+  setText($('alt'), fmt(boarding && !wings ? tour.down : h))
+  $('alt').parentElement.classList.toggle('near', air && f.time > 2 && h < 25)
+  setText($('heightUnit'), air || wings ? 'm to ground' : boarding ? 'm down' : 'm above sea')
   const climbing = air && f.vy > 0.1
   setText(
     $('ratio'),
-    climbing
+    boarding
+      ? fmt(tour.points)
+      : climbing
       ? '+' + f.vy.toFixed(1)
       : air && f.vy < -0.1
         ? Math.min(9.9, f.speed / -f.vy).toFixed(1)
         : '–',
   )
-  setText($('ratioUnit'), climbing ? 'm/s climb' : 'Glide')
-  document.querySelector('.glide').hidden = !air || f.time < 1
+  setText($('ratioUnit'), boarding ? 'points' : climbing ? 'm/s up' : 'glide')
+  document.querySelector('.glide').hidden = !boarding && (!air || f.time < 1)
   const hint = $('hint')
   use = air ? null : within()
   const message = run.mode === 'flop'
@@ -1698,10 +2113,14 @@ function hud(clearance) {
     : boarding
     ? wings
       ? (touch ? 'Tap Wings' : 'X') + ' to fly'
+      : run.b.air > 0.35 && !run.b.held && tour.points < 400
+        ? (touch ? 'Hold Grab' : padState.connected ? 'Hold the bumper' : 'Hold Shift') + ' and push the stick any way'
+      : run.speed < 1.6 && elapsed - controlTime > 1.5
+        ? touch ? 'Tap the picture to push off' : 'W or F to push off'
       : elapsed - controlTime < 7
         ? touch
-          ? 'Stick leans · Hold Jump, let go to pop'
-          : 'A D lean · S brake · Hold Space, let go to pop'
+          ? 'Hold Jump longer to jump higher'
+          : 'A D lean · S brake · Hold Space longer to jump higher'
         : ''
     : sitting
     ? elapsed - controlTime < 5 ? 'Enjoy the ride. Look around' : ''
@@ -1749,7 +2168,13 @@ function hud(clearance) {
             : touch
               ? 'Stick up to dive · Down to pull up'
               : 'W to tuck · S to climb'
-          : ''
+          : !open && !tilted && f.time > 7 && f.time < 12
+            ? touch
+              ? 'Hold Tilt to fly on your side'
+              : padState.connected
+                ? 'Hold a trigger to fly on your side'
+                : 'Hold Q or E to fly on your side'
+            : ''
   const stuntHeld =
     stuntTouch !== null || padState.bumper || keys.has('ShiftLeft') || keys.has('ShiftRight')
   const stuntsAvailable = stuntReady(f)
@@ -1757,6 +2182,7 @@ function hud(clearance) {
   if (landed && landed.glee === 1 && landed.pull > 0.12) $('award').hidden = true
   hint.classList.toggle('clear', !stuntsAvailable && !use && !run.onFoot)
   $('stunt').hidden = !stuntsAvailable && !boarding
+  $('tiltLeft').hidden = $('tiltRight').hidden = !stuntsAvailable || open
   setText($('stunt'), boarding ? 'Grab' : 'Stunt')
   stage.classList.toggle('boarding', boarding)
   const gamepad = padState.connected
@@ -1822,7 +2248,7 @@ function hud(clearance) {
     const items = air
       ? [
           ['A D', 'Steer'],
-          ['W', open ? 'Dive' : 'Tuck'],
+          ['W', 'Dive'],
           ['S', open ? 'Flare' : 'Pull up'],
         ]
       : landed
@@ -1831,21 +2257,22 @@ function hud(clearance) {
             ['W A S D', 'Move'],
             ...(riding ? [] : [['Shift', 'Sprint']]),
           ]
-    if (boarding) items.splice(0, 9, ['A D', 'Lean, spin'], ['W', 'Tuck'], ['S', 'Brake'], ['Space', 'Hold, let go: pop'], ['Shift', 'Grab'], ['B', 'Step off'])
+    if (boarding) items.splice(0, 9, ['A D', 'Lean, spin'], ['W', 'Faster'], ['S', 'Brake'], ['Space', 'Jump, hold: higher'], ['Shift', 'Grab'], ['F', 'Push'], ['B', 'Walk'])
     if (sitting) items.length = 0
-    if (stuntsAvailable) items.push(['Shift', 'Stunt'])
+    if (stuntsAvailable) items.push(...(open ? [] : [['Q E', 'Tilt']]), ['Shift', 'Stunt'])
     if (!open && !landed && !riding && !boarding && !sitting) items.push(['Space', air ? 'Deploy' : 'Jump'])
     if (riding) exit && items.push(['X', 'Jump out'])
     else if (sitting) items.push(['X', 'Jump off'])
-    else if (!air && !landed && !boarding) items.push(['X', 'Dive'], ['Q', 'Roll'], ...(snowy() && use?.label !== 'Snowboard' ? [['B', 'Snowboard']] : []))
+    else if (!air && !landed && !boarding) items.push(['X', 'Dive'], ['Q', 'Roll'], ...(snowy() && use?.act !== strap ? [['B', run.gear === 'ski' ? 'Skis on' : 'Strap in']] : []))
     if (use) items.push(['E', use.label])
     else if (state === 'exploring') items.push(['R', 'Return'])
     if (gamepad && !landed) {
       items.length = 0
       items.push(['L', air ? 'Fly' : 'Move'], ['R', 'Look'], ['Y', 'View'])
+      if (stuntsAvailable && !open) items.push(['LT RT', 'Tilt'])
       if (stuntsAvailable || boarding) items.push(['LB', boarding ? 'Grab' : 'Stunt'])
-      if (!open && !sitting) items.push(['A', boarding ? 'Hold, let go: pop' : air ? 'Deploy' : 'Jump'])
-      if (boarding) items.push(['B', 'Step off'])
+      if (!open && !sitting) items.push(['A', boarding ? 'Jump, hold: higher' : air ? 'Deploy' : 'Jump'])
+      if (boarding) items.push(['B', 'Walk'])
       else if (!air) items.push(['RT', sitting ? 'Jump off' : 'Dive'], ...(sitting ? [] : [['B', 'Roll']]))
       if (use) items.push(['X', use.label])
     }
@@ -1883,6 +2310,8 @@ function hud(clearance) {
     Math.abs(landing.x) > 0.92 ||
     Math.abs(landing.y) > 0.82 ||
     (air && f.time < 1.8) ||
+    // The small map lies there, and shows the same.
+    (!$('corner').hidden && 0.5 + landing.x * 0.5 > 1 - (corner.canvas.clientWidth + 74) / canvas.clientWidth && 0.5 - landing.y * 0.5 < (corner.canvas.clientHeight + 104) / canvas.clientHeight) ||
     (Math.abs(landing.x) < 0.14 && landing.y < 0.01 && landing.y > -0.41)
   if (!label.hidden) {
     label.style.left = 50 + landing.x * 50 + '%'
@@ -1974,15 +2403,16 @@ function follow(dt) {
 }
 function render(dt, clearance = aboveLedges(run.x, run.y, run.z)) {
   // The results take the foot of the screen, so he moves up out of their way.
-  if (mode === 'result') {
+  // On the title he stands over the name of the place.
+  if (mode === 'result' || (mode === 'home' && camera.aspect < 1)) {
     const { clientWidth: w, clientHeight: h } = canvas
-    camera.setViewOffset(w, h, 0, h * (camera.aspect < 1 ? 0.3 : 0.16), w, h)
+    camera.setViewOffset(w, h, 0, h * (mode === 'home' ? 0.13 : camera.aspect < 1 ? 0.3 : 0.16), w, h)
   }
   if (impact) {
     observeImpact(dt)
     return
   }
-  const home = mode === 'home' || (['select', 'graphics'].includes(mode) && overlayOrigin === 'home')
+  const home = mode === 'home' || (['select', 'settings'].includes(mode) && overlayOrigin === 'home')
   const t = run.touch,
     f = t ? null : run.f,
     fly = f?.flight || 0,
@@ -2010,7 +2440,9 @@ function render(dt, clearance = aboveLedges(run.x, run.y, run.z)) {
     f ? -bodyRoll(f) : t ? -t.roll * swing : -(leap?.roll ?? 0),
     'YXZ',
   )
-  kit.show(pilot.root, boarding || (sitting && run.perch.kit))
+  // Into the wingsuit as soon as he flies, into the jacket as soon as he rides.
+  if (run.mode === 'air' && !run.hop) run.snowy = false
+  attire(run.snowy)
   if (boarding || sitting) pilot.update({ time: elapsed, airspeed: run.speed, snow: boarding ? posture(run) : null, chair: sitting ? { time: elapsed, board: run.perch.kit } : null })
   else pilot.update({
     time: elapsed,
@@ -2038,16 +2470,19 @@ function render(dt, clearance = aboveLedges(run.x, run.y, run.z)) {
     spread: f?.spread || 0,
     stuntRate: f?.stuntRate || 0,
     bank: bank / MAX_BANK,
+    tilt: (f?.tilt || 0) / TILT,
     chute: f?.chute || 0,
     crashed: run.mode === 'crashed',
   })
+  kit.show(pilot, boarding ? 'ride' : sitting && run.perch.kit ? 'chair' : run.snowy && pilot.snowing && pilot.root.visible ? 'back' : null, run.b?.gear ?? run.gear)
   follow(dt)
   const introSwing = home ? Math.sin(elapsed * 0.133) * 0.027 : 0
   // Step aside while he packs, or his back would hide it all.
   // If he has hit the target, once round him to see his face first.
   const glad = t && t.glee < 1 ? smooth(0.04, 0.4, t.glee) * (1 - smooth(0.78, 1, t.glee)) : 0,
     aside = mode === 'result' && t ? 2.62 : t ? (t.wait ? 0.45 : 0.62) * smooth(0.5, 1, t.fall) * (1 - smooth(0.45, 1, t.stow)) * (1 - glad) + 2.45 * glad : 0
-  const yaw = run.rig + look.yaw + aside + introSwing - (home ? 0.18 * narrow : 0) - (sitting ? 0.62 : 0)
+  // Lying on his side he is seen a little from above it, or he would be a stick.
+  const yaw = run.rig + look.yaw + aside + 0.2 * (f?.tilt || 0) + introSwing - (home ? 0.18 * narrow : 0) - (sitting ? 0.62 : 0)
   const dy = home
     ? -0.378 - 0.078 * narrow + Math.sin(elapsed * 0.17) * 0.012
     : (head ? -0.16 : -0.39) +
@@ -2062,7 +2497,7 @@ function render(dt, clearance = aboveLedges(run.x, run.y, run.z)) {
     camera.position.copy(pos)
     // In a cabin he bends down to the windows.
     camera.position.y += (run.mode === 'ride' ? 0.44 : 0.71) * (1 - fly) + 0.18 * fly
-    camera.rotation.set(dy + (f?.loop || 0), -yaw, -bank * 0.65 - (f?.roll || 0), 'YXZ')
+    camera.rotation.set(dy + (f?.loop || 0), -yaw, -bank * 0.65 - (f?.roll || 0) - 0.62 * (f?.tilt || 0), 'YXZ')
   } else {
     const dist = home
       ? 3.72 + 1.05 * narrow
@@ -2126,7 +2561,7 @@ function render(dt, clearance = aboveLedges(run.x, run.y, run.z)) {
       camera.lookAt(target)
     }
     camera.rotateX(home ? 0.128 + 0.014 * narrow : 0.126 * (1 - chute) + 0.024 * fly)
-    camera.rotateZ(-bank * 0.24 - 0.093 * Math.sin(f?.roll || 0))
+    camera.rotateZ(-bank * 0.24 - 0.093 * Math.sin(f?.roll || 0) - 0.05 * (f?.tilt || 0))
   }
   if (f && !home) {
     // Small angular buffet, never displace the collision body.
@@ -2139,6 +2574,63 @@ function render(dt, clearance = aboveLedges(run.x, run.y, run.z)) {
   camera.updateMatrixWorld()
   if (mode === 'play') hud(clearance)
   drawWorld(pilot.root.position, elapsed)
+}
+// Direct light where he is. For any other hour than the painted one it is worked
+// out from the land, now and then.
+const beam = { at: -9, was: 1, to: 1 }
+function sunAt(p, time) {
+  if (!daylight.cast) return (beam.was = beam.to = probe((p.x - X0) / SPAN, (p.z - Z0) / DEEP))
+  if (Math.abs(time - beam.at) > 0.16) {
+    beam.at = time
+    beam.to = sunlit(world.height, p.x, p.y + 0.6, p.z)
+    if (held) beam.was = beam.to
+  }
+  return (beam.was += (beam.to - beam.was) * 0.12)
+}
+// After dark he switches on the lamp on his helmet.
+function headlamp(indoors_) {
+  const { night } = daylight.now,
+    on = night > 0.15 && !indoors_ && !impact && ['board', 'walk', 'hop', 'landed'].includes(run.mode),
+    way = run.b ? run.b.way : run.yaw,
+    down = run.b ? 0.24 - steep * 0.75 : 0.26
+  air.headAt.value.set(pilot.root.position.x + Math.sin(way) * 0.12, pilot.root.position.y + 0.72, pilot.root.position.z - Math.cos(way) * 0.12, on ? 1.15 * smooth(0.15, 0.7, night) : 0)
+  air.headTo.value.set(Math.sin(way) * Math.cos(down), -Math.sin(down), -Math.cos(way) * Math.cos(down))
+}
+// Everything that ordinary materials know about the light.
+let aimed = null
+function relit(o) {
+  if (!sunlight) return
+  sunlight.position.copy(sun)
+  sunlight.color.setRGB(o.direct[0] / 3.05, (0.812 * o.direct[1]) / 2.8, (0.604 * o.direct[2]) / 2.42)
+  const lum = (c) => c[0] * 0.3 + c[1] * 0.6 + c[2] * 0.1,
+    k = o.late ? mix(1, clamp((lum(o.low) + lum(o.zenith)) / 1.1, 0.02, 1.1), o.late) : 1
+  scene.environmentIntensity = 0.62 * k
+  pilot?.root.traverse((m) => {
+    if (m.material?.envMap) m.material.envMapIntensity = (m.material.userData.env ??= m.material.envMapIntensity) * k
+  })
+  if (shadows && (!aimed || aimed.angleTo(sun) > 0.006)) {
+    aimed = sun.clone()
+    shadows.aim()
+  }
+}
+// Every lamp of the valley, for the map of lights: masts, lift stations, houses.
+function lamps(paint) {
+  const { places } = resort
+  for (const m of planMasts(places)) {
+    paint(...m.aim, m.half * 2.6, false, 0.62)
+    paint(m.x, m.z, 9, false, 0.5)
+  }
+  for (const [a, b] of places.lifts) for (const [x, z] of [a, b]) paint(x, z, 42, true, 0.7)
+  for (const h of resort.homes.homes) paint(h.x, h.z, 24, true, 0.42)
+  for (const [, x, z] of places.buildings) paint(x, z, 20, true, 0.34)
+  paint(places.lodge[0], places.lodge[1], 62, true, 0.6)
+}
+// The snow gear is fetched when it is first needed.
+let wardrobe = null
+const snowGear = () => (wardrobe ??= pilot.winterize(() => snowsuit(atlas, atlas.sky, mirrored, tier)).catch((e) => ((wardrobe = null), console.warn('No snow gear', e))))
+function attire(snow) {
+  if (snow) snowGear()
+  pilot.dress(snow)
 }
 let adapted = 0,
   adaptedAt = -9
@@ -2155,20 +2647,23 @@ function drawWorld(point, time, speed = impact ? 0 : run.speed) {
     camera.near = near
     camera.updateProjectionMatrix()
   }
-  const light = probe((point.x - X0) / SPAN, (point.z - Z0) / DEEP)
+  const light = sunAt(point, time)
   const lift = smooth(40, 400, point.y - floor(point.x, point.z, point.y))
   indoors = held ? +!!hall : mix(indoors, +!!hall, 1 - Math.exp(-Math.abs(time - adaptedAt) * 4))
   if (indoors < 0.002) indoors = 0
   // Down in the ice it is dim and blue.
   const deep = ice.shade(point.x, point.y, point.z)
+  headlamp(hall)
   sunlight.intensity = 3.3 * mix(light, 1, lift) * (1 - 0.94 * indoors) * (1 - Math.min(1, deep * 1.3))
-  skylight.color.setRGB(mix(0.62, 0.22, deep), mix(0.76, 0.56, deep), 1)
-  skylight.intensity = (tier ? 1.1 : 2.1) * (1 - 0.45 * deep)
+  const [r, g, b] = daylight.now.sky
+  skylight.color.setRGB(mix(0.62, 0.22, deep) * (r / 0.62), mix(0.76, 0.56, deep) * (g / 0.79), b / 1.08)
+  // Under the moon he would be a black shape on the snow.
+  skylight.intensity = (tier ? 1.1 : 2.1) * (1 - 0.45 * deep) * (1 + 1.9 * daylight.now.night)
   // The fire and the lamps on him.
   hearth.intensity = 7 * indoors
   if (hall) hearth.position.set(...hall.glow(point.y))
   // Eyes open up under the trees and in the gorge, and close again slowly.
-  const want = looking ? 1.15 : mix(0.66 * mix(1.95, 1, Math.max(light, smooth(18, 90, point.y - floor(point.x, point.z, point.y)))), 1.3, ice.shade(eye.x, eye.y, eye.z))
+  const want = looking ? 1.15 : mix(daylight.now.eye * mix(mix(1.95, 1.15, daylight.now.night), 1, Math.max(light, smooth(18, 90, point.y - floor(point.x, point.z, point.y)))), 1.3, ice.shade(eye.x, eye.y, eye.z))
   adapted = Math.abs(time - adaptedAt) > 0.5 || !adapted ? want : mix(adapted, want, 1 - Math.exp(-Math.abs(time - adaptedAt) * 1.8))
   adaptedAt = time
   renderer.toneMappingExposure = adapted
@@ -2227,29 +2722,32 @@ function loop(now) {
     return
   }
   let clearance
+  daylight.update(mode === 'play' && !frozen ? dt : 0)
   if (mode === 'play' || mode === 'home') {
     simulate(dt)
     clearance = aboveLedges(run.x, run.y, run.z)
-    const air = run.mode === 'air' ? run.f : null,
+    // Not "air": that is the light and weather, and the snow is asked for below.
+    const flight = run.mode === 'air' ? run.f : null,
       buried = ice.shade(run.x, run.y, run.z)
-    sound.update(impact?.speed ?? run.speed, air || impact ? 0 : run.walk, mode === 'play', dt, {
+    sound.update(impact?.speed ?? run.speed, flight || impact ? 0 : run.walk, mode === 'play', dt, {
       cycle: run.mode === 'walk' || run.mode === 'landed' ? run.cycle : null,
-      roll: air?.roll || 0,
-      loop: air?.loop || 0,
-      tuck: air?.tuck || 0,
-      stuntRate: air?.stuntRate || 0,
-      bank: air?.bank || 0,
-      chute: air?.chute || 0,
-      spread: air?.spread || 0,
+      roll: flight?.roll || 0,
+      loop: flight?.loop || 0,
+      tuck: flight?.tuck || 0,
+      stuntRate: flight?.stuntRate || 0,
+      bank: flight?.bank || 0,
+      chute: flight?.chute || 0,
+      spread: flight?.spread || 0,
       near: clearance,
       indoors: Math.max(indoors, 0.35 * buried),
       ice: buried,
       snow: frostland(run.x, run.z),
-      board: run.mode === 'board' ? { speed: run.b.air ? 0 : run.speed, scrape: run.b.scrape, loose: run.b.deep, rail: !!run.b.rail } : null,
+      board: run.mode === 'board' ? { speed: run.b.air ? 0 : run.speed, scrape: run.b.scrape, loose: run.b.deep, rail: !!run.b.rail, hard: air.fresh.value < 0 } : null,
       ...hearWater?.(run.x, run.y, run.z),
       underwater: !!impact && impact.center.y < impact.sea,
     })
     if (buried > 0.4 && Math.random() < dt * 0.8) sound.event('drip')
+    if (mode === 'play') passing(dt)
     // Logs crackle as often as he is close to them.
     if (indoors > 0.5 && !impact && Math.random() < dt * 9 * resort.homes.warmth(run.x, run.y, run.z)) sound.event('crack', 0.35 + resort.homes.warmth(run.x, run.y, run.z))
     if (raw < 10) {
@@ -2292,7 +2790,11 @@ function loop(now) {
 // Lets tools/play.mjs fly the real game without drawing every frame. Only
 // `vite build --mode harness` includes this. The public build drops it, and
 // tools/check-cloudflare.mjs stops a release that still contains it.
-let wilds = null
+let daylight = null,
+  mirrored = null,
+  wilds = null,
+  rail = null,
+  aloft = null
 function testControls() {
   const state = () => ({
     screen: mode,
@@ -2318,6 +2820,7 @@ function testControls() {
     yaw: run.yaw,
     look: look.yaw,
     bank: run.f?.bank ?? 0,
+    tilt: run.f?.tilt ?? 0,
     ahead: run.f?.speed ?? 0,
     arches: run.threaded.length,
     use: use?.label ?? null,
@@ -2331,6 +2834,14 @@ function testControls() {
     recorded: tape.duration,
   })
   return {
+    gear: choose.gear,
+    snow: choose.snow,
+    dressed: () => !run.snowy || pilot.dressed,
+    hour(kind) {
+      daylight.set(kind)
+      adapted = 0
+    },
+    shove,
     state,
     // A free camera for checking places the pilot is not.
     view(eye, look, fov = 62, time = elapsed) {
@@ -2346,6 +2857,16 @@ function testControls() {
     },
     scene,
     cycle: () => run.cycle,
+    // The engine of the first train in sight at a time.
+    train: (time) => {
+      rail.move(time)
+      return rail.rolling.find((o) => o.kind === 'engine') ?? {}
+    },
+    // Balloons, paragliders and rafts at a time.
+    aloft: (time) => {
+      aloft.place(time)
+      return aloft.where()
+    },
     walkers: () => wilds.walkers.map(({ x, y, z, yaw }) => ({ x, y, z, yaw })),
     cabins: () => resort.cabins.all.map(({ i, x, z, floor, door, stop, yaw }) => ({ i, x, z, floor, door, stop, yaw })),
     homes: () => resort.homes.homes.map(({ i, x, z, yaw, top, m, hw, hd, A, B, e, rise, doorZ, theme, side, name, roof }) => ({ i, x, z, yaw, top, m, hw, hd, A, B, e, rise, doorZ, theme, side, name, roof })),
@@ -2385,6 +2906,10 @@ function testControls() {
     },
     load(on) {
       jumpTouch = on ? -1 : null
+    },
+    tilt(way) {
+      tiltTouch.left = way < 0 ? -1 : null
+      tiltTouch.right = way > 0 ? -1 : null
     },
     grab(on) {
       stuntTouch = on ? -1 : null
@@ -2530,14 +3055,16 @@ async function start() {
   shadow = pilotShadow(renderer, pilot, world)
   shadows = cascades(renderer, scene, tier, shadow.uniforms)
   dome = addSky(scene, maps.sky)
-  const reflections = skyReflections(renderer, maps.sky)
+  daylight = new Daylight(renderer, maps, { low: tier === 0, lamps, changed: relit })
+  const reflections = (mirrored = skyReflections(renderer, maps.sky))
   if (tier) scene.environment = reflections
   scene.environmentIntensity = 0.62
   ground = addGround(scene, renderer, world, maps, shadows)
   addWater(scene, world, maps, maps.sky)
   await next()
   $('progress').textContent = 'Planting the forest'
-  sights.push(await addCrags(scene, world, maps, shadows, read))
+  const crags = await addCrags(scene, world, maps, shadows, read)
+  sights.push(crags)
   await next()
   sights.push((ice = addIce(scene, world, maps, shadows)))
   await next()
@@ -2552,7 +3079,8 @@ async function start() {
   const red = [resort.places.river, ...resort.places.creeks]
   brooks.push(addStream(scene, world, red, [0.02, 0.105, 0.1]))
   brooks.push(addStream(scene, world, resort.places.melt, [0.03, 0.13, 0.17]))
-  brooks.push(addStream(scene, world, resort.places.high.creeks, [0.022, 0.05, 0.042], true))
+  const river = addRivers(scene, world, resort.places.high.creeks, crags.all)
+  brooks.push(river)
   const lakes = lakesOf(resort.places)
   mirror = addMirror(renderer, scene, tier, (camera, on) => {
     ground.update(camera)
@@ -2569,6 +3097,11 @@ async function start() {
   sights.push(addDesert(scene, world, maps, shadows, red.flat()))
   sights.push(addAlpine(scene, world, maps, shadows, resort.places.high))
   sights.push((wilds = addBackcountry(scene, world, maps, shadows, resort)))
+  sights.push(addValley(scene, world, resort))
+  await next()
+  sights.push((rail = addRailway(scene, world, shadows, resort, [300, 380, 460, 460][tier])))
+  planAloft(resort.built)
+  sights.push((aloft = addAloft(scene, resort, river)))
   await next()
   sights.push((forest = await addForest(scene, world, maps, shadows, read)))
   await next()
@@ -2585,15 +3118,21 @@ async function start() {
   const rocks = sights[0]
   arches = rocks.arches.length
   run = new Run(world, blocked, rocks.thread)
+  run.gear = preference('gear', 'board') === 'ski' ? 'ski' : 'board'
   // The snow of the park counts as a floor, and there is no walking into it.
   run.deck = (x, z, feet) => {
     const h = park.over(x, z)
     return Math.max(resort.level(x, z, feet), h > 0.04 ? world.height(x, z) + h : -Infinity)
   }
   const outside = (x) => x < -3540 || x > -2800
-  run.ride = new Ride({ ground: (x, z) => Math.max(0, outside(x) ? world.height(x, z) : park.top(x, z)), powder: park.loose, park, blocked })
-  run.ripple = (x, z) => (outside(x) ? 0 : world.height(x, z) - world.base(x, z))
-  kit = addKit(scene, resort.skins, { park, dust: slopes.dust, ink: slopes.ink }, world.height, tier < 1)
+  run.ride = new Ride({ ground: (x, z) => Math.max(0, outside(x) ? world.height(x, z) : park.top(x, z)), powder: (x, z) => (air.fresh.value > 0 && park.over(x, z) < 0.03 ? Math.max(park.loose(x, z), 0.62 * frostland(x, z)) : park.loose(x, z)), park, blocked })
+  // Snow under a roof is smooth, and so is what is drawn there.
+  const snowline = (x, z) => (world.hollows.depth(x, z) > 0 ? world.height(x, z) : ground.drawn(x, z))
+  run.ripple = (x, z) => (outside(x) ? 0 : snowline(x, z) - world.base(x, z))
+  kit = addKit(scene, resort.skins, { park, dust: slopes.dust, ink: slopes.ink }, snowline, tier < 1)
+  shadow.add(kit.shades)
+  book = runBook(resort.places, world.height, resort.lift.up.map((t) => [t.x, t.z]))
+  drawCorner()
   controls()
   place(
     starts[Number(presetURL.searchParams.get('site'))]
@@ -2601,10 +3140,14 @@ async function start() {
       : 0,
     true,
   )
+  if (run.snowy) await Promise.race([snowGear(), new Promise((r) => setTimeout(r, 6000))])
   render(0)
   opened()
   last = performance.now()
   requestAnimationFrame(loop)
+  if (preference('time', 'day') !== 'day') daylight.set(preference('time', 'day'))
+  choose.snow(preference('snow', 'groomed'))
+  choose.safe(preference('safe', '0') === '1')
   if (import.meta.env.MODE === 'harness') window.fallLineTest = testControls()
 }
 $('recover').onclick = () => {

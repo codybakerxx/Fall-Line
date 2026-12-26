@@ -1,0 +1,659 @@
+/* Maps, and what he sees while he rides down the snow. */
+
+/* The signs of the runs: a square, a dot and a diamond, as on the mountain. */
+.run i {
+  display: inline-block;
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border: 1.5px solid #fff;
+  border-radius: 2px;
+  background: #2f7fdb;
+}
+.run.red i {
+  border-radius: 50%;
+  background: #dc3a2f;
+}
+.run.black i {
+  background: #20252d;
+  transform: rotate(45deg);
+}
+.run.park i {
+  width: 14px;
+  border-radius: 5px;
+  background: #f08a24;
+}
+.run.powder i {
+  border-style: dotted;
+  border-radius: 50%;
+  background: #8a6fd8;
+}
+.run.lift i {
+  width: 14px;
+  height: 7px;
+  border-radius: 4px;
+  background: #7d2032;
+}
+.run.place i {
+  border-radius: 50% 50% 50% 0;
+  transform: rotate(-45deg);
+  background: #ff5427;
+}
+
+/* --- The small map in the corner. */
+#corner {
+  position: absolute;
+  top: calc(var(--top) + 54px);
+  right: var(--side);
+  width: 128px;
+  height: 92px;
+  padding: 0;
+  overflow: hidden;
+  border-radius: 14px;
+  border: 1.5px solid #ffffffd9;
+  background: #dfe6e4;
+  box-shadow: 0 3px 14px #0a1a2640;
+  pointer-events: auto;
+}
+#corner canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+#corner b {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 19px;
+  height: 19px;
+  border-radius: 6px;
+  background: #12222ee0;
+  color: #fff;
+  font-size: 0.68rem;
+  line-height: 19px;
+  text-shadow: none;
+}
+#corner b::before {
+  content: '';
+  position: absolute;
+  left: 6.5px;
+  top: -3px;
+  border: 3px solid transparent;
+  border-bottom-color: #12222ee0;
+  border-top: 0;
+}
+#swap {
+  position: absolute;
+  top: calc(var(--top) + 156px);
+  right: var(--side);
+  min-width: 128px;
+  height: 44px;
+  padding: 0 14px;
+  gap: 8px;
+  border-radius: 14px;
+  font-size: 0.86rem;
+  font-weight: 700;
+  background: #10202c9e;
+  pointer-events: auto;
+}
+#swap svg {
+  width: 19px;
+  height: 19px;
+}
+@media (max-height: 520px) {
+  #corner {
+    top: calc(var(--top) + 50px);
+    width: 134px;
+    height: 84px;
+  }
+  #swap {
+    top: var(--top);
+    right: calc(var(--side) + 164px);
+    min-width: 0;
+  }
+}
+
+/* --- Riding: the run he is on, and a bar that fills with speed. */
+#runName {
+  position: absolute;
+  left: var(--side);
+  top: calc(var(--top) + 36px);
+  max-width: 54vw;
+  overflow: hidden;
+  font: 700 2rem/1.08 'Barlow Condensed';
+  letter-spacing: 0.005em;
+  font-style: oblique 10deg;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+#stage.boarding #stats {
+  top: calc(var(--top) + 76px);
+  bottom: auto;
+}
+#stage.boarding #stats div {
+  min-width: 2.7em;
+}
+#stage.boarding #stats strong {
+  font-size: 1.65rem;
+}
+#pace {
+  --k: 0;
+  position: absolute;
+  left: var(--side);
+  top: calc(var(--top) + 126px);
+  width: 158px;
+  height: 7px;
+  background: #ffffff3d;
+  -webkit-mask: repeating-linear-gradient(104deg, #000 0 7px, #0000 7px 10px);
+  mask: repeating-linear-gradient(104deg, #000 0 7px, #0000 7px 10px);
+}
+#pace i {
+  display: block;
+  height: 100%;
+  width: calc(var(--k) * 100%);
+  background: linear-gradient(90deg, #ffb23c, #ff5427) 0 0 / 158px 100%;
+}
+#stage.boarding #hint,
+#stage.boarding #hint.clear,
+#stage.boarding #hint.above {
+  top: calc(var(--top) + 168px);
+}
+/* What the stick does on the snow. */
+#stick b {
+  display: none;
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 2px 9px;
+  border-radius: 8px;
+  background: #10202cb8;
+  font-size: 0.7rem;
+  font-weight: 700;
+  text-shadow: none;
+  pointer-events: none;
+}
+#stick b:first-child {
+  top: -11px;
+}
+#stick b:last-child {
+  bottom: -11px;
+}
+#stage.boarding #stick b {
+  display: block;
+}
+@media (max-height: 520px) {
+  #runName {
+    top: calc(var(--top) + 32px);
+    font-size: 1.7rem;
+  }
+  #stage.boarding #stats {
+    top: calc(var(--top) + 64px);
+  }
+  #pace {
+    top: calc(var(--top) + 121px);
+  }
+  #stage.boarding #hint,
+  #stage.boarding #hint.clear,
+  #stage.boarding #hint.above {
+    top: calc(var(--top) + 8px);
+  }
+}
+@media (min-width: 961px) and (min-height: 521px) {
+  #corner {
+    width: 212px;
+    height: 148px;
+  }
+  #swap {
+    top: calc(var(--top) + 212px);
+  }
+  #runName {
+    font-size: 2.7rem;
+    top: calc(var(--top) + 40px);
+  }
+  #stage.boarding #stats {
+    top: calc(var(--top) + 94px);
+  }
+  #pace {
+    top: calc(var(--top) + 152px);
+    width: 228px;
+  }
+  #stage.boarding #hint,
+  #stage.boarding #hint.clear,
+  #stage.boarding #hint.above {
+    top: calc(var(--top) + 4px);
+  }
+}
+
+/* --- The big map. */
+.mark.run {
+  pointer-events: auto;
+  z-index: 1;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.mark.run > span {
+  flex-direction: row;
+  gap: 6px;
+  height: 25px;
+  padding: 0 9px 0 8px;
+  border-radius: 9px;
+  background: #10202cd9;
+  font-size: 0.74rem;
+  font-weight: 700;
+  text-shadow: none;
+}
+.mark.run.chosen {
+  z-index: 3;
+}
+.mark.run.chosen > span {
+  background: #fff;
+  color: #10202c;
+}
+.topo .mark.area,
+.topo .mark.name:not(.run),
+.topo .mark b {
+  color: #14242f;
+  text-shadow:
+    0 0 3px #fff,
+    0 0 6px #fff,
+    0 1px 2px #fff;
+}
+.topo .mark.you i {
+  border-bottom-color: #ff5427;
+  filter: drop-shadow(0 0 2px #fff) drop-shadow(0 0 3px #0008);
+}
+.topo #ruler {
+  color: #14242f;
+  text-shadow: 0 0 4px #fff;
+}
+.topo #ruler i {
+  border-color: #14242f;
+}
+.mark.you i {
+  transform: rotate(calc(var(--turn, 0rad) + var(--north, 0rad)));
+}
+.mapTools button svg {
+  width: 21px;
+  height: 21px;
+}
+.mapTools button {
+  background: #10202cad;
+}
+#lean {
+  font-size: 0.86rem;
+  font-weight: 800;
+}
+#compass {
+  touch-action: none;
+}
+#compass svg {
+  width: 30px;
+  height: 30px;
+  transform: rotate(var(--north, 0rad));
+}
+#nearer {
+  margin-top: 8px;
+}
+#mapFind {
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--bottom) + 34px);
+  transform: translateX(-50%);
+  width: min(92%, 390px);
+  height: 54px;
+  justify-content: flex-start;
+  gap: 12px;
+  padding: 0 18px;
+  border-radius: 18px;
+  background: #10202ce6;
+  color: #dbe5ec;
+  font-size: 0.98rem;
+  font-weight: 600;
+}
+#mapFind svg,
+.seek svg {
+  flex: none;
+  width: 20px;
+  height: 20px;
+}
+#mapList {
+  position: absolute;
+  left: 50%;
+  bottom: var(--bottom);
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  width: min(94%, 420px);
+  height: min(70%, 620px);
+  border-radius: 22px;
+  background: #10202cf5;
+  cursor: default;
+}
+#mapList[hidden] {
+  display: none;
+}
+.seek {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 10px 8px 10px 17px;
+  border-bottom: 1px solid #ffffff24;
+}
+.seek input {
+  flex: 1;
+  min-width: 0;
+  height: 44px;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: #fff;
+  /* Any smaller, and Safari zooms in on it. */
+  font: 600 16px Manrope Variable, sans-serif;
+}
+.seek input::placeholder {
+  color: #a9bac6;
+}
+.seek input::-webkit-search-cancel-button {
+  display: none;
+}
+.seek button {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+}
+#mapFound {
+  flex: 1;
+  overflow-y: auto;
+  padding: 14px 16px 18px;
+}
+#mapFound h4,
+#mapStyle h4 {
+  margin: 16px 0 6px;
+  font-size: 0.86rem;
+  font-weight: 700;
+  color: #b9c9d4;
+}
+#mapStyle h4:first-child {
+  margin-top: 0;
+}
+.found {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 13px;
+  width: 100%;
+  min-height: 54px;
+  padding: 6px 4px;
+  border-top: 1px solid #ffffff1c;
+  text-align: left;
+}
+h4 + .found {
+  border-top: 0;
+}
+.found .run {
+  width: 18px;
+  display: grid;
+  place-items: center;
+}
+.found b,
+.found small {
+  display: block;
+}
+.found b {
+  font-size: 0.98rem;
+  font-weight: 700;
+}
+.found em {
+  margin-left: 8px;
+  padding: 1px 7px;
+  border-radius: 7px;
+  background: #ff542738;
+  color: #ffc3ae;
+  font-size: 0.7rem;
+  font-style: normal;
+}
+.found small {
+  margin-top: 1px;
+  font-size: 0.8rem;
+  font-weight: 500;
+  color: #b9c9d4;
+}
+#mapFound .tiles,
+#mapCard .tiles {
+  margin: 0;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: 8px;
+}
+#mapFound .tiles strong,
+#mapCard .tiles strong {
+  font: 700 1.4rem/1.1 'Barlow Condensed';
+  white-space: nowrap;
+}
+#mapFound .tiles > div,
+#mapCard .tiles > div {
+  padding: 9px 10px;
+}
+#mapFound .tiles small,
+#mapCard .tiles small {
+  display: block;
+  font-size: 0.74rem;
+  color: #b9c9d4;
+}
+#mapStyle {
+  position: absolute;
+  top: calc(var(--top) + 52px);
+  right: calc(var(--side) + 58px);
+  width: 252px;
+  padding: 15px 15px 16px;
+  border-radius: 18px;
+  background: #10202cf0;
+  cursor: default;
+}
+#map .segments button {
+  height: 40px;
+  border-radius: 13px;
+  font-size: 0.86rem;
+  font-weight: 700;
+}
+#map .segments [aria-pressed='true'] {
+  background: #fff;
+  color: #0f1f2b;
+}
+.legend {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 7px 10px;
+  margin-top: 12px;
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+.legend .run {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.legend .run i {
+  margin: 0 2px;
+}
+.ramp {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  margin-top: 13px;
+  font-size: 0.76rem;
+  font-weight: 600;
+}
+.ramp i {
+  width: 100%;
+  height: 9px;
+  margin-bottom: 5px;
+  border-radius: 5px;
+  background: var(--ramp);
+}
+.runHead {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  margin-bottom: 11px;
+}
+.runHead .run i {
+  width: 17px;
+  height: 17px;
+}
+.runHead .run.lift i {
+  height: 10px;
+  width: 20px;
+}
+#mapCard .descent {
+  position: relative;
+  height: 46px;
+  margin: 0 0 11px;
+}
+#mapCard .descent svg {
+  width: 100%;
+  height: 100%;
+}
+#mapCard .segments {
+  margin-top: 13px;
+}
+@media (min-aspect-ratio: 5/4) {
+  #mapFind,
+  #mapList {
+    left: var(--side);
+    transform: none;
+    bottom: var(--bottom);
+  }
+  #mapFind {
+    width: 330px;
+  }
+  #mapList {
+    height: calc(100% - var(--top) - var(--bottom) - 60px);
+    width: 360px;
+  }
+}
+@media (max-height: 520px) {
+  /* Two short columns instead of one long one. */
+  .mapTools {
+    flex-direction: row-reverse;
+    flex-wrap: wrap;
+    width: 104px;
+    gap: 8px;
+  }
+  #closeMap,
+  #nearer {
+    margin: 0;
+  }
+  #mapStyle {
+    top: var(--top);
+    right: calc(var(--side) + 116px);
+  }
+  #mapCard .descent {
+    display: none;
+  }
+}
+
+/* --- Time and snow. */
+.hours {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+#details .hours button {
+  position: relative;
+  display: block;
+  height: 66px;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 14px;
+  outline: 2px solid transparent;
+  outline-offset: 2px;
+  background: linear-gradient(#3f7fc8, #a9cbe6 72%, #e8eff4 73%);
+}
+#details .hours button[aria-pressed='true'] {
+  outline-color: #fff;
+}
+#details .hours .morning {
+  background: linear-gradient(#5b8fd0, #f3d9b4 70%, #dfe5ef 73%);
+}
+#details .hours .golden {
+  background: linear-gradient(#4a6aa8, #f7b56a 60%, #f0874a 72%, #c9b6c4 73%);
+}
+#details .hours .dusk {
+  background: linear-gradient(#26345f, #8a5a86 52%, #e8785a 71%, #6f7396 73%);
+}
+#details .hours .night {
+  background: radial-gradient(circle at 76% 24%, #f4efdc 0 5px, #f4efdc00 6px), linear-gradient(100deg, #0000 30%, #2fd58f55 48%, #0000 66%), linear-gradient(#050d22, #13294d 72%, #56719c 73%);
+}
+#details .hours .cycle {
+  background: linear-gradient(90deg, #5d9ddb, #f3a765 52%, #0b1a3a 84%);
+}
+.hours span {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 12px 6px 6px;
+  background: linear-gradient(#0a162000, #0a1620b0);
+  font-size: 0.78rem;
+  font-weight: 700;
+  text-align: center;
+  text-shadow: 0 1px 4px #0008;
+}
+.hours i {
+  display: none;
+}
+#outfit {
+  width: min(100%, 300px);
+}
+#outfit .segments {
+  background: #10202c9e;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+#outfit .segments button {
+  height: 42px;
+  gap: 8px;
+  border-radius: 13px;
+  font-size: 0.88rem;
+  font-weight: 700;
+}
+#outfit .segments svg {
+  width: 18px;
+  height: 18px;
+}
+#outfit .segments [aria-pressed='true'] {
+  background: #fff;
+  color: #0f1f2b;
+}
+[data-screen='settings'] #details h4 {
+  margin: 15px 0 8px;
+}
+[data-screen='settings'] #details h4:first-child {
+  margin-top: 0;
+}
+/* Room for the button that changes skis for a board. */
+#stage.boarding:has(#swap:not([hidden])) #hint {
+  top: calc(var(--top) + 214px);
+}
+@media (max-height: 520px), (min-width: 961px) and (min-height: 521px) {
+  #stage.boarding:has(#swap:not([hidden])) #hint {
+    top: calc(var(--top) + 52px);
+  }
+}
+.compact #stats {
+  gap: 9px;
+}
+.compact #stats div {
+  min-width: 3em;
+}
+.compact #corner {
+  width: 118px;
+  height: 86px;
+}
+.compact #swap {
+  top: calc(var(--top) + 149px);
+  min-width: 118px;
+}

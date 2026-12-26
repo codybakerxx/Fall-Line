@@ -4,13 +4,13 @@ import { PLAIN, CLOTH, PAINT, hex } from './build.js'
 // given as angles in the plane of the body, so a seated or working figure is
 // the same one bent differently.
 export const skinTones = [0xd9a883, 0xc58c63, 0x8f5b3b, 0xe6bd9c].map(hex)
-export function person(b, { at = [0, 0, 0], turn = 0, pose = 'stand', coat = hex(0x2c6fb5), legs = hex(0x2b2f36), hat = null, hair = hex(0x4a3423), tone = skinTones[0], vest = null, height = 1 } = {}) {
+export function person(b, { at = [0, 0, 0], turn = 0, pose = 'stand', coat = hex(0x2c6fb5), legs = hex(0x2b2f36), hat = null, hair = hex(0x4a3423), tone = skinTones[0], vest = null, height = 1, sides = 10 } = {}) {
   const c = Math.cos(turn),
     s = Math.sin(turn),
     k = height
   const P = (x, y, z) => [at[0] + (x * c + z * s) * k, at[1] + y * k, at[2] + (-x * s + z * c) * k]
-  const tube = (p, q, r0, r1, color, layer = CLOTH) => b.tube(P(...p), P(...q), r0 * k, r1 * k, color, layer, 10)
-  const ball = (p, r, color, layer = CLOTH) => b.ball(...P(...p), ...(Array.isArray(r) ? r : [r, r, r]).map((v) => v * k), color, layer, 10)
+  const tube = (p, q, r0, r1, color, layer = CLOTH) => b.tube(P(...p), P(...q), r0 * k, r1 * k, color, layer, sides)
+  const ball = (p, r, color, layer = CLOTH) => b.ball(...P(...p), ...(Array.isArray(r) ? r : [r, r, r]).map((v) => v * k), color, layer, sides)
   const sit = pose === 'sit',
     hip = sit ? 0.5 : 0.92,
     lean = pose === 'work' ? 0.16 : sit ? -0.06 : 0.02

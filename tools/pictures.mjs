@@ -1,14 +1,14 @@
 // Takes the small pictures the menus show, in the game itself, and writes them
 // to public/places. Run it after the land has changed:
 //   npm run play -- --script tools/pictures.mjs --size desktop --detail high
-// To redo a few of them, name them: ONLY=storegg,mode-free npm run play -- ...
+// To redo a few of them, name them: ONLY=storegg,balloon npm run play -- ...
 import { mkdir, writeFile } from 'node:fs/promises'
 import { fields, starts } from '../src/world.js'
 import { kindOf, levels, slug } from '../src/levels.js'
 import { BLUE, ICEFALL, KNIFE, LINE, MONARCH, NARROWS, TUNNEL } from './ace.js'
 
-const W = 480,
-  H = 300,
+const W = 720,
+  H = 450,
   folder = new URL('../public/places/', import.meta.url),
   only = process.env.ONLY?.split(',')
 const GORGE = [0, 1, [230, -1500, 34], [157, -1764, 24], [95, -2100, 30], [70, -2400, 34], 8, 9, [372, -3697, 34], [470, -3860, 34], [534, -4024, 34]]
@@ -16,15 +16,33 @@ const GORGE = [0, 1, [230, -1500, 34], [157, -1764, 24], [95, -2100, 30], [70, -
 const behind = [[-6.5, 2.8, 2.6], [12, -0.6, -3.4], 58],
   walker = [[-4.6, 1.9, 1.3], [16, -1.2, 0.4], 58],
   rider = [[6.2, -3.4, 1.5], [-1.5, 0.4, 0.1], 50]
+// Seen from in front of him: the wall he has just jumped from.
+const wall = [[10, 5.5, 0.6], [-14, -3, -0.4], 62],
+  over = [[-6, 3, 4.4], [12, -1.5, -8], 60]
 const special = {
+  'west-wall': wall,
+  'east-wall': [[9, -5.5, 1.2], [-14, 3, 0.2], 62],
+  'the-shield': wall,
+  'cold-wall': [[10, -6, 1.5], [-14, 3, 0.6], 62],
+  'red-wall': wall,
+  'high-shoulder': over,
+  'red-rim': over,
+  'frost-gorge': [[-6, 3, 5.6], [12, -1.5, -11], 62],
+  'fir-ridge': [[-7, -3.4, 4], [12, 6, -7], 60],
+  'north-icefall': [[-6, -2.6, 3.6], [12, 1, -5.4], 62],
+  'middle-wall': wall,
+  'monarch-line': over,
   'fjord-village': [[-9, 3, 3.4], [30, -1.5, -1], 56],
   'red-beach': [[-7, 2.6, 2.6], [30, -4, -1], 56],
   'snow-field': [[-9, 3, 3.6], [30, 0, -2], 56],
   'ski-lodge': [[-7.5, 2.2, 1.6], [24, 1.5, 1.2], 58],
-  'lift-station': [[-4.4, -1.8, 1.2], [20, 3, 3], 62],
+  'lift-station': [[-6, -2, 2.1], [20, 3, 1.4], 62],
+  glacier: [[-6.4, 2.2, 2.3], [16, -1, -0.8], 60],
   'terrain-park': [[-7, 2.6, 2.6], [16, -1.2, -2.6], 58],
   'blue-hall': [[-4.6, 1.7, 2.2], [14, -0.8, 0.9], 66],
   'monarch-peak': [[-8, 3.4, 3.4], [16, 0.5, -5.4], 62],
+  balloon: [[-15, 11, 6], [0, -1, 7.5], 68],
+  'swing-bridge': [[-4.6, 1.5, 1.5], [20, -1, -1.4], 64],
   'flower-basin': [[-4.2, 1.7, 1.0], [16, -1, 1.4], 62],
   'mirror-lake': [[-7, 2.4, 2.0], [30, -4, 1.6], 60],
   'old-mill': [[-5, 2.2, 1.7], [16, -1.4, 2.6], 64],
@@ -36,6 +54,9 @@ export default async (g) => {
   const { page } = g
   const want = (name) => !only || only.includes(name)
   async function snap(name, [eye, look, fov], state) {
+    // The snow gear is fetched when it is first wanted.
+    await page.evaluate(() => fallLineTest.step())
+    await page.waitForFunction(() => fallLineTest.dressed(), null, { timeout: 60000 })
     const s = state ?? (await g.state()),
       f = [Math.sin(s.yaw), -Math.cos(s.yaw)],
       at = ([a, b, u]) => [s.x + f[0] * a - f[1] * b, s.y + u, s.z + f[1] * a + f[0] * b]
@@ -52,7 +73,7 @@ export default async (g) => {
         const pen = c.getContext('2d')
         pen.imageSmoothingQuality = 'high'
         pen.drawImage(document.querySelector('#view'), 0, 0, W, H)
-        return c.toDataURL('image/webp', 0.8)
+        return c.toDataURL('image/webp', 0.78)
       },
       [at(eye), at(look), fov, s.site === 'Blue hall' || s.site === 'under the ice', W, H],
     )
@@ -70,7 +91,7 @@ export default async (g) => {
     return s
   }
   await g.launchpad()
-  await page.setViewportSize({ width: 960, height: 600 })
+  await page.setViewportSize({ width: 1080, height: 675 })
   for (const [i, s] of starts.entries()) {
     const name = slug(s.name),
       kind = kindOf(s)
@@ -82,7 +103,8 @@ export default async (g) => {
     } else if (kind === 'sky') await g.run(2)
     else if (kind === 'board') {
       await g.run(s.name === 'The Bowl' ? 3.4 : 2.2)
-      await page.evaluate(() => fallLineTest.stick(-0.9, 0))
+      // In the park his own spray would hide him.
+      if (s.name !== 'Terrain park') await page.evaluate(() => fallLineTest.stick(-0.9, 0))
       await g.run(0.9)
       await page.evaluate(() => fallLineTest.stick(0, 0))
     } else if (s.inside) await g.run(0.2)
@@ -95,7 +117,7 @@ export default async (g) => {
   }
   // Under the canopy, over each target.
   for (const l of levels('target').filter((l) => l.start.air)) {
-    if (!want(l.picture) && !(l.area === 'fjord' && want('mode-target'))) continue
+    if (!want(l.picture)) continue
     await go(l.start)
     await g.run(1.5)
     await g.action()
@@ -106,14 +128,12 @@ export default async (g) => {
     await g.drop(f.x + 16 * way, f.z + 44 * way, 38)
     await g.run(0.4)
     await snap(l.picture, [[-15, 7, 10], [16, -3, -9], 58])
-    if (l.area === 'fjord') await snap('mode-target', [[-10, -5, 15], [14, 1.5, -14], 62])
   }
   // Every run, just before one of its rings.
   const ways = [LINE, GORGE, NARROWS, BLUE, TUNNEL, ICEFALL, MONARCH, KNIFE],
     near = [2, 3, 2, 2, 5, 4, 2, 1]
   for (const [i, l] of levels('rings').entries()) {
-    const also = { 0: 'mode-rings', 2: 'mode-clock' }[i]
-    if (!want(l.picture) && !want(also)) continue
+    if (!want(l.picture)) continue
     await page.evaluate((i) => fallLineTest.race(i), i)
     await page.waitForTimeout(150)
     await jump()
@@ -132,29 +152,5 @@ export default async (g) => {
     const [x, z] = await page.evaluate((k) => fallLineTest.gate(k), near[i])
     await g.fly(200, `(s) => Math.hypot(s.x - ${x}, s.z - ${z}) < 62`)
     await snap(l.picture, behind)
-    if (also) await snap(also, i ? [[5.5, -3.4, 0.5], [-3, 0.6, 0.4], 62] : [[-8, 3.4, 2.4], [14, -0.4, -1.6], 54])
   }
-  // The ways to play and the sides of the mountain.
-  const by = async (name, start, ready, view) => {
-    if (!want(name)) return
-    await go(starts.findIndex((s) => s.name === start))
-    await ready()
-    await snap(name, view)
-  }
-  const fall = (seconds) => async () => {
-    await jump()
-    await g.run(seconds)
-  }
-  await by('mode-free', 'East wall', fall(3.2), [[-4, -2.3, 1.3], [10, 1.4, -1.9], 58])
-  await by('mode-board', 'The Bowl', async () => {
-    await g.run(4.2)
-    await page.evaluate(() => fallLineTest.stick(0.95, 0))
-    await g.run(0.9)
-    await page.evaluate(() => fallLineTest.stick(0, 0))
-  }, [[4.4, 2.6, 1.0], [-1, -0.3, -0.1], 52])
-  await by('mode-foot', 'Fern canyon', () => g.run(0.5), [[-5, 2.2, 1.5], [16, -0.6, 0.8], 60])
-  await by('area-fjord', 'Last cliff', fall(5), [[-9, 4, 4], [16, 2, -6], 62])
-  await by('area-red', 'Canyon edge', fall(4), [[-9, 4, 4], [16, -2, -7], 62])
-  await by('area-high', 'Monarch Peak', fall(9), [[-10, 4, 4], [16, 1, -4.4], 62])
-  await by('area-ice', 'Frozen falls', () => g.run(0.5), [[-6, 2.5, 1.8], [16, -0.6, 1.5], 60])
 }

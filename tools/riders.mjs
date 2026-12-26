@@ -39,7 +39,7 @@ add('Straight Up', over(until(long, run('Straight Up')[0]), run('Straight Up'), 
 add('Through the trees', over(until(long, run('Tree Run')[0]), run('Tree Run').slice(0, -10), run('Old Pine'), run('Lodge Run'), run('Elk Glade'), from(home, run('Elk Glade').at(-1))), { weave: 3.5, wave: 38, most: 12 }, 'board', 3)
 // Where nobody grooms.
 places.powder.forEach((p, k) => {
-  for (const v of [0, 1, 2]) add(p.name + ' ' + (v + 1), crop(p.points, 14 + v * 8), { weave: p.half * (0.22 + (p.half > 30 ? 0.06 : 0.13) * v), wave: [30, 44, 36][v], most: 12.5 + v, phase: v * 2.1 + k }, v === 1 ? 'ski' : 'board', v ? 1 : 2)
+  for (const v of [0, 1, 2]) add(p.name + ' ' + (v + 1), crop(p.points, 14 + v * 8, p.name === 'The Bowl' ? 700 : Infinity), { weave: p.half * (0.22 + (p.half > 30 ? 0.06 : 0.13) * v), wave: [30, 44, 36][v], most: 12.5 + v, phase: v * 2.1 + k }, v === 1 ? 'ski' : 'board', v ? 1 : 2)
 })
 // The park.
 const line = (u, a = 132, b = 735) => [a, 170, 250, 360, 480, 600, b].filter((s) => s >= a && s <= b).map((s) => park.park(s, u)),

@@ -340,7 +340,7 @@ export function addSlopes(scene, world, { skins, places, size, built }, shadows,
     middle = new T.Vector3(-3300, 0, -2250)
   // --- Tracks, one for everybody, laid when the camera first comes near.
   const ink = ribbonMaterial(),
-    dust = spray(low ? 260 : 900)
+    dust = spray(low ? 900 : 1500)
   scene.add(dust.mesh)
   const normal = (x, z, e = 0.6) => {
       const nx = (park.top(x - e, z) - park.top(x + e, z)) / (2 * e),
@@ -489,7 +489,8 @@ export function addSlopes(scene, world, { skins, places, size, built }, shadows,
         if (b.track) b.track.mesh.visible = near
       }
       const cold = frostland(eye.x, eye.z) * (1 - ice.shade(eye.x, eye.y, eye.z))
-      flakes.update(eye, time, cold)
+      // On a powder day it has not stopped yet.
+      flakes.update(eye, time, cold * (1 + 1.6 * max(0, air.fresh.value)))
     },
   }
 }
@@ -501,7 +502,7 @@ function snowfall(count) {
   for (let i = 0; i < at.length; i++) at[i] = r()
   g.setAttribute('position', new T.BufferAttribute(new Float32Array(count * 3), 3))
   g.setAttribute('seed', new T.BufferAttribute(at, 4))
-  const uniforms = { eye: { value: new T.Vector3() }, amount: { value: 0 }, airTime: air.airTime, tall: { value: 1 } }
+  const uniforms = { eye: { value: new T.Vector3() }, amount: { value: 0 }, skyColor: air.skyColor, airTime: air.airTime, tall: { value: 1 } }
   const mesh = new T.Points(
     g,
     new T.ShaderMaterial({
@@ -516,8 +517,8 @@ function snowfall(count) {
           gl_Position=projectionMatrix*v;float px=.021*(.6+seed.w)*projectionMatrix[1][1]*tall*.5/max(d,.4);
           gl_PointSize=clamp(px,1.4,16.);see=min(1.,px/1.4)*smoothstep(32.,20.,d)*smoothstep(.5,2.,d);
         }`,
-      fragmentShader: `uniform float amount;varying float see;
-        void main(){float r=length(gl_PointCoord-.5);float a=(1.-smoothstep(.18,.5,r))*see*amount*.85;if(a<.01)discard;gl_FragColor=vec4(vec3(1.15,1.2,1.3),a);
+      fragmentShader: `uniform vec3 skyColor;uniform float amount;varying float see;
+        void main(){float r=length(gl_PointCoord-.5);float a=(1.-smoothstep(.18,.5,r))*see*amount*.85;if(a<.01)discard;gl_FragColor=vec4(vec3(1.15,1.2,1.3)*clamp(skyColor.g*1.45,.2,1.),a);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
         }`,

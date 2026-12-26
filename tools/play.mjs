@@ -39,18 +39,25 @@ const scenes = {
     await settle()
     await g.shot('title')
     for (const [mode, label] of [['free', 'free play'], ['rings', 'checkpoints'], ['clock', 'time trial'], ['board', 'snowboard'], ['target', 'target landing'], ['foot', 'on foot']]) {
+      // The title shows the place itself, for every way to play.
       await g.click('[data-mode=' + mode + ']')
+      await settle()
+      await g.shot(label)
+      await g.click('#places')
       await settle()
       // Every tile has its picture.
       assert.deepEqual(
         await g.page.evaluate(() => [...document.querySelectorAll('#levels img')].filter((i) => i.complete && !i.naturalWidth).map((i) => i.src)),
         [],
       )
-      await g.still(label)
+      await g.still(label + ' places')
       if (mode === 'free') {
-        await g.click('[data-area=red]')
+        await g.click('#areas [data-area=red]')
         await settle()
         await g.still('red rim')
+        await g.click('[data-sort=foot]')
+        await settle()
+        await g.still('red rim on foot')
         // Only the button starts anything, not the card around it.
         await g.click('.level h3')
         assert.equal((await g.state()).screen, 'select')
@@ -59,17 +66,25 @@ const scenes = {
       assert.equal((await g.state()).screen, 'home')
     }
     await g.click('#settings')
-    await g.shot('graphics')
+    await g.shot('settings')
+    await g.click('[data-tier="2"]')
+    await g.shot('settings changed')
     await g.click('#back')
     await g.click('[data-mode=free]')
-    await g.click('[data-area=ice]')
-    await g.click('.level.main .hot')
+    // From side to side, and off.
+    await g.click('#sides [data-area=ice]')
+    await settle()
+    await g.shot('icefall')
+    await g.click('#enter')
     await g.page.waitForTimeout(200)
     const s = await g.state()
     assert.deepEqual([s.screen, s.site], ['play', 'North Icefall'])
     await g.pause()
     await settle()
     await g.still('pause')
+    await g.click('#buttons button:has-text("Controls")')
+    await settle()
+    await g.still('controls')
   },
   async walk(g) {
     await g.launchpad()
@@ -237,7 +252,7 @@ const scenes = {
   async checkpoints(g) {
     await g.click('[data-mode=rings]')
     await g.shot('choose a run')
-    await g.click('.level.main .hot')
+    await g.click('#enter')
     await g.page.waitForTimeout(200)
     await g.hold('KeyW')
     await g.run(8, (s) => s.ready)
@@ -415,7 +430,9 @@ const scenes = {
     await g.run(0.5)
     await g.shot('standing there')
     await g.click('#chart')
-    await tap(width * 0.5, height * 0.3)
+    // It opens at a slant now: the middle of the picture is the ground he stands on.
+    await tap(width * 0.42, height * 0.56)
+    await g.page.waitForSelector('#mapCard:not([hidden]) [data-height="800"]')
     await g.click('[data-height="800"]')
     await g.click('[data-go=air]')
     await g.page.waitForTimeout(150)
@@ -425,6 +442,97 @@ const scenes = {
     s = await g.run(4)
     await g.shot('dropping in')
     assert.equal(s.phase, 'air')
+  },
+  // Whatever he is in the middle of, Start here takes him there. The clock of
+  // the game runs on while the button is pressed, as it does for a player.
+  async anywhere(g) {
+    const tab = { Storegg: 'fjord', 'Red Rim': 'red', 'Monarch Peak': 'high', 'Ridge hut': 'fjord' }
+    const there = async (name, from) => {
+      const s = await g.state(),
+        to = starts.find((q) => q.name === name)
+      assert.equal(s.site, name, 'Start here from ' + from + ' left him at ' + s.site)
+      assert.equal(s.screen, 'play', 'Start here from ' + from + ' ended on the screen ' + s.screen)
+      assert.equal(s.impact, null)
+      assert.ok(Math.hypot(s.x - to.x, s.z - to.z) < 60, 'Start here from ' + from + ' left him elsewhere')
+      console.log('     from ' + from + ' to ' + name)
+    }
+    const press = async (selector) => {
+      await g.page.evaluate(() => fallLineTest.hold(false))
+      await g.click(selector)
+      await g.page.waitForFunction(() => !document.getElementById('veil').classList.contains('drawn') && fallLineTest.state().screen !== 'between', null, { timeout: 60000 })
+      await g.page.evaluate(() => fallLineTest.hold(true))
+    }
+    const card = async (name, from) => {
+      if (await g.page.isVisible('#areas [data-area=' + tab[name] + ']')) await g.click('#areas [data-area=' + tab[name] + ']')
+      await press('[aria-label="Start at ' + name + '"]')
+      await there(name, from)
+    }
+    const button = (text) => g.click('#buttons button:has-text("' + text + '")')
+    const change = async (name, from) => {
+      if ((await g.state()).screen === 'play') await g.pause()
+      await button('Places')
+      await card(name, from)
+    }
+    await g.click('[data-mode=free]')
+    await g.click('#places')
+    await card('Ridge hut', 'the home screen')
+    await g.start('Storegg')
+    await g.takeoff()
+    await g.run(3)
+    await change('Red Rim', 'the air')
+    // Into the ground, and away while he lies there with the results due.
+    await g.takeoff()
+    let s = await g.run(200, (s) => s.impact !== null)
+    await g.run(12, (s) => !document.getElementById('results').hidden)
+    await change('Monarch Peak', 'where he fell')
+    await g.takeoff()
+    await g.run(200, (s) => s.impact !== null)
+    s = await g.run(40)
+    assert.equal(s.screen, 'result')
+    await change('Storegg', 'the results of a crash')
+    await g.takeoff()
+    await g.run(200, (s) => s.impact !== null)
+    await g.run(40)
+    await button('Replay')
+    await g.click('#finishReplay')
+    await change('Ridge hut', 'a replay')
+    // Down on the target, points on the screen.
+    await g.start('Storegg')
+    await g.takeoff()
+    await g.follow(LINE)
+    await g.fly(110)
+    await g.action()
+    await g.run(3)
+    s = await g.fly(200)
+    assert.equal(s.phase, 'landed', s.reason)
+    s = await g.run(30)
+    assert.equal(s.screen, 'result')
+    await g.page.evaluate(() => fallLineTest.stick(0, 0))
+    console.log('     ' + s.screen + ' ' + s.reason)
+    await change('Monarch Peak', 'a landing')
+    // On a run through the rings, by the map.
+    await g.page.evaluate(() => fallLineTest.race(0))
+    await g.page.waitForTimeout(200)
+    await g.takeoff()
+    await g.run(2)
+    await g.click('#chart')
+    await g.page.evaluate(() => fallLineTest.draw())
+    await g.page.evaluate(() => [...document.querySelectorAll('.mark.start')].find((b) => b.textContent.includes('Red Rim')).click())
+    await press('[data-go=start]')
+    await there('Red Rim', 'a checkpoint run, by the map')
+    assert.equal((await g.state()).gates, null)
+    // Strapped to a board, up on a lift, and in a cabin.
+    await g.start('The Bowl')
+    await g.run(1)
+    await change('Storegg', 'the snowboard')
+    await g.start('Ski village')
+    const [l] = await g.page.evaluate(() => fallLineTest.lifts())
+    await g.page.evaluate((l) => fallLineTest.move({ x: l.x0 + l.ux * 2, z: l.z0 + l.uz * 2, y: fallLineTest.height(l.x0 + l.ux * 2, l.z0 + l.uz * 2) + 0.96 }), l)
+    await g.use('Ride the lift')
+    await g.run(5)
+    assert.equal((await g.state()).phase, 'chair')
+    await change('Ridge hut', 'the chairlift')
+    await g.shot('arrived')
   },
   // Off Red Rim, down the canyon and over the falls, then a walk by the river.
   async canyon(g) {
@@ -717,6 +825,27 @@ const scenes = {
       after = (await g.state()).clock
     }
     assert.ok(after > before + 0.1, 'The normal game loop is not running')
+    if (detail > 1) return
+    // Each way of getting about has lines of its own in that loop: an error in one
+    // of them stops the picture while the clock runs on. So the display has to
+    // follow, and he has to get somewhere.
+    const rides = async (name, gear, snow = 'groomed') => {
+      await g.start(name)
+      if (gear) await g.page.evaluate(([k, s]) => (fallLineTest.gear(k), fallLineTest.snow(s)), [gear, snow])
+      const from = await g.state(),
+        shown = () => g.page.evaluate(() => +document.querySelector('#spd').textContent)
+      for (let i = 0; i < 6; i++) {
+        await g.live(2)
+        const s = await g.state()
+        if (Math.hypot(s.x - from.x, s.z - from.z) > 4 && (await shown()) > 0) return
+      }
+      assert.fail(name + (gear ? ' on ' + gear : '') + ': the picture stands still')
+    }
+    await rides('Resort summit', 'ski')
+    await rides('Resort summit', 'board', 'hard')
+    await rides('The Bowl', 'ski', 'powder')
+    await g.start('Ski lodge')
+    await g.live(3)
   },
 }
 
@@ -931,6 +1060,7 @@ function player(page, scene, shots) {
       ),
     async launchpad() {
       if ((await g.state()).screen === 'home') await g.click('#enter')
+      await page.waitForFunction(() => fallLineTest.state().screen !== 'between')
       assert.equal((await g.state()).screen, 'play')
     },
     async takeoff() {

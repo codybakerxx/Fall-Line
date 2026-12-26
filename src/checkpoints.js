@@ -5,14 +5,15 @@ import { holes } from './holes.js'
 
 // Checkpoint runs. A gate hangs in a hole in the rock, named by its number in
 // docs/routes.md, or in the open: [x, z, metres above ground, heading, radius,
-// name, true if it hangs in a tunnel under the ice]. The landing target is always the last one.
+// name, true if it hangs in a tunnel under the ice or 'rock' if in a gap that
+// has no number]. The landing target is always the last one.
 export const courses = [
   {
     name: 'Ridge line',
     par: 150,
-    note: 'Seven holes in the rock and the gap by the barn, then the target',
+    note: 'Seven holes in the rock and the gap under the horn, then the target',
     start: 0,
-    gates: [0, 1, 3, 4, 5, 7, [-125, -3282, 17, 0.3, 12, 'By the barn'], 10],
+    gates: [0, 1, 3, 4, 5, 7, [-117.4, -3321.7, 8.6, 0.3, 4, 'Under the horn', 'rock'], 10],
   },
   {
     name: 'The gorge',
@@ -75,10 +76,10 @@ export const courses = [
   {
     name: 'Monarch line',
     par: 120,
-    note: 'From the top of the Rockies to the meadow: three lakes and five holes in the rock',
+    note: 'From the top of the Rockies to the meadow: six holes in the rock, then over the railway',
     start: starts.findIndex((s) => s.name === 'Monarch Peak'),
     goal: 3,
-    gates: [[-60, 2800, 210, 2.75, 22, 'Sapphire Lake'], 125, 126, [-60, 4330, 132, 3.1, 20, 'Spruce Lake'], 127, 128, 129, [70, 6450, 108, 3.1, 18, 'Over the aspens'], [-20, 6860, 146, 2.6, 18, 'Mirror Lake']],
+    gates: [[-36, 2800, 194, 2.75, 22, 'Sapphire Lake'], 125, 126, [-14, 4330, 130, 3.05, 20, 'Spruce Lake'], 127, 128, 129, 130, [-102, 6832, 132, 2.7, 18, 'Over the railway']],
   },
   {
     name: 'Knife Edge',
@@ -86,14 +87,14 @@ export const courses = [
     note: 'Off the east ridge, under the rainbow and high along the east side',
     start: starts.findIndex((s) => s.name === 'Knife Edge'),
     goal: 3,
-    gates: [[790, 3640, 200, 4.2, 20, 'Columbine Basin'], 134, [290, 4270, 226, 3.45, 20, 'The hanging valley'], [215, 4880, 150, 3.05, 20, 'Over the gorge'], [235, 5500, 210, 3.1, 18, 'The aspen side'], [290, 6200, 190, 3.05, 18, 'Below Osprey ledge'], [300, 6800, 278, 3.3, 18, 'Over the lake']],
+    gates: [[790, 3640, 200, 4.2, 20, 'Columbine Basin'], 134, [290, 4270, 184, 3.45, 20, 'The hanging valley'], [215, 4880, 150, 3.05, 20, 'Over the gorge'], [235, 5500, 210, 3.1, 18, 'The aspen side'], [290, 6200, 190, 3.05, 18, 'Below Osprey ledge'], [300, 6800, 278, 3.3, 18, 'Over the lake']],
   },
 ]
 // Where a gate hangs and how wide it may be: as wide as the rock lets it.
 export function hang(pick, arches, solid, height, under = height) {
   if (Array.isArray(pick)) {
     const [x, z, up, yaw, r, name, inside] = pick
-    return { x, y: (inside ? under : height)(x, z) + up, z, nx: Math.sin(yaw), nz: -Math.cos(yaw), r, name }
+    return { x, y: (inside === true ? under : height)(x, z) + up, z, nx: Math.sin(yaw), nz: -Math.cos(yaw), r, name, rock: inside === 'rock' }
   }
   const o = arches[pick],
     [, across, up] = holes[o.shape.name],

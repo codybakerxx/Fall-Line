@@ -98,6 +98,17 @@ export function cascades(renderer, scene, tier, pilotUniforms) {
       frame++
       renderer.setRenderTarget(target)
     },
+    // The sun has moved.
+    aim() {
+      for (const s of splits) {
+        s.light.position.copy(sun)
+        s.light.up.set(0, 1, 0)
+        s.light.lookAt(0, 0, 0)
+        s.turn.copy(s.light.quaternion).invert()
+        s.last.set(0, 1e8, 0)
+      }
+      frame = 0
+    },
     invalidate() {
       frame = 0
       for (const s of splits) s.last.set(0, 1e8, 0)
@@ -115,7 +126,7 @@ export function shade(material, shadows, airUniforms, airGLSL) {
     before.call(this, shader, ...rest)
     Object.assign(shader.uniforms, shadows.uniforms, airUniforms)
     // haze() already comes with the fog chunk; keep only what is missing.
-    const site = airGLSL.slice(0, airGLSL.indexOf('vec3 horizonColor')).replace('uniform vec3 sunDir,sunColor', 'uniform vec3 sunColor').replace(',horizon;', ';').replace(',alpine;', ';')
+    const site = airGLSL.slice(0, airGLSL.indexOf('vec3 horizonColor')).replace('uniform vec3 sunDir,sunColor', 'uniform vec3 sunColor').replace(',horizon;', ';').replace(',alpine;', ';').replace(/uniform vec2 late;uniform vec3 zenith,lowSky,glow;/, '')
     shader.fragmentShader = shader.fragmentShader
       .replace('void main() {', site + shadows.glsl + 'void main() {')
       .replace(
@@ -123,7 +134,7 @@ export function shade(material, shadows, airUniforms, airGLSL) {
         `#include <lights_fragment_end>
         {vec3 st=siteLight(airPoint.xz);float s=st.x*cloudShade(airPoint)*ridgeShade(airPoint,inverseTransformDirection(normal,viewMatrix),1.);
         reflectedLight.directDiffuse*=s;reflectedLight.directSpecular*=s;
-        reflectedLight.indirectDiffuse*=mix(.55,1.,st.y);}`,
+        reflectedLight.indirectDiffuse*=mix(.55,1.,st.y);if(late.y>.02)reflectedLight.indirectDiffuse+=diffuseColor.rgb*lampLight(airPoint,inverseTransformDirection(normal,viewMatrix));}`,
       )
   }
   return material

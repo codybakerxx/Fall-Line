@@ -1,5 +1,5 @@
 import { Quaternion, Vector3 } from 'three'
-import { MAX_BANK, bodyPitch, bodyRoll } from './flight.js'
+import { MAX_BANK, TILT, bodyPitch, bodyRoll } from './flight.js'
 import { mix, clamp, smooth } from './world.js'
 
 // A run records trajectory samples, then the actual rotations of the 15 bodies.
@@ -12,6 +12,7 @@ const fields = [
   'yaw',
   'pitch',
   'bank',
+  'tilt',
   'cycle',
   'walk',
   'pace',
@@ -58,6 +59,7 @@ export class FlightTape {
       yaw: f.yaw,
       pitch: f.pitch,
       bank: f.bank,
+      tilt: f.tilt || 0,
       roll: f.roll || 0,
       loop: f.loop || 0,
       tuck: f.tuck || 0,
@@ -152,6 +154,7 @@ export class FlightTape {
         stuntRate: sample.stuntRate,
         spread: sample.spread,
         bank: sample.bank / MAX_BANK,
+        tilt: sample.tilt / TILT,
         chute: sample.chute,
         curl: sample.curl,
         spring: sample.spring,

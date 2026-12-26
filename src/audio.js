@@ -245,6 +245,19 @@ export class Sound {
       // A log settling, or just resin.
       this.burst(0.11 * s, 0.03 + 0.05 * Math.random(), 1700 + 2600 * Math.random(), 700, 0, Math.random() - 0.5, false, 0.0015)
       if (Math.random() < 0.12) this.burst(0.16 * s, 0.2, 420 * pitch, 130, 0.01, Math.random() - 0.5, false, 0.01)
+    } else if (kind === 'chuff') {
+      // One stroke of the engine: steam thrown up the stack, and the weight of it on the rails.
+      this.burst(0.5 * s, 0.24, 780 * pitch, 190, 0, 0, false, 0.02)
+      this.burst(0.16 * s, 0.16, 2300 * pitch, 700, 0.01, 0, false, 0.02)
+      this.burst(0.2 * s, 0.2, 74, 48, 0, 0, true, 0.02)
+    } else if (kind === 'whistle') {
+      // Three pipes that slide up to their notes, breath over them, and the mountain answering.
+      for (const [at, k, long] of [[0, 1, 1.5], [1.75, 1, 0.5], [1.12, 0.2, 1.5]])
+        for (const f of [311, 392, 466]) this.burst(0.052 * s * k, long, f * 0.955, f, at, 0, true, 0.12)
+      for (const [at, long] of [[0, 1.5], [1.75, 0.5]]) this.burst(0.06 * s, long, 2600, 1900, at, 0, false, 0.1)
+    } else if (kind === 'burner') {
+      this.burst(0.42 * s, 0.75, 460 * pitch, 300, 0, 0, false, 0.12)
+      this.burst(0.12 * s, 0.7, 1900 * pitch, 1300, 0, 0, false, 0.12)
     } else if (kind === 'drip') {
       // One drop into a puddle, and the walls answering.
       const f = 1100 + 900 * Math.random(),
@@ -264,6 +277,21 @@ export class Sound {
     } else if (kind === 'strap') {
       // The ratchets of two bindings.
       for (let i = 0; i < 10; i++) this.burst(0.09 * s, 0.03, 3200 * vary(), 1500, i * 0.045 + (i > 4 ? 0.22 : 0), i > 4 ? 0.2 : -0.2, false, 0.001)
+    } else if (kind === 'clip') {
+      // A boot into a ski: the toe, then the heel snaps down. Twice.
+      for (const at of [0, 0.36]) {
+        this.burst(0.07 * s, 0.03, 2100 * vary(), 900, at, at ? 0.2 : -0.2, false, 0.001)
+        this.burst(0.17 * s, 0.05, 1500 * vary(), 320, at + 0.12, at ? 0.2 : -0.2, false, 0.001)
+        this.burst(0.05 * s, 0.09, 3900 * vary(), 2600, at + 0.125, at ? 0.2 : -0.2, true, 0.001)
+      }
+    } else if (kind === 'shove') {
+      // A foot, or an edge, that drags back through the snow.
+      this.burst(0.2 * s, 0.34, 620 * pitch, 1500, 0.02, 0.1, false, 0.07)
+      this.burst(0.12 * s, 0.2, 260 * pitch, 140, 0, 0.1, false, 0.02)
+    } else if (kind === 'pole') {
+      // The tip goes through the crust, and the basket stops it.
+      this.burst(0.09 * s, 0.035, 3300 * pitch, 1500, 0, 0.2, false, 0.001)
+      this.burst(0.1 * s, 0.09, 820 * pitch, 300, 0.012, 0.2, false, 0.004)
     } else if (kind === 'gate') {
       // Two bright notes and air rushing past the ring.
       this.burst(0.2 * s, 0.5, 660, 655, 0, 0, true, 0.006)
@@ -339,7 +367,7 @@ export class Sound {
       // Under the ice, and on snow.
       ice = 0,
       snow = 0,
-      // On a snowboard: { speed, scrape, loose, rail }.
+      // On a snowboard: { speed, scrape, loose, rail, hard }.
       board = null,
     } = {},
   ) {
@@ -382,8 +410,8 @@ export class Sound {
         loose = board?.loose ?? 0
       mod(hiss.filter.frequency, 420 + 900 * v - 180 * loose, 0.06)
       mod(hiss.gain.gain, board && !board.rail ? (0.05 + 0.5 * v) * (0.7 + 0.5 * loose) * (1 + gust) : 0, 0.05)
-      mod(edge.filter.frequency, 900 + 1500 * v - 700 * loose, 0.05)
-      mod(edge.gain.gain, board && !board.rail ? bite * (0.62 - 0.3 * loose) : 0, 0.04)
+      mod(edge.filter.frequency, 900 + 1500 * v - 700 * loose + (board?.hard ? 700 : 0), 0.05)
+      mod(edge.gain.gain, board && !board.rail ? bite * (0.62 - 0.3 * loose) * (board.hard ? 1.4 : 1) : 0, 0.04)
       mod(bar.filter.frequency, 1500 + 900 * v, 0.04)
       mod(bar.gain.gain, board?.rail ? 0.16 + 0.3 * v : 0, 0.02)
     }

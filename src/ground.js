@@ -5,6 +5,7 @@ import { DEEP, SPAN, X0, Z0, CELLS, ROWS, FAR_CELLS, FAR_STEP, MICRO, MICRO_CELL
 import { uniforms as air, glsl as airGLSL } from './air.js'
 import { ICE } from './hollows.js'
 import { MIRRORED } from './mirror.js'
+import { valleyGLSL } from './valley.js'
 
 // How far off the insides of the glacier are drawn.
 export const ICE_REACH = 1500
@@ -107,6 +108,8 @@ vec3 tone(float layer,vec2 p){vec3 c=texture(detail,vec3(p,layer)).rgb;return c*
 vec3 bump(float layer,vec2 p){vec3 c=texture(relief,vec3(p,layer)).rgb;return vec3(c.xy*2.-1.,c.z);}
 // Two turned copies, swapped by a slow noise, so no tile can be counted.
 vec3 looseTone(float l,vec2 p,float k){vec3 a=tone(l,p),b=tone(l,mat2(.78,.63,-.63,.78)*p*.83+.37);return mix(a,b,k);}
+// On a steep bank a picture laid from above smears: there it is laid from the side.
+vec3 bankTone(float l,vec3 p,float s){return mix(tone(l,p.xy),tone(l,p.zy),s);}
 vec3 looseBump(float l,vec2 p,float k){return mix(bump(l,p),bump(l,p.yx*.83+.37),k);}
 // The outer map fills only the upper part of its layer.
 vec2 slopeAt(vec2 p){return isNear(p)?texture(slopes,vec3(nearAt(p),0.)).xy:texture(slopes,vec3(farAt(p)*vec2(1.,${num(FAR_CELLS / ROWS)}),1.)).xy;}
@@ -170,6 +173,89 @@ vec3 cliffStone(vec3 p,vec3 wall,inout vec3 n,float dist,out float cavity){
   c*=.80+.42*texture2D(drift,vec2(dot(p.xz,vec2(.8,-.6)),p.y)/27.).b;
   n=m;return c;
 }
+// Rock that stands free: broken along its joints. The same photograph at two
+// sizes, blocks as wide as a car and the stones they break into, then grit.
+const float BLOCKS=11.;
+// small: 1 on a boulder. It is one block, and what shows on it is its grain.
+vec3 brokenStone(vec3 p,inout vec3 n,float dist,float small,out float cavity){
+  float q=mod(atan(n.z,n.x)/.78539816,8.);vec4 way=vec4(floor(q),smoothstep(.32,.68,fract(q)),0.,0.);
+  float top=smoothstep(.62,.80,abs(n.y)),a,b=.6;vec3 m=n,c=roundStone(0.,p/BLOCKS,way,top,m,1.05-.55*small,a);c=mix(c,vec3(1.),small*.62);a=mix(a,.62,small*.6);
+  // From far off only the great joints are left of it.
+  float far=smoothstep(160.,620.,dist);if(far>0.){vec3 k=n;float g;vec3 e=roundStone(0.,p/37.+.3,way,top,k,1.1,g);c=mix(c,e,far*.7);m=normalize(mix(m,k,far*.7));a=mix(a,g,far*.7);}
+  if(dist<300.){float f=1.-smoothstep(110.,300.,dist);vec3 k=m;vec3 e=roundStone(1.,p/4.3+.6,way,top,k,.85,b);c*=mix(vec3(1.),clamp(e,vec3(.35),vec3(1.8)),f*.75);m=normalize(mix(m,k,f*.85));b=mix(.6,b,f);}
+  #if LEVEL>1
+  const float hand=95.;
+  #else
+  const float hand=48.;
+  #endif
+  if(dist<hand){float f=1.-smoothstep(hand*.35,hand,dist),g;vec3 k=m;vec3 e=roundStone(small>.5?1.:0.,p/(small>.5?1.15:2.1)+.27,way,top,k,.75,g);c*=mix(vec3(1.),clamp(e,vec3(.4),vec3(1.6)),f*.6);m=normalize(mix(m,k,f*.7));b=mix(b,g,f*.4);}
+  cavity=a*.62+b*.38;c*=mix(.66,1.18,smoothstep(.22,.74,cavity));n=m;return c;
+}
+// Noise laid on from three sides, so it has no direction in which it smears.
+vec4 allRound(vec3 q,vec3 n){vec3 w=pow(abs(n),vec3(4.));w/=w.x+w.y+w.z;return (w.x>.04?w.x*texture2D(drift,q.zy):vec4(.5*w.x))+(w.y>.04?w.y*texture2D(drift,q.xz):vec4(.5*w.y))+(w.z>.04?w.z*texture2D(drift,q.xy):vec4(.5*w.z));}
+// The walls of the high Rockies. Frost has split them along their joints, so
+// they are built of blocks, and every block has a face, a shade and a dark gap
+// of its own. Reckoned and not photographed, it is as sharp as the screen.
+vec3 toss(vec3 p){p=fract(p*vec3(.1031,.1030,.0973));p+=dot(p,p.yxz+33.33);return fract((p.xxy+p.yxx)*p.zyx);}
+// Which block a point lies in, and how far it is from the next one.
+vec3 blockAt(vec3 q,out float gap){
+  vec3 base=floor(q-.5),own=vec3(0.);float d1=9.,d2=9.;
+  for(int i=0;i<8;i++){vec3 c=base+vec3(float(i&1),float((i>>1)&1),float(i>>2)),h=toss(c+50.),r=c+.5+(h-.5)*.86-q;float d=dot(r,r);
+    if(d<d1){d2=d1;d1=d;own=h;}else d2=min(d2,d);}
+  gap=sqrt(d2)-sqrt(d1);return own;
+}
+// Cracks that run down a wall: long and thin, some close, some open. The face is
+// unrolled along the two nearest of eight headings, so they never smear.
+float fissures(vec3 p,vec4 way,vec2 size,float width){
+  float f=0.;
+  for(int i=0;i<2;i++){float w=i==0?1.-way.y:way.y;if(w<.02)continue;float a=(way.x+float(i))*.78539816;
+    vec2 u=vec2(dot(p.xz,vec2(-sin(a),cos(a)))+.07*p.y,p.y)/size+way.x*.31+float(i)*.31;vec4 k=texture2D(drift,u);
+    f+=w*(1.-smoothstep(.25*width,width,abs(k.r-.5)))*smoothstep(.40,.60,k.g);}
+  return f;
+}
+// plain: granite, which splits into few and large plates.
+vec3 fractured(vec3 p,inout vec3 n,float dist,float plain,out float cavity){
+  // Joints lean, and no two run quite the same way.
+  vec3 bent=p+9.*(allRound(p/103.,n).rgb-.5);
+  bent.y+=.24*p.x-.17*p.z;bent.x+=.12*p.y;
+  // Edges are chipped, and only some of the joints have opened.
+  vec4 chip=allRound(p/8.3,n)-.5,wear=allRound(p/37.+.2,n);float worn=wear.g*.7+wear.r*.3;
+  bent+=vec3(chip.a,.7*chip.b,chip.g)*1.8+6.5*(wear.rgb-.5);float seam=smoothstep(.44,.66,worn)*(1.-.75*smoothstep(90.,360.,dist));
+  float g1,g2,g3,k,shade=1.,open_=1.;vec3 h,m=n,lean=vec3(0.);
+  // One size or the other: so far from the origin a sliding scale would shear it all.
+  float wide=plain>.5?1.7:1.,px=dist*.0013;
+  // Buttresses, blocks, stones. A block shows by the way it is turned, hardly by its colour.
+  h=blockAt(bent/(vec3(27.,58.,27.)*wide),g1);lean+=(h-.5)*vec3(1.,.55,1.)*mix(.75,.45,plain)*smoothstep(0.,.20,g1);shade*=1.+.10*(h.y-.5);
+  open_*=mix(1.,smoothstep(0.,.03+px*.05,g1),.30*seam*(1.-.6*plain));
+  k=1.-smoothstep(500.,1300.,dist);
+  if(k>0.){h=blockAt(bent/(vec3(6.8,15.5,6.8)*wide)+17.,g2);lean+=k*(h-.5)*vec3(1.,.7,1.)*mix(1.25,.60,plain)*smoothstep(0.,.24,g2);shade*=1.+k*.13*(h.z-.5);open_*=mix(1.,smoothstep(0.,.05+px*.18,g2),.42*k*seam*(1.-.55*plain));}
+  k=1.-smoothstep(130.,330.,dist);
+  if(k>0.){h=blockAt(bent/(vec3(2.1,3.9,2.1)*wide)+41.,g3);lean+=k*(h-.5)*vec3(1.,.9,1.)*mix(1.05,.5,plain)*smoothstep(0.,.20,g3);shade*=1.+k*.16*(h.x-.5);open_*=mix(1.,smoothstep(0.,.06+px*.5,g3),.30*k*smoothstep(.62,.42,worn));}
+  // They tilt, but no block turns its back.
+  lean-=n*dot(lean,n);m=normalize(n+lean);
+  float q=mod(atan(n.z,n.x)/.78539816,8.);vec4 way=vec4(floor(q),smoothstep(.32,.68,fract(q)),0.,0.);
+  float top=smoothstep(.62,.80,abs(n.y)),b=.6,b2=.6;vec3 c=vec3(1.);
+  // Long cracks, near and far.
+  float crack=.62*fissures(p,way,vec2(61.,430.),.016+px*.006)+.5*(1.-smoothstep(260.,800.,dist))*fissures(p,way,vec2(17.,97.),.022+px*.03);
+  open_*=1.-min(.8,crack)*(1.-.75*top);
+  // The grain of the stone itself is a photograph, at the size that can be seen from here.
+  k=smoothstep(240.,640.,dist);
+  if(k>0.){vec3 u=m;vec3 e=roundStone(0.,p/71.+.2,way,top,u,1.15,b2);c*=mix(vec3(1.),clamp(1.+1.5*(e-1.),vec3(.4),vec3(1.7)),k*.8);m=normalize(mix(m,u,k*.75));b=mix(b,b2,k*.8);}
+  // Where the small one would show its tiles, the large one and slow stains take over.
+  c*=1.+(.55*(wear.r-.5)+.45*(wear.b-.5))*smoothstep(200.,600.,dist);
+  k=smoothstep(70.,240.,dist)*(1.-.72*smoothstep(330.,700.,dist))*(1.-smoothstep(800.,1500.,dist));
+  if(k>0.){vec3 u=m;vec3 e=roundStone(1.,p/21.+.31,way,top,u,1.05,b2);c*=mix(vec3(1.),clamp(1.+1.45*(e-1.),vec3(.38),vec3(1.8)),k*.85);m=normalize(mix(m,u,k*.8));b=mix(b,b2,k*.85);}
+  k=1.-smoothstep(130.,330.,dist);
+  if(k>0.){vec3 u=m;bool slab=plain>.5;vec3 e=roundStone(slab?0.:1.,p/(slab?13.7:4.7)+.6+.4*(h.x-.5),way,top,u,slab?.55:.8,b2);c*=mix(vec3(1.),clamp(1.+(slab?.85:1.25)*(e-1.),vec3(.35),vec3(1.9)),k*.8);m=normalize(mix(m,u,k*.85));b=mix(b,b2,k*.9);}
+  #if LEVEL>1
+  const float hand=80.;
+  #else
+  const float hand=40.;
+  #endif
+  k=1.-smoothstep(hand*.35,hand,dist);
+  if(k>0.){vec3 u=m;vec3 e=roundStone(0.,p/1.7+.27,way,top,u,.75,b2);c*=mix(vec3(1.),clamp(e,vec3(.4),vec3(1.7)),k*.7);m=normalize(mix(m,u,k*.7));b=mix(b,b2,k*.4);}
+  cavity=(.30+.70*open_)*(.40+.72*b);n=m;return c*shade*(.40+.62*open_);
+}
 // How red it is here, with a frayed edge.
 float redAt(vec2 p){float r=redland(p);return r<=.01?0.:r>=.99?1.:smoothstep(.36,.64,r+(texture2D(drift,p/520.).g-.5)*.55+(texture2D(drift,p/71.).a-.5)*.25);}
 // Sandstone in level beds: brick, orange, cream and dark shale by height, with
@@ -199,11 +285,15 @@ vec3 rocksAt(vec2 p){
 }
 vec3 highRock(vec3 p,vec3 n){
   vec3 at=rocksAt(p.xz);vec2 o=p.xz/9000.;float wall=1.-smoothstep(.25,.72,n.y),bend=texture2D(drift,p.xz/610.).r-.5;
-  float blot=texture2D(drift,(p.xz+p.y*vec2(.5,.3))/67.).a-.5,spot=texture2D(drift,(p.xz+p.y*vec2(.3,-.5))/11.).b-.5;
+  // What is laid along one heading smears on a face that looks that way.
+  vec2 face_=normalize(n.xz+1e-4);float w1=1.-smoothstep(.55,.90,abs(face_.x-face_.y)*.7071),w2=1.-smoothstep(.55,.90,abs(face_.x+face_.y)*.7071);
+  float blot=allRound(p/67.,n).a-.5,spot=allRound(p/11.,n).b-.5;
   // Old lava and ash in thick tilted flows, grey-brown, burnt orange where iron comes through.
   float y=p.y+.26*p.x-.17*p.z+70.*bend;
   float a=texture2D(drift,vec2(y/900.,.21)+o).r-.5,b=texture2D(drift,vec2(y/240.,.47)+o).g-.5,c=texture2D(drift,vec2(y/47.,.71)+o*3.).b-.5;
-  vec3 k=vec3(.198,.176,.154)*(1.+.8*a+.9*b+.5*c+.30*blot);
+  // Thin beds show in some places only, or they would ripple like the grain of wood.
+  c*=.25+.75*smoothstep(.44,.62,texture2D(drift,p.xz/173.+p.y/690.).b);
+  vec3 k=vec3(.226,.202,.178)*(1.+.8*a+.7*b+.34*c+.30*blot);
   k=mix(k,vec3(.275,.170,.098)*(1.+.6*c+.5*blot),at.z*smoothstep(-.12,.22,blot+.8*b+.3*spot));
   if(at.x>.01){
     // Level beds, one on the other: maroon mudstone, pale ledges, dark shale.
@@ -215,23 +305,24 @@ vec3 highRock(vec3 p,vec3 n){
   }
   if(at.y>.01){
     // Granite: pale, speckled, yellow-green with lichen on the weather side.
+    vec4 slow=allRound(p/290.,n);
     vec3 m=vec3(.290,.274,.250)*(1.+.35*blot+.30*spot);
-    m=mix(m,vec3(.345,.285,.215),.6*smoothstep(.02,.24,b+.6*blot));
+    m=mix(m,vec3(.345,.285,.215),.6*smoothstep(-.02,.24,.9*blot+.5*(slow.r-.5)));
     m=mix(m,vec3(.245,.250,.130),.55*smoothstep(.10,.28,spot+.5*blot)*(.35+.65*smoothstep(-.2,.5,-n.x)));
     // It splits in tall plates. Each has its own shade, and dark cracks run between them.
     vec2 away=vec2(texture2D(drift,p.xz/190.+p.y/900.).b,texture2D(drift,p.xz/83.+p.y/310.).a)-.5;
     float lean=.10*p.y,s1=(p.x-p.z+lean)/210.+.09*away.x,s2=(p.x+p.z-lean)/260.+.05*away.y;
     float j1=texture2D(drift,vec2(s1,p.y/1500.+.17)).r,j2=texture2D(drift,vec2(s2,p.y/1800.+.61)).g,j3=texture2D(drift,vec2(s1*1.3+.3,p.y/210.+s2*.8)).b;
     // Cracks come and go, and here and there one opens into a chimney.
-    float open_=smoothstep(.36,.62,texture2D(drift,(p.xz+p.y*vec2(.45,-.35))/310.).g),gap=.004+.022*open_;
-    float crack=max(max(1.-smoothstep(.2*gap,gap,abs(j1-.5)),1.-smoothstep(.2*gap,.9*gap,abs(j2-.52))),.5*(1.-smoothstep(.1*gap,.6*gap,abs(j3-.5))));
-    crack*=smoothstep(.30,.56,texture2D(drift,(p.xz+p.y*vec2(-.6,.5))/97.).b);
-    m*=1.+.16*smoothstep(-.02,.02,j1-.5)-.13*smoothstep(-.02,.02,j2-.52)+.07*smoothstep(-.02,.02,j3-.5);m*=1.-.46*crack*wall;
+    float open_=smoothstep(.36,.62,slow.g),gap=.004+.022*open_;
+    float crack=max(max(w1*(1.-smoothstep(.2*gap,gap,abs(j1-.5))),w2*(1.-smoothstep(.2*gap,.9*gap,abs(j2-.52)))),.5*w1*(1.-smoothstep(.1*gap,.6*gap,abs(j3-.5))));
+    crack*=smoothstep(.30,.56,allRound(p/97.,n).b);
+    m*=1.+.16*w1*(smoothstep(-.02,.02,j1-.5)-.4)-.13*w2*(smoothstep(-.02,.02,j2-.52)-.6)+.07*w1*smoothstep(-.02,.02,j3-.5);m*=1.-.46*crack*wall;
     k=mix(k,m,at.y);
   }
   // Meltwater draws dark lines down every wall.
   float line=texture2D(drift,vec2((p.x-p.z)/59.,p.y/390.)).a,fine=texture2D(drift,vec2((p.x+p.z)/23.,p.y/210.+.3)).b;
-  k*=1.-(.50*smoothstep(.54,.72,line)+.25*smoothstep(.58,.74,fine))*wall*(.4+.6*texture2D(drift,(p.xz+p.y*.6)/260.).g);
+  k*=1.-(.36*w1*smoothstep(.54,.72,line)+.18*w2*smoothstep(.58,.74,fine))*wall*(.4+.6*texture2D(drift,(p.xz+p.y*.6)/260.).g);
   return k;
 }
 // Tilted beds of pale and dark limestone, iron stains and seepage. Ground and
@@ -285,13 +376,13 @@ float faceAt(float dist){return 1.-smoothstep(190.,340.,dist);}
 vec3 lit(vec3 albedo,vec3 n,vec3 p,vec3 site,float shadow,float occlusion,vec3 eye,float rough){
   float s=site.x*shadow*cloudShade(p);
   float l=max(dot(n,sunDir),0.);
-  vec3 sky=(1.+.22*alpine)*mix(bounce*(.5+.9*site.x),skyColor*1.12,.5+.5*n.y)*mix(site.y,1.,.38)*mix(occlusion,1.,.2);
+  vec3 sky=(1.+.22*alpine)*mix(vec3(1.),vec3(1.60,1.46,1.28),alpine)*mix(bounce*(.5+.9*site.x),skyColor*1.12,.5+.5*n.y)*mix(site.y,1.,.38)*mix(occlusion,1.,.2);
   // Under the trees the sun comes down through the needles, warm and in spots.
   float spot=smoothstep(.50,.66,texture2D(drift,p.xz/11.+p.y*.013).r*.6+texture2D(drift,p.xz/4.3).g*.4);
   // A pattern as small as this would show its rows from the air.
   spot=mix(spot,.42,smoothstep(50.,190.,distance(eye,p)));
   vec3 dapple=sunColor*mix(vec3(.215,.23,.13),vec3(.13,.15,.17),frostland(p.xz))*site.z*(1.-site.x)*(.55+1.5*spot*max(n.y,.25))*mix(occlusion,1.,.4);
-  vec3 c=albedo*(sunColor*l*s+sky+dapple);
+  vec3 c=albedo*(sunColor*l*s+sky+dapple+(late.y>.02?lampLight(p,n)*mix(occlusion,1.,.5):vec3(0.)));
   vec3 v=normalize(eye-p),h=normalize(v+sunDir);
   float g=mix(180.,9.,rough);
   c+=sunColor*s*l*pow(max(dot(n,h),0.),g)*(g+8.)*.0009*(1.-rough*.75);
@@ -394,6 +485,7 @@ vec2 runSlope(vec2 p){vec2 g=vec2(runAt(p+vec2(2.,0.))-runAt(p-vec2(2.,0.)),runA
       surfaceGLSL +
       targetGLSL +
       shadows.glsl +
+      valleyGLSL +
       `
     // Streaks straight down the slope, laid along the two nearest of eight headings:
     // turned with every point they would curl up like the grain of wood.
@@ -440,6 +532,7 @@ vec2 runSlope(vec2 p){vec2 g=vec2(runAt(p+vec2(2.,0.))-runAt(p-vec2(2.,0.)),runA
         float crown=texture2D(drift,P.xz/173.).a-.5,tip=texture2D(drift,P.xz/61.).b-.5,woods=smoothstep(.40,.60,site.z+(texture2D(drift,P.xz/710.).a-.5)*.7+crown*.5+tip*.35);
         base=mix(base,mix(vec3(.030,.043,.021),vec3(.21,.24,.27),white)*(1.+1.5*crown+1.3*tip),woods);
         n=normalize(n+vec3(texture2D(drift,P.xz/97.).a-.5,0.,texture2D(drift,P.zx/97.).b-.5)*1.5*woods);
+        if(high>.5&&P.z>8400.)valley(P.xz,length(fwidth(P.xz))*.7,length(textureLod(slopes,vec3(sf*vec2(1.,${num(FAR_CELLS / ROWS)}),1.),3.).xy),base,n);
         float crag=smoothstep(.80,1.08,length(s)),up=P.y+500.*(texture2D(drift,P.xz/5200.).g-.5);
         base=mix(base,high>.5?highRock(P,n):red>.01?mix(vec3(.115,.112,.108),sandstone(P,normalize(vec3(-s.x,1.,-s.y))),red):vec3(.115,.112,.108)*(1.+.8*(texture2D(drift,P.xz/390.).a-.5)),crag*.85*(1.-woods));
         float cold=dot(normalize(vec3(s.x,0.,s.y)+1e-4),normalize(vec3(sunDir.x,0.,sunDir.z)))*90.;
@@ -449,7 +542,7 @@ vec2 runSlope(vec2 p){vec2 g=vec2(runAt(p+vec2(2.,0.))-runAt(p-vec2(2.,0.)),runA
       float cavity=.5,rough=1.,ao=1.;
       vec3 tint=vec3(1.);
       // Up close each cover breaks along the grain of the photographed ground.
-      float grain=grainAt(P.xz);
+      float grain=grainAt(P.xz),span_=length(fwidth(P));
       float knit=dist<240.?(tone(4.,P.xz/8.5).g-1.)*.30*(1.-smoothstep(90.,240.,dist)):0.;
       float hard=mix(.14,.05,fine);
       float rock=smoothstep(.5-hard,.5+hard,mask.r+grain*.55*fine+knit);
@@ -482,17 +575,20 @@ vec2 runSlope(vec2 p){vec2 g=vec2(runAt(p+vec2(2.,0.))-runAt(p-vec2(2.,0.)),runA
       float turf=1.-max(max(max(rock,scree),max(snow,wood)),blue),sand=turf*red*(1.-smoothstep(.32,.58,mask.a+grain*.35*fine));turf-=sand;
       base*=1.+.75*wood*(1.-smoothstep(120.,420.,dist));
       if(rock>.01){
-        vec3 m=n;vec3 c=stone(P,m,dist,cavity);
+        bool split_=here&&high>.99;
+        vec3 m=n;vec3 c=split_?fractured(P,m,dist,rocksAt(P.xz).y,cavity):stone(P,m,dist,cavity);
+        if(!split_){
         // Frost has smoothed the Rockies: fewer black cracks, fewest in the granite.
         if(high>.01){c=mix(c,vec3(1.),high*mix(.25,.42,rocksAt(P.xz).y));m=normalize(mix(m,n,high*.2));}
         // A sheer face reads like the rock that src/walls.js hangs on it up close.
         float face=sheer*faceAt(dist)*(here?1.:0.);
         if(face>.01){vec3 k=flatN;float q;vec3 e=cliffStone(P,flatN,k,dist,q);if(high>.01)e=mix(e,vec3(1.),high*mix(.18,.55,rocksAt(P.xz).y));c=mix(c,e,face);m=normalize(mix(m,k,face));cavity=mix(cavity,q,face);}
+        }
         // Seen from above, a photograph smears down a wall. Read the beds there.
         base=mix(base,mix(textureLod(ground,st,3.).rgb*.35+strata(P,flatN)*.65,strata(P,flatN),smoothstep(.75,.5,flatN.y)),rock*smoothstep(.93,.78,flatN.y)*(here?1.:0.));
         tint=mix(tint,c,rock);n=normalize(mix(n,m,rock));
         // Grass holds on where a bed leaves a ledge, below the bare summits.
-        float lies=ledgeSnow(P,white),shelf=shelfAt(P,flatN.y,n.y-flatN.y,grain,red,white);
+        float lies=ledgeSnow(P,white),shelf=shelfAt(P,flatN.y,split_?.0:n.y-flatN.y,grain,red,white);
         base=mix(base,shelfTone(grain,lies)*mix(1.,.93,high*lies),shelf*rock*shelfCover(red,lies));tint=mix(tint,vec3(1.),shelf*rock*lies*.8);n=normalize(mix(n,vec3(0.,1.,0.),shelf*rock*.35));ao=mix(ao,.52+.85*cavity,rock);rough=mix(rough,.72,rock);
       }
       if(blue>.01){
@@ -505,25 +601,42 @@ vec2 runSlope(vec2 p){vec2 g=vec2(runAt(p+vec2(2.,0.))-runAt(p-vec2(2.,0.)),runA
         float f=1.-smoothstep(700.,1500.,dist),z=1.-smoothstep(30.,140.,dist);
         vec3 c=vec3(0.),b=vec3(0.);
         float swap=smoothstep(.40,.60,texture2D(drift,P.xz/61.).r);
-        if(turf>.01){vec3 u=looseBump(3.,P.xz/23.,swap);vec3 g=looseTone(3.,P.xz/23.,swap);g=mix(vec3(1.),vec3(dot(g,vec3(.3,.6,.1)))*mix(vec3(1.),g/max(dot(g,vec3(.33)),.05),.25),.62);
+        if(turf>.01){vec3 u=looseBump(3.,P.xz/23.,swap);vec3 g=looseTone(3.,P.xz/23.,swap),fine_=mix(vec3(1.),tone(2.,P.xz/3.1),z);
+          float bank=smoothstep(.84,.64,flatN.y);
+          if(bank>0.){float s_=smoothstep(.3,.7,flatN.x*flatN.x/(1.0001-flatN.y*flatN.y));g=mix(g,bankTone(3.,P/23.,s_),bank);if(z>0.)fine_=mix(fine_,mix(vec3(1.),bankTone(2.,P/3.1,s_),z),bank);}
+          g=mix(vec3(1.),vec3(dot(g,vec3(.3,.6,.1)))*mix(vec3(1.),g/max(dot(g,vec3(.33)),.05),.25),.62);
           #if LEVEL>0
           // Tussocks: the shade between them is what the eye reads as grass from the air.
           float t=1.-smoothstep(260.,900.,dist),far=1.-smoothstep(90.,300.,dist);
           vec2 q=mat2(.61,.79,-.79,.61)*P.xz;
+          t*=1.-.8*bank;far*=1.-.8*bank;
           float k=dot(tone(2.,q/11.3),vec3(.3,.6,.1)),j=dot(tone(3.,q/7.1),vec3(.3,.6,.1));
           g*=mix(1.,clamp(1.+1.35*(k-1.),.42,1.7),t*.85)*mix(1.,clamp(1.+1.2*(j-1.),.45,1.6),far*.7);
           b+=turf*(t*bump(2.,q/11.3)*.75+far*bump(3.,q/7.1)*.6);
           #endif
-          c+=turf*g*mix(vec3(1.),tone(2.,P.xz/3.1),z);b+=turf*(u*.7+z*bump(2.,P.xz/3.1)*.8);}
+          c+=turf*g*fine_;b+=turf*(1.-.7*bank)*(u*.7+z*bump(2.,P.xz/3.1)*.8);}
         if(wood>.01){c+=wood*mix(vec3(1.),tone(5.,P.xz/3.7),1.-smoothstep(50.,210.,dist))*looseTone(4.,P.xz/29.,swap);b+=wood*bump(5.,P.xz/3.7);}
         if(scree>.01){vec3 g=tone(4.,P.xz/8.5),u=bump(4.,P.xz/8.5)*1.3;
+          // From higher up the picture would show its tiles.
+          float tile=1.-smoothstep(170.,520.,dist);g=mix(vec3(1.),g,.12+.88*tile);u*=.12+.88*tile;
           #if LEVEL>0
           vec2 q=mat2(.61,.79,-.79,.61)*P.xz;float t=1.-smoothstep(300.,1000.,dist),k=dot(tone(4.,q/27.),vec3(.33));
           g*=mix(1.,clamp(1.+1.5*(k-1.),.4,1.6),t)*mix(1.,clamp(1.+1.1*(dot(g,vec3(.33))-1.),.45,1.6),t);u+=bump(4.,q/27.)*1.2*t;
           #endif
           g*=mix(vec3(1.),tone(4.,P.zx/2.7),z);
           // The scan is of greenish stone. Up here it is granite and rust.
-          if(high>.01)g=mix(g,dot(g,vec3(.33))*vec3(1.05,1.,.93),high*.8);
+          if(high>.01){g=mix(g,dot(g,vec3(.33))*vec3(1.05,1.,.93),high*.8);
+            // Rubble, stone by stone: each lies its own way, with a dark gap round it.
+            float t=high*(1.-smoothstep(90.,300.,dist))*smoothstep(-.02,.03,base.r-base.b);
+            if(t>0.){float e1,e2=1.,e3=1.,coarse=smoothstep(.42,.60,texture2D(drift,P.xz/19.).g),size=1.35;vec3 bent=texture2D(drift,P.xz/2.9).rgb-.5,o=blockAt((P+.9*bent)/size,e1),l=(o-.5)*vec3(1.,0.,1.)*mix(.45,1.,coarse);float px=dist*.0013/size,dim=1.+mix(.25,.55,coarse)*(o.y-.45);vec3 sh=vec3(dim);
+              // Loose stones, each of its own shade and rounded off, with patches of small chips between them.
+              float t2=1.-smoothstep(24.,75.,dist),t3=0.,chips=smoothstep(.44,.60,texture2D(drift,P.xz/5.3+.3).b);t2*=(1.-.65*chips*(1.-smoothstep(8.,24.,dist)))*(1.-smoothstep(.12,.42,span_));
+              if(t2>0.){vec3 o2=blockAt((P+.30*bent)/.5+9.,e2);l+=t2*1.3*(o2-.5)*vec3(1.,0.,1.);sh*=mix(1.,.58+.80*o2.y,t2)*mix(vec3(1.),mix(vec3(1.07,1.,.90),vec3(.93,1.,1.06),o2.x),t2*.8);}
+              #if LEVEL>0
+              t3=(1.-smoothstep(7.,24.,dist))*(.35+.65*chips)*(1.-smoothstep(.03,.11,span_));if(t3>0.){vec3 o3=blockAt((P+.09*bent)/.15+3.,e3);l+=t3*1.1*(o3-.5)*vec3(1.,0.,1.);sh*=mix(1.,.62+.74*o3.y,t3);}
+              #endif
+              float dark_=mix(1.,smoothstep(.0,.10+px,e1),mix(.04,.34,coarse))*mix(1.,mix(.34,1.08,smoothstep(0.,.34+px*2.,e2)),.9*t2)*mix(1.,mix(.42,1.07,smoothstep(0.,.36+px*6.,e3)),.8*t3);
+              g=mix(g,mix(vec3(1.),g,.75-.45*t2)*sh*dark_*(1.05+.16*t2+.10*t3),t*.88);n=normalize(n+l*.95*t*scree);}}
           c+=scree*g;b+=scree*(u+z*bump(4.,P.zx/2.7));}
         if(snow>.01){vec2 q=mat2(.61,.79,-.79,.61)*P.xz;float cup=texture2D(drift,q/11.).a-.5,ridge=texture2D(drift,q*vec2(1.,.28)/19.).b-.5,dust=texture2D(drift,P.xz/83.).r-.5;
           vec3 g=mix(vec3(1.),tone(7.,P.xz/9.),.8*(1.-.85*high))*(1.+(.30-.21*high)*cup+.24*(1.-.55*high)*ridge);
@@ -542,7 +655,7 @@ vec2 runSlope(vec2 p){vec2 g=vec2(runAt(p+vec2(2.,0.))-runAt(p-vec2(2.,0.)),runA
           if(white>.01){
             // Fresh and soft: long wind-blown shapes instead of old summer dimples.
             float blown=texture2D(drift,mat2(.94,.34,-.34,.94)*P.xz*vec2(1.,.21)/57.).a-.5;g=mix(g,vec3(1.+.16*cup+.17*ridge+.26*blown)*mix(vec3(1.),vec3(.93,.97,1.03),smoothstep(0.,-.2,blown)),white);deep=mix(1.,.62,white);
-            float off=here?runAt(P.xz):99.,crumb=(texture2D(drift,P.xz/3.1).a-.5)*1.1,rim=abs(off)+crumb,on=white*(1.-smoothstep(13.3,14.1,rim));
+            float off=here?runAt(P.xz):99.,crumb=(texture2D(drift,P.xz/3.1).a-.5)*1.1,rim=abs(off)+crumb,on=white*(1.-smoothstep(13.3,14.1,rim))*(1.-.94*max(fresh,0.));
             const float SEEN=LEVEL>0?260.:140.;
             if(here&&on<.99&&dist<SEEN){
               // Deep: pillows as wide as a table, one soft shoulder behind the other.
@@ -551,16 +664,16 @@ vec2 runSlope(vec2 p){vec2 g=vec2(runAt(p+vec2(2.,0.))-runAt(p-vec2(2.,0.)),runA
             }
             if(abs(off)<17.&&dist<420.){
               // The groomer leaves a bank along both sides of a run.
-              float t=white*(1.-smoothstep(160.,420.,dist)),bank=smoothstep(13.2,13.9,rim)*smoothstep(15.6,14.3,rim),back=smoothstep(14.6,15.4,rim)*smoothstep(17.,15.6,rim);
+              float t=white*(1.-.75*max(fresh,0.))*(1.-smoothstep(160.,420.,dist)),bank=smoothstep(13.2,13.9,rim)*smoothstep(15.6,14.3,rim),back=smoothstep(14.6,15.4,rim)*smoothstep(17.,15.6,rim);
               vec2 way=runSlope(P.xz)*sign(off);n=normalize(n+vec3(way.x,0.,way.y)*(-.95*bank+.35*back)*t);g*=1.-.16*smoothstep(12.7,13.5,rim)*smoothstep(14.1,13.6,rim)*t;
             }
             if(on>.01){
               // Combed by the groomer, in passes five metres wide, and cut up by skis.
-              float comb=1.-smoothstep(14.,60.,dist),pass=abs(fract(off/4.8)-.5)*2.,u=off*11.,wave=sin(u)*comb;
+              float px=fwidth(off),comb=1.-smoothstep(.025,.075,px),pass=abs(fract(off/4.8)-.5)*2.,u=off*48.,wave=sin(u)*comb*(.55+.45*smoothstep(.38,.62,texture2D(drift,P.xz/9.).g));
               vec2 way=normalize(vec2(dFdx(off),dFdy(off))+1e-6);
-              g=mix(g,vec3(1.)*(1.-.10*comb*(.5+.5*sin(u+1.57))-.05*smoothstep(.90,1.,pass)+.03*sin(floor(off/4.8+.5)*4.1)),on);
-              float cut=0.;for(int i=0;i<3;i++){float k=float(i),c=(k*7.-7.+3.*sin(P.z/90.+k*2.))+(2.4+k*.7)*sin(P.z/(7.+k*2.6)+k*1.9);cut=max(cut,1.-smoothstep(.10,.34,abs(abs(off-c)-.16)));}
-              g*=1.-.22*cut*on*(1.-smoothstep(120.,420.,dist));deep*=1.-.85*on;n=normalize(n+vec3(runSlope(P.xz).x,0.,runSlope(P.xz).y)*wave*.22*on);
+              g=mix(g,vec3(1.)*(1.-.085*comb*(.5+.5*sin(u+1.57))-.05*smoothstep(.965,1.,pass)+.022*sin(floor(off/4.8+.5)*4.1)),on);
+              float cut=0.;for(int i=0;i<3;i++){float k=float(i),c=(k*7.-7.+3.*sin(P.z/90.+k*2.))+(2.4+k*.7)*sin(P.z/(7.+k*2.6)+k*1.9);cut=max(cut,1.-smoothstep(.03+px,.10+px*1.6,abs(abs(off-c)-.17)));}
+              g*=1.-.24*cut*on*(.10/(.10+px*2.2))*(1.-smoothstep(120.,420.,dist));deep*=1.-.85*on;n=normalize(n+vec3(runSlope(P.xz).x,0.,runSlope(P.xz).y)*wave*.30*on);
             }
           }
           c+=snow*g;b+=snow*deep*(bump(7.,P.xz/9.)*.8+bump(7.,q/31.)*1.1);}
@@ -591,17 +704,28 @@ vec2 runSlope(vec2 p){vec2 g=vec2(runAt(p+vec2(2.,0.))-runAt(p-vec2(2.,0.)),runA
           vec3 hue=(vec3(.80,.47,.04)*many.x+vec3(.33,.32,.66)*many.y+vec3(.62,.07,.16)*many.z+vec3(.66,.63,.55)*many.w)/max(all_,.01);
           float seen=1.-smoothstep(34.,95.,dist);
           if(seen>.01&&all_>.01){
-            vec2 q=P.xz/.31,i=floor(q);vec4 r=fract(sin(vec4(dot(i,vec2(127.1,311.7)),dot(i,vec2(269.5,183.3)),dot(i,vec2(419.2,371.9)),dot(i,vec2(74.7,248.1))))*43758.5453);
-            float e=fwidth(q.x)+fwidth(q.y),size=.10+.09*fract(r.z*91.),head=(1.-smoothstep(size,size+.05+e*.6,length(fract(q)-.5-(r.xy-.5)*.62)))*step(r.z,min(.36,all_*.30))*(.5+.6*fract(r.z*37.));
-            float k=r.w*all_;vec3 c=k<many.x?vec3(.80,.47,.04):k<many.x+many.y?vec3(.33,.32,.66):k<many.x+many.y+many.z?vec3(.62,.07,.16):vec3(.66,.63,.55);
-            base=mix(base,c,bed*seen*head*.9);
+            // They stand up, so they are not squashed by a low angle. Large heads and small
+            // ones, each kind in its own patches, with the shade of their leaves under them.
+            vec3 to=(cameraPosition-P)/dist;float up_=clamp(dot(n,to),.34,1.);vec2 way_=normalize(to.xz+1e-4);
+            for(int k_=0;k_<2;k_++){
+              float cell_=k_==0?.40:.21;vec2 q=(k_==0?P.xz:mat2(.8,.6,-.6,.8)*P.xz+7.3)/cell_,i=floor(q);
+              vec4 r=fract(sin(vec4(dot(i,vec2(127.1,311.7)),dot(i,vec2(269.5,183.3)),dot(i,vec2(419.2,371.9)),dot(i,vec2(74.7,248.1))))*43758.5453);
+              float patch_=smoothstep(.30,.72,texture2D(drift,P.xz/(k_==0?5.3:3.1)+.17*float(k_)).g*.65+texture2D(drift,P.xz/1.7).a*.35),px=dist*.0011/cell_;
+              vec2 d_=fract(q)-.5-(r.xy-.5)*.42;float along=dot(d_,way_)*up_,size=.085+.10*fract(r.z*91.)*fract(r.z*37.),here_=step(r.z,min(.62,all_*.62)*patch_);
+              float away_=length(vec2(dot(d_,vec2(-way_.y,way_.x)),along)),head=(1.-smoothstep(size,size+.03+px,away_))*here_;
+              float under=(1.-smoothstep(size*1.3,size*2.6+px,length(vec2(dot(d_,vec2(-way_.y,way_.x)),along-size*1.1))))*here_;
+              float k=r.w*all_;vec3 c=k<many.x?vec3(.80,.47,.04):k<many.x+many.y?vec3(.33,.32,.66):k<many.x+many.y+many.z?vec3(.62,.07,.16):vec3(.66,.63,.55);
+              // Darker in the middle or at the rim, and no two of one shade.
+              c*=(.72+.5*fract(r.w*53.))*(1.-.45*smoothstep(size*.55,size*.1,away_)*step(px,.12));
+              base*=1.-.42*bed*seen*under;base=mix(base,c,bed*seen*head*(.95-.25*float(k_))*min(1.,size/(px+.02)));
+            }
           }
           // Farther out they run together in clumps of every size.
           float tuft_=texture2D(drift,P.xz/61.).g*.28+texture2D(drift,mat2(.8,.6,-.6,.8)*P.xz/23.+.2).b*.36+texture2D(drift,mat2(.28,-.96,.96,.28)*P.xz/13.7).a*.36,clump=smoothstep(.52,.68,tuft_)*smoothstep(40.,90.,dist)*(1.-smoothstep(150.,420.,dist));
-          base=mix(base,mix(base*1.25,hue,.6),bed*min(all_,1.)*clump*.36);
-          base=mix(base,hue,bed*min(all_,1.)*.17*(1.-apart*.7));
+          base=mix(base,mix(base*1.2,hue*vec3(.66,.64,.62),.6),bed*min(all_,1.)*clump*.36);
+          base=mix(base,hue*vec3(.72,.68,.66),bed*min(all_,1.)*.17*(1.-apart*.7));
         }
-        base=mix(base,min(base,mix(mix(vec3(.60,.63,.68),vec3(.53,.56,.605),high),vec3(.53,.57,.63),white)),snow);
+        base=mix(base,min(base,mix(mix(vec3(.60,.63,.68),vec3(.53,.56,.605),high),vec3(.705,.735,.785),white)),snow);
         base=mix(base,vec3(dot(base,vec3(.33)))*vec3(.98,1.,1.03),scree*white*.85);
         base=mix(base,base*vec3(.80,.90,1.),blue*.5);
         float hang=smoothstep(.34,.52,length(s))*(1.-smoothstep(.80,1.0,length(s)));
@@ -644,11 +768,13 @@ vec2 runSlope(vec2 p){vec2 g=vec2(runAt(p+vec2(2.,0.))-runAt(p-vec2(2.,0.)),runA
       float shadow=ridgeShade(P+flatN*1.7*smoothstep(.62,1.05,max(length(s),length(fwidth(P.y))/max(length(fwidth(P.xz)),.001)*.8))*smoothstep(6.,20.,dist),flatN,dist);
       // Past the live shadows, single trees keep the shade baked for them.
       if(here)shadow*=mix(1.,texture2D(lightMap,st).a,LEVEL<1?1.-.65*high*smoothstep(.3,.8,site.z):smoothstep(LEVEL<2?30.:LEVEL<3?108.:155.,LEVEL<2?46.:LEVEL<3?142.:200.,dist)*(1.-smoothstep(.3,.8,site.z)));
-      vec3 c=lit(albedo,n,P,site,shadow,clamp(ao,.35,1.15),cameraPosition,mix(rough,.35,snow));
+      // Scraped and frozen overnight: a dull shine, and grey ice where many have turned.
+      float slick=0.;if(fresh<-.5&&white>.01&&abs(runAt(P.xz))<14.&&here){slick=white*snow*smoothstep(.40,.62,texture2D(drift,P.xz*vec2(1.,.3)/23.).a*.6+texture2D(drift,P.xz/7.).g*.4)*(1.-smoothstep(200.,500.,dist));albedo=mix(albedo,albedo*vec3(.80,.90,.99),slick*.7);}
+      vec3 c=lit(albedo,n,P,site,shadow,clamp(ao,.35,1.15),cameraPosition,mix(mix(rough,.35,snow),.06,slick));
       // Blades catch light from behind and from the side; snow glows blue.
       float lift=pow(1.-max(dot(flatN,v),0.),3.);
       c+=albedo*sunColor*site.x*shadow*cloudShade(P)*turf*(.10+.55*pow(max(dot(-v,sunDir),0.),3.))*lift*vec3(1.1,1.15,.6);
-      c+=snow*vec3(.02,.05,.09)*site.y;
+      c+=snow*vec3(.02,.05,.09)*site.y*skyDim();
       // Snow lights snow: up in the bowls the shade on it is pale, and only a little blue.
       if(high>.01){float lit_=site.x*shadow*cloudShade(P)*max(dot(n,sunDir),0.);c+=snow*high*albedo*skyColor*vec3(1.08,1.,.93)*mix(site.y,1.,.4)*(1.-smoothstep(.05,.6,lit_));}
       if(white>.01&&dist<90.){
@@ -656,7 +782,7 @@ vec2 runSlope(vec2 p){vec2 g=vec2(runAt(p+vec2(2.,0.))-runAt(p-vec2(2.,0.)),runA
         vec2 q=P.xz*38.;vec2 i=floor(q);float r=fract(sin(dot(i,vec2(127.1,311.7)))*43758.5);vec3 spark=normalize(vec3(fract(r*57.)-.5,.55,fract(r*113.)-.5)),half_=normalize(v+sunDir);
         c+=snow*white*site.x*shadow*(1.-smoothstep(12.,90.,dist))*step(.93,r)*pow(max(dot(spark,half_),0.),60.)*(1.-smoothstep(.1,.5,length(fract(q)-.5)))*vec3(5.,5.2,5.6);
       }
-      c+=blue*vec3(.02,.10,.15)*site.y*(.5+.5*site.x);
+      c+=blue*vec3(.02,.10,.15)*site.y*(.5+.5*site.x)*skyDim();
       c=haze(c,P,cameraPosition);
       gl_FragColor=vec4(c,1.);
       #include <tonemapping_fragment>
@@ -697,8 +823,38 @@ vec2 runSlope(vec2 p){vec2 g=vec2(runAt(p+vec2(2.,0.))-runAt(p-vec2(2.,0.)),runA
     }
     if (count < capacity) nodes.setXYZW(count++, x, z, size, level)
   }
+  // The ground as it is drawn right under him: flat between the corners of the
+  // finest grid. With large tiles that is a hand higher or lower than the curve.
+  const cell = leaf / grid
+  function drawn(x, z) {
+    const u = (x - X0) / cell,
+      v = (z - Z0) / cell,
+      i = Math.floor(u),
+      j = Math.floor(v),
+      a = u - i,
+      b = v - j,
+      h = (p, q) => world.height(X0 + (i + p) * cell, Z0 + (j + q) * cell)
+    if (((i % 2) + (j % 2)) & 1) {
+      // Cut from the lower left to the upper right.
+      if (a + b < 1) {
+        const o = h(0, 0)
+        return o + (h(1, 0) - o) * a + (h(0, 1) - o) * b
+      }
+      const o = h(1, 1)
+      return o + (h(0, 1) - o) * (1 - a) + (h(1, 0) - o) * (1 - b)
+    }
+    const o = h(0, 0),
+      t = h(1, 1)
+    if (a < b) {
+      const c = h(0, 1)
+      return o + (c - o) * b + (t - c) * a
+    }
+    const c = h(1, 0)
+    return o + (c - o) * a + (t - c) * b
+  }
   return {
     uniforms,
+    drawn,
     update(camera) {
       m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
       frustum.setFromProjectionMatrix(m)

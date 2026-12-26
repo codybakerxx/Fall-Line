@@ -10,6 +10,7 @@ Call `launch(speed)` with horizontal takeoff speed in metres per second. The jum
 | --- | --- |
 | `turn` | −1 left to +1 right |
 | `pitch` input | −1 dive to +1 pull up or brake |
+| `tilt` input | −1 to 1: how far the pilot lies over to the left or right |
 | `stunt` input | Hold with one of eight directions once either wing has inflated |
 | `deploy` | A single true step latches canopy deployment |
 | `speed`, `vy` | Horizontal speed and vertical velocity in m/s, up positive |
@@ -46,6 +47,10 @@ Deployment latches on the first request. Inflation blends over 1.8 s and opening
 He runs off the speed while the canopy falls in front of him, hauls it in hand over hand and packs it. `run.touch` holds those three stages (`fall`, `pull`, `stow`), and `src/gait.js` and `src/canopy.js` both pose from it. The first footfall on the rings in `src/target.js` sets the score, and the flight ends there.
 
 He runs that off whether or not he hit the target. On the target he first throws his arms up and hops (`glee`) while `src/cheer.js` lights the ring and throws paper. Then he packs, `touch.wait` keeps him there, and the points come up. **Walk around** in the results calls `run.explore()`. After a crash **Get up** calls `run.standUp()` at the nearest firm ground.
+
+## Tilt
+
+`tilt` lays the body over by up to 80° with a critically damped response and leaves everything else alone: heading, speed, sink and turning are the same to the last digit, which `test/tilt.test.js` checks. `bodyRoll` adds it to the bank for the rig, the helmet camera and the replay. Most of a bank fades out under a full tilt, so that a steered turn on edge does not put him on his back. A stunt and the canopy both take it back to level. Obstacles are tested at the middle of his body, so a tilt does not make a gap wider.
 
 ## Stunts
 

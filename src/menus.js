@@ -1,54 +1,86 @@
+import { sorts } from './runs.js'
 import { areas, goals, kinds, medal, modes } from './levels.js'
 
 // What the menus look like, as markup. main.js fills them in and listens.
 export const icon = (name) => '<svg aria-hidden="true"><use href="#' + name + '" /></svg>'
 const picture = (name) => '<img src="./places/' + name + '.webp" alt="" loading="lazy" decoding="async" draggable="false" />'
 
-export const home = () =>
-  modes.map((m) => '<button class="mode" data-mode="' + m.id + '">' + picture('mode-' + m.id) + '<span><strong>' + m.name + '</strong><small>' + m.note + '</small></span></button>').join('')
+export const chips = (list, chosen, key) => list.map(([id, name, sign]) => '<button data-' + key + '="' + id + '" aria-pressed="' + (id === chosen) + '">' + (sign ? icon(sign) : '') + name + '</button>').join('')
+export const ways = (chosen) => chips(modes.map((m) => [m.id, m.name, m.icon]), chosen, 'mode')
 
-// One tab for every side of the mountain that has something to offer.
+// One tab for every side of the mountain. They keep their places, and those with
+// nothing to offer are dim.
 export const tabs = (list, chosen) =>
-  areas
-    .map((a) => {
-      const n = list.filter((l) => l.area === a.id).length
-      return n
-        ? '<button role="tab" data-area="' + a.id + '" aria-selected="' + (a.id === chosen) + '">' + picture('area-' + a.id) + '<span><strong>' + a.name + '</strong><small>' + n + (list[0].course ? (n > 1 ? ' runs' : ' run') : n > 1 ? ' places' : ' place') + '</small></span></button>'
-        : ''
-    })
-    .join('')
+  areas.map((a) => '<button role="tab" data-area="' + a.id + '" aria-selected="' + (a.id === chosen) + '"' + (list.some((l) => l.area === a.id) ? '' : ' disabled') + '>' + a.name + '</button>').join('')
 
-// `best` and `height` say what is known about a level, or nothing.
-export function shelf(list, area, { mode, best, height }) {
-  const mine = list.map((l, i) => ({ ...l, i })).filter((l) => l.area === area),
-    { note } = areas.find((a) => a.id === area)
-  let kind = ''
+// The way down as it really is: height over distance, from his feet to the
+// target. `ground` holds the heights at even steps, the first is where he starts.
+export function descent(ground, labels = null) {
+  const top = Math.max(...ground),
+    low = Math.min(...ground),
+    at = (v) => (2 + 27 * ((top - v) / Math.max(1, top - low))).toFixed(1),
+    line = ground.map((v, i) => (i ? 'L' : 'M') + ((i / (ground.length - 1)) * 100).toFixed(1) + ' ' + at(v)).join('')
+  return (
+    '<div class="descent"><svg viewBox="0 0 100 32" preserveAspectRatio="none" aria-hidden="true"><path class="under" d="' + line + 'V32H0Z"/><path class="way" vector-effect="non-scaling-stroke" d="' + line + '"/></svg>' +
+    (labels ? '<i style="top:' + (at(ground[0]) / 32) * 100 + '%"></i><i class="goal" style="top:' + (at(ground.at(-1)) / 32) * 100 + '%"></i><b>' + labels[0] + '</b><b>' + labels[1] + '</b>' : '') +
+    '</div>'
+  )
+}
+
+// Every place of one side as a picture with its name, its height and one
+// button. The first is the main one and gets more room.
+export function shelf(list, area, { mode, sort = 'all', best, height, profile }) {
   const card = (l) => {
-    const tags = [l.course ? l.course.gates.length + ' rings' : kinds[l.kind].tag, height(l), best(l)].filter(Boolean),
+    const facts = [l.course ? l.course.gates.length + ' rings' : height(l), best(l)].filter(Boolean),
       times = mode === 'clock' && l.course ? '<div class="medals">' + goals(l.course.par).map((t, i) => '<span class="m' + i + '">' + clock(t).replace(/\.0$/, '') + '</span>').join('') + '</div>' : ''
     return (
       '<article class="level' + (l.main ? ' main' : '') + '">' +
-      '<div class="shot">' + picture(l.picture) + (l.main ? '<em>' + (l.course ? 'Start with this one' : 'Main drop point') + '</em>' : '') + '</div>' +
-      '<div class="about"><h3>' + l.name + '</h3><p>' + l.note + '</p>' + times +
-      '<div class="tags">' + tags.map((t) => '<span>' + t + '</span>').join('') + '</div></div>' +
-      '<button class="hot" data-level="' + l.i + '" aria-label="Start at ' + l.name + '">' + icon('play') + 'Start here</button></article>'
+      '<div class="shot">' + picture(l.picture) + (l.kind === 'foot' ? '' : descent(profile(l))) + '<em>' + icon(kinds[l.kind].icon) + '</em></div>' +
+      '<div class="about"><h3>' + l.name + '</h3><p>' + l.note + '</p>' + times + '<div class="facts">' + facts.map((t) => '<span>' + t + '</span>').join('') + '</div></div>' +
+      '<button class="hot" data-level="' + l.i + '" aria-label="Start at ' + l.name + '">Start here</button></article>'
     )
   }
-  return (
-    '<p class="lead">' + note + '</p>' +
-    mine
-      .map((l) => {
-        const title = mode === 'free' && !l.main && l.kind !== kind ? '<h4>' + kinds[l.kind].name + '</h4>' : ''
-        if (!l.main) kind = l.kind
-        return title + card(l)
-      })
-      .join('')
-  )
+  return list
+    .map((l, i) => ({ ...l, i }))
+    .filter((l) => l.area === area && (sort === 'all' || l.kind === sort))
+    .map(card)
+    .join('')
 }
 export const clock = (t) => Math.floor(t / 60) + ':' + (t % 60).toFixed(1).padStart(4, '0')
 
-export const tiles = (data) => '<div class="tiles">' + data.map(([k, v]) => '<div><small>' + k + '</small><strong>' + v + '</strong></div>').join('') + '</div>'
+export const tiles = (data) => '<div class="tiles">' + data.map(([k, v]) => '<div><strong>' + v + '</strong><small>' + k + '</small></div>').join('') + '</div>'
 export const rows = (data) => data.map(([k, v]) => '<div class="row"><span>' + k + '</span><span>' + v + '</span></div>').join('')
+// One of a few, side by side.
+export const segments = (key, list, now) => '<div class="segments" role="group">' + list.map(([id, name]) => '<button data-' + key + '="' + id + '" aria-pressed="' + (id === now) + '">' + name + '</button>').join('') + '</div>'
+// The hours of the day as little skies.
+export const hours = (list, now) => '<div class="hours" role="group" aria-label="Time of day">' + list.map(([id, name]) => '<button data-time="' + id + '" class="' + id + '" aria-pressed="' + (id === now) + '"><i></i><span>' + name + '</span></button>').join('') + '</div>'
+// What the map finds: the runs, the lifts and the places to start from.
+const facts = (r, fmt) => (r.kind === 'lift' ? fmt(r.rise) + ' m up' : fmt(r.drop) + ' m down') + ', ' + (r.length / 1000).toFixed(1) + ' km' + (r.kind === 'lift' ? '' : ', up to ' + Math.round(r.steepest) + '°')
+export function found(book, list, words, fmt) {
+  const hit = list.map((p, i) => ({ p, i })).filter(({ p }) => !words || (p.name + ' ' + (sorts[p.kind] ?? p.kind)).toLowerCase().includes(words)),
+    row = ({ p, i }) =>
+      '<button class="found" data-found="' + i + '"><span class="run ' + p.kind + '"><i></i></span><span><b>' + p.name + (p === book.longest ? '<em>Longest</em>' : p === book.steepest ? '<em>Steepest</em>' : '') + '</b><small>' + (p.points ? facts(p, fmt) : p.note) + '</small></span></button>',
+    part = (title, test) => {
+      const some = hit.filter(({ p }) => test(p))
+      return some.length ? '<h4>' + title + '</h4>' + some.map(row).join('') : ''
+    }
+  return (
+    (words ? '' : tiles([['Vertical', fmt(book.vertical) + ' m'], ['Top', fmt(book.top) + ' m'], ['Runs', book.runs.length], ['Lifts', book.lifts.length]])) +
+      part('Runs', (p) => p.points && p.kind !== 'lift') + part('Lifts', (p) => p.kind === 'lift') + part('Places to start', (p) => p.kind === 'place') || '<p class="aside">Nothing here has that name.</p>'
+  )
+}
+export function runCard(r, book, gear, fmt) {
+  const lift = r.kind === 'lift'
+  return (
+    '<div class="runHead"><span class="run ' + r.kind + '"><i></i></span><div><strong>' + r.name + '</strong><small>' + (lift ? 'Lift' : sorts[r.kind]) + (r === book.longest ? ', the longest here' : r === book.steepest ? ', the steepest here' : '') + '</small></div></div>' +
+    (lift ? '' : descent(r.points.filter((_, i) => i % Math.ceil(r.points.length / 40) === 0).map((p) => p[1]))) +
+    tiles(lift ? [['Up', fmt(r.rise) + ' m'], ['Length', (r.length / 1000).toFixed(1) + ' km'], ['Top', fmt(r.top) + ' m']] : [['Down', fmt(r.drop) + ' m'], ['Length', (r.length / 1000).toFixed(1) + ' km'], ['Steepest', Math.round(r.steepest) + '°']]) +
+    (lift ? '' : segments('gear', [['board', 'Snowboard'], ['ski', 'Skis']], gear)) +
+    '<div class="ways"><button class="hot" data-go="run">' + (lift ? 'Start at the bottom' : 'Ride from the top') + '</button></div>'
+  )
+}
+// A setting that is on or off.
+export const lever = (id, name, on, note = '') => '<button class="lever" id="' + id + '" role="switch" aria-checked="' + !!on + '"><span>' + name + (note ? '<small>' + note + '</small>' : '') + '</span><i></i></button>'
 
 // Where his boots came down on the rings, seen the way he flew in.
 export function face(rings, { x, z }, yaw) {

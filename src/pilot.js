@@ -2,7 +2,7 @@ import { makeCanopy } from './canopy.js'
 import * as T from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { absorb, blank, blend, curled, flopped, gleeful, onFoot, packing, springing } from './gait.js'
-import { riding, seated } from './stance.js'
+import { riding, seated, skiing } from './stance.js'
 
 const { sin, cos, PI, max, min, abs } = Math
 const mix = (a, b, k) => a + (b - a) * k
@@ -342,7 +342,7 @@ export async function createPilot(tier = 0) {
   function lod(distance) {
     if (!detail || (close ? distance < 9 : distance > 7.9)) return
     close = !close
-    for (const panel of panels) panel(close, cloth)
+    if (!cloth.off) for (const panel of panels) panel(close, cloth)
   }
   // Put on the printed materials from src/outfit.js.
   function wear(look) {
@@ -351,6 +351,49 @@ export async function createPilot(tier = 0) {
     joint('Visor').material = look.visor
     for (const wing of wings) wing.material = look.wings
     canopy.wear(look)
+  }
+
+  // The other outfit: the same bones under a snow jacket. It is fetched the
+  // first time somebody wants it, and worn as soon as it is here.
+  const flying = [suit, joint('Shell'), joint('Visor')]
+  let snowing = false,
+    winter = null
+  function change() {
+    const on = snowing && !!winter
+    for (const o of flying) o.visible = !on
+    for (const o of winter ?? []) o.visible = on
+    cloth.off = on
+    if (on) for (const w of wings) w.visible = false
+  }
+  // `sew` turns the loaded model into materials: see snowsuit() in outfit.js.
+  async function winterize(sew) {
+    const [{ scene: other }, look] = await Promise.all([new GLTFLoader().loadAsync(tier ? './rider-hi.glb' : './rider.glb'), sew()])
+    const find = (name) => other.getObjectByName(name),
+      body = new T.SkinnedMesh(find('Suit').geometry, look.suit)
+    body.name = 'Snow suit'
+    body.bind(suit.skeleton, suit.bindMatrix)
+    steady(body)
+    suit.parent.add(body)
+    const parts = [body]
+    for (const [name, material] of [['Shell', look.shell], ['Visor', look.visor]]) {
+      const from = find(name),
+        o = new T.Mesh(from.geometry, material)
+      o.name = 'Snow ' + name.toLowerCase()
+      o.position.copy(from.position)
+      head.add(o)
+      parts.push(o)
+    }
+    for (const o of parts) {
+      o.castShadow = o.receiveShadow = true
+      o.layers.mask = suit.layers.mask
+    }
+    winter = parts
+    change()
+  }
+  function dress(snow) {
+    if (snow === snowing) return
+    snowing = snow
+    change()
   }
 
   function bindCloth(time, spread, chute, collapse = 0, airspeed = 44, tuck = 0) {
@@ -372,7 +415,7 @@ export async function createPilot(tier = 0) {
     // the captured arm span so a tucked crash never reopens the wings.
     const reach = sides[1].cuff.x - sides[0].cuff.x
     cloth.tuck = ragdoll ? min(1, max(0, (1.52 - reach) / 1.06)) : tuck
-    for (const panel of panels) panel(close, cloth)
+    if (!cloth.off) for (const panel of panels) panel(close, cloth)
   }
 
   // Physics owns the fifteen local transforms until update() resumes.
@@ -388,18 +431,21 @@ export async function createPilot(tier = 0) {
   const pose = blank(),
     ground = blank()
   // The pose in the air: arch, wings, dive, and hanging under the canopy.
-  function aloft(o, { time, trim, dive, flight, spread, bank, chute, twist, reach = 0 }) {
+  function aloft(o, { time, trim, dive, flight, spread, bank, chute, twist, reach = 0, tilt = 0 }) {
     const pull = max(0, trim) * flight
+    // Lying over on one side by hand: he looks where he is going, not at the
+    // ground, and holds the wings a little wider to stay there.
+    const lean = tilt * flight
     const breath = sin(time * 2.1)
     o.drop = o.sway = 0
     o.pelvis[0] = -flight * PI * 0.5 + 0.058 * chute
     o.pelvis[1] = o.pelvis[2] = 0
     o.torso[0] = 0.106 * flight + 0.095 * pull - 0.066 * dive + 0.008 * breath
-    o.torso[1] = 0.054 * bank * flight + 0.086 * twist
-    o.torso[2] = 0.038 * bank * flight
+    o.torso[1] = 0.054 * bank * flight + 0.086 * twist - 0.07 * lean
+    o.torso[2] = 0.038 * bank * flight + 0.075 * lean
     o.head[0] = 0.842 * flight + 0.115 * pull - 0.12 * dive + 0.02 * breath
-    o.head[1] = -0.255 * bank
-    o.head[2] = 0.043 * bank
+    o.head[1] = -0.255 * bank + 0.2 * lean
+    o.head[2] = 0.043 * bank - 0.34 * lean
     for (let i = 0; i < 2; i++) {
       const s = i * 2 - 1
       const steer = (bank + twist * 0.75) * s
@@ -461,6 +507,7 @@ export async function createPilot(tier = 0) {
     flight = 0,
     spread = 0,
     bank = 0,
+    tilt = 0,
     chute = 0,
     crashed = false,
     stuntRate = 0,
@@ -480,7 +527,7 @@ export async function createPilot(tier = 0) {
     }
     if (snow || chair) {
       if (chair) seated(pose, chair)
-      else riding(pose, snow)
+      else (snow.gear === 'ski' ? skiing : riding)(pose, snow)
       pelvis.position.set(pose.sway, pose.drop, pose.slide)
       pelvis.rotation.set(...pose.pelvis, 'XYZ')
       torso.rotation.set(...pose.torso)
@@ -513,7 +560,7 @@ export async function createPilot(tier = 0) {
     const dive = min(1, max(0, tuck)) * flight
     // With no air below, the arms fly out for the landing.
     const flail = (t) => min(1, max(0, (t - 0.12) / 0.4)) * min(1, max(0, (1.7 - t) / 0.6))
-    aloft(pose, { time, trim, dive, flight, spread, bank, chute, twist, reach: hop ? flail(exitTime) : 0 })
+    aloft(pose, { time, trim, dive, flight, spread, bank, chute, twist, tilt, reach: hop ? flail(exitTime) : 0 })
     if (touch) {
       const settle = smoother(touch.age / 0.24)
       const busy = touch.fall === 1 ? 0.045 : 0
@@ -572,5 +619,5 @@ export async function createPilot(tier = 0) {
     canopy.update(crashed ? 0 : chute, bank, time, sides, trim, airspeed, stuntRate, loop, touch, footing)
   }
   update()
-  return { root, update, joints, refreshCloth, lod, wear }
+  return { root, update, joints, refreshCloth, lod, wear, dress, winterize, pose, get snowing() { return cloth.off }, get dressed() { return !!winter } }
 }

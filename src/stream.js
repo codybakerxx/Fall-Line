@@ -86,9 +86,8 @@ export function planStream(points, world) {
   return { p, skin, lie, index, falls }
 }
 // `tint` is the colour of deep water: the red country's is full of lime.
-// `courses` is one path, or a list of them that share a mesh. `brook`: small,
-// clear and quick, tumbling from stone to stone.
-export function addStream(scene, world, courses, tint = [0.012, 0.044, 0.042], brook = false) {
+// `courses` is one path, or a list of them that share a mesh.
+export function addStream(scene, world, courses, tint = [0.012, 0.044, 0.042]) {
   const plan = { p: [], skin: [], lie: [], index: [], falls: [] },
     g = new T.BufferGeometry()
   for (const points of courses[0]?.[0]?.length ? courses : [courses]) {
@@ -102,7 +101,6 @@ export function addStream(scene, world, courses, tint = [0.012, 0.044, 0.042], b
   g.setAttribute('lie', new T.Float32BufferAttribute(plan.lie, 3))
   const material = new T.ShaderMaterial({
       uniforms: { ...air },
-      defines: brook ? { BROOK: 1 } : {},
       transparent: true,
       depthWrite: false,
       side: T.DoubleSide,
@@ -118,17 +116,6 @@ export function addStream(scene, world, courses, tint = [0.012, 0.044, 0.042], b
         float a=texture2D(drift,vec2(u/4.3,t*.17)).a,b=texture2D(drift,vec2(u/1.7+.3,t*.43)).b,c=texture2D(drift,vec2(u/13.,t*.06)).g,k=texture2D(drift,vec2(u/.8,t*.9)).a;
         float rough=smoothstep(.05,.40,steep+(c-.5)*.45);
         float foam=smoothstep(.92-.50*rough,1.10-.34*rough,a*.55+b*.40+k*.30)*smoothstep(.02,.4,rough);
-        #ifdef BROOK
-        // It tumbles from stone to stone: dark glides, and froth in tatters where it breaks.
-        float lace=texture2D(drift,vec2(u/2.3,t*1.5)).a*.45+texture2D(drift,vec2(u/.83+.2,t*3.7)).b*.32+texture2D(drift,vec2(u*2.1,t*7.3)).a*.27,sill=texture2D(drift,vec2(S.y/19.+u/31.,.37)).g;
-        float quick=smoothstep(.02,.36,steep)*smoothstep(.30,.62,sill+.25*steep);
-        // Down a slope it goes in steps: it plunges white over a sill, spreads in a dark pool and
-        // slips over the next one. The sills lie where the ground falls by about a metre.
-        float q0=texture2D(drift,P.xz/7.3).b,q1=texture2D(drift,P.xz/2.6+.4).a,stair=P.y/1.45+q0*3.4+(q1-.5)*1.2,step_=fract(stair),plunge=smoothstep(.28,.80,step_)*(1.-smoothstep(.93,1.,step_)),
-          on=smoothstep(.05,.22,steep);
-        float low=mix(.70-.23*quick,.86-.52*plunge-.10*smoothstep(.6,1.,steep),on);
-        foam=smoothstep(low-.05,low+.34,lace+(texture2D(drift,P.xz/.37+P.y*.6).a-.5)*.16)*smoothstep(.01,.08,steep);
-        #endif
         // Falling water: ropes that stretch, tear into clumps and drift apart.
         float rope=texture2D(drift,vec2(u*.42+.17,t*.10)).a,strand=texture2D(drift,vec2(u*1.35,t*.21+.4)).b,clump=texture2D(drift,vec2(u*.25+.6,t*.62)).g,spit=texture2D(drift,vec2(u*2.9,t*1.3)).a;
         float veil=rope*.42+strand*.34+clump*.34+spit*.16;
@@ -150,16 +137,6 @@ export function addStream(scene, world, courses, tint = [0.012, 0.044, 0.042], b
         col+=sunColor*sunny*pow(max(dot(m,normalize(v+sunDir)),0.),160.)*1.6*(1.-foam)*(1.-fall);
         // Clear and shallow at the sides, deeper down the middle.
         float clear=mix(.38,.80,1.-smoothstep(.2,.85,abs(S.x)));
-        #ifdef BROOK
-        // Stones on its bed show through, and the banks darken what it mirrors.
-        float bed_=texture2D(drift,P.xz/1.3).a*.6+texture2D(drift,P.xz/3.9).b*.5,spark=texture2D(drift,vec2(u*3.7+.6,t*11.)).a,streak=texture2D(drift,vec2(u/1.35+.1,t*.37)).a*.6+texture2D(drift,vec2(u/3.9+.5,t*.9)).b*.4;
-        // In white water there are ropes and shadows between them.
-        white*=(.30+1.35*smoothstep(.28,.72,streak))*(.7+.6*spark);foam*=mix(1.,.55+.55*smoothstep(.35,.6,streak),smoothstep(.3,.8,steep));
-        // From far off the threads run together: a pale ribbon where it falls, a dark one where it does not.
-        float far_=smoothstep(70.,320.,distance(P,cameraPosition));foam=mix(foam,(.16+.42*smoothstep(.10,.6,steep))*(.75+.5*streak),far_*(1.-fall));
-        col=mix(body*(.5+1.2*bed_)+mirror*min(F,.42)*.55*mix(.4,1.,site.y),white,foam);clear=mix(.30,.62,1.-smoothstep(.1,.8,abs(S.x)))*mix(1.,.75,bed_);
-        col+=sunColor*sunny*pow(max(dot(m,normalize(v+sunDir)),0.),160.)*1.6*(1.-foam)*(1.-fall);
-        #endif
         float al=edge*mix(mix(clear,.94,foam),.06+.88*foam,fall);
         gl_FragColor=vec4(haze(col,P,cameraPosition),al);
         #include <tonemapping_fragment>
@@ -187,15 +164,17 @@ export function addStream(scene, world, courses, tint = [0.012, 0.044, 0.042], b
     scene.add(water)
     parts.push(water)
   }
-  // A brook is a hair's breadth from far away, and the land is painted dark there.
-  const reach = brook ? 2600 : 9000
   plan.update = (camera) => {
-    for (const m of parts) m.visible = m.geometry.boundingSphere.distanceToPoint(camera.position) < reach
+    for (const m of parts) m.visible = m.geometry.boundingSphere.distanceToPoint(camera.position) < 6500
   }
-  // Spray drifting off the foot of each fall.
+  addSpray(scene, plan.falls)
+  return plan
+}
+// Spray drifting off the foot of each fall.
+export function addSpray(scene, falls, tall = 110) {
   const puffs = []
-  for (const f of plan.falls)
-    for (let i = 0; i < 20; i++) puffs.push(f.foot[0], f.foot[1], f.foot[2], Math.min(30, 5 + (f.top - f.to) * 0.24), i / 20, i * 2.4, f.half * 2, 0.1 + 0.32 * Math.min(1, (f.top - f.to) / 110) * Math.min(1, f.half / 3))
+  for (const f of falls)
+    for (let i = 0; i < 20; i++) puffs.push(f.foot[0], f.foot[1], f.foot[2], Math.min(30, 5 + (f.top - f.to) * 0.24 + (tall < 110 ? f.half * 0.7 : 0)), i / 20, i * 2.4, f.half * 2, 0.1 + 0.32 * Math.min(1, (f.top - f.to) / tall) * Math.min(1, f.half / 3))
   if (puffs.length) {
     const q = new T.InstancedBufferGeometry(),
       plane = new T.PlaneGeometry(2, 2)
@@ -211,14 +190,19 @@ export function addStream(scene, world, courses, tint = [0.012, 0.044, 0.042], b
         uniforms: { ...air },
         transparent: true,
         depthWrite: false,
-        vertexShader: `attribute vec4 foot,seed;uniform float airTime;varying vec2 st;varying float a,thick;varying vec3 P;
+        vertexShader: `attribute vec4 foot,seed;uniform float airTime;varying vec2 st;varying float a,thick;varying vec3 P,Q;
         void main(){thick=seed.w;float t=fract(airTime*.11+seed.x);st=position.xy;a=smoothstep(0.,.18,t)*(1.-t)*(1.-t);
           vec3 c=foot.xyz+vec3(cos(seed.y)*seed.z*.8+t*foot.w*.5,foot.w*(.15+.75*t),sin(seed.y)*seed.z*.8+t*foot.w*.7);
-          float r=foot.w*(.35+.75*t);vec4 v=viewMatrix*vec4(c,1.);v.xy+=position.xy*r;P=c;gl_Position=projectionMatrix*v;}`,
-        fragmentShader: `varying vec2 st;varying float a,thick;varying vec3 P;${airGLSL}
+          float r=foot.w*(.35+.75*t);vec4 v=viewMatrix*vec4(c,1.);v.xy+=position.xy*r;P=c;Q=c+(vec3(viewMatrix[0][0],viewMatrix[1][0],viewMatrix[2][0])*position.x+vec3(viewMatrix[0][1],viewMatrix[1][1],viewMatrix[2][1])*position.y)*r;gl_Position=projectionMatrix*v;}`,
+        fragmentShader: `varying vec2 st;varying float a,thick;varying vec3 P,Q;${airGLSL}
         void main(){float r=length(st);float n=texture2D(drift,st*.21+a*.3).g;float k=(1.-smoothstep(.15,1.,r))*smoothstep(.2,.8,n+.25*(1.-r));
           vec3 s=siteLight(P.xz);vec3 c=vec3(.75,.79,.82)*(sunColor*.34*s.x*cloudShade(P)+skyColor*.7);
-          gl_FragColor=vec4(haze(c,P,cameraPosition),a*k*thick);
+          // Sun in the spray: the bow stands 42 degrees round the shadow of whoever looks.
+          vec3 way=normalize(Q-cameraPosition);float bow=degrees(acos(clamp(dot(way,-sunDir),-1.,1.))),h=(42.6-bow)/2.7;
+          vec3 hue=vec3(smoothstep(-.05,.12,h)*(1.-smoothstep(.28,.52,h))+.45*smoothstep(.80,.92,h)*(1.-smoothstep(.95,1.12,h)),smoothstep(.16,.38,h)*(1.-smoothstep(.55,.78,h)),smoothstep(.48,.70,h)*(1.-smoothstep(.95,1.15,h)));
+          float wet=a*k*thick,glow=(.55+.45*s.x)*cloudShade(P);
+          c=mix(c,c*.8,min(1.,dot(hue,vec3(1.)))*glow);c+=sunColor*glow*hue*.34;c+=sunColor*glow*.05*smoothstep(0.,1.,h);
+          gl_FragColor=vec4(haze(c,P,cameraPosition),min(.75,wet*(1.+1.5*dot(hue,vec3(.34))*glow)));
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
         }`,
@@ -228,7 +212,6 @@ export function addStream(scene, world, courses, tint = [0.012, 0.044, 0.042], b
     spray.renderOrder = 7
     scene.add(spray)
   }
-  return plan
 }
 // How loud the water is at a point: the roar of falls and the rush of the
 // streams, 0 to 1 each. Looked up by 80 m squares.
@@ -243,9 +226,9 @@ export function waterside(plans) {
           squares.get(k).push(item)
         }
     }
-  for (const { p, skin, falls } of plans) {
-    // Midstream, every third row: seven points lie across.
-    for (let i = 3; i < p.length / 3; i += 21) put(p[i * 3], p[i * 3 + 2], 45, [p[i * 3], p[i * 3 + 1], p[i * 3 + 1], p[i * 3 + 2], 0.35 + 0.12 * Math.min(5, skin[i * 4 + 3]), 11, 1])
+  for (const { p, skin, falls, row = 7 } of plans) {
+    // Midstream, every third row.
+    for (let i = (row - 1) / 2; i < p.length / 3; i += 3 * row) put(p[i * 3], p[i * 3 + 2], 45, [p[i * 3], p[i * 3 + 1], p[i * 3 + 1], p[i * 3 + 2], 0.35 + 0.12 * Math.min(5, skin[i * 4 + 3]), 11, 1])
     for (const f of falls) put(f.x, f.z, 160, [f.x, f.to, f.top, f.z, Math.min(1, (0.35 + (f.top - f.to) / 110) * (0.6 + f.half / 9)), 46, 0])
   }
   return (x, y, z) => {

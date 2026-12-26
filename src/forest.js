@@ -64,11 +64,14 @@ function cutOff(near, x, z, y) {
 // Shared by the flight probe and by physics. A tree is a trunk and a cone.
 export function plantForest(world, bytes, quality) {
   const p = readPlants(bytes),
-    keep = [0.34, 0.62, 0.92, 1][quality]
+    keep = [0.34, 0.62, 0.92, 1][quality],
+    // The woods of the Fourteeners are what he flies through: nearly all of them.
+    thick = [0.62, 0.8, 0.96, 1][quality]
   const blocks = SPAN / BLOCK,
     lists = Array.from({ length: (blocks * DEEP) / BLOCK }, () => [])
   for (let i = 0; i < p.n; i++) {
-    if (hash(i * 7 + 3) > keep) continue
+    const luck = hash(i * 7 + 3)
+    if (luck > keep && (luck > thick || highland(X0 + p.x[i] / 6, Z0 + p.z[i] / 4) < 0.5)) continue
     lists[Math.floor(p.z[i] / 4 / BLOCK) * blocks + Math.floor(p.x[i] / 6 / BLOCK)].push(i)
   }
   const count = lists.reduce((a, l) => a + l.length, 0),
@@ -167,11 +170,14 @@ vec3 foliage(vec3 albedo,vec3 n,vec3 p,float open,float occlusion,float shadow,f
   if(white>.01){
     // Snow lies on whatever faces up and stays off the inside of the crown.
     // The boughs of a modelled tree look up more than its photograph does.
-    float lie=n.y*1.15-(thin>.9?.34:0.)+(occlusion-.55)*.9+(dot(albedo,vec3(.3,.6,.1))-.05)*2.4+(texture2D(drift,p.xz/3.1+p.y/2.3).a-.5)*.9+(b-.5)*.5;
+    // In pads the size of a cushion on the ends of the boughs, with dark
+    // needles between one storey and the next.
+    float pad=texture2D(drift,p.xz/2.3+p.y/1.9).a*.6+texture2D(drift,vec2(p.x-p.z,p.y*1.6)/1.3).g*.4-.5;
+    float lie=n.y*1.15-(thin>.9?.36:-.13)+(occlusion-.62)*1.25+(dot(albedo,vec3(.3,.6,.1))-.05)*1.8+pad*2.6-.10+(b-.5)*.34;
     // On the bark it sticks to the weather side, in long streaks.
     float bark=smoothstep(.0,.016,albedo.r-albedo.g)*step(abs(n.y),.45);
     if(bark>0.)lie=mix(lie,dot(n.xz,vec2(-.62,.78))*.75+(texture2D(drift,vec2(dot(p.xz,vec2(.9,.6)),p.y*.16)/1.7).a-.5)*1.5+(texture2D(drift,p.xz/2.3+p.y/9.).g-.5)*.8,bark);
-    float load=white*smoothstep(.12,.74,lie);albedo=mix(albedo*mix(1.,.70,white),vec3(.58,.64,.72),load*.90);thin*=1.-load;
+    float load=white*smoothstep(.30,.56,lie);albedo=mix(albedo*mix(1.,.62,white),vec3(.66,.70,.76),load*.94);thin*=1.-load;
   }
   float s=open*shadow*cloudShade(p);
   vec3 v=normalize(cameraPosition-p);
@@ -182,7 +188,18 @@ vec3 foliage(vec3 albedo,vec3 n,vec3 p,float open,float occlusion,float shadow,f
   vec3 c=albedo*sunColor*s*(front*(.16+1.05*occlusion)+back*thin*vec3(1.15,1.2,.55)*occlusion+.10*(.3+.7*occlusion));
   c+=albedo*mix(bounce*1.5,skyColor*1.25,.5+.5*n.y)*(.26+.9*occlusion)*1.85;
   c+=vec3(.045,.05,.052)*s*pow(max(dot(n,normalize(v+sunDir)),0.),14.)*occlusion;
+  if(late.y>.02)c+=albedo*lampLight(p,n)*(.35+.65*occlusion);
   return haze(c,p,cameraPosition);
+}
+// The round crown of an aspen: deep green inside and underneath, light on the
+// side of the sun, in clumps. Side runs from away from the sun (-1) to facing it.
+vec3 aspenLeaf(vec3 col,vec3 p,float side,float inner,float tint){
+  float bark=smoothstep(.34,.16,(max(col.r,col.g)-col.b)/max(col.g,.01));
+  float clump=texture2D(drift,vec2(p.x+p.z*.7,p.y*1.2+p.z*.4)/7.3).a*.55+texture2D(drift,vec2(p.x-p.z,p.y*1.4)/2.9).g*.45-.5;
+  float k=smoothstep(-.85,.80,side+clump*2.1);
+  // None of them is as blue as a spruce.
+  col*=mix(vec3(1.26,1.02,.74),vec3(1.),fract(tint*7.31))*mix(1.,mix(.26,1.16,k)*mix(.58,1.,inner),1.-bark);
+  return col*mix(vec3(1.),mix(vec3(.82,1.,1.08),vec3(1.10,1.02,.80),k),1.-bark);
 }
 float dither(vec2 q){return fract(52.9829189*fract(dot(q,vec2(.06711056,.00583715))));}
 `
@@ -230,7 +247,7 @@ export async function addForest(scene, world, maps, shadows, read) {
     alphaToCoverage: quality > 1,
     defines: { BLEND: quality > 0 ? 1 : 0 },
     vertexShader: `
-    attribute vec4 root,trait;uniform float nearLimit,share,reach;
+    attribute vec4 root,trait;uniform float nearLimit,share,reach;uniform vec3 clearing;
     varying vec3 P;varying vec3 weight;varying vec2 a,b,c;varying vec4 info;flat varying vec2 slot,ga,gb,gc;varying float fade;flat varying float aspen;
     ${spin}${broad}
     // Undo the camera's position on the view hemisphere.
@@ -246,7 +263,7 @@ export async function addForest(scene, world, maps, shadows, read) {
       vec3 center=root.xyz+vec3(0.,size*.5-sink,0.),view=cameraPosition-center;float L=length(view);
       float grow=1.-smoothstep(share-.08,share,rank);
       fade=smoothstep(nearLimit*.74,nearLimit*.88,distance(cameraPosition,root.xyz));
-      grow*=1.-smoothstep(reach*.86,reach,L);
+      grow*=(1.-smoothstep(reach*.86,reach,L))*step(clearing.z,distance(root.xz,clearing.xy));
       if(fade<=0.||grow<=0.){gl_Position=vec4(2.,2.,2.,1.);return;}
       vec3 z=view/L,x=normalize(vec3(z.z,0.,-z.x)+vec3(1e-5,0.,0.)),y=cross(z,x);
       vec3 q=(x*position.x*.30+y*position.y*.56);
@@ -313,7 +330,10 @@ export async function addForest(scene, world, maps, shadows, read) {
       #endif
       n=normalize(turn(n,info.z));
       // A grove shades its own trunks. From afar they are grey, not white sticks.
-      if(aspen>.5){float bark=smoothstep(.34,.16,(max(col.r,col.g)-col.b)/max(col.g,.01));col*=1.-bark*(.30+.36*smoothstep(150.,900.,distance(P,cameraPosition)))*smoothstep(.62,.30,info.w);}
+      if(aspen>.5){float bark=smoothstep(.34,.16,(max(col.r,col.g)-col.b)/max(col.g,.01));col*=1.-bark*(.30+.36*smoothstep(150.,900.,distance(P,cameraPosition)))*smoothstep(.62,.30,info.w);
+        // Across a valley their light green is greyer, and no two clones are quite the same.
+        float off=smoothstep(200.,1600.,distance(P,cameraPosition)),clone=texture2D(drift,P.xz/170.).g-.5;col=mix(col,vec3(dot(col,vec3(.3,.6,.1)))*vec3(1.02,1.02,.72),.34*off)*(1.-.10*off)*(1.+vec3(.55,.18,-.1)*clone);
+        col=aspenLeaf(col,P,dot(n,sunDir)*.62+(ao-.62)*.5+.10,1.,fract(floor(info.y)/255.));}
       vec3 site=siteLight(P.xz);
       float deep=mix(1.,.56+.44*smoothstep(-.35,.75,info.w),site.z*.8);
       gl_FragColor=vec4(foliage(col,n,P,info.x,ao*deep,1.,fract(floor(info.y)/255.),.8),al);
@@ -341,7 +361,7 @@ export async function addForest(scene, world, maps, shadows, read) {
   // --- boughs ------------------------------------------------------------
   const boughVertex = `
     attribute vec4 root,trait;attribute vec4 shape;attribute vec2 leaf;attribute vec4 facing;
-    varying vec3 P,N;varying vec2 st;varying vec4 info;varying float open;uniform float airTime,nearLimit;
+    varying vec3 P,N,bulk;varying vec2 st;varying vec4 info;varying float open;flat varying float aspen;uniform float airTime,nearLimit;uniform vec3 clearing;
     ${spin}${broad}
     void main(){
       float size=root.w;vec3 v=shape.xyz*1.2;
@@ -350,11 +370,12 @@ export async function addForest(scene, world, maps, shadows, read) {
       float flex=shape.w;
       w.xz+=vec2(.8,.6)*(gust*.012*size*v.y*v.y+flex*size*.10*sin(airTime*2.3+trait.x*9.+v.y*31.+v.x*40.)*.16);
       w.y+=flex*size*.018*sin(airTime*1.9+trait.x*5.+v.x*50.+v.z*47.);
+      aspen=step(10.5,mod(trait.y,16.));bulk=vec3(w.x/size*5.6,(v.y-.16)*2.4,w.z/size*5.6);
       P=root.xyz+w;N=turn(facing.xyz,trait.x);st=leaf;open=facing.w;info=vec4(trait.z,trait.w,v.y,flex);
-      gl_Position=projectionMatrix*viewMatrix*vec4(P,1.);
+      gl_Position=distance(root.xz,clearing.xy)<clearing.z?vec4(2.,2.,2.,1.):projectionMatrix*viewMatrix*vec4(P,1.);
     }`
   const boughFragment = (depth) => `
-    varying vec3 P,N;varying vec2 st;varying vec4 info;varying float open;uniform sampler2D boughColor,boughAlpha;uniform float nearLimit;
+    varying vec3 P,N,bulk;varying vec2 st;varying vec4 info;varying float open;flat varying float aspen;uniform sampler2D boughColor,boughAlpha;uniform float nearLimit;
     ${depth ? '' : airGLSL + shadows.glsl + look}
     void main(){
       vec4 q=texture2D(boughAlpha,st);float al=q.r;
@@ -380,6 +401,7 @@ export async function addForest(scene, world, maps, shadows, read) {
       vec3 face=normalize(cross(dFdx(P),dFdy(P)));if(dot(face,cameraPosition-P)<0.)face=-face;
       n=normalize(n+face*.35);
       vec3 col=texture2D(boughColor,st).rgb;
+      if(aspen>.5)col=aspenLeaf(col,P,dot(normalize(bulk+n*.30),sunDir)*1.25-.28,smoothstep(.20,1.05,length(bulk)),fract(floor(info.y)/255.));
       vec3 site=siteLight(P.xz);
       float deep=mix(1.,.56+.44*smoothstep(-.35,.75,info.z),site.z*.8);
       float shadow=ridgeShade(P,n,d);
@@ -392,8 +414,8 @@ export async function addForest(scene, world, maps, shadows, read) {
   const cardDepth = new T.ShaderMaterial({ uniforms, side: T.DoubleSide, vertexShader: boughVertex, fragmentShader: boughFragment(true) })
   // Room for each species: the finest, those with a shadow, those beyond.
   const room = [
-    [0, 0, 160],
-    [50, 160, 420],
+    [0, 0, 340],
+    [50, 160, 560],
     [170, 1000, 420],
     [300, 1500, 900],
   ][quality]

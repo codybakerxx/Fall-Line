@@ -12,20 +12,21 @@ Press **Quick start**, or choose **Free play** and press **Start here** under St
 
 | | |
 | --- | --- |
-| **Free play** | Fly, walk or ride from any of the thirty-nine starts |
+| **Free play** | Fly, walk or ride from any of the fifty-four starts |
 | **Checkpoints** | Hit every ring on the way down, for points |
-| **Time trial** | The same six runs against the clock, with medals and your best time. A missed ring costs 5 seconds, a missed target 10 |
-| **Snowboard** | The resort summit, the terrain park, the Bowl and the ski village |
+| **Time trial** | The same eight runs against the clock, with medals and your best time. A missed ring costs 5 seconds, a missed target 10 |
+| **Ski or board** | The resort summit, the terrain park, the Bowl and the ski village |
 | **Target landing** | Out of a plane above a target, or off a short cliff near one |
 | **Explore on foot** | Villages, canyons, ice halls and the ski lodge |
 
-Each side of the mountain has its own tab: **Fjord side**, **Red Rim**, **North Icefall** and **Fourteeners**. The main drop point comes first. Only **Start here** starts a run, so scrolling past a place never does.
+The title screen shows the mountain itself, at the place where you would start, and under its name the true profile of the way down. Swipe, or tap a side, to go to **Fjord side**, **Red Rim**, **North Icefall** or **Fourteeners**. The row below picks the way to play. **Start here** takes you there, **Places** lists every start with a picture, and **Map** opens the whole mountain. **Start here** works from the pause menu, a crash, the results or a replay just as well.
 
 ## Things to try
 
 - **Thread the arches.** 137 rocks and ice shapes have a hole you can fly through, from wide to tight, 13 of them on the green side. The game counts them, and the results show how many you made. The [route guide](docs/routes.md) has a line that links seven.
 - **Pull up.** After a long tuck, pull back and bank at the same time. The display switches from glide ratio to **m/s climb**. The results show **Biggest climb**.
 - **Checkpoint runs.** Hit glowing rings in the hardest gaps, one after another. The marker shows where the next one is and how far. In a time trial every ring also shows how far ahead or behind your best run you are.
+- **Tilt.** Hold a side to lie over on it, almost on edge, without leaving your line.
 - **Stunts.** Hold the stunt modifier and push a direction for rolls, flips and tornado dives. Keep holding to go round again, or move to another direction to chain tricks.
 - **Jump, flip, dive.** On foot, tap the big button three times: a jump, a flip and a dive off the edge in one go. Roll to stay low and keep your speed.
 - **Land on your feet.** Pull back just before the ground for a smooth landing. He runs it off, hauls in the canopy, packs it and walks on. Come in too fast, or turning hard, and it is a crash.
@@ -33,10 +34,11 @@ Each side of the mountain has its own tab: **Fjord side**, **Red Rim**, **North 
 - **Walk around.** After landing, explore the village and the shore. After a crash on ground he can stand on, **Get up** does the same.
 - **Fly the red country.** East of the ridge a second face falls 2,765 metres to its own beach, steeper than he can glide nearly everywhere. Four narrow canyons run down it with rivers and more than a hundred waterfalls. Between them stand towers, fins and hoodoos to steer round, tall fir woods, cactus slopes and 59 rocks with a hole, from an eye 12 metres across to an arch of 70. It has its own landing target and two checkpoint runs.
 - **Fly the winter side.** West of the ridge the mountain is under snow. It starts between rock horns more than 3,500 metres up and drops steeply all the way to the fjord. Down the middle falls a glacier that rock ridges split into lanes, with hundreds of steep snow hills on it and eleven giant shapes of blue ice: cathedrals with a gate in them, frozen waves to fly through under the lip, walls full of holes, and towers of a hundred metres in between. Inside the glacier are 5.8 km of ice tunnels that split and meet again. Crevasses run across it, from two metres wide to twenty, and it breaks over two icefalls. To the west a gorge full of frozen waterfalls runs between black rock. To the east lie white forest and a ski resort. It ends at a snow field by the fjord with its own landing target, and has two checkpoint runs, one of them under the ice from end to end.
-- **Fly the Fourteeners.** South of the crest stand the high Rockies: banded red peaks up to 4,391 metres with snow on every ledge, a dome of pale granite with a sheer wall of 600 metres, and a knife edge between them. From the top it is six kilometres down a valley of lakes, waterfalls, flower meadows and aspen woods to a target by Mirror Lake. Twelve rocks have a hole to fly through, and two checkpoint runs link them.
-- **Hike it.** Five trails with signs, cairns and footbridges lead from the trailhead to the summits. On the way are columbine, paintbrush and sunflowers by the thousand, elk, mountain goats, marmots and other hikers, a silver mine with its ore tramway, an old mill on a creek, two camps, and a landing stage to jump off.
-- **Ride the resort.** Two chairlifts carry you 1,800 metres up from the frozen bay to a summit with eleven groomed runs and six fields of deep powder. Strap on a snowboard anywhere on the snow. Carve, pop off the tables in the terrain park, slide boxes and rails, ride the half pipe, and leave your own track in the powder. Halfway up stands North Fall Lodge, with a fire, a bar and a sun deck. The [snowboard guide](docs/snowboard.md) has the controls and the runs.
-- **Start anywhere.** Open the map from the title screen, the pause menu, the button at the top or with M. Drag, pinch or scroll to zoom from the whole mountain down to single houses. Tap to put down a pin, then stand there or drop in from 300, 800 or 2,000 m above it. Fifty-two marked starts cover cliffs, places on foot or on the board, and jumps from a plane.
+- **Fly the Fourteeners.** South of the crest stand the high Rockies: banded red peaks up to 4,391 metres with snow on every ledge, a dome of pale granite with a sheer wall of 600 metres, and a knife edge between them. From the top it is six kilometres down a valley of lakes, waterfalls, flower meadows and aspen woods to a target by Mirror Lake. Twelve rocks have a hole to fly through, and two checkpoint runs link them. A river falls from pool to pool all the way down, with a bow in the spray when the sun is behind you. Hot-air balloons and paragliders share the air, and one balloon stands still with its door open: jump from it, 750 metres over the gorge.
+- **Hike it.** Five trails with signs, cairns and footbridges lead from the trailhead to the summits. On the way are columbine, paintbrush and sunflowers by the thousand, elk, mountain goats, marmots and other hikers, a silver mine with its ore tramway, an old mill by the falls, two swing bridges high over the gorge, two camps, and a landing stage to jump off. A narrow-gauge steam railway crosses the falls on trestles 70 metres tall, and rafts run the river below Mirror Lake.
+- **Ride the resort.** Two chairlifts carry you 1,800 metres up from the frozen bay to a summit with eleven groomed runs and six fields of deep powder. Put on skis or a snowboard anywhere on the snow. Push off, carve, hold the jump for height, grab in the air a different way for every push of the stick, slide boxes and rails, ride the half pipe, and leave your own track in the powder. Halfway up stands North Fall Lodge, with a fire, a bar and a sun deck. The [ski and snowboard guide](docs/snowboard.md) has the controls, the grabs and the runs.
+- **Pick the hour.** The sun button on the title screen, or **Pause → Sky, snow**, sets morning, day, golden hour, dusk or night with northern lights, or lets the day pass into night. It also sets the snow: groomed, a foot of it fresh, or hard and fast.
+- **Start anywhere.** Open the map from the title screen, the pause menu, the button at the top or with M. It stands up in 3D: drag to move, pinch or scroll to zoom from the whole mountain down to single houses, twist or drag the compass to turn it. Search for a run, a lift or a place by name. Tap to put down a pin, then stand there or drop in from 300, 800 or 2,000 m above it. The marked starts cover cliffs, places on foot or on the board, and jumps from a plane or a balloon.
 - **Go into the houses.** Every home in the valley and the hut on the ridge has a front door. Tap it, or press the button. Downstairs a fire is burning, upstairs a door leads out to a balcony that looks up at the mountain, and no two households care about the same things.
 - **Ride the gondola.** Walk up the ramp of a station and into an open cabin, or press the button. Look out of the windows, get off at any platform, skip ahead, or jump out halfway.
 
@@ -54,9 +56,10 @@ Use a mouse, a standard-layout gamepad or the touch controls. When using a contr
 | Dive (anywhere) | X | Right trigger | Dive |
 | Roll | Q | B | Roll |
 | Board the gondola or a chairlift, step out, open a door | E, or click the door | X | The button above Dive, or tap the door |
-| Strap on the snowboard, step off | B | X, B | The button above Dive |
+| Strap in on snow, walk again | B | X, B | The button above Dive |
 | Bank | A/D | Left stick sideways | Stick sideways |
-| Tuck or pull up | W/S | Left stick up/down | Stick up/down |
+| Dive or pull up | W/S | Left stick up/down | Stick up/down |
+| Tilt, straight ahead | Hold Q / E | Hold a trigger | Hold Tilt on the left or right |
 | Rolls in suit or canopy | Hold Shift + A/D | Hold bumper + left/right | Hold Stunt + left/right |
 | Front flip | Hold Shift + W | Hold bumper + up | Hold Stunt + up |
 | Backflip in the suit | Hold Shift + S + A/D | Hold bumper + a lower corner | Hold Stunt + a lower corner |
@@ -126,9 +129,9 @@ On a keyboard, press **V** from pause or results. Use **Space** to play or pause
 | Glacier | 2,728 m | On foot on blue ice, where the tunnel starts |
 | Blue hall | 1,606 m | On foot deep in the ice, where the tunnels meet |
 | Ski village | 74 m | On foot at the bottom of the lifts |
-| Resort summit | 1,889 m | On the snowboard, all the runs below |
-| Terrain park | 1,315 m | On the snowboard, above the first jump |
-| The Bowl | 1,886 m | On the snowboard, in deep powder |
+| Resort summit | 1,889 m | On skis or the board, all the runs below |
+| Terrain park | 1,315 m | On skis or the board, above the first jump |
+| The Bowl | 1,886 m | On skis or the board, in deep powder |
 | Ski lodge | 1,018 m | On foot, in front of the lodge |
 | White forest | 1,317 m | On foot, firs under deep snow |
 | Frozen falls | 989 m | On foot at the bottom of the frost gorge |
@@ -162,7 +165,7 @@ Serve the contents of `dist/` over HTTP or HTTPS. The production build uses rela
 - [World, assets, controls and verification](docs/development.md)
 - [Flight equations, assumptions and measured trajectories](docs/flight.md)
 - [Motion study of 40 public videos](docs/motion-study.md)
-- [The snowboard, the runs and how they are made](docs/snowboard.md)
+- [Skis and the snowboard, the runs, the time of day and how they are made](docs/snowboard.md)
 - [Arches, trails and a line through seven holes](docs/routes.md)
 - [How the mountain is built](tools/mountain/README.md)
 - [Video and photographic references](docs/references.md)
