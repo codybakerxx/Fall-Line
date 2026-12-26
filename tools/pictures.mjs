@@ -1,14 +1,14 @@
 // Takes the small pictures the menus show, in the game itself, and writes them
 // to public/places. Run it after the land has changed:
 //   npm run play -- --script tools/pictures.mjs --size desktop --detail high
-// To redo a few of them, name them: ONLY=storegg,mode-free npm run play -- ...
+// To redo a few of them, name them: ONLY=storegg,balloon npm run play -- ...
 import { mkdir, writeFile } from 'node:fs/promises'
 import { fields, starts } from '../src/world.js'
 import { kindOf, levels, slug } from '../src/levels.js'
 import { BLUE, ICEFALL, KNIFE, LINE, MONARCH, NARROWS, TUNNEL } from './ace.js'
 
-const W = 480,
-  H = 300,
+const W = 720,
+  H = 450,
   folder = new URL('../public/places/', import.meta.url),
   only = process.env.ONLY?.split(',')
 const GORGE = [0, 1, [230, -1500, 34], [157, -1764, 24], [95, -2100, 30], [70, -2400, 34], 8, 9, [372, -3697, 34], [470, -3860, 34], [534, -4024, 34]]
@@ -54,7 +54,7 @@ export default async (g) => {
         const pen = c.getContext('2d')
         pen.imageSmoothingQuality = 'high'
         pen.drawImage(document.querySelector('#view'), 0, 0, W, H)
-        return c.toDataURL('image/webp', 0.8)
+        return c.toDataURL('image/webp', 0.78)
       },
       [at(eye), at(look), fov, s.site === 'Blue hall' || s.site === 'under the ice', W, H],
     )
@@ -72,7 +72,7 @@ export default async (g) => {
     return s
   }
   await g.launchpad()
-  await page.setViewportSize({ width: 960, height: 600 })
+  await page.setViewportSize({ width: 1080, height: 675 })
   for (const [i, s] of starts.entries()) {
     const name = slug(s.name),
       kind = kindOf(s)
@@ -97,7 +97,7 @@ export default async (g) => {
   }
   // Under the canopy, over each target.
   for (const l of levels('target').filter((l) => l.start.air)) {
-    if (!want(l.picture) && !(l.area === 'fjord' && want('mode-target'))) continue
+    if (!want(l.picture)) continue
     await go(l.start)
     await g.run(1.5)
     await g.action()
@@ -108,14 +108,12 @@ export default async (g) => {
     await g.drop(f.x + 16 * way, f.z + 44 * way, 38)
     await g.run(0.4)
     await snap(l.picture, [[-15, 7, 10], [16, -3, -9], 58])
-    if (l.area === 'fjord') await snap('mode-target', [[-10, -5, 15], [14, 1.5, -14], 62])
   }
   // Every run, just before one of its rings.
   const ways = [LINE, GORGE, NARROWS, BLUE, TUNNEL, ICEFALL, MONARCH, KNIFE],
     near = [2, 3, 2, 2, 5, 4, 2, 1]
   for (const [i, l] of levels('rings').entries()) {
-    const also = { 0: 'mode-rings', 2: 'mode-clock' }[i]
-    if (!want(l.picture) && !want(also)) continue
+    if (!want(l.picture)) continue
     await page.evaluate((i) => fallLineTest.race(i), i)
     await page.waitForTimeout(150)
     await jump()
@@ -134,29 +132,5 @@ export default async (g) => {
     const [x, z] = await page.evaluate((k) => fallLineTest.gate(k), near[i])
     await g.fly(200, `(s) => Math.hypot(s.x - ${x}, s.z - ${z}) < 62`)
     await snap(l.picture, behind)
-    if (also) await snap(also, i ? [[5.5, -3.4, 0.5], [-3, 0.6, 0.4], 62] : [[-8, 3.4, 2.4], [14, -0.4, -1.6], 54])
   }
-  // The ways to play and the sides of the mountain.
-  const by = async (name, start, ready, view) => {
-    if (!want(name)) return
-    await go(starts.findIndex((s) => s.name === start))
-    await ready()
-    await snap(name, view)
-  }
-  const fall = (seconds) => async () => {
-    await jump()
-    await g.run(seconds)
-  }
-  await by('mode-free', 'East wall', fall(3.2), [[-4, -2.3, 1.3], [10, 1.4, -1.9], 58])
-  await by('mode-board', 'The Bowl', async () => {
-    await g.run(4.2)
-    await page.evaluate(() => fallLineTest.stick(0.95, 0))
-    await g.run(0.9)
-    await page.evaluate(() => fallLineTest.stick(0, 0))
-  }, [[4.4, 2.6, 1.0], [-1, -0.3, -0.1], 52])
-  await by('mode-foot', 'Fern canyon', () => g.run(0.5), [[-5, 2.2, 1.5], [16, -0.6, 0.8], 60])
-  await by('area-fjord', 'Last cliff', fall(5), [[-9, 4, 4], [16, 2, -6], 62])
-  await by('area-red', 'Canyon edge', fall(4), [[-9, 4, 4], [16, -2, -7], 62])
-  await by('area-high', 'Monarch Peak', fall(9), [[-10, 4, 4], [16, 1, -4.4], 62])
-  await by('area-ice', 'Frozen falls', () => g.run(0.5), [[-6, 2.5, 1.8], [16, -0.6, 1.5], 60])
 }

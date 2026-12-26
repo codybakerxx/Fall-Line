@@ -13,7 +13,7 @@ npm run play -- --help
 
 | Scene | What it plays |
 | --- | --- |
-| `menus` | Title, every way to play with its places, starting from a tile, pause menu and graphics settings |
+| `menus` | Title, every way to play with its places, settings, from side to side, starting from the title, pause menu and controls |
 | `walk` | Start, the jump prompt at the edge and the pause menu |
 | `foot` | Stroll, sprint, turn, look around, then a belly flop on level ground and getting up |
 | `glide` | The leap, a settled glide and the helmet view |

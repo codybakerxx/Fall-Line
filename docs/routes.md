@@ -101,7 +101,7 @@ Tuck off the cliff for speed and take 0 and 1 straight ahead. Drift left to 3, t
 | Blue Fork | From the Needles: a ring past the towers, then rocks 34, 36, 37, 38 and 39. Ends on the beach |
 | The blue tunnel | Cathedral 86, seven rings under the ice by way of east, cross, trunk, right and tail, then arch 85. Ends on the snow field |
 | Icefall | A ring between the horns, wave 87, a ring past the comb, lattice 90, a ring in the narrow lane, cathedral 91, wave 92 and cathedral 93. Ends on the snow field |
-| Monarch line | Off the red summit: a ring over Sapphire Lake, rocks 125 and 126, a ring over Spruce Lake, rocks 127, 128 and 129, a ring over the aspens and one by Mirror Lake. Ends on the meadow |
+| Monarch line | Off the red summit: a ring over Sapphire Lake, rocks 125 and 126, a ring over Spruce Lake, rocks 127, 128, 129 and 130, then a ring over the railway. Ends on the meadow |
 | Knife Edge | A ring over Columbine Basin, rainbow 134, then five rings high along the east side. Ends on the meadow |
 | The gorge | Arches 0 and 1, a bend in the stream, bridges 8 and 9, the slot below them and the edge of the fall |
 

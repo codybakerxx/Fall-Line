@@ -263,8 +263,9 @@ def water():
         if not 34 < n < 260 or drop < .42 * run or drop < 130: continue
         made.append((sx, sz)); held[band(sz)] += 1; dig('rill%d' % len(made), claim(p), .8, float(rng.uniform(1.5, 2.6)), 44)
     log('rills', [(round(a), round(b)) for a, b in made])
+    line = np.vstack([v[:, :3] for v in creeks.values()]); dl_, kl = reach(line, x, z, 30.); bed_ = dl_ < line[kl, 2] + 2.5          # but the way out stays open
     for lx, lz, level, rx, rz, deep, turn in LAKES.values():                 # nothing beside a lake lies lower than its water, except its outlet, and that only farther on
-        r = max(rx, rz); d = np.hypot(x - lx, z - lz); b = d < 1.8 * r; pool, _ = label(b & (h < level)); own = pool[int((lz - z[0, 0]) / C5), int((lx - x[0, 0]) / C5)]; lift = level + .12 - np.maximum(d - 1.42 * r, 0) * .5; h = np.where(b & ((pool != own) | (d > 1.16 * r)), np.maximum(h, lift), h); dh = h - level; h = np.where(b & (d < 1.42 * r) & (np.abs(dh) < .6), level + np.sign(dh) * np.minimum(np.abs(dh) * 2.6, .6), h)
+        r = max(rx, rz); d = np.hypot(x - lx, z - lz); b = d < 1.8 * r; pool, _ = label(b & (h < level)); own = pool[int((lz - z[0, 0]) / C5), int((lx - x[0, 0]) / C5)]; lift = level + .12 - np.maximum(d - 1.42 * r, 0) * .5; h = np.where(b & ~bed_ & ((pool != own) | (d > 1.16 * r)), np.maximum(h, lift), h); dh = h - level; h = np.where(b & ~bed_ & (d < 1.42 * r) & (np.abs(dh) < .6), level + np.sign(dh) * np.minimum(np.abs(dh) * 2.6, .6), h)
     log('creeks', {k: len(v) * 4 for k, v in creeks.items()})
     # The railway: a ledge blasted out of the slope, and nothing where it stands on trestles.
     c, y, gap, ground = railway(h, x, z); d, k = reach(c, x, z, 60.); m = np.isfinite(d) & ~gap[k]; deep_ = ground[k] - y[k]; hole_ = deep_ > 13          # so far in it is a tunnel
