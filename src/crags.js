@@ -264,15 +264,17 @@ export async function addCrags(scene, world, maps, shadows, read) {
       if(dist<150.){vec3 k=m;float q;wrapStone(7.,P/2.9+.4,w,k,.5,q);m=normalize(mix(m,k,1.-smoothstep(60.,150.,dist)));}
       n=m;cavity=dimple;vec3 grain=vec3(1.),base=iceAt(P*1.7,dimple)*1.15;
       #elif defined(WALL)
-      vec3 wall=normalize(S),grain=vec3(1.),base=strata(P,wall);float face=faceAt(dist);
+      vec3 wall=normalize(S),grain=vec3(1.),base=strata(P,wall);float face=faceAt(dist),split_=step(.99,highAt(P.xz));
+      if(split_>0.)grain=fractured(P,n,dist,rocksAt(P.xz).y,cavity);else{
       if(face>0.)grain=cliffStone(P,wall,n,dist,cavity);
       if(face<1.){vec3 m=flatN;float q;vec3 e=stone(P,m,dist,q);grain=mix(e,grain,face);n=normalize(mix(m,n,face));cavity=mix(q,cavity,face);}
+      }
       #else
       vec3 grain=brokenStone(P,n,dist,small,cavity),base=strata(P,flatN);
       #endif
       float alp=highAt(P.xz);
       #ifdef WALL
-      grain=mix(grain,vec3(1.),alp>.01?alp*mix(.26,.52,rocksAt(P.xz).y):0.);
+      if(split_<.5)grain=mix(grain,vec3(1.),alp>.01?alp*mix(.26,.52,rocksAt(P.xz).y):0.);
       #endif
       vec3 albedo=base*grain;
       // Turf and moss settle where soil can lie.
@@ -286,7 +288,7 @@ export async function addCrags(scene, world, maps, shadows, read) {
       albedo=mix(albedo,vec3(.8,.83,.88),k*(1.-red)*(1.-high)*smoothstep(2080.,2260.,P.y+90.*(texture2D(drift,P.xz/70.).r-.5)));
       float white=frostAt(P.xz);
       #ifdef WALL
-      float gr=grainAt(P.xz),lies=ledgeSnow(P,white),shelf=shelfAt(P,wall.y,(n.y-flatN.y)+max(flatN.y-wall.y,0.)*.6,gr,red,white);
+      float gr=grainAt(P.xz),lies=ledgeSnow(P,white),shelf=shelfAt(P,wall.y,(split_>.5?0.:n.y-flatN.y)+max(flatN.y-wall.y,0.)*.6,gr,red,white);
       albedo=mix(albedo,shelfTone(gr,lies)*mix(grain,vec3(1.),lies*.8),shelf*shelfCover(red,lies));n=normalize(mix(n,vec3(0.,1.,0.),shelf*.35));
       #endif
       if(white>.01){
