@@ -3135,7 +3135,7 @@ async function start() {
   sights.push((resort = await addResort(scene, world, maps, shadows, read)))
   await next()
   park = planPark(resort.places, world.base)
-  park.loose = snowOf(resort.places, world)
+  park.loose = snowOf(resort.places, world, maps.ways.groom)
   const [people, table] = await Promise.all([read('riders.bin').then(gunzip), read('riders.json')])
   sights.push((slopes = addSlopes(scene, world, resort, shadows, ice, { park, drawn: ground.drawn, crew: unpack(people, JSON.parse(new TextDecoder().decode(table))) })))
   await next()
@@ -3189,7 +3189,7 @@ async function start() {
     return Math.max(resort.level(x, z, feet), h > 0.04 ? world.height(x, z) + h : -Infinity)
   }
   const outside = (x) => x < -3540 || x > -2800
-  run.ride = new Ride({ ground: (x, z) => Math.max(0, outside(x) ? world.height(x, z) : park.top(x, z)), powder: (x, z) => (air.fresh.value > 0 && park.over(x, z) < 0.03 ? Math.max(park.loose(x, z), 0.62 * frostland(x, z)) : park.loose(x, z)), park, blocked })
+  run.ride = new Ride({ ground: (x, z) => Math.max(0, outside(x) ? world.height(x, z) : park.top(x, z)), powder: (x, z) => (air.fresh.value > 0 && park.over(x, z) < 0.03 ? park.loose.fresh(x, z) : park.loose(x, z)), park, blocked })
   // Snow under a roof is smooth, and so is what is drawn there.
   const snowline = (x, z) => (world.hollows.depth(x, z) > 0 ? world.height(x, z) : ground.drawn(x, z))
   run.ripple = (x, z) => (outside(x) ? 0 : snowline(x, z) - world.base(x, z))

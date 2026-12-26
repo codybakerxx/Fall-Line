@@ -255,7 +255,7 @@ export function posture(run) {
     compact: b.compact,
     squash: b.squash ?? 0,
     crouch: follow('crouch', b.crouch, 25),
-    give: b.air ? 0 : (b.ripple ?? 0),
+    press: b.rail ? b.press || 0 : 0,
     edge: b.rail ? 0 : b.edge * (back ? -1 : 1),
     lean: b.rail ? 0 : b.lean * (1 - smooth(0, 0.28, b.air)),
     rel,
@@ -272,7 +272,7 @@ export function posture(run) {
     wind: follow('wind', b.air ? 0 : b.wind * b.load, 16),
     spin: follow('spin', b.air ? b.spinning : 0, 24),
     brake: b.brake,
-    slide: b.rail ? smooth(0.5, 1.3, abs(b.turn)) : 0,
+    slide: b.rail ? smooth(0.2, 0.95, abs(sin(b.turn))) : 0,
     wobble: b.wobble,
     tuck: b.tuck,
     time: b.time,
@@ -382,6 +382,7 @@ export function settle(root, height, b, first, second = null) {
   const on = !b.air && !b.rail
   first.nose = first.tail = 0
   if (second) second.nose = second.tail = 0
+  if (!on) b.suspension = null
   if (b.rail || (b.air && root.position.y - height(root.position.x, root.position.z) > 3.6)) return
   const a = support(first, !!second, height, root, on),
     c = second ? support(second, true, height, root, on) : a
@@ -392,16 +393,29 @@ export function settle(root, height, b, first, second = null) {
   const l = a + (first.lift ?? 0),
     r = c + (second?.lift ?? 0),
     lift = (l + r) * 0.5
-  root.position.y += lift
-  if (second) {
-    vertical.set(0, (l - r) * 0.5, 0).applyQuaternion(turn.copy(root.quaternion).invert())
-    first.x += vertical.x
-    first.y += vertical.y
-    first.z += vertical.z
-    second.x -= vertical.x
-    second.y -= vertical.y
-    second.z -= vertical.z
-  }
+  // Contact has to follow every triangle. Let the knees absorb that
+  // displacement before it reaches the trunk, including the rendered snow
+  // offset already applied by poise. Two first-order stages, in game time.
+  const offset = b.ripple ?? 0, raw = lift + offset,
+    spring = b.suspension ??= { at: b.time, knee: raw, hip: raw },
+    dt = max(0, b.time - spring.at),
+    gain = 1 - Math.exp(-dt * 17)
+  spring.at = b.time
+  spring.knee = mix(spring.knee, raw, gain)
+  spring.hip = clamp(mix(spring.hip, spring.knee, gain), raw - 0.105, raw + 0.085)
+  const body = spring.hip - offset
+  root.position.y += body
+  // Move each plank by exactly the remainder in world vertical, even on
+  // edge. The binding targets and the meshes use the same displacement.
+  vertical.set(0, 1, 0).applyQuaternion(turn.copy(root.quaternion).invert())
+  displace(first, l - body)
+  if (second) displace(second, r - body)
+}
+
+function displace(d, h) {
+  d.x += h * vertical.x
+  d.y += h * vertical.y
+  d.z += h * vertical.z
 }
 
 // Keep only the dynamic position buffer on a phone. Each frame writes the
@@ -605,17 +619,17 @@ export function addKit(scene, skins, { park, dust, ink }, height, low) {
           along = tail * (0.76 - 0.92 * random() ** 2),
           across = side * ((ski ? 0.19 : 0.12) + 0.07 * random()) * -tail,
           X = s * along + c * across, Z = -c * along + s * across,
-          haze = random() < 0.18 + 0.26 * bite + 0.19 * plume,
+          haze = random() < 0.10 + 0.19 * bite + 0.20 * plume,
           strength = 0.1 + 0.7 * bite + 0.33 * plume,
           speed = (0.36 + 0.045 * min(v, 26)) * strength,
-          kick = speed * (0.65 + 3.5 * random()) * side,
-          up = speed * (0.54 + 2.12 * random()) + random() * plume,
+          kick = speed * (0.65 + (3.2 + aslant) * random()) * side,
+          up = speed * (0.35 + (haze ? 1.85 : 2.65) * random() ** (haze ? 1 : 2.2)) + random() * plume,
           keep = (haze ? 0.23 : 0.37) + 0.18 * random(),
           vx = b.vx * keep - dz * kick, vz = b.vz * keep + dx * kick,
           // Project the initial motion onto the local ramp or snow plane.
           vy = (b.nx * vx + b.nz * vz) * slope,
           y = elevation + (b.nx * X + b.nz * Z) * slope,
-          big = haze ? 0.41 + (0.29 + 0.29 * random()) * strength : 0.03 + 0.23 * random()
+          big = haze ? 0.37 + (0.18 + 0.27 * random()) * strength : 0.038 + 0.18 * random()
         dust.puff(time, sole.x + X, y + 0.025, sole.z + Z, vx, vy + up, vz, min(1, big))
       }
     },

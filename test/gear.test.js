@@ -197,3 +197,50 @@ test('a loaded jump, independent grab and switch landing keep the edges above th
     assert.equal(b.switch, true)
   }
 })
+
+test('a skating push drives the free boot behind the rider and keeps the leading foot locked', async (t) => {
+  const pilot = await dress(t)
+  for (const facing of [-1, 1]) {
+    const rear = facing === 1 ? 'BootR' : 'BootL'
+    let reach = 0
+    for (let frame = 0; frame <= 60; frame++) {
+      pilot.update({ snow: { gear: 'board', facing, speed: 4, crouch: 0.14, stroke: { u: frame / 60, side: 1 } } })
+      pilot.root.updateMatrixWorld(true)
+      for (const name of ['BootL', 'BootR']) {
+        const p = inGear(pilot.root.worldToLocal(pilot.joints[name].getWorldPosition(new T.Vector3())), pilot.pose.deck)
+        if (name === rear) {
+          assert.ok(facing * p.z > 0.2 && p.x < -0.075)
+          reach = Math.max(reach, facing * p.z)
+        } else assert.ok(p.distanceTo(new T.Vector3(-0.079, SOLE + 0.055, -0.255 * facing)) < 0.0001)
+      }
+    }
+    assert.ok(reach > 0.55)
+    checkBoots(pilot, 'board')
+  }
+})
+
+test('snow ripples move the equipment independently under a steady hip, with no heel drift', async (t) => {
+  const pilot = await dress(t)
+  for (const gear of ['ski', 'board']) {
+    const b = fresh(0, gear), sole = { x: 0, y: 0, z: 0, yaw: 0 },
+      run = { b, sole, yaw: 0 },
+      { kit, shown } = equipment(() => b.ripple, { over: () => 0 }),
+      body = [], snow = []
+    b.vz = -15
+    b.crouch = 0.3
+    for (let i = 0; i < 120; i++) {
+      b.time = i / 60
+      b.ripple = Math.sin(i * 0.94) * 0.03
+      poise(run, pilot.root.quaternion, pilot.root.position)
+      pilot.update({ snow: kit.stance(run, pilot) })
+      kit.show(pilot, 'ride', gear)
+      checkBoots(pilot, gear)
+      if (i < 20) continue
+      body.push(pilot.root.position.y + pilot.pose.drop)
+      snow.push(shown[gear === 'board' ? 0 : 1].spot.getY(0))
+    }
+    const range = a => Math.max(...a) - Math.min(...a)
+    assert.ok(range(snow) > 0.059)
+    assert.ok(range(body) < range(snow) * 0.18)
+  }
+})

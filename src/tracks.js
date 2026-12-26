@@ -175,40 +175,65 @@ export function spray(count) {
       vertexShader: `attribute vec4 at,go;uniform float now,tall;
         varying float see,grain,old;varying vec3 P,run;varying vec2 seed;
         void main(){
-          float t=now-at.w,big=go.w,life=.35+1.02*big;
-          if(t<0.||t>life){gl_Position=vec4(2.,2.,2.,1.);gl_PointSize=0.;return;}
-          // Keep the texture tied to the parcel as it flies. The larger
-          // plumes carry finer grains with more drag and a slower fall.
+          float t=now-at.w,big=go.w;
           seed=fract(at.xz*vec2(.317,.709)+go.zx*vec2(.47,.23));
-          float u=t/life,mist=smoothstep(.26,.57,big),drag=mix(.9,3.3,mist);
-          float velocity=exp(-drag*t),drop=mix(4.8,1.17,mist);
+          float life=(.40+.92*big)*(.83+.35*seed.x);
+          if(t<0.||t>life){gl_Position=vec4(2.,2.,2.,1.);gl_PointSize=0.;return;}
+          // A dense jet of grains breaks into rolling sheets of spindrift.
+          // The drag and eddies are tied to a parcel for its whole life.
+          float u=t/life,mist=smoothstep(.28,.45,big);
+          float drag=mix(.88,2.35+seed.y*1.45,mist);
+          float velocity=exp(-drag*t),drop=mix(4.88,.82+.53*seed.x,mist);
           vec3 p=at.xyz+go.xyz*(1.-velocity)/drag;
-          p.y-=drop*t*t;p.xz+=vec2(.51,.17)*t*t*mist;
+          float curl=sin(seed.y*6.283+u*5.);
+          p.y-=drop*t*t;
+          p+=vec3(.46+.38*curl,.24*curl,.16+.32*cos(seed.x*6.283+u*4.))*t*t*mist;
           P=p;old=u;grain=mist;
           vec4 v=viewMatrix*vec4(p,1.);
           vec3 w=mat3(viewMatrix)*(go.xyz*velocity-vec3(0.,2.*drop*t,0.));
-          run=vec3(normalize(vec2(w.x,-w.y)+1e-4),smoothstep(.7,6.,length(w.xy))*(1.-u)*mix(1.,.38,mist));
+          // Align a sheet with its initial ejection, then let it roll.
+          vec2 dir=vec2(w.x,-w.y);
+          vec2 jet=vec2(dir.x,dir.y-2.*drop*t);
+          dir=mix(dir,jet,mist);
+          float roll=(seed.x-.5)*(.40+1.8*u)*mist,cs=cos(roll),sn=sin(roll);
+          run.xy=mat2(cs,sn,-sn,cs)*normalize(dir+vec2(1e-4));
+          run.z=smoothstep(.7,6.,length(w.xy))*(1.-u);
           gl_Position=projectionMatrix*v;
-          float size=mix(.016+.058*big,big*(.34+1.38*u),mist);
+          float size=mix((.012+.079*big)*(.83+.45*seed.y)*(1.+.88*run.z),
+            big*(.40+1.29*sqrt(u))*(.83+.35*seed.y),mist);
           float d=max(.25,-v.z),px=size*projectionMatrix[1][1]*tall*.5/d;
-          gl_PointSize=clamp(px,1.,tall*.15);
-          see=smoothstep(0.,.045,u)*pow(1.-u,1.55)*min(1.,px)*smoothstep(.55,1.7,d);
+          gl_PointSize=clamp(px,1.,tall*${count <= 900 ? '.105' : '.155'});
+          see=smoothstep(0.,.04,u)*pow(1.-u,1.7)*min(1.,px)*smoothstep(.65,1.95,d);
         }`,
       fragmentShader: `varying float see,grain,old;varying vec3 P,run;varying vec2 seed;${airGLSL}
         void main(){
           vec2 q=gl_PointCoord*2.-1.;
           float along=dot(q,run.xy),aside=dot(q,vec2(-run.y,run.x));
-          float r=length(vec2(along,aside*(1.+1.2*run.z)));
-          if(r>1.)discard;
-          vec2 uv=q*(.22+.08*old)+seed;
-          float n=texture2D(drift,uv).a*.54+texture2D(drift,uv.yx*2.4+old*.08).g*.3
-            +texture2D(drift,uv*5.1).b*.16;
-          float soft=max(1.-r*r,0.);
-          float a=see*mix(soft,soft*soft*(.12+.68*smoothstep(.27,.71,n+.065*soft)),grain);
-          if(a<.006)discard;
+          float a,n=.5;
+          if(grain<.08) {
+            // Coarse crystals catch the sun. Streak only as far as the
+            // ejection speed warrants, keeping the tip of the ski clear.
+            vec2 fleck=vec2(along,aside*(1.+2.45*run.z));
+            a=see*(1.-smoothstep(.22,1.,dot(fleck,fleck)))*(.64+.36*seed.y);
+          } else {
+            // Break the edges of each thin, curling veil, not just its
+            // brightness. Advect the two scales at slightly different rates.
+            vec2 sheet=vec2(along,aside*(1.28+.76*run.z+.46*seed.x));
+            if(abs(sheet.y)>1.34)discard;
+            vec2 uv=sheet*vec2(.38,.61)+seed;
+            vec4 eddy=texture2D(drift,uv+vec2(-.12,.06)*old)-.5;
+            vec4 dust=texture2D(drift,uv.yx*2.6+eddy.gb*.22+old*.16)-.5;
+            sheet.y+=.17*(along*along-.30)+.77*eddy.g+.34*dust.a;
+            float veil=max(0.,1.-dot(sheet,sheet));
+            n=.5+1.1*eddy.a+.93*dust.b;
+            float wisps=smoothstep(.37,.77,n+.18*veil-.10*old);
+            float taper=max(0.,1.-dot(q,q));
+            a=see*(.016+.42*wisps)*veil*taper*(1.-.37*along);
+          }
+          if(a<.005)discard;
           vec3 s=siteLight(P.xz);
-          float up=.52-.42*q.y,glint=mix(1.7,.84,grain);
-          vec3 c=skyColor*(.68+.43*up)+sunColor*s.x*cloudShade(P)*glint*(.15+.49*up+.32*n);
+          float up=.52-.42*q.y,glint=mix(1.25+.55*seed.x,.56,grain);
+          vec3 c=skyColor*(.79+.35*up)+sunColor*s.x*cloudShade(P)*glint*(.16+.56*up+.32*n);
           if(late.y>.02||headAt.w>.01)c+=.9*lampLight(P,vec3(0.,1.,0.))*(.55+.45*up);
           gl_FragColor=vec4(haze(c,P,cameraPosition),a);
           #include <tonemapping_fragment>
