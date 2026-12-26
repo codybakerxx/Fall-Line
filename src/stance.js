@@ -10,10 +10,10 @@ import { HIP, SOLE, STAND, leg } from './gait.js'
 // Everything is in the frame of the board: -z is its nose, y up out of its deck,
 // the snow 0.96 m under the origin. On the board he stands regular, left foot
 // forward, so he faces the right-hand edge.
-const { sin, cos, tan, PI, abs, acos, atan2, hypot, max, min } = Math
+const { sin, cos, tan, PI, abs, acos, hypot, max, min } = Math
 export const DECK = 0.055 // soles over the snow, on a board
+export const FEET = 0.255, HEEL_X = -0.079, DUCK = 0.2
 const PLATE = 0.07, // and on skis, in hard boots
-  FEET = 0.255, // each binding from the middle of the board
   UPPER = 0.302,
   FORE = 0.345, // from the elbow to the palm
   CHEST = [0.176, 0.365],
@@ -56,7 +56,9 @@ const axis = new T.Vector3(),
   pivot = new T.Quaternion(),
   chain = new T.Quaternion(),
   desired = new T.Quaternion(),
-  angle = new T.Euler()
+  angle = new T.Euler(),
+  axes = new T.Matrix4(),
+  across = new T.Vector3()
 function store(target, q, order) {
   angle.setFromQuaternion(q, order)
   target[0] = angle.x
@@ -133,19 +135,28 @@ function hold(pose, i, [x, y, z], k = 1, bent = 0) {
   ;[dx, dy, dz] = within(pose.torso, dx, dy - WAIST, dz)
   dx -= s * CHEST[0]
   dy -= CHEST[1]
+  const u = pose.upper[i], f = pose.fore[i]
+  if (k < 1) {
+    // Interpolate the palm through space before solving the elbow, so
+    // changing the grip cannot flip the arc round a shoulder.
+    joint.set(0, -UPPER - FORE * cos(f[0]), -FORE * sin(f[0])).applyEuler(angle.set(...u, 'ZXY'))
+    dx = mix(joint.x, dx, k)
+    dy = mix(joint.y, dy, k)
+    dz = mix(joint.z, dz, k)
+  }
   const far = clamp(hypot(dx, dy, dz), 0.2, (UPPER + FORE) * 0.995),
-    down = hypot(dx, dy) || 1e-6,
     a = acos(clamp((UPPER ** 2 + far ** 2 - FORE ** 2) / (2 * UPPER * far), -1, 1)),
     e = acos(clamp((UPPER ** 2 + FORE ** 2 - far ** 2) / (2 * UPPER * FORE), -1, 1))
-  const u = pose.upper[i], f = pose.fore[i]
-  // The elbow hinges in the shoulder frame. Swivel that frame about the
-  // shoulder-to-palm axis to bring the elbow out without moving the hand.
-  chain.setFromEuler(angle.set(atan2(-dz, down) - a, 0, atan2(dx, -dy), 'ZXY'))
-  axis.set(dx, dy, dz).normalize()
-  chain.premultiply(pivot.setFromAxisAngle(axis, -s * (0.38 + bent * 1.1)))
-  if (k < 1) chain.slerp(desired.setFromEuler(angle.set(...u, 'ZXY')), 1 - k)
+  // Elbows point out, down and slightly back, even if the hand crosses
+  // the chest. Build the bend plane first to avoid an elbow flipping up.
+  axis.set(-dx, -dy, -dz).normalize()
+  joint.set(s * (0.52 + bent), -0.97, 0.67)
+  across.crossVectors(axis, joint).normalize()
+  joint.crossVectors(across, axis)
+  chain.setFromRotationMatrix(axes.makeBasis(across, axis, joint))
+  chain.multiply(pivot.setFromEuler(angle.set(-a, 0, 0)))
   store(u, chain, 'ZXY')
-  f[0] = mix(f[0], PI - e, k)
+  f[0] = PI - e
   f[1] = f[2] = 0
 }
 // Where a hand goes for a grab: which hand (0 left, 1 right), the point it holds
@@ -159,7 +170,7 @@ const BOARD_GRABS = {
   Crail: { hands: [[1, 0.12, -0.42]], pitch: 0.2, roll: -0.15 },
   'Tail grab': { hands: [[1, 0.02, 0.72]], pitch: -0.42, slide: -0.1 },
   Stalefish: { hands: [[1, -0.13, 0.06]], roll: 0.34, yaw: -0.25, back: 1 },
-  Melon: { hands: [[0, -0.13, -0.06]], roll: 0.3, yaw: 0.12, back: 1 },
+  Melon: { hands: [[0, -0.13, -0.09]], roll: 0.24, yaw: 0.1, back: 1, hip: -0.37 },
   Method: { hands: [[0, -0.13, -0.1]], roll: 0.85, yaw: 0.55, back: 1.6 },
   'Rocket air': { hands: [[0, -0.05, -0.7], [1, 0.07, -0.68]], pitch: 0.62, slide: 0.16 },
 }
@@ -206,21 +217,22 @@ export function riding(pose, o) {
   )
   o.settle?.(deck)
   const pressure = o.pressure ?? 0,
+    sitting = smooth(0.08, 0.78, -lean) * (1 - air),
     lead = clamp(edge - lean, -0.75, 0.75) * smooth(2, 8, speed) * (1 - air),
-    drop = -mix(0.08, 0.485, max(0, low)) + 0.042 * reach - 0.072 * pressure,
+    drop = -mix(0.08, 0.485, max(0, low)) + 0.042 * reach - 0.053 * pressure + 0.087 * sitting * (1 - load),
     // On his heels he sits down over them, on his toes the knees go in and the
     // hips stay over the board.
-    out = -0.093 - 0.09 * low - 0.065 * heel - 0.035 * toe + 0.035 * lead
+    out = -0.093 - 0.09 * low - 0.036 * heel - 0.035 * toe + 0.035 * lead
   pose.sway = mix(out + shake * 0.12, g?.back ? 0.055 * g.back : -0.17, k)
-  pose.drop = mix(clamp(drop - give, -0.62, -0.03) + DECK, g?.back ? -0.46 : -0.5, k)
-  pose.slide = front * (0.018 + 0.05 * tuck - 0.08 * load + 0.045 * abs(lead) - 0.05 * pressure) + 0.06 * slide - 0.1 * stepping(stroke, 0)
+  pose.drop = mix(clamp(drop - give, -0.62, -0.03) + DECK, g?.hip ?? (g?.back ? -0.46 : -0.5), k)
+  pose.slide = front * (0.018 + 0.05 * tuck - 0.08 * load + 0.045 * abs(lead) + 0.061 * sitting - 0.047 * pressure) + 0.06 * slide - 0.1 * stepping(stroke, 0)
   // Turned across the board, opened towards the way he goes.
   const open = (mix(0.31, 0.18, air) + 0.4 * stepping(stroke, 1)) * -front + clamp(-rel * 0.5, -0.6, 0.6) * brake
   const bend = mix(0.1, 0.66, max(0, low)) + 0.25 * tuck - 0.16 * reach + 0.16 * toe - 0.05 * heel
   pose.pelvis[0] = 0
   pose.pelvis[1] = -PI / 2 + open + 0.28 * wind - 0.1 * lead
-  pose.pelvis[2] = 0.065 * front * (pressure - abs(lead))
-  const feet = [-FEET, FEET].map((z) => on(deck, -0.06, SOLE + DECK, z))
+  pose.pelvis[2] = front * (0.072 * (pressure - abs(lead)) - 0.19 * sitting)
+  const feet = [-FEET, FEET].map((z) => on(deck, HEEL_X, SOLE + DECK, z))
   balance(pose, feet)
   for (let i = 0; i < 2; i++) {
     const s = i * 2 - 1,
@@ -232,18 +244,18 @@ export function riding(pose, o) {
       p[2] = mix(p[2], foot[2], foot[3])
     }
     // Toes a little apart, whichever way the hips are turned.
-    step(pose, i, p, deck, -PI / 2 - s * 0.2 + (foot ? foot[3] * 0.8 : 0), s * (0.16 + 0.09 * low) + 0.38 * open + 0.08 * lead)
+    step(pose, i, p, deck, -PI / 2 - s * DUCK + (foot ? foot[3] * 0.8 : 0), s * (0.16 + 0.09 * low) + 0.38 * open + 0.08 * lead + 0.17 * sitting * front)
   }
   const breath = 0.02 * sin(time * 2.1),
     // His back stays nearer to upright than the board does.
     square = clamp(lean, -1, 1)
-  pose.torso[0] = mix(-bend + breath + 0.22 * max(0, square) - 0.08 * max(0, -square), g?.back ? 0.33 : -1.06, k)
+  pose.torso[0] = mix(-bend + breath + 0.22 * max(0, square) - 0.22 * max(0, -square), g?.back ? 0.33 : -1.06, k)
   pose.torso[1] = 0.66 * open - 0.25 * lead + 0.65 * wind + 0.18 * clamp(spin / 8, -1, 1) + sway + (g?.back ? 0.3 * k : 0)
   pose.torso[2] = -0.1 * -front * max(0, low) + shake + 0.12 * slide - 0.16 * front * load * -1 * 0.5
-  counter(pose, square * (square > 0 ? 0.94 : 0.52))
+  counter(pose, square * (square > 0 ? 0.94 : 0.66))
   if (k) for (const [i, x, z] of g.hands) reachFor(pose, i, on(deck, x, 0.03, z), k)
   // He looks where he is going, over the leading shoulder.
-  pose.head[0] = bend * 0.67 + 0.035 - 0.2 * k - 0.14 * square
+  pose.head[0] = bend * 0.67 + 0.035 - (g?.back ? 0.66 : 0.2) * k - 0.14 * square
   pose.head[1] = -front * mix(0.95, 0.7, air) - 0.5 * wind + 0.35 * clamp(spin / 8, -1, 1) - 0.5 * stepping(stroke, 1)
   pose.head[2] = 0.14 * square - 0.06 * lead
   look(pose, 1.04 * square, -0.19 * edge - 0.13 * lead, 0.74 * (1 - air) * (1 - brake) * smooth(0, -0.85, front))
@@ -253,7 +265,11 @@ export function riding(pose, o) {
   for (let i = 0; i < 2; i++) {
     const s = i * 2 - 1,
       flap = 0.05 * sin(time * 2.3 + i * 2) * smooth(2, 9, speed) + shake * 0.3 * s
-    hold(pose, i, [0.055 + 0.09 * toe - 0.11 * heel + 0.05 * air + s * (0.25 * lead + 0.12 * wind - front * (0.13 - 0.15 * edge)), pose.drop + 0.14 + lift + flap + 0.28 * s * square + 0.15 * s * lead + pressure * 0.19, pose.slide + s * wide - 0.2 * wind * s + 0.08 * s * load], 1, 0.45)
+    hold(pose, i, [
+      0.055 + 0.03 * toe - 0.02 * heel + 0.05 * air + s * (0.14 * lead + 0.13 * wind - front * (0.21 - 0.08 * edge)),
+      pose.drop + 0.14 + lift + flap + 0.18 * s * square + 0.15 * s * lead + pressure * 0.13 - 0.072 * sitting,
+      pose.slide + s * wide - 0.2 * wind * s + 0.08 * s * load,
+    ], 1, 0.45)
     pose.hand[i][0] = 0.1 * (1 - k)
     pose.hand[i][1] = s * 0.2
     pose.hand[i][2] = -s * 0.05 * (1 - k)
@@ -359,8 +375,8 @@ export function skiing(pose, o) {
       touch = plant && plant.side === s ? bell(0, 0.1, 0.16, 0.34, plant.t) : 0,
       flap = 0.02 * sin(time * 2.3 + i * 2) * smooth(2, 9, speed) + shake * 0.3 * s
     const x = s * (mix(0.34, 0.12, tuck) + 0.12 * air + 0.05 * wobble + 0.05 * touch - 0.06 * thrust),
-      y = pose.drop + 0.025 + 0.03 * tuck + 0.045 * air + 0.12 * reach - 0.1 * load + -0.16 * outer + 0.24 * ready - 0.24 * thrust + 0.1 * touch + flap,
-      z = pose.slide - (mix(0.47, 0.59, tuck) + 0.095 * outer - 0.18 * lead * s + 0.16 * touch + 0.18 * ready - 0.68 * thrust - 0.3 * load + 0.1 * reach)
+      y = pose.drop + 0.025 + 0.03 * tuck + 0.085 * air + 0.12 * reach - 0.1 * load - 0.16 * outer + 0.24 * ready - 0.24 * thrust + 0.1 * touch + flap,
+      z = pose.slide - (mix(0.47, 0.59, tuck) - 0.105 * outer - 0.18 * lead * s + 0.16 * touch + 0.18 * ready - 0.68 * thrust - 0.3 * load + 0.1 * reach)
     hold(pose, i, [x, y, z], 1, 0.35 * (1 - tuck))
     pose.hand[i][0] = 0.25 * (1 - k)
     pose.hand[i][1] = s * 0.15
@@ -373,8 +389,14 @@ export function skiing(pose, o) {
     const s = i * 2 - 1,
       touch = plant && plant.side === s ? bell(0, 0.1, 0.18, 0.34, plant.t) : 0,
       up = max(touch, ready)
-    poles[i][0] = s * mix(mix(0.1, -0.02, tuck) + 0.25 * air, 0.04, up)
-    poles[i][1] = -mix(mix(mix(0.78, 0.12, tuck), 0.62, air), 0.98, up) + 0.2 * thrust
+    // As the body crosses over the inside ski the outside hand travels
+    // with it. Fan that basket back out beyond its binding.
+    const outside = max(0, -lean * s),
+      lateral = s * (mix(mix(0.22, 0.095, tuck) + 0.14 * air, 0.14, up) + 0.56 * outside),
+      down = mix(mix(mix(0.68, 0.12, tuck), 0.35, air), 0.98, up) - 0.2 * thrust,
+      roll = lean * 1.08
+    poles[i][0] = lateral * cos(roll) + down * sin(roll)
+    poles[i][1] = lateral * sin(roll) - down * cos(roll)
     poles[i][2] = mix(mix(0.62, 0.99, tuck), 0.08, up) + 0.3 * thrust
   }
   if (k)

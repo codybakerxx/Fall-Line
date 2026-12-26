@@ -46,9 +46,9 @@ function ribbonMaterial() {
         // Which way across is, from the ribbon itself.
         vec3 px=dFdx(P),py=dFdy(P);float cx=dFdx(m.x),cy=dFdy(m.x);vec3 a=px*cx+py*cy,side=normalize(a-n*dot(a,n)+1e-6),along=cross(n,side);
         // Metres: half the ribbon, how deep it is cut, and one step for a slope.
-        float W=wide*.5,D=mix(mix(.006,.021,smoothstep(.12,.6,m.z)),.115,powder)*mix(1.,.8,kind),e=max(.03,far*.0022);
+        float W=max(.01,wide*.5),D=mix(mix(.006,.021,smoothstep(.12,.6,m.z)),.09,powder)*mix(1.,.52,kind),e=max(.03,far*.0022);
         float near_=1.-smoothstep(18.,70.,far),q0=lumps(P.xz),qa=lumps(P.xz+side.xz*e),qb=lumps(P.xz+along.xz*e);
-        float ragged=mix(.16,.52,powder)*near_,c0=m.x+q0*ragged,ca=m.x+e/W+qa*ragged,cb=m.x+qb*ragged;
+        float ragged=mix(.16,.60,powder)*near_*mix(1.,.58,kind),c0=m.x+q0*ragged,ca=m.x+e/W+qa*ragged,cb=m.x+qb*ragged;
         float loose=mix(.27,.61,powder)*near_;
         float h0=shape(c0,kind)+q0*loose*(1.-smoothstep(.6,1.,abs(m.x))),ha=shape(ca,kind)+qa*loose*(1.-smoothstep(.6,1.,abs(m.x))),hb=shape(cb,kind)+qb*loose*(1.-smoothstep(.6,1.,abs(m.x)));
         float soften=1./(1.+e*e*30.);
@@ -60,10 +60,10 @@ function ribbonMaterial() {
         for(int i=1;i<3;i++){float t=.13*float(i)*(.35+wide);dark=max(dark,smoothstep(0.,mix(.06,.14,powder),(shape(c0+sign(lean)*t/W,kind)-shape(c0,kind))*D-t/max(abs(lean),.05)));}
         now*=1.-dark*mix(.5,.55,powder);
         float open=clamp(1.+shape(c0,kind)*mix(.087,.13,powder)+q0*.3*near_,.5,1.2)*(.80+.20*d.y);
-        float sunny=.34*s.x,lit=(1.-sunny)*open+sunny*min(now/level,1.75);
-        lit=mix(1.,lit,fade*(1.-smoothstep(.88,1.,abs(m.x)))*min(1.,m.z*3.2));
+        float sunny=.29*s.x,lit=(1.-sunny)*open+sunny*min(now/level,1.75);
+        lit=mix(1.,lit,fade*(1.-smoothstep(.78,1.,abs(m.x)))*smoothstep(0.,.56,m.z));
         // Shade in the snow is blue.
-        vec3 k=lit<1.?pow(vec3(max(lit,.02)),vec3(1.14,1.03,.88)):vec3(lit);
+        vec3 k=lit<1.?pow(vec3(max(lit,.66)),vec3(1.14,1.03,.88)):vec3(lit);
         gl_FragColor=vec4(clamp(k*.5,0.,1.),1.);
       }`,
   })

@@ -2213,7 +2213,11 @@ function hud(clearance) {
   hint.classList.toggle('clear', !stuntsAvailable && !use && !run.onFoot)
   $('stunt').hidden = !stuntsAvailable && !boarding
   $('tiltLeft').hidden = $('tiltRight').hidden = !stuntsAvailable || open
-  setText($('stunt'), boarding ? 'Grab' : 'Stunt')
+  const stuntButton = $('stunt')
+  if (stuntButton.textContent !== (boarding ? 'Grab' : 'Stunt')) {
+    stuntButton.textContent = boarding ? 'Grab' : 'Stunt'
+    stuntButton.ariaLabel = boarding ? 'Hold or drag to grab' : 'Hold for stunts'
+  }
   stage.classList.toggle('boarding', boarding)
   const gamepad = padState.connected
   const controlsHint =
@@ -2507,9 +2511,9 @@ function render(dt, clearance = aboveLedges(run.x, run.y, run.z)) {
     aside = mode === 'result' && t ? 2.62 : t ? (t.wait ? 0.45 : 0.62) * smooth(0.5, 1, t.fall) * (1 - smooth(0.45, 1, t.stow)) * (1 - glad) + 2.45 * glad : 0
   // Lying on his side he is seen a little from above it, or he would be a stick.
   const snowChase = boarding && !head && !home,
-    lead = snowChase ? snowFollow.lead * (0.083 - narrow * 0.026) : 0,
+    lead = snowChase ? snowFollow.lead * (0.5 + 0.16 * narrow) : 0,
     steep = boarding ? snowFollow.pitch : 0
-  const yaw = run.rig + lead + look.yaw + aside + 0.2 * (f?.tilt || 0) + introSwing - (home ? 0.18 * narrow : 0) - (sitting ? 0.62 : 0)
+  const yaw = run.rig - lead * 0.23 + look.yaw + aside + 0.2 * (f?.tilt || 0) + introSwing - (home ? 0.18 * narrow : 0) - (sitting ? 0.62 : 0)
   const dy = home
     ? -0.378 - 0.078 * narrow + Math.sin(elapsed * 0.17) * 0.012
     : (head ? -0.16 : -0.39) +
@@ -2530,13 +2534,19 @@ function render(dt, clearance = aboveLedges(run.x, run.y, run.z)) {
       ? 3.72 + 1.05 * narrow
       : 4.2 -
         1.08 * fly +
-        (boarding ? 0.18 + 0.46 * snowFollow.speed + 0.35 * snowFollow.float - 0.35 * narrow : sitting ? 1.6 : 0) +
+        (boarding ? 0.40 + 0.46 * snowFollow.speed + 0.35 * snowFollow.float + 0.18 * narrow : sitting ? 1.6 : 0) +
         chute * 5.55 +
         // Room to watch the canopy come in over the grass.
         (t ? 1.5 * (1 - chute) * (1 - smooth(0.6, 1, t.pull)) : 0) +
         narrow * (0.84 + 1.25 * fly + 2 * chute)
     if (!home) {
       target.copy(pos)
+      if (snowChase) {
+        // Look through the turn. Keep the rider in frame even on a tight zoom.
+        const room = lead * Math.min(1, look.range) * Math.max(0, Math.cos(look.pitch)) * Math.max(0, Math.cos(look.yaw))
+        target.x += Math.cos(yaw) * room
+        target.z += Math.sin(yaw) * room
+      }
       if (t) target.y += 2.35 * chute
       else if (chute) canopyFocus(target, f)
       // From outside the cabin when he rides, clear of its walls.
@@ -2587,7 +2597,7 @@ function render(dt, clearance = aboveLedges(run.x, run.y, run.z)) {
       if (home) target.x -= dist * 0.225 * camera.aspect * (1 - smooth(0.22, 0.6, narrow))
       camera.lookAt(target)
     }
-    camera.rotateX(snowChase ? 0.088 + 0.026 * narrow - 0.052 * snowFollow.float : home ? 0.128 + 0.014 * narrow : 0.126 * (1 - chute) + 0.024 * fly)
+    camera.rotateX(snowChase ? 0.085 + 0.012 * narrow - 0.052 * snowFollow.float : home ? 0.128 + 0.014 * narrow : 0.126 * (1 - chute) + 0.024 * fly)
     camera.rotateZ(-bank * 0.24 - 0.093 * Math.sin(f?.roll || 0) - 0.05 * (f?.tilt || 0))
   }
   if (f && !home) {
@@ -2925,6 +2935,7 @@ function testControls() {
     // Put him on the board somewhere, moving.
     board({ x, z, yaw, speed = 0 }) {
       kit.reset()
+      kit.track.clear()
       run.moveTo({ x, z, yaw })
       run.speed = 0
       run.strapIn()
@@ -3103,7 +3114,7 @@ async function start() {
   park = planPark(resort.places, world.base)
   park.loose = snowOf(resort.places, world)
   const [people, table] = await Promise.all([read('riders.bin').then(gunzip), read('riders.json')])
-  sights.push((slopes = addSlopes(scene, world, resort, shadows, ice, { park, crew: unpack(people, JSON.parse(new TextDecoder().decode(table))) })))
+  sights.push((slopes = addSlopes(scene, world, resort, shadows, ice, { park, drawn: ground.drawn, crew: unpack(people, JSON.parse(new TextDecoder().decode(table))) })))
   await next()
   const brooks = [addStream(scene, world, resort.places.stream)]
   const red = [resort.places.river, ...resort.places.creeks]

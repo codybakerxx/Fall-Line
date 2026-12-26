@@ -3,6 +3,7 @@ import { Builder, PAINT, PLAIN, SIGN, STEEL, hex } from './build.js'
 import { cells, plaque } from './signs.js'
 import { clamp, mix, smooth } from './world.js'
 import { Track } from './tracks.js'
+import { DUCK, FEET, HEEL_X } from './stance.js'
 
 // His snowboard, his skis and poles: how they look, how it lies on the snow or turns in the air with
 // him on it, the track it cuts and the snow it throws.
@@ -36,13 +37,18 @@ function deck() {
     // Steel along both edges.
     b.face([[w, y, p], [w, y + t, p], [v, h + t, q], [v, h, q]], hex(0xb8c0c6), STEEL)
     b.face([[-v, h, q], [-v, h + t, q], [-w, y + t, p], [-w, y, p]], hex(0xb8c0c6), STEEL)
+    // Colour blocks at each end with a pearl pinstripe along the rail.
+    if (abs(p + q) > 1.11) {
+      const color = abs(p + q) > 1.35 ? ice : hex(0x608bbd)
+      b.face([[-w * 0.92, y + t + 0.0008, p], [-v * 0.92, h + t + 0.0008, q], [v * 0.92, h + t + 0.0008, q], [w * 0.92, y + t + 0.0008, p]], color, PAINT)
+    }
     // Contour lines, like the ones on his suit.
     for (const k of [0.35, 0.62, 0.86])
       for (const e of [-1, 1]) {
         const a = e * w * (k + 0.05 * sin(p * 9 + k * 7)),
           c = e * v * (k + 0.05 * sin(q * 9 + k * 7)),
           d = 0.0035
-        b.face([[a - d, y + t + 0.0015, p], [c - d, h + t + 0.0015, q], [c + d, h + t + 0.0015, q], [a + d, y + t + 0.0015, p]], ice, PAINT)
+        b.face([[a - d, y + t + 0.0015, p], [c - d, h + t + 0.0015, q], [c + d, h + t + 0.0015, q], [a + d, y + t + 0.0015, p]], k > 0.8 ? hex(0xaecee9) : ice, PAINT)
       }
   }
   const word = (name, z, tall, up, turn) => {
@@ -55,19 +61,40 @@ function deck() {
   }
   word('baker deck', 0, 0.12, true, 1)
   word('baker base', 0, 0.21, false, 1)
-  // Bindings: base plate, highback, two straps.
+  // Centre the boots in a shallow duck stance, the same as the ankles in
+  // stance.js. Rubber footbeds sit above the steel discs on the topsheet.
+  const rubber = hex(0x242b37), metal = hex(0xb3bdc9), webbing = hex(0x4677ce)
   for (const e of [-1, 1]) {
-    const z = e * 0.255
-    b.box(0.005, 0.025, z, 0.27, 0.018, 0.13, hex(0x23282d), PLAIN)
-    b.face([[-0.12, 0.04, z - 0.055], [-0.12, 0.04, z + 0.055], [-0.155, 0.23, z + 0.04], [-0.155, 0.23, z - 0.04]], hex(0x23282d), PLAIN)
-    b.face([[-0.12, 0.04, z + 0.055], [-0.12, 0.04, z - 0.055], [-0.155, 0.23, z - 0.04], [-0.155, 0.23, z + 0.04]], hex(0x23282d), PLAIN)
-    for (const x of [-0.03, 0.085]) {
-      const top = x < 0 ? 0.155 : 0.125
-      for (let k = 0; k < 6; k++) {
-        const s = (a) => [x, 0.035 + (top - 0.035) * sin((a / 6) * PI), z + 0.075 * cos((a / 6) * PI)]
-        const [p, q] = [s(k), s(k + 1)]
-        b.face([[p[0] - 0.02, p[1], p[2]], [p[0] + 0.02, p[1], p[2]], [q[0] + 0.02, q[1], q[2]], [q[0] - 0.02, q[1], q[2]]].reverse(), ice, PLAIN)
+    b.frame(HEEL_X, 0, e * FEET, -e * DUCK)
+    b.box(0.073, 0.025, 0, 0.252, 0.017, 0.124, rubber, PLAIN)
+    b.box(0.073, 0.042, 0, 0.27, 0.013, 0.12, black, PLAIN)
+    // A curved highback with a turned lip and two pivot screws.
+    const heel = (i, y, f) => {
+      const a = (i - 4) * 0.32
+      return [-0.088 * cos(a) + f, y - 0.024 * sin(a) ** 2, 0.078 * sin(a)]
+    }
+    for (let j = 0; j < 8; j++) {
+      for (const [bottom, top, d, f, color] of [[0.065, 0.224, 0, 0.018, rubber], [0.224, 0.243, 0.018, 0.026, webbing]]) {
+        const panel = [heel(j, bottom, d), heel(j, top, f), heel(j + 1, top, f), heel(j + 1, bottom, d)]
+        b.face(panel, color, PAINT)
+        b.face(panel.reverse(), black, PLAIN)
       }
+    }
+    for (const side of [-1, 1]) {
+      b.box(0.052, 0.042, side * 0.067, 0.218, 0.031, 0.012, rubber, PAINT)
+      b.tube([-0.027, 0.069, side * 0.07], [-0.027, 0.069, side * 0.079], 0.012, 0.011, metal, STEEL, 8)
+    }
+    // Broad ankle strap and narrow toe strap with a metal ratchet outside.
+    for (const [x, top, w] of [[0.034, 0.191, 0.056], [0.166, 0.149, 0.039]]) {
+      for (let j = 0; j < 10; j++) {
+        const edge = (i, s) => {
+          const a = i * PI / 10
+          return [x + s * w / 2 - 0.014 * sin(a), 0.059 + (top - 0.059) * sin(a), 0.073 * cos(a)]
+        }
+        b.face([edge(j, -1), edge(j, 1), edge(j + 1, 1), edge(j + 1, -1)], j === 4 || j === 5 ? webbing : rubber, PAINT)
+      }
+      b.box(x, 0.082, e * 0.067, w * 0.85, 0.027, 0.018, metal, STEEL)
+      b.box(x, 0.092, e * 0.076, w * 0.64, 0.012, 0.007, black, PAINT)
     }
   }
   return b
@@ -100,7 +127,10 @@ function ski(side) {
     b.face([[w, y, p], [v, h, q], [-v, h, q], [-w, y, p]], blue, PAINT)
     b.face([[w, y, p], [w, y + t, p], [v, h + t, q], [v, h, q]], steel, STEEL)
     b.face([[-v, h, q], [-v, h + t, q], [-w, y + t, p], [-w, y, p]], steel, STEEL)
-    // One light line along the outside.
+    // Outside stripe, tip inlay and a white witness mark below the tail.
+    if (abs(p + q) > 1.26 && abs(p + q) < 1.48) {
+      b.face([[-w, y + t + 0.0007, p], [-v, h + t + 0.0007, q], [v, h + t + 0.0007, q], [w, y + t + 0.0007, p]], abs(p + q) > 1.36 ? hex(0x82a7c4) : hex(0xe0e5eb), PAINT)
+    }
     const a = side * w * 0.66,
       c = side * v * 0.66,
       d = 0.0032
@@ -111,6 +141,11 @@ function ski(side) {
   b.box(0, 0.045, -0.225, 0.062, 0.05, 0.085, dark, PLAIN)
   b.box(0, 0.052, 0.175, 0.06, 0.062, 0.1, dark, PLAIN)
   b.box(0, 0.036, -0.02, 0.058, 0.03, 0.34, grey, PLAIN)
+  for (const e of [-1, 1]) {
+    b.box(e * 0.029, 0.042, -0.17, 0.028, 0.049, 0.073, grey, PAINT)
+    b.box(e * 0.032, 0.047, 0.126, 0.017, 0.035, 0.052, steel, STEEL)
+  }
+  b.box(0, 0.082, 0.202, 0.066, 0.021, 0.068, blue, PAINT)
   // The boot: a shell round the foot, a cuff round the shin that leans ahead.
   const shell = [[-0.212, 0.03, 0.06, 0.0], [-0.2, 0.05, 0.095, 0], [-0.15, 0.058, 0.125, 0], [-0.08, 0.057, 0.16, 0], [-0.02, 0.056, 0.2, 0], [0.05, 0.055, 0.21, 0], [0.11, 0.05, 0.2, 0], [0.135, 0.032, 0.16, 0]]
   const round = [[-1, 0], [-1, 0.45], [-0.82, 0.8], [-0.4, 1], [0.4, 1], [0.82, 0.8], [1, 0.45], [1, 0]]
@@ -118,6 +153,10 @@ function ski(side) {
   for (const [z, y] of [[-0.11, 0.135], [-0.05, 0.17]]) b.box(side * 0.03, y, z, 0.062, 0.014, 0.02, steel, STEEL)
   const cuff = [[0.17, 0.056, 0.074, 0.03], [0.24, 0.06, 0.08, 0.012], [0.31, 0.062, 0.084, -0.008]]
   b.loft(cuff.map(([y, w, d, z]) => Array.from({ length: 10 }, (_, i) => [w * cos((i / 10) * 2 * PI), y, z - d * sin((i / 10) * 2 * PI)])), () => [dark, PAINT], { closed: true, crease: 0.4 })
+  for (const y of [0.215, 0.27]) {
+    b.box(side * 0.051, y, 0.016, 0.024, 0.023, 0.072, blue, PAINT)
+    b.box(side * 0.065, y + 0.003, 0.017, 0.008, 0.012, 0.056, steel, STEEL)
+  }
   return b
 }
 // From the grip down to the tip.
@@ -202,13 +241,20 @@ export function posture(run) {
     air = smooth(0, 0.25, b.air) * smooth(0, 0.25, b.left ?? 1)
   let rel = v > 1 && !b.air ? Math.atan2(b.vx, -b.vz) - run.yaw - (back ? PI : 0) : 0
   rel -= 2 * PI * Math.round(rel / (2 * PI))
+  // The controls release instantly, while the rider extends through the
+  // pop. Retain the shoulder wind-up and let the limbs follow over a few
+  // frames. Read-only repeats at the same game time preserve the pose.
+  const body = (b.body ??= { time: b.time }),
+    dt = max(0, b.time - body.time),
+    follow = (key, value, rate) => (body[key] = mix(body[key] ?? value, value, 1 - Math.exp(-dt * rate)))
+  body.time = b.time
   return {
     gear: b.gear,
     facing: b.tip,
     pressure: b.pressure ?? 0,
     compact: b.compact,
     squash: b.squash ?? 0,
-    crouch: b.crouch,
+    crouch: follow('crouch', b.crouch, 25),
     give: b.air ? 0 : (b.ripple ?? 0),
     edge: b.rail ? 0 : b.edge * (back ? -1 : 1),
     lean: b.rail ? 0 : b.lean * (1 - smooth(0, 0.28, b.air)),
@@ -216,15 +262,15 @@ export function posture(run) {
     air,
     airtime: b.air || 9,
     rise: b.air ? min(1, 0.35 + (b.jumped ?? 0)) * (b.popped ? 1 : 0) : 0,
-    reach: b.reach,
-    load: b.air ? 0 : b.load,
+    reach: follow('reach', b.reach, 28),
+    load: follow('load', b.air ? 0 : b.load, 18),
     stroke: b.stroke ? { u: min(1, b.stroke.t / (b.gear === 'ski' ? 0.74 : 0.86)), side: b.stroke.side } : null,
     plant: b.plant,
     grab: b.grab,
     tweak: b.tweak,
     held: b.air ? b.held : 0,
-    wind: b.air ? 0 : b.wind * b.load,
-    spin: b.air ? b.spinning : 0,
+    wind: follow('wind', b.air ? 0 : b.wind * b.load, 16),
+    spin: follow('spin', b.air ? b.spinning : 0, 24),
     brake: b.brake,
     slide: b.rail ? smooth(0.5, 1.3, abs(b.turn)) : 0,
     wobble: b.wobble,
@@ -249,6 +295,38 @@ function displacement(height, x, y, z) {
   point.set(x, y, z).applyQuaternion(basis).add(centre)
   return height(point.x, point.z) - point.y
 }
+// Across a triangle the highest point is always on a steel edge. If the
+// middle is above the chord, a ridge runs under the base. Follow its crown
+// rather than leaving a line of snow through the centre of the deck.
+function crossGap(height, x, y, z) {
+  let lo = -x, hi = x, centre = 0,
+    a = displacement(height, lo, y, z),
+    b = displacement(height, hi, y, z),
+    c = displacement(height, centre, y, z)
+  if (2 * c > a + b + 0.003) {
+    for (let n = 0; n < 4; n++) {
+      const left = (lo + centre) / 2, right = (hi + centre) / 2,
+        d = displacement(height, left, y, z), e = displacement(height, right, y, z)
+      if (max(a, d) > max(c, e, b)) {
+        hi = centre
+        b = c
+        centre = left
+        c = d
+      } else if (max(b, e) > max(c, d, a)) {
+        lo = centre
+        a = c
+        centre = right
+        c = e
+      } else {
+        lo = left
+        hi = right
+        a = d
+        b = e
+      }
+    }
+  }
+  return max(a, b, c)
+}
 function support(o, ski, height, root, contact) {
   const half = ski ? LONG : HALF,
     cuts = ski ? SKI_ROWS : BOARD_ROWS,
@@ -267,8 +345,7 @@ function support(o, ski, height, root, contact) {
   let belt = -Infinity, nose = -Infinity, tail = -Infinity
   for (let j = 0; j <= cuts; j++) {
     const z = half * (2 * j / cuts - 1), x = span(z), y = arch(z)
-    let gap = max(displacement(height, x, y, z), displacement(height, -x, y, z))
-    if (!ski || j % 3 === 0) gap = max(gap, displacement(height, 0, y, z))
+    const gap = crossGap(height, x, y, z)
     needs[j] = gap
     if (abs(z) < 0.29) belt = max(belt, gap)
     if (z < -0.54) nose = max(nose, gap)
@@ -280,6 +357,18 @@ function support(o, ski, height, root, contact) {
   for (let j = 0; j <= cuts; j++) {
     const z = half * (2 * j / cuts - 1)
     correction = max(correction, needs[j] - flex(z) * (z < 0 ? o.nose : o.tail))
+  }
+  // A sharp lip can run between two rows as well. Only refine the
+  // intervals at a convex break near the contact patch.
+  for (let j = 1; j < cuts; j++) {
+    if (needs[j] + 0.045 < correction || 2 * needs[j] - needs[j - 1] - needs[j + 1] < 0.004) continue
+    const z = half * (2 * j / cuts - 1)
+    for (let m = -3; m <= 3; m++) {
+      if (!m) continue
+      const u = z + m * half / (2 * cuts),
+        gap = crossGap(height, span(u), arch(u), u)
+      correction = max(correction, gap - flex(u) * (u < 0 ? o.nose : o.tail))
+    }
   }
   // Room for the base graphic, floating point rounding and the gaps
   // between stations where the mesh straddles a triangle boundary.
@@ -361,6 +450,7 @@ export function addKit(scene, skins, { park, dust, ink }, height, low) {
     shades = [slab(0.27, 1.5), slab(0.1, 1.72), slab(0.1, 1.72), slab(0.03, POLE), slab(0.03, POLE)]
   scene.add(track.mesh)
   let since = 0,
+    contactLength = 0,
     gap = true,
     last = null,
     before = null,
@@ -461,14 +551,19 @@ export function addKit(scene, skins, { park, dust, ink }, height, low) {
         s = sin(sole.yaw),
         c = cos(sole.yaw),
         aslant = min(1, max(abs(sin(b.slip)) * smooth(1, 5, v), b.brake * smooth(0.5, 3, v)))
+      // Feather the first metre after landing, so the wake has a round
+      // beginning. Preserve both cuts through soft snow until a real skid.
+      if (gap) contactLength = 0
+      else contactLength = min(1, contactLength + v * dt)
+      const settle = smooth(0, 0.84, contactLength)
       since += v * dt
       if (since > (soft > 0.5 ? 0.34 : 0.5) || gap) {
         since = 0
         const dx = v > 0.5 ? b.vx / v : s,
           dz = v > 0.5 ? b.vz / v : -c
         // Deep and round in powder, a pencil line when it carves, a wide scrape when it skids.
-        const two = b.gear === 'ski' && aslant < (kind ? 0.62 : 0.42) && soft < 0.6 ? 1 : 0,
-          full = two ? 0.52 : mix(mix(mix(0.36, 0.17, abs(b.edge)), 1.35, aslant), mix(1.05, 1.9, aslant), soft),
+        const two = b.gear === 'ski' && aslant < (kind ? 0.69 : 0.49) ? 1 : 0,
+          full = two ? mix(0.63, 0.82, soft) : mix(mix(mix(0.36, 0.17, abs(b.edge)), 1.35, aslant), mix(0.78, 1.64, aslant), soft),
           deep = mix(clamp(0.16 + 0.5 * abs(b.edge) + 0.3 * aslant, 0.12, 0.62), 1, soft),
           // From two lines to one broad scrape is a new track, laid from where the
           // old one ends. It gets wider or narrower over a few paces.
@@ -478,11 +573,10 @@ export function addKit(scene, skins, { park, dust, ink }, height, low) {
         kind = two
         if (other) track.add(...before, 0, before.kind)
         if (other) track.add(...before.slice(0, 8), wide, 0, kind)
-        if (gap) track.add(...last, 0, kind)
         before = last
         before.kind = kind
         gap = false
-        track.add(...last, deep, kind)
+        track.add(...last, deep * settle, kind)
       }
       // The end of it is always under the board, not somewhere behind.
       const lead = 0.17,
@@ -490,7 +584,7 @@ export function addKit(scene, skins, { park, dust, ink }, height, low) {
         dz = v > 0.5 ? b.vz / v : -c,
         x = sole.x + dx * lead,
         z = sole.z + dz * lead
-      track.tip(x, snow(x, z), z, dx, dz, b.nx, b.ny, b.nz, last[8] * mix(1, 0.7, soft), mix(clamp(0.16 + 0.5 * abs(b.edge) + 0.3 * aslant, 0.12, 0.62), 0.9, soft), kind)
+      track.tip(x, snow(x, z), z, dx, dz, b.nx, b.ny, b.nz, last[8] * (kind ? 1 : mix(1, 0.82, soft)), settle * mix(clamp(0.16 + 0.5 * abs(b.edge) + 0.3 * aslant, 0.12, 0.62), 0.9, soft), kind)
       // Fan off the outside of the turn. While riding switch the snow
       // still flies outside, even though the nose points the other way.
       const load = b.pressure ?? abs(b.edge),
