@@ -160,6 +160,7 @@ Serve the contents of `dist/` over HTTP or HTTPS. The production build uses rela
 
 ## Project notes
 
+- [Where things stand and what is left](docs/handoff.md)
 - [Test each feature and compare detail levels](docs/playtest.md)
 - [Sound design and measured mix levels](docs/audio.md)
 - [World, assets, controls and verification](docs/development.md)
