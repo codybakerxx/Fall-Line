@@ -6,7 +6,7 @@ import { SHADOW_ONLY } from './canopy.js'
 // A tiny orthographic pass contains just the pilot, including the live suit.
 // The terrain samples it along the sunlight direction even in helmet view.
 export function pilotShadow(renderer, pilot, world) {
-  const size = world.low ? 128 : 256
+  const size = 256
   const mask = new T.WebGLRenderTarget(size, size, {
     depthBuffer: false,
     minFilter: T.LinearMipmapLinearFilter,
@@ -54,5 +54,7 @@ export function pilotShadow(renderer, pilot, world) {
     renderer.setRenderTarget(prior)
     root.visible = visible
   }
-  return { draw, uniforms }
+  // What he rides on throws a shadow with him.
+  const add = (more) => casters.children.push(...more)
+  return { draw, uniforms, add }
 }

@@ -173,7 +173,7 @@ vec3 foliage(vec3 albedo,vec3 n,vec3 p,float open,float occlusion,float shadow,f
     // In pads the size of a cushion on the ends of the boughs, with dark
     // needles between one storey and the next.
     float pad=texture2D(drift,p.xz/2.3+p.y/1.9).a*.6+texture2D(drift,vec2(p.x-p.z,p.y*1.6)/1.3).g*.4-.5;
-    float lie=n.y*1.15-(thin>.9?.34:0.)+(occlusion-.62)*1.25+(dot(albedo,vec3(.3,.6,.1))-.05)*1.8+pad*2.6-.10+(b-.5)*.34;
+    float lie=n.y*1.15-(thin>.9?.36:-.13)+(occlusion-.62)*1.25+(dot(albedo,vec3(.3,.6,.1))-.05)*1.8+pad*2.6-.10+(b-.5)*.34;
     // On the bark it sticks to the weather side, in long streaks.
     float bark=smoothstep(.0,.016,albedo.r-albedo.g)*step(abs(n.y),.45);
     if(bark>0.)lie=mix(lie,dot(n.xz,vec2(-.62,.78))*.75+(texture2D(drift,vec2(dot(p.xz,vec2(.9,.6)),p.y*.16)/1.7).a-.5)*1.5+(texture2D(drift,p.xz/2.3+p.y/9.).g-.5)*.8,bark);

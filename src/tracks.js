@@ -59,7 +59,7 @@ function ribbonMaterial() {
         float lean=dot(sunDir,side)/max(dot(sunDir,n),.12),dark=0.;
         for(int i=1;i<3;i++){float t=.13*float(i)*(.35+wide);dark=max(dark,smoothstep(0.,.06,(shape(c0+sign(lean)*t/W,kind)-shape(c0,kind))*D-t/max(abs(lean),.05)));}
         now*=1.-dark*mix(.5,.68,powder);
-        float open=clamp(1.+shape(c0,kind)*mix(.07,.17,powder)+q0*.3*near_,.5,1.2)*(.80+.20*d.y);
+        float open=clamp(1.+shape(c0,kind)*mix(.12,.17,powder)+q0*.3*near_,.5,1.2)*(.80+.20*d.y);
         float sunny=.47*s.x,lit=(1.-sunny)*open+sunny*min(now/level,1.75);
         lit=mix(1.,lit,fade*smoothstep(1.,.88,abs(m.x))*min(1.,m.z*3.2));
         // Shade in the snow is blue.
@@ -172,22 +172,24 @@ export function spray(count) {
       uniforms,
       transparent: true,
       depthWrite: false,
-      vertexShader: `attribute vec4 at,go;uniform float now,tall;varying float see,grain;varying vec3 P;
+      vertexShader: `attribute vec4 at,go;uniform float now,tall;varying float see,grain;varying vec3 P;varying vec3 run;
         void main(){
           float t=now-at.w,big=go.w,life=.55+1.1*big;if(t<0.||t>life){gl_Position=vec4(2.,2.,2.,1.);gl_PointSize=0.;return;}
           float u=t/life,drag=2.6-1.2*big;
           vec3 p=at.xyz+go.xyz*(1.-exp(-drag*t))/drag;p.y-=mix(3.4,1.1,big)*t*t;p.xz+=vec2(.8,.35)*t*t*big;
-          P=p;vec4 v=viewMatrix*vec4(p,1.);float d=length(v.xyz);
-          gl_Position=projectionMatrix*v;float size=mix(.045,.66,big*big)*(.6+1.9*u*big);
+          P=p;vec4 v=viewMatrix*vec4(p,1.);
+          // Which way it flies across the picture, and how fast still: a plume is drawn out along that.
+          vec3 w=mat3(viewMatrix)*(go.xyz*exp(-drag*t)-vec3(0.,2.*t,0.));run=vec3(normalize(vec2(w.x,-w.y)+1e-4),smoothstep(.6,4.,length(w.xy))*big);float d=length(v.xyz);
+          gl_Position=projectionMatrix*v;float size=mix(.05,.86,big*big)*(.55+2.1*u*big);
           float px=size*projectionMatrix[1][1]*tall*.5/max(d,.3);gl_PointSize=clamp(px,1.,tall*.22);
-          see=smoothstep(0.,.06,u)*pow(1.-u,1.3)*mix(.95,.66,big)*min(1.,px)*smoothstep(.4,1.6,d);grain=big;
+          see=smoothstep(0.,.06,u)*pow(1.-u,1.3)*mix(.95,.92,big)*min(1.,px)*smoothstep(.4,1.6,d);grain=big;
         }`,
-      fragmentShader: `varying float see,grain;varying vec3 P;${airGLSL}
-        void main(){vec2 q=gl_PointCoord*2.-1.;float r=length(q);if(r>1.)discard;
-          float n=texture2D(drift,q*.12+P.xz*.07).a*.6+texture2D(drift,q*.31-P.xz*.05).b*.5,up=.5-.5*q.y;
-          float a=see*mix(1.-smoothstep(.5,1.,r),1.-smoothstep(.0,1.,r+(n-.55)*.9),grain);if(a<.01)discard;
+      fragmentShader: `varying float see,grain;varying vec3 P,run;${airGLSL}
+        void main(){vec2 q=gl_PointCoord*2.-1.;float along=dot(q,run.xy),aside=dot(q,vec2(-run.y,run.x)),r=length(vec2(along,aside*(1.+1.5*run.z)));if(r>1.)discard;
+          vec2 k=mix(q,vec2(along*.35,aside*1.7),run.z);float n=texture2D(drift,k*.12+P.xz*.07).a*.6+texture2D(drift,k*.31-P.xz*.05).b*.5,up=.5-.5*q.y;
+          float a=see*mix(1.-smoothstep(.5,1.,r),(1.-smoothstep(.55,1.,r))*(1.-smoothstep(.0,1.,r+(n-.52)*1.7)),grain);if(a<.01)discard;
           // Lit from above, blue underneath.
-          vec3 s=siteLight(P.xz),c=vec3(.86,.90,.95)*(skyColor*mix(.50,1.12,up)+sunColor*s.x*cloudShade(P)*mix(.03,.74,up*(.55+.9*n)));
+          vec3 s=siteLight(P.xz),c=vec3(.95,.98,1.02)*(skyColor*mix(.46,1.15,up)+sunColor*s.x*cloudShade(P)*mix(.16,1.02,up*(.45+1.1*n)));
           gl_FragColor=vec4(haze(c,P,cameraPosition),a);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>

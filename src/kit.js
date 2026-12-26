@@ -236,10 +236,14 @@ export function addKit(scene, skins, { park, dust, ink }, height, low) {
     r = new T.Quaternion(),
     d = new T.Vector3()
   for (const f of fleets) f.mesh.visible = false
+  // Plain shapes of the same size, for the shadow that he throws himself.
+  const slab = (w, l) => new T.Mesh(new T.BoxGeometry(w, 0.03, l)),
+    shades = [slab(0.27, 1.5), slab(0.1, 1.72), slab(0.1, 1.72), slab(0.03, POLE), slab(0.03, POLE)]
   scene.add(track.mesh)
   let since = 0,
     gap = true,
     last = null,
+    before = null,
     owed = 0,
     kind = 0
   const place = (fleet, i, at, turned) => {
@@ -254,11 +258,15 @@ export function addKit(scene, skins, { park, dust, ink }, height, low) {
     q.copy(frame_).multiply(r.setFromEuler(e))
     p.set(o.x, o.y, o.z).applyQuaternion(frame_).add(at)
     place(fleet, 0, p, q)
+    const shade = shades[fleets.indexOf(fleet)]
+    shade.position.copy(p)
+    shade.quaternion.copy(q)
   }
   const down = new T.Vector3(0, -1, 0),
     hand = new T.Vector3()
   return {
     track,
+    shades,
     // On his feet, or on his back when he walks. `pilot` has just been posed.
     show(pilot, how, gear) {
       const { root, joints, pose } = pilot,
@@ -266,6 +274,7 @@ export function addKit(scene, skins, { park, dust, ink }, height, low) {
       board.mesh.visible = !!how && !skis
       pair[0].mesh.visible = pair[1].mesh.visible = !!how && skis
       poles.mesh.visible = skis && how === 'ride'
+      shades.forEach((m, i) => (m.visible = fleets[min(i, 3)].mesh.visible))
       if (!how) return
       if (how === 'back') {
         joints.Torso.updateWorldMatrix(true, false)
@@ -299,6 +308,8 @@ export function addKit(scene, skins, { park, dust, ink }, height, low) {
           d.set(d.x * k, -drop, d.z * k)
         }
         place(poles, i, hand, q.setFromUnitVectors(down, d))
+        shades[3 + i].position.copy(hand).addScaledVector(d, POLE / 2)
+        shades[3 + i].quaternion.setFromUnitVectors(Z, d)
       }
     },
     reset() {
@@ -327,12 +338,20 @@ export function addKit(scene, skins, { park, dust, ink }, height, low) {
         const dx = v > 0.5 ? b.vx / v : s,
           dz = v > 0.5 ? b.vz / v : -c
         // Deep and round in powder, a pencil line when it carves, a wide scrape when it skids.
-        const two = b.gear === 'ski' && aslant < 0.35 && soft < 0.6 ? 1 : 0,
-          wide = two ? 0.52 : mix(mix(mix(0.36, 0.17, abs(b.edge)), 1.35, aslant), mix(1.05, 1.9, aslant), soft),
-          deep = mix(clamp(0.16 + 0.5 * abs(b.edge) - 0.15 * aslant, 0.12, 0.62), 1, soft)
+        const two = b.gear === 'ski' && aslant < (kind ? 0.62 : 0.42) && soft < 0.6 ? 1 : 0,
+          full = two ? 0.52 : mix(mix(mix(0.36, 0.17, abs(b.edge)), 1.35, aslant), mix(1.05, 1.9, aslant), soft),
+          deep = mix(clamp(0.16 + 0.5 * abs(b.edge) + 0.3 * aslant, 0.12, 0.62), 1, soft),
+          // From two lines to one broad scrape is a new track, laid from where the
+          // old one ends. It gets wider or narrower over a few paces.
+          other = last && two !== kind,
+          wide = two || !last ? full : other ? 0.6 : last[8] + clamp(full - last[8], -0.3, 0.22)
         last = [sole.x, height(sole.x, sole.z) + park.over(sole.x, sole.z), sole.z, dx, dz, b.nx, b.ny, b.nz, wide]
         kind = two
+        if (other) track.add(...before, 0, before.kind)
+        if (other) track.add(...before.slice(0, 8), wide, 0, kind)
         if (gap) track.add(...last, 0, kind)
+        before = last
+        before.kind = kind
         gap = false
         track.add(...last, deep, kind)
       }
@@ -342,11 +361,13 @@ export function addKit(scene, skins, { park, dust, ink }, height, low) {
         dz = v > 0.5 ? b.vz / v : -c,
         x = sole.x + dx * lead,
         z = sole.z + dz * lead
-      track.tip(x, height(x, z) + park.over(x, z), z, dx, dz, b.nx, b.ny, b.nz, last[8] * mix(1, 0.7, soft), mix(clamp(0.16 + 0.5 * abs(b.edge), 0.12, 0.62), 0.9, soft), kind)
+      track.tip(x, height(x, z) + park.over(x, z), z, dx, dz, b.nx, b.ny, b.nz, last[8] * mix(1, 0.7, soft), mix(clamp(0.16 + 0.5 * abs(b.edge) + 0.3 * aslant, 0.12, 0.62), 0.9, soft), kind)
       // Grains by the second: more of them the harder he scrapes and the deeper it is.
       const plume = soft * smooth(3, 11, v),
-        rate = (b.scrape * (70 + 300 * soft) * smooth(2, 9, v) + 200 * plume) * (low ? 0.4 : 1)
-      owed = min(12, owed + rate * dt)
+        // An edge that is pressed into a groomed run lifts a fan of snow off it.
+        fan = (1 - soft) * clamp(b.scrape * 1.25 - 0.18) * smooth(3, 11, v),
+        rate = (b.scrape * (60 + 300 * soft) * smooth(2, 9, v) + 200 * plume + 480 * fan) * (low ? 0.7 : 1)
+      owed = min(16, owed + rate * dt)
       const out = -(sign(b.edge) || 1)
       while (owed >= 1) {
         owed--
@@ -355,9 +376,10 @@ export function addKit(scene, skins, { park, dust, ink }, height, low) {
         const tail = random() < soft * 0.75,
           u = tail ? -(b.tip ?? 1) * (0.85 + 0.6 * random()) : (random() - 0.55) * 1.5,
           far = 0.12 + 0.25 * random(),
+          cloud = random() < 0.45 + 0.3 * fan && fan > 0.05,
           kick = (0.8 + 2.6 * random()) * (0.5 + 0.09 * v) * (0.45 + b.scrape),
-          big = clamp(mix(0.12 + 0.35 * random(), 0.45 + 0.55 * random(), soft))
-        dust.puff(time, sole.x + s * u + c * out * far, sole.y + 0.06 + (b.ripple ?? 0), sole.z - c * u + s * out * far, b.vx * (0.42 - 0.14 * soft) + c * out * kick, 0.7 + kick * (0.4 + 0.5 * random()) + plume * (0.4 + 1.5 * random()) * (0.6 + abs(b.edge)), b.vz * (0.42 - 0.14 * soft) + s * out * kick, big)
+          big = cloud ? 0.5 + 0.5 * random() * fan : clamp(mix(0.12 + 0.35 * random(), 0.45 + 0.55 * random(), soft))
+        dust.puff(time, sole.x + s * u + c * out * far, sole.y + 0.06 + (b.ripple ?? 0), sole.z - c * u + s * out * far, b.vx * (0.42 - 0.14 * soft + 0.14 * fan) + c * out * kick, 0.7 + kick * (0.4 + (0.5 + 0.35 * fan) * random()) + plume * (0.4 + 1.5 * random()) * (0.6 + abs(b.edge)), b.vz * (0.42 - 0.14 * soft + 0.14 * fan) + s * out * kick, big)
       }
     },
     // Down out of the air, or over on his face.

@@ -670,7 +670,7 @@ vec2 runSlope(vec2 p){vec2 g=vec2(runAt(p+vec2(2.,0.))-runAt(p-vec2(2.,0.)),runA
               vec2 way=normalize(vec2(dFdx(off),dFdy(off))+1e-6);
               g=mix(g,vec3(1.)*(1.-.085*comb*(.5+.5*sin(u+1.57))-.05*smoothstep(.965,1.,pass)+.022*sin(floor(off/4.8+.5)*4.1)),on);
               float cut=0.;for(int i=0;i<3;i++){float k=float(i),c=(k*7.-7.+3.*sin(P.z/90.+k*2.))+(2.4+k*.7)*sin(P.z/(7.+k*2.6)+k*1.9);cut=max(cut,1.-smoothstep(.03+px,.10+px*1.6,abs(abs(off-c)-.17)));}
-              g*=1.-.22*cut*on*(1.-smoothstep(120.,420.,dist));deep*=1.-.85*on;n=normalize(n+vec3(runSlope(P.xz).x,0.,runSlope(P.xz).y)*wave*.30*on);
+              g*=1.-.24*cut*on*(.10/(.10+px*2.2))*(1.-smoothstep(120.,420.,dist));deep*=1.-.85*on;n=normalize(n+vec3(runSlope(P.xz).x,0.,runSlope(P.xz).y)*wave*.30*on);
             }
           }
           c+=snow*g;b+=snow*deep*(bump(7.,P.xz/9.)*.8+bump(7.,q/31.)*1.1);}

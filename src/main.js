@@ -2876,6 +2876,7 @@ async function start() {
   const snowline = (x, z) => (world.hollows.depth(x, z) > 0 ? world.height(x, z) : ground.drawn(x, z))
   run.ripple = (x, z) => (outside(x) ? 0 : snowline(x, z) - world.base(x, z))
   kit = addKit(scene, resort.skins, { park, dust: slopes.dust, ink: slopes.ink }, snowline, tier < 1)
+  shadow.add(kit.shades)
   controls()
   place(
     starts[Number(presetURL.searchParams.get('site'))]

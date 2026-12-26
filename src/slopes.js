@@ -340,7 +340,7 @@ export function addSlopes(scene, world, { skins, places, size, built }, shadows,
     middle = new T.Vector3(-3300, 0, -2250)
   // --- Tracks, one for everybody, laid when the camera first comes near.
   const ink = ribbonMaterial(),
-    dust = spray(low ? 260 : 900)
+    dust = spray(low ? 900 : 1500)
   scene.add(dust.mesh)
   const normal = (x, z, e = 0.6) => {
       const nx = (park.top(x - e, z) - park.top(x + e, z)) / (2 * e),
