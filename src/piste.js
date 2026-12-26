@@ -99,6 +99,44 @@ export function groomer(b, x, y, z, turn, built) {
   new Site(built, x, y, z, turn).box(0, 0, 0, 4.4, 2.8, 6.6)
 }
 
+// Masts with floodlights along the two long blue runs, the black one and the
+// park: on one side and then on the other, never on another run. In the dark
+// daylight.js lays a pool of light at the foot of each.
+export function planMasts({ pistes, park }) {
+  const out = [],
+    ways = [...pistes, { ...park, name: 'Park', colour: 'park' }]
+  for (const p of ways) {
+    if (!['blue', 'park'].includes(p.colour) && p.name !== 'Fall Line') continue
+    let since = 34,
+      side = 1
+    for (let i = 1; i < p.points.length - 1; i++) {
+      const [x, z] = p.points[i],
+        [a, c] = p.points[i + 1],
+        l = hypot(a - x, c - z) || 1
+      since += l
+      if (since < 62) continue
+      const spot = (s, out_) => [x - ((c - z) / l) * s * out_, z + ((a - x) / l) * s * out_],
+        free = ([u, v]) => !ways.some((q) => q.points.some(([m, n]) => hypot(m - u, n - v) < q.half + 2.2)) && !out.some((o) => hypot(o.x - u, o.z - v) < 34)
+      side = -side
+      const s = [side, -side].find((e) => free(spot(e, p.half + 3.4)))
+      if (!s) continue
+      const [u, v] = spot(s, p.half + 3.4),
+        [m, n] = spot(s, p.half * 0.25)
+      out.push({ x: u, z: v, turn: atan2(x - u, z - v), aim: [m, n], half: p.half })
+      since = 0
+    }
+  }
+  return out
+}
+function mast(b, H, m) {
+  b.frame(m.x, H(m.x, m.z), m.z, m.turn)
+  b.tube([0, -0.8, 0], [0, 9.2, 0], 0.1, 0.06, steel, STEEL, 8)
+  b.tube([-0.75, 9.1, 0.05], [0.75, 9.1, 0.05], 0.04, 0.04, steel, STEEL, 6)
+  for (const s of [-0.55, 0.55]) {
+    b.box(s, 9.12, 0.16, 0.44, 0.34, 0.2, hex(0x2a2e31), PLAIN)
+    b.face([[s - 0.19, 9.15, 0.27], [s + 0.19, 9.15, 0.27], [s + 0.19, 9.43, 0.27], [s - 0.19, 9.43, 0.27]], [0.9, 0.97, 1], LAMP)
+  }
+}
 export function buildPiste(places, H, built) {
   const signs = planSigns(places)
   // In batches of neighbours, so that far ones cost nothing.
@@ -123,6 +161,7 @@ export function buildPiste(places, H, built) {
       gun(batch(gz), gx, H(gx, gz), gz, atan2(x - gx, z - gz))
     }
   }
+  for (const m of planMasts(places)) mast(batch(m.z), H, m)
   const [lx, lz] = places.lodge,
     foot = places.lifts[0][0]
   for (const [x, z, turn] of [[lx - 108, lz + 14, 0.5], [foot[0] + 26, foot[1] - 4, 2.4]]) groomer(batch(z), x, min(...[-1.5, 0, 1.5].map((q) => H(x + q * sin(turn), z + q * cos(turn)))) + 0.03, z, turn, built)

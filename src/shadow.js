@@ -14,7 +14,7 @@ export function pilotShadow(renderer, pilot, world) {
   })
   const light = new T.OrthographicCamera(-1.5, 1.5, 1.5, -1.5, 0.03, 13)
   light.layers.enable(SHADOW_ONLY)
-  const dir = sun.clone()
+  const dir = sun
   const projection = new T.Matrix4()
   const uniforms = {
     silhouette: { value: mask.texture },

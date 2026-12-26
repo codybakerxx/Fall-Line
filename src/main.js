@@ -22,6 +22,8 @@ import { read, loadMaps } from './assets.js'
 import { handOver, thrift } from './thrift.js'
 import { uniforms as air, glsl as airGLSL, driftMap, airOnMaterials, sun } from './air.js'
 import { addSky } from './sky.js'
+import { Daylight, sunlit } from './daylight.js'
+import { planMasts } from './piste.js'
 import { addGround, surveyMaps } from './ground.js'
 import { addWater } from './water.js'
 import { addMirror, MIRRORED } from './mirror.js'
@@ -2325,6 +2327,56 @@ function render(dt, clearance = aboveLedges(run.x, run.y, run.z)) {
   if (mode === 'play') hud(clearance)
   drawWorld(pilot.root.position, elapsed)
 }
+// Direct light where he is. For any other hour than the painted one it is worked
+// out from the land, now and then.
+const beam = { at: -9, was: 1, to: 1 }
+function sunAt(p, time) {
+  if (!daylight.cast) return (beam.was = beam.to = probe((p.x - X0) / SPAN, (p.z - Z0) / DEEP))
+  if (Math.abs(time - beam.at) > 0.16) {
+    beam.at = time
+    beam.to = sunlit(world.height, p.x, p.y + 0.6, p.z)
+    if (held) beam.was = beam.to
+  }
+  return (beam.was += (beam.to - beam.was) * 0.12)
+}
+// After dark he switches on the lamp on his helmet.
+function headlamp(indoors_) {
+  const { night } = daylight.now,
+    on = night > 0.15 && !indoors_ && !impact && ['board', 'walk', 'hop', 'landed'].includes(run.mode),
+    way = run.b ? run.b.way : run.yaw,
+    down = run.b ? 0.24 - steep * 0.75 : 0.26
+  air.headAt.value.set(pilot.root.position.x + Math.sin(way) * 0.12, pilot.root.position.y + 0.72, pilot.root.position.z - Math.cos(way) * 0.12, on ? 1.15 * smooth(0.15, 0.7, night) : 0)
+  air.headTo.value.set(Math.sin(way) * Math.cos(down), -Math.sin(down), -Math.cos(way) * Math.cos(down))
+}
+// Everything that ordinary materials know about the light.
+let aimed = null
+function relit(o) {
+  if (!sunlight) return
+  sunlight.position.copy(sun)
+  sunlight.color.setRGB(o.direct[0] / 3.05, (0.812 * o.direct[1]) / 2.8, (0.604 * o.direct[2]) / 2.42)
+  const lum = (c) => c[0] * 0.3 + c[1] * 0.6 + c[2] * 0.1,
+    k = o.late ? mix(1, clamp((lum(o.low) + lum(o.zenith)) / 1.1, 0.02, 1.1), o.late) : 1
+  scene.environmentIntensity = 0.62 * k
+  pilot?.root.traverse((m) => {
+    if (m.material?.envMap) m.material.envMapIntensity = (m.material.userData.env ??= m.material.envMapIntensity) * k
+  })
+  if (shadows && (!aimed || aimed.angleTo(sun) > 0.006)) {
+    aimed = sun.clone()
+    shadows.aim()
+  }
+}
+// Every lamp of the valley, for the map of lights: masts, lift stations, houses.
+function lamps(paint) {
+  const { places } = resort
+  for (const m of planMasts(places)) {
+    paint(...m.aim, m.half * 2.6, false, 0.62)
+    paint(m.x, m.z, 9, false, 0.5)
+  }
+  for (const [a, b] of places.lifts) for (const [x, z] of [a, b]) paint(x, z, 42, true, 0.7)
+  for (const h of resort.homes.homes) paint(h.x, h.z, 24, true, 0.42)
+  for (const [, x, z] of places.buildings) paint(x, z, 20, true, 0.34)
+  paint(places.lodge[0], places.lodge[1], 62, true, 0.6)
+}
 // The snow gear is fetched when it is first needed.
 let wardrobe = null
 function attire(snow) {
@@ -2346,20 +2398,22 @@ function drawWorld(point, time, speed = impact ? 0 : run.speed) {
     camera.near = near
     camera.updateProjectionMatrix()
   }
-  const light = probe((point.x - X0) / SPAN, (point.z - Z0) / DEEP)
+  const light = sunAt(point, time)
   const lift = smooth(40, 400, point.y - floor(point.x, point.z, point.y))
   indoors = held ? +!!hall : mix(indoors, +!!hall, 1 - Math.exp(-Math.abs(time - adaptedAt) * 4))
   if (indoors < 0.002) indoors = 0
   // Down in the ice it is dim and blue.
   const deep = ice.shade(point.x, point.y, point.z)
+  headlamp(hall)
   sunlight.intensity = 3.3 * mix(light, 1, lift) * (1 - 0.94 * indoors) * (1 - Math.min(1, deep * 1.3))
-  skylight.color.setRGB(mix(0.62, 0.22, deep), mix(0.76, 0.56, deep), 1)
+  const [r, g, b] = daylight.now.sky
+  skylight.color.setRGB(mix(0.62, 0.22, deep) * (r / 0.62), mix(0.76, 0.56, deep) * (g / 0.79), b / 1.08)
   skylight.intensity = (tier ? 1.1 : 2.1) * (1 - 0.45 * deep)
   // The fire and the lamps on him.
   hearth.intensity = 7 * indoors
   if (hall) hearth.position.set(...hall.glow(point.y))
   // Eyes open up under the trees and in the gorge, and close again slowly.
-  const want = looking ? 1.15 : mix(0.66 * mix(1.95, 1, Math.max(light, smooth(18, 90, point.y - floor(point.x, point.z, point.y)))), 1.3, ice.shade(eye.x, eye.y, eye.z))
+  const want = looking ? 1.15 : mix(daylight.now.eye * mix(mix(1.95, 1.15, daylight.now.night), 1, Math.max(light, smooth(18, 90, point.y - floor(point.x, point.z, point.y)))), 1.3, ice.shade(eye.x, eye.y, eye.z))
   adapted = Math.abs(time - adaptedAt) > 0.5 || !adapted ? want : mix(adapted, want, 1 - Math.exp(-Math.abs(time - adaptedAt) * 1.8))
   adaptedAt = time
   renderer.toneMappingExposure = adapted
@@ -2418,6 +2472,7 @@ function loop(now) {
     return
   }
   let clearance
+  daylight.update(mode === 'play' && !frozen ? dt : 0)
   if (mode === 'play' || mode === 'home') {
     simulate(dt)
     clearance = aboveLedges(run.x, run.y, run.z)
@@ -2484,7 +2539,8 @@ function loop(now) {
 // Lets tools/play.mjs fly the real game without drawing every frame. Only
 // `vite build --mode harness` includes this. The public build drops it, and
 // tools/check-cloudflare.mjs stops a release that still contains it.
-let mirrored = null,
+let daylight = null,
+  mirrored = null,
   wilds = null,
   rail = null,
   aloft = null
@@ -2528,6 +2584,10 @@ function testControls() {
   })
   return {
     gear: choose.gear,
+    hour(kind) {
+      daylight.set(kind)
+      adapted = 0
+    },
     shove,
     state,
     // A free camera for checking places the pilot is not.
@@ -2742,6 +2802,7 @@ async function start() {
   shadow = pilotShadow(renderer, pilot, world)
   shadows = cascades(renderer, scene, tier, shadow.uniforms)
   dome = addSky(scene, maps.sky)
+  daylight = new Daylight(renderer, maps, { low: tier === 0, lamps, changed: relit })
   const reflections = (mirrored = skyReflections(renderer, maps.sky))
   if (tier) scene.environment = reflections
   scene.environmentIntensity = 0.62
@@ -2824,6 +2885,7 @@ async function start() {
   opened()
   last = performance.now()
   requestAnimationFrame(loop)
+  if (preference('time', 'day') !== 'day') daylight.set(preference('time', 'day'))
   if (import.meta.env.MODE === 'harness') window.fallLineTest = testControls()
 }
 $('recover').onclick = () => {

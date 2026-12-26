@@ -381,7 +381,7 @@ vec3 lit(vec3 albedo,vec3 n,vec3 p,vec3 site,float shadow,float occlusion,vec3 e
   // A pattern as small as this would show its rows from the air.
   spot=mix(spot,.42,smoothstep(50.,190.,distance(eye,p)));
   vec3 dapple=sunColor*mix(vec3(.215,.23,.13),vec3(.13,.15,.17),frostland(p.xz))*site.z*(1.-site.x)*(.55+1.5*spot*max(n.y,.25))*mix(occlusion,1.,.4);
-  vec3 c=albedo*(sunColor*l*s+sky+dapple);
+  vec3 c=albedo*(sunColor*l*s+sky+dapple+(late.y>.02?lampLight(p,n)*mix(occlusion,1.,.5):vec3(0.)));
   vec3 v=normalize(eye-p),h=normalize(v+sunDir);
   float g=mix(180.,9.,rough);
   c+=sunColor*s*l*pow(max(dot(n,h),0.),g)*(g+8.)*.0009*(1.-rough*.75);

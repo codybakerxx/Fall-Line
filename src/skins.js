@@ -120,7 +120,7 @@ export async function makeSkins(scene, world, maps, shadows) {
           float a=texture2D(signs,q).r*on;if(a<.4)discard;
           c=shine(C,n,site,shadow,1.,.5);
         }else c=shine(texture2D(signs,S.xy).rgb,n,site,shadow,1.,.6);
-      }else if(layer==43.)c=C*2.4;
+      }else if(layer==43.)c=C*mix(1.1,5.,late.y);
       else if(layer>${GLASS - 0.5}&&layer<42.5){
         if(S.y<${PANE + 0.5}&&any(lessThan(abs(live-S.x),vec3(.3))))discard;
         bool glass=layer<${GLASS + 0.5},coat=layer>41.5;
@@ -129,6 +129,11 @@ export async function makeSkins(scene, world, maps, shadows) {
         vec3 room=vec3(.055,.050,.042)*(.45+.9*smoothstep(-.4,.5,-v.y+.25*sin(P.y*2.6)))*(.7+.6*step(.5,fract((P.x+P.z)*.23+v.x*1.7)));
         vec3 base=glass?room:C*(coat?1.:.86+.2*texture2D(drift,S.xy*.7).b);
         c=shine(base,n,site,shadow,1.,glass?.05:coat?.3:.35);
+        #ifndef INDOOR
+        // Somebody is at home behind two windows out of three.
+        if(glass&&late.y>.02){float who=fract(sin(dot(floor(vec2(P.x+P.z,P.y)*vec2(.33,.36)),vec2(12.9898,78.233)))*43758.5453);
+          c+=late.y*step(.32,who)*mix(vec3(1.5,.74,.28),vec3(1.35,.95,.55),fract(who*7.3))*(.55+.75*fract(who*3.7))*(.55+.6*smoothstep(-.4,.6,-v.y+.3*sin(P.y*2.6)))*(.5+.5*max(dot(n,v),0.));}
+        #endif
         #ifdef INDOOR
         c+=vec3(.35,.31,.26)*f*(.4+.6*smoothstep(-.5,.8,r.y));
         #else

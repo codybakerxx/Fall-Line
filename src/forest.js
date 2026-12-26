@@ -185,6 +185,7 @@ vec3 foliage(vec3 albedo,vec3 n,vec3 p,float open,float occlusion,float shadow,f
   vec3 c=albedo*sunColor*s*(front*(.16+1.05*occlusion)+back*thin*vec3(1.15,1.2,.55)*occlusion+.10*(.3+.7*occlusion));
   c+=albedo*mix(bounce*1.5,skyColor*1.25,.5+.5*n.y)*(.26+.9*occlusion)*1.85;
   c+=vec3(.045,.05,.052)*s*pow(max(dot(n,normalize(v+sunDir)),0.),14.)*occlusion;
+  if(late.y>.02)c+=albedo*lampLight(p,n)*(.35+.65*occlusion);
   return haze(c,p,cameraPosition);
 }
 float dither(vec2 q){return fract(52.9829189*fract(dot(q,vec2(.06711056,.00583715))));}
