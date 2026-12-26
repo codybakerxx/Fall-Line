@@ -57,7 +57,7 @@ Use a mouse, a standard-layout gamepad or the touch controls. When using a contr
 | Board the gondola or a chairlift, step out, open a door | E, or click the door | X | The button above Dive, or tap the door |
 | Strap on the snowboard, step off | B | X, B | The button above Dive |
 | Bank | A/D | Left stick sideways | Stick sideways |
-| Tuck or pull up | W/S | Left stick up/down | Stick up/down |
+| Dive or pull up | W/S | Left stick up/down | Stick up/down |
 | Tilt, straight ahead | Hold Q / E | Hold a trigger | Hold Tilt on the left or right |
 | Rolls in suit or canopy | Hold Shift + A/D | Hold bumper + left/right | Hold Stunt + left/right |
 | Front flip | Hold Shift + W | Hold bumper + up | Hold Stunt + up |

@@ -238,9 +238,11 @@ vec3 fractured(vec3 p,inout vec3 n,float dist,float plain,out float cavity){
   float crack=.62*fissures(p,way,vec2(61.,430.),.016+px*.006)+.5*(1.-smoothstep(260.,800.,dist))*fissures(p,way,vec2(17.,97.),.022+px*.03);
   open_*=1.-min(.8,crack)*(1.-.75*top);
   // The grain of the stone itself is a photograph, at the size that can be seen from here.
-  k=smoothstep(500.,1100.,dist);
+  k=smoothstep(240.,640.,dist);
   if(k>0.){vec3 u=m;vec3 e=roundStone(0.,p/71.+.2,way,top,u,1.15,b2);c*=mix(vec3(1.),clamp(1.+1.5*(e-1.),vec3(.4),vec3(1.7)),k*.8);m=normalize(mix(m,u,k*.75));b=mix(b,b2,k*.8);}
-  k=smoothstep(70.,240.,dist)*(1.-smoothstep(800.,1500.,dist));
+  // Where the small one would show its tiles, the large one and slow stains take over.
+  c*=1.+(.55*(wear.r-.5)+.45*(wear.b-.5))*smoothstep(200.,600.,dist);
+  k=smoothstep(70.,240.,dist)*(1.-.72*smoothstep(330.,700.,dist))*(1.-smoothstep(800.,1500.,dist));
   if(k>0.){vec3 u=m;vec3 e=roundStone(1.,p/21.+.31,way,top,u,1.05,b2);c*=mix(vec3(1.),clamp(1.+1.45*(e-1.),vec3(.38),vec3(1.8)),k*.85);m=normalize(mix(m,u,k*.8));b=mix(b,b2,k*.85);}
   k=1.-smoothstep(130.,330.,dist);
   if(k>0.){vec3 u=m;bool slab=plain>.5;vec3 e=roundStone(slab?0.:1.,p/(slab?13.7:4.7)+.6+.4*(h.x-.5),way,top,u,slab?.55:.8,b2);c*=mix(vec3(1.),clamp(1.+(slab?.85:1.25)*(e-1.),vec3(.35),vec3(1.9)),k*.8);m=normalize(mix(m,u,k*.85));b=mix(b,b2,k*.9);}
