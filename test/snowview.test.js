@@ -2,19 +2,21 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { GrabControl, SnowFollow } from '../src/snowview.js'
 import { fresh } from '../src/board.js'
+import { GrabSwipe } from '../src/snowtouch.js'
 import { Pad } from '../src/view.js'
 
 test('grab drag has a thumb dead zone, then stays independent through centre', () => {
-  const g = new GrabControl(), pad = new Pad()
-  g.drag(5, 5)
-  assert.equal(g.read(true, 0, 0, pad), null)
-  g.drag(-45, 45)
-  const [x, y] = g.read(true, 0, 0, pad)
-  assert.ok(Math.abs(x + Math.SQRT1_2) < 1e-6 && x === -y)
-  g.drag(0, 0)
-  assert.deepEqual(g.read(true, 0, 0, pad), [0, 0])
+  const g = new GrabSwipe(), b = fresh()
+  g.start(b, 0, 0)
+  g.move(5, 5)
+  assert.deepEqual(g.sample(b), [0, 0])
+  g.move(-45, -45)
+  const [x, y] = g.sample(b)
+  assert.ok(Math.abs(x + Math.SQRT1_2) < 1e-6 && Math.abs(x + y) < 1e-6)
+  g.move(0, 0)
+  assert.deepEqual(g.sample(b), [0, 0])
   g.clear()
-  assert.equal(g.read(true, 0, 0, pad), null)
+  assert.equal(g.sample(b), null)
 })
 
 test('releasing the modifier first cannot swing the camera or leak arrows into the spin', () => {

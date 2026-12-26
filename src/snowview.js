@@ -33,8 +33,8 @@ export class SnowFollow {
   }
 }
 
-// With just one directional input, Grab still uses the main stick. A second
-// thumb (or the arrows) can take over choosing tricks until the button is
+// On keyboard or pad the second stick or arrows can take over choosing
+// tricks independently of the steering stick until the button is
 // released. Don't turn leftover arrow or right-stick input into a flip or pan.
 export class GrabControl {
   constructor() {
@@ -42,19 +42,11 @@ export class GrabControl {
   }
   clear() {
     this.arrows = this.pad = false
-    this.touch = null
-  }
-  drag(x, y) {
-    const d = Math.hypot(x, y)
-    if (!this.touch && d < 10) return
-    const radius = Math.max(d, 24)
-    this.touch = [x / radius, y / radius]
   }
   read(grab, arrowsX, arrowsY, pad) {
     if (grab) {
       if (arrowsX || arrowsY) this.arrows = true
       if (pad.bumper && Math.hypot(pad.rx, pad.ry) > 0.22) this.pad = true
-      if (this.touch) return this.touch
       if (this.arrows) return [arrowsX, arrowsY]
       if (this.pad) return [pad.rx, -pad.ry]
     } else {

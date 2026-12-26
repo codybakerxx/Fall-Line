@@ -3,8 +3,11 @@ import { cells, plaque } from './signs.js'
 
 // How the things in park.js look: shaped snow with the lines the shapers spray
 // on it, steel and plastic to slide on, flags at the lips, a gate at the top.
-const { abs, atan2, cos, hypot, max, min, round, sin } = Math
-const tones = [0xe4572e, 0x1f77b4, 0xf2b134, 0x2a9d5c, 0x8d3fa8, 0xe8e6df].map(hex)
+const { abs, hypot, max, min, round, sin } = Math
+const tones = [0xf25a25, 0x2566a2, 0xeaa12c, 0x278765, 0xa62a4e, 0x164a64].map(hex),
+  alloy = hex(0xbfc7c9), ice = hex(0xe8e9df), ink = hex(0x142534)
+plaque('park rails', '← RAILS', '#172f43', '#f4f1ea')
+plaque('park jumps', 'JUMPS →', '#f5a129', '#151e26')
 plaque('park gate', 'BAKER PARK', '#15181c', '#f4f1ea')
 for (const s of ['S', 'M', 'L', 'XL']) plaque('jump ' + s, s === 'XL' ? 'XL JUMP' : s + ' JUMP', { S: '#2a7d4c', M: '#1f5fae', L: '#c02a20', XL: '#17181b' }[s], '#f4f1ea')
 plaque('pipe', 'HALF PIPE', '#17181b', '#f4f1ea')
@@ -38,7 +41,7 @@ function drape(b, p, park, height) {
       b.n.push(nx / l, 1 / l, nz / l)
       // Encode the marking dimensions in the existing colour attribute.
       // A separate decal mesh clipped through skis and curved landings.
-      b.c.push(p.jump ? p.wide / 16 : 0, p.jump ? p.gap / 32 : 0, p.pipe ? p.rim / 16 : 0)
+      b.c.push(p.jump ? p.wide / 16 : p.course ? (p.half - 0.35) / 8 : 0, p.jump ? p.gap / 32 : p.course ? 1 : 0, p.pipe ? p.rim / 16 : 0)
       b.s.push(q, u, PARK_SNOW)
     }
   for (let j = 0; j < nq; j++)
@@ -50,19 +53,44 @@ function drape(b, p, park, height) {
     }
 }
 // A bent beam: the same section carried along the points of a bar.
-function beam(b, r, w, t, top, side, layer) {
+function beam(b, r, w, t, side, drop = 0) {
   const cut = r.p.map(([x, y, z], i) => {
     const a = r.p[max(0, i - 1)],
       c = r.p[min(r.p.length - 1, i + 1)],
       l = hypot(c[0] - a[0], c[2] - a[2]) || 1,
       sx = -(c[2] - a[2]) / l,
       sz = (c[0] - a[0]) / l
+    y -= drop
     return [[x - sx * w, y, z - sz * w], [x + sx * w, y, z + sz * w], [x + sx * w, y - t, z + sz * w], [x - sx * w, y - t, z - sz * w]]
   })
   for (let i = 1; i < cut.length; i++) {
     const a = cut[i - 1],
       c = cut[i]
-    b.face([a[0], a[1], c[1], c[0]], top, layer)
+    if (r.kind === 'box') {
+      // A pale plastic base, painted shoulders and steel coping. Share
+      // edges along bends so there is no flicker from overlapping decals.
+      const edge = (v, d) => v[0].map((q, j) => q + (v[1][j] - q) * (0.5 + d / (2 * w)))
+      let prev = -w
+      for (const [d, colour, skin] of [[-w + 0.035, alloy, STEEL], [-w + 0.09, side, PAINT], [w - 0.09, ice, MATTE], [w - 0.035, side, PAINT], [w, alloy, STEEL]]) {
+        const left = edge(a, prev), right = edge(a, d), endL = edge(c, prev), endR = edge(c, d)
+        if (skin === MATTE) {
+          // Expansion joints between the plastic panels, flush with both
+          // sides so even a long lens never sees an overlaid mesh.
+          const length = r.s[i] - r.s[i - 1], panels = max(1, round(length / 2.3))
+          const at = (start, end, k) => start.map((v, j) => v + (end[j] - v) * k)
+          let l = left, h = right
+          for (let k = 1; k <= panels; k++) {
+            const t = k / panels, seam = t - 0.012 / length
+            const u = at(left, endL, seam), v = at(right, endR, seam)
+            b.face([l, h, v, u], colour, skin)
+            l = at(left, endL, t)
+            h = at(right, endR, t)
+            b.face([u, v, h, l], alloy, MATTE)
+          }
+        } else b.face([left, right, endR, endL], colour, skin)
+        prev = d
+      }
+    } else b.face([a[0], a[1], c[1], c[0]], steel, STEEL)
     b.face([a[1], a[2], c[2], c[1]], side, STEEL)
     b.face([a[3], a[0], c[0], c[3]], side, STEEL)
     b.face([a[2], a[3], c[3], c[2]], side, STEEL)
@@ -81,10 +109,13 @@ function bar(b, r, k, height) {
       tube(put(a), put(q), w, c, STEEL, 10)
     }
   }
-  if (r.kind === 'box') beam(b, r, r.wide / 2, 0.16, tone, steel, PAINT)
-  else if (r.kind === 'rail') rail(0, 0.048, r.name === 'Handrail' ? hex(0xb9bec2) : tone)
-  else if (r.kind === 'double') for (const e of [-1, 1]) rail(e * 0.13, 0.042, tone)
-  else if (r.kind === 'tube') {
+  if (r.kind === 'box') beam(b, r, r.wide / 2, 0.2, tone)
+  else if (r.kind === 'rail') {
+    if (r.course) beam(b, r, 0.034, 0.125, tone, 0.075)
+    rail(0, r.wide / 2, r.course ? steel : alloy)
+  } else if (r.kind === 'double') {
+    for (const e of [-1, 1]) rail(e * 0.13, 0.042, steel)
+  } else if (r.kind === 'tube') {
     rail(0, 0.33, hex(0x59646a))
     for (const p of [r.p[0], r.p.at(-1)]) b.ball(p[0], p[1] - 0.33, p[2], 0.34, 0.34, 0.34, tone, PAINT, 14)
   } else {
@@ -94,7 +125,7 @@ function bar(b, r, k, height) {
   // Legs down into the snow, every two metres or so.
   if (r.kind === 'log') return
   const n = max(2, round(r.long / 2.1)),
-    deep = { box: 0.16, tube: 0.6 }[r.kind] ?? 0.08
+    deep = r.kind === 'tube' ? 0.55 : r.course ? 0.185 : 0.055
   for (let i = 0; i <= n; i++) {
     const s = 0.25 + ((r.long - 0.5) * i) / n
     let j = 1
@@ -104,11 +135,21 @@ function bar(b, r, k, height) {
       l = hypot(r.p[j][0] - r.p[j - 1][0], r.p[j][2] - r.p[j - 1][2]) || 1,
       sx = -(r.p[j][2] - r.p[j - 1][2]) / l,
       sz = (r.p[j][0] - r.p[j - 1][0]) / l
+    if (r.kind === 'double') {
+      const saddle = (e) => [p[0] + sx * e, p[1] - 0.126, p[2] + sz * e]
+      tube(saddle(-0.16), saddle(0.16), 0.061, tone, PAINT, 8)
+    }
     const legs = r.kind === 'box' ? [-r.wide / 2 + 0.06, r.wide / 2 - 0.06] : r.kind === 'tube' ? [-0.26, 0.26] : [0]
     for (const e of legs) {
       const x = p[0] + sx * e,
         z = p[2] + sz * e
-      tube([x, height(x, z) - 0.6, z], [x, p[1] - deep, z], 0.035, dark, STEEL, 6)
+      const ground = height(x, z)
+      tube([x, ground - 0.6, z], [x, p[1] - deep, z], 0.041, dark, STEEL, 6)
+      if (r.course && p[1] - deep - ground > 0.79 && i > 0) {
+        const rise = (r.p[j][1] - r.p[j - 1][1]) / l
+        tube([x, p[1] - deep - 0.6, z], [x - sz * 0.52, p[1] - deep - rise * 0.52, z + sx * 0.52], 0.027, dark, STEEL, 6)
+      }
+      if (r.course) tube([x, p[1] - deep - 0.08, z], [x, p[1] - deep, z], 0.058, steel, STEEL, 6)
     }
   }
 }
@@ -116,17 +157,17 @@ function bar(b, r, k, height) {
 function flag(b, x, y, z, yaw, tone) {
   b.frame(x, y, z, yaw)
   b.tube([0, -0.5, 0], [0, 2.9, 0], 0.022, 0.014, hex(0xd9dcde), STEEL, 6)
-  const rows = 7
+  const rows = 16
   for (let i = 0; i < rows; i++) {
     const at = (k) => {
       const v = k / rows
-      return [0.55 * min(1, (1 - v) * 4 + 0.15) * (0.75 + 0.25 * sin(v * 3)), 0.75 + 2.1 * v, 0.07 * sin(v * 6)]
+      return [0.55 * min(1, (1 - v) * 4 + 0.15) * (0.75 + 0.25 * sin(v * 3)), 0.75 + 2.1 * v, 0.07 * sin(v * 6), 0.21 * sin(v * 3)]
     }
-    const [w0, y0, z0] = at(i),
-      [w1, y1, z1] = at(i + 1)
+    const [w0, y0, z0, d0] = at(i),
+      [w1, y1, z1, d1] = at(i + 1)
     for (const f of [1, -1]) {
-      const q = [[0.02, y0, 0], [w0, y0, z0], [w1, y1, z1], [0.02, y1, 0]]
-      b.face(f > 0 ? q : q.reverse(), tone, CLOTH)
+      const q = [[0.02, y0, 0], [w0, y0 + d0, z0], [w1, y1 + d1, z1], [0.02, y1, 0]]
+      b.face(f > 0 ? q : q.reverse(), i === 6 || i === 8 ? ice : tone, CLOTH)
     }
   }
 }
@@ -139,6 +180,30 @@ function board(b, x, y, z, yaw, name, tall = 0.5) {
   for (const f of [1, -1]) {
     const q = [[(-w / 2) * f, 1, 0.03 * f], [(w / 2) * f, 1, 0.03 * f], [(w / 2) * f, 1 + tall, 0.03 * f], [(-w / 2) * f, 1 + tall, 0.03 * f]]
     b.decal(q, c.at, [1, 1, 1], SIGN)
+  }
+}
+// Short padded markers frame each ride-on. The blues on the technical
+// line and orange on the centre line make the next feature easy to read.
+function guides(b, p, park, height) {
+  const colour = (p.x - park.x) * park.c + (p.z - park.z) * park.s < -2 ? tones[1] : tones[0]
+  for (const sign of [-1, 1]) {
+    const [x, z] = park.from(p, p.from - 1.5, 1.72 * sign)
+    b.frame(x, height(x, z), z, -p.yaw)
+    b.tube([0, -0.32, 0], [0, 0.81, 0], 0.053, 0.046, ink, PLAIN, 6)
+    b.box(0, 0.22, 0, 0.19, 0.62, 0.12, colour, CLOTH)
+    for (const y of [0.59, 0.72]) b.box(0, y, 0, 0.194, 0.051, 0.125, ice, CLOTH)
+  }
+}
+function directions(b, park, height) {
+  const [x, z] = park.park(148, 4.1)
+  b.frame(x, height(x, z), z, -park.yaw - 0.19)
+  b.tube([0, -0.7, 0], [0, 3.3, 0], 0.082, 0.062, steel, STEEL, 8)
+  b.box(0, -0.18, 0, 0.36, 1.46, 0.36, tones[0], CLOTH)
+  for (const y of [0.23, 1.08]) b.box(0, y, 0, 0.37, 0.065, 0.37, ink, CLOTH)
+  for (const [y, label] of [[2.48, 'park rails'], [1.62, 'park jumps']]) {
+    const c = cells[label], w = c.wide * 0.39
+    b.box(0, y - 0.04, 0.1, 2 * w + 0.08, 0.86, 0.06, ink, STEEL)
+    b.decal([[-w, y, 0.135], [w, y, 0.135], [w, y + 0.78, 0.135], [-w, y + 0.78, 0.135]], c.at, [1, 1, 1], SIGN)
   }
 }
 export function buildPark(park, height) {
@@ -155,10 +220,17 @@ export function buildPark(park, height) {
     const b = mine(p) ? chunks[0] : near(p.x, p.z)
     drape(b, p, park, height)
     b.frame(0, 0, 0, 0)
-    if (p.jump) {
+    if (p.course) guides(b, p, park, height)
+    else if (p.jump) {
       for (const e of [-1, 1]) {
         const [x, z] = park.from(p, -0.3, e * (p.wide / 2 + 0.35))
-        flag(b, x, park.top(x, z), z, -p.yaw + (e > 0 ? 0 : Math.PI), tones[{ S: 3, M: 1, L: 0, XL: 4 }[p.size]])
+        const tone = tones[{ S: 3, M: 1, L: 0, XL: 4 }[p.size]],
+          yaw = -p.yaw + (e > 0 ? 0 : Math.PI)
+        flag(b, x, park.top(x, z), z, yaw, tone)
+        if (p.knuckle) {
+          const [a, c] = park.from(p, p.gap, e * (p.wide / 2 + 0.65))
+          flag(b, a, park.top(a, c), c, yaw, tone)
+        }
       }
       const [x, z] = park.from(p, -p.run - 7, p.wide / 2 + 3.2)
       board(b, x, height(x, z), z, -p.yaw, 'jump ' + p.size)
@@ -204,8 +276,6 @@ export function buildPark(park, height) {
         b.tube([at[0][0], at[0][1] + y, at[0][2]], [at[1][0], at[1][1] + y, at[1][2]], 0.012, 0.012, hex(0xe86a1c), PLAIN, 3)
       }
     }
-  void atan2
-  void cos
-  void MATTE
+  directions(b, park, height)
   return chunks.filter((q) => q.i.length)
 }

@@ -2,12 +2,12 @@
 
 Where the game stands, for whoever carries on: Claude, Codex or Cody. The rules for working together are in [AGENTS.md](../AGENTS.md). **Update this page at the end of every change**, so that it always describes `main`.
 
-*Last updated 26 December 2026 for [pull request 25](https://github.com/codybakerxx/Fall-Line/pull/25).*
+*Last updated 26 December 2026 for [pull request 26](https://github.com/codybakerxx/Fall-Line/pull/26).*
 
 ## Right now
 
-- At handoff `main` is through #24 (the shared handoff), live at https://fall-line.bomberbot.workers.dev. The skiing changes are on `codex/snow-contact` for review in #25. Check the pull request status before continuing. If merged, start with current `main`. Otherwise use the latest preview and commits on that branch.
-- The #25 description has the latest preview and device checks. All 219 tests, the production build, the asset check and Wrangler dry run passed. On Low the Chromium memory test measured 361 MB while opening and 315 MB open (limits 380 and 330).
+- Production at https://fall-line.bomberbot.workers.dev is on #25. Its 140 served game files matched the reviewed build after the merge. The next skiing change is on `codex/park-flow` in #26. Cody asked to merge #25, then start this pass. Leave #26 open for his review. Check its current status before continuing. If it is merged, fetch current main.
+- The #26 description has the latest preview, test runs and limitations. Open that preview at `/?site=31` for rails or `/?site=31&line=jumps` for jumps. The Bowl is `/?site=32`. Low Chromium heap was 364 MB at startup and 318 MB open against limits of 380 and 330.
 - **Not yet confirmed by Cody:** he reported on 26 December that the picture froze on skis. The cause was found and fixed before the merge (see below), but he has not said yet that it works on his iPhone.
 
 ## What the game is now
@@ -24,6 +24,14 @@ One mountain, 10 by 15 km, that opens in a browser. Cody plays it on an iPhone i
 54 places to start, eight checkpoint runs, and six ways to play: Free play, Checkpoints, Time trial, Ski or board, Target landing, On foot.
 
 ## Latest changes
+
+### Pull request 26, Terrain park and snow controls
+
+- Terrain park has separate Rails and Jumps starts. Switch lines in Pause as well. Eleven features line up with the center start, with a more technical lane on the left. The right lane has S, M, L, XL and M jumps with longer shaped landings. Ride straight, tap sideways to slide, center and tap again to pivot. Use forward or back for a press and Jump to pop off. A committed turn cancels approach help.
+- Tap to push with the back foot on the heel side. On mobile, pull Jump down and flick up. A diagonal flick winds up a spin. Steering up the ramp does not initiate a flip, even with Grab held. Swiping Grab chooses the hand position independently. A released spin aims for a reachable half turn until the rider steers again. See [controls](snowboard.md).
+- `src/kit.js` solves each running surface separately. The boots take the full correction and a two-stage filter lets the knees absorb it. Impact timing drives an additional compression. Keep this visual correction out of the physics and the camera. Read-only draws at one game time must leave the pose unchanged.
+- `src/groom.js` builds the shared groom boundary. The snow shader reads it from the paths texture. The wintry outer layers keep the existing rig, with procedural wind folds and a fixed-step scarf simulation using collision proxies. New menu pictures cover the five resort starts. Rebuilt all 59 riders.
+- Compare the same run on both sets of gear. Repeat the [phone flick and park scripts](playtest.md#snow-contact-and-tricks) after input changes. Use `--site 31` with parkplay to include the home buttons. A full reload in software WebGL took 36 seconds here, so the browser allows up to 180 seconds for navigation. Movement checks still use the original deadlines. Test holding forward and Grab before a lip as well as selecting Grab in flight. Watch the boots on a Melon and the transition out of a press on short rails.
 
 ### Pull request 25, Turns on snow
 
@@ -74,7 +82,7 @@ Each of these has cost somebody an hour.
 - **After changing `src/board.js`, or land or park in the resort**, run `node tools/riders.mjs`. The other skiers follow lines recorded with the same physics.
 - **On Low the ground is drawn from corners 3.3 m apart**, a hand higher or lower than `world.height`. Anything that lies on the snow uses `ground.drawn(x, z)`.
 - **In the park** use the higher of `ground.drawn` and `park.drawn` for visual contact. Leave `Ride.ground` on the smooth surface. Changing one without the other can bury a tail or shake the camera. Run `test/gear.test.js` and `test/ground-drawn.test.js` after changes.
-- **Spin and grab** share the first stick until a second input takes over. Keep the arrow and right-stick latches through bumper or Shift release to prevent a late flip or camera swing. Run the [carves and edges scripts](playtest.md#snow-contact-and-tricks) on both screen shapes.
+- **Spin and grab** use separate touch pointers. Keep the held steering snapshot at takeoff. Otherwise grabbing over the lip can turn a tuck into an unwanted flip. Use the swipe angle and preload for flicks so event batching cannot change the trick. Keyboard and controller still have a shared-stick option. Keep the arrow and right-stick latches through modifier release to prevent late flips or camera swings.
 - **Backwards.** `b.edge` is his left and right as he travels, `b.lean` is that of the board. They differ in sign when he rides switch.
 - **Write file names out in full** in `src/outfit.js` and `src/assets.js`. `tools/check-cloudflare.mjs` reads them from there to see that nothing is missing.
 - **New starts go at the end of the list** in `src/world.js`. Links and saved distances count on the order.
@@ -119,3 +127,4 @@ npm run memory
 | 23 | Ski or board, time of day, 3D map |
 | 24 | Shared handoff and instructions for switching between contributors |
 | 25 | Ski and board contact, loaded turns, grabs, spins, snow, follow camera and resort riders |
+| 26 | Park lanes and grinds, gesture controls, linked spins, suspension, winter layers and groomed snow |

@@ -1303,3 +1303,47 @@ button:focus-visible {
   box-shadow: 0 0 0 2px #122c4277;
   transform: translate(var(--hand-x, 0px), var(--hand-y, 29px));
 }
+
+/* On snow the two thumb targets stay fixed, even during a long drag. */
+.boarding #jump {
+  touch-action: none;
+  overflow: visible;
+  box-shadow: 0 4px 14px #15274335, inset 0 0 0 1px #fff7;
+}
+.boarding #jump.loading::before {
+  content: '';
+  position: absolute;
+  inset: -6px;
+  border-radius: 50%;
+  background: conic-gradient(white var(--preload), #15273c38 0);
+  -webkit-mask: radial-gradient(closest-side, transparent 90%, black 92%);
+  mask: radial-gradient(closest-side, transparent 90%, black 92%);
+}
+.boarding #jump.loading svg {
+  transform: translateY(calc(var(--pull) * 0.45));
+}
+.boarding #jump.loading strong {
+  transform: translateY(5px);
+}
+.boarding #stunt::before {
+  content: '';
+  position: absolute;
+  inset: 3px;
+  border-radius: 50%;
+  background: repeating-conic-gradient(from -3deg, #ffffffab 0 6deg, transparent 6deg 45deg);
+  -webkit-mask: radial-gradient(closest-side, transparent 85%, black 89%);
+  mask: radial-gradient(closest-side, transparent 85%, black 89%);
+}
+#grabName {
+  position: absolute;
+  right: calc(var(--side) + 94px);
+  bottom: calc(var(--bottom) + 125px);
+  color: white;
+  padding: 7px 12px;
+  border-radius: 20px;
+  background: #10202cd9;
+  border: 1px solid #ffffff61;
+  font-size: .82rem;
+  font-weight: 800;
+  pointer-events: none;
+}

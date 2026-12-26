@@ -50,7 +50,7 @@ const shows = [
   { most: 13, turns: (k) => [0, 0, 2, 0, -1][k], flip: (k) => (k === 3 ? 1 : 0), grab: (k) => k !== 3 },
 ]
 shows.forEach((how, k) => add('Jumps ' + (k + 1), line(park.JUMPS), { ...how, lips }, k === 1 ? 'ski' : 'board', 2))
-for (const [k, u] of [3, -4].entries()) add('Rails ' + (k + 1), line(u), { most: 9.5 }, 'board', 2)
+for (const [k, u] of [0, -4].entries()) add('Rails ' + (k + 1), line(u), { most: 9.5 }, 'board', 2)
 const p = park.pieces.find((q) => q.pipe)
 add('Pipe', over([park.park(330, -20)], Array.from({ length: 27 }, (_, i) => park.park(406 + i * 7, -20 + 6.2 * Math.sin((i / 26) * 4 * Math.PI + 0.4)))), { most: 12 }, 'board', 1)
 void p

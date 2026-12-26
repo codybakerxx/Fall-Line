@@ -42,7 +42,7 @@ export class Run {
     this.reset(0)
   }
   // `start` is one of `starts`, its number, or any other place like them.
-  reset(start = this.start, preview = false) {
+  reset(start = this.start, preview = false, lateral = 0) {
     if (typeof start === 'number') start = starts[start]
     this.start = start
     this.index = starts.indexOf(start)
@@ -52,8 +52,8 @@ export class Run {
     // Over a target the title shows him at the edge of the rings.
     const to = preview && air && start.goal !== undefined ? fields[start.goal] : null
     Object.assign(this, {
-      x: to ? to.x - 44 * Math.sin(yaw) : x + ahead * Math.sin(yaw),
-      z: to ? to.z + 44 * Math.cos(yaw) : z - ahead * Math.cos(yaw),
+      x: to ? to.x - 44 * Math.sin(yaw) : x + ahead * Math.sin(yaw) + lateral * Math.cos(yaw),
+      z: to ? to.z + 44 * Math.cos(yaw) : z - ahead * Math.cos(yaw) + lateral * Math.sin(yaw),
       yaw,
       speed: 0,
       walk: 0,
