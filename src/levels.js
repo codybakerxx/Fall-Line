@@ -13,7 +13,7 @@ export const modes = [
   { id: 'free', icon: 'wings', name: 'Free play', note: 'Fly, walk or ride anywhere' },
   { id: 'rings', icon: 'ring', name: 'Checkpoints', note: 'Hit every ring on the way down' },
   { id: 'clock', icon: 'clockIcon', name: 'Time trial', note: 'Race the clock to the target' },
-  { id: 'board', icon: 'snowboard', name: 'Snowboard', note: 'Runs, deep powder, terrain park' },
+  { id: 'board', icon: 'snowboard', name: 'Ski or board', note: 'Runs, deep powder, terrain park' },
   { id: 'target', icon: 'bull', name: 'Target landing', note: 'Put it down on the bullseye' },
   { id: 'foot', icon: 'boot', name: 'On foot', note: 'Villages, canyons, ice halls' },
 ]
@@ -27,7 +27,7 @@ export const areaOf = ({ x, z, yaw = 0, air = 0 }) => {
 export const kinds = {
   cliff: { name: 'Cliffs', icon: 'wings' },
   sky: { name: 'From the sky', icon: 'chute' },
-  board: { name: 'Snowboard', icon: 'snowboard' },
+  board: { name: 'Ski or board', icon: 'snowboard' },
   foot: { name: 'On foot', icon: 'boot' },
 }
 export const kindOf = (s) => (s.board ? 'board' : s.air || s.deck ? 'sky' : s.foot ? 'foot' : 'cliff')
@@ -44,7 +44,7 @@ const over = fields.map((f, i) => ({
   goal: i,
 }))
 const named = (name) => starts.find((s) => s.name === name)
-const place = (start) => ({ name: start.name, note: start.route.replace(/^(On foot|Snowboard) · /, '').replace(/^./, (c) => c.toUpperCase()).replace(/ · /g, ', '), kind: kindOf(start), start, picture: slug(start.name), area: areaOf(start) })
+const place = (start) => ({ name: start.name, note: start.route.replace(/^(On foot|Ski or board) · /, '').replace(/^./, (c) => c.toUpperCase()).replace(/ · /g, ', '), kind: kindOf(start), start, picture: slug(start.name), area: areaOf(start) })
 const course = (def) => ({ name: def.name, note: def.note, kind: 'cliff', course: def, start: starts[def.start], picture: 'run-' + slug(def.name), area: areaOf(starts[def.start]) })
 
 // Everything a way to play has to offer, the main place of each side first.

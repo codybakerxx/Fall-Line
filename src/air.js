@@ -24,6 +24,8 @@ export const uniforms = {
   glow: { value: new T.Color() },
   cloudLit: { value: new T.Color() },
   cloudDark: { value: new T.Color() },
+  // A foot of new snow on the runs (1), or hard and shiny ones (-1).
+  fresh: { value: 0 },
   // The lamps of the valley, and the one on his head: where, how bright, which way.
   lampMap: { value: null },
   headAt: { value: new T.Vector4() },
@@ -53,7 +55,7 @@ uniform vec2 late;uniform vec3 zenith,lowSky,glow;
 export const glsl = /* glsl */ `
 uniform vec3 sunDir,sunColor,skyColor,bounce;
 uniform sampler2D lightMap,farLight,drift,horizon;
-uniform float airTime,alpine;${lateGLSL}uniform vec3 cloudLit,cloudDark,headTo;uniform vec4 headAt;uniform sampler2D lampMap;
+uniform float airTime,alpine;${lateGLSL}uniform float fresh;uniform vec3 cloudLit,cloudDark,headTo;uniform vec4 headAt;uniform sampler2D lampMap;
 const vec2 NEAR0=vec2(${X0}.,${Z0}.); const float SPAN=${SPAN}.; const vec2 NEAR=vec2(${SPAN}.,${DEEP}.);
 // Where a point lies on the detailed maps, and on the outer ones.
 vec2 nearAt(vec2 p){return (p-NEAR0)/NEAR;}

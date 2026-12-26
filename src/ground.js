@@ -652,7 +652,7 @@ vec2 runSlope(vec2 p){vec2 g=vec2(runAt(p+vec2(2.,0.))-runAt(p-vec2(2.,0.)),runA
           if(white>.01){
             // Fresh and soft: long wind-blown shapes instead of old summer dimples.
             float blown=texture2D(drift,mat2(.94,.34,-.34,.94)*P.xz*vec2(1.,.21)/57.).a-.5;g=mix(g,vec3(1.+.16*cup+.17*ridge+.26*blown)*mix(vec3(1.),vec3(.93,.97,1.03),smoothstep(0.,-.2,blown)),white);deep=mix(1.,.62,white);
-            float off=here?runAt(P.xz):99.,crumb=(texture2D(drift,P.xz/3.1).a-.5)*1.1,rim=abs(off)+crumb,on=white*(1.-smoothstep(13.3,14.1,rim));
+            float off=here?runAt(P.xz):99.,crumb=(texture2D(drift,P.xz/3.1).a-.5)*1.1,rim=abs(off)+crumb,on=white*(1.-smoothstep(13.3,14.1,rim))*(1.-.94*max(fresh,0.));
             const float SEEN=LEVEL>0?260.:140.;
             if(here&&on<.99&&dist<SEEN){
               // Deep: pillows as wide as a table, one soft shoulder behind the other.
@@ -661,7 +661,7 @@ vec2 runSlope(vec2 p){vec2 g=vec2(runAt(p+vec2(2.,0.))-runAt(p-vec2(2.,0.)),runA
             }
             if(abs(off)<17.&&dist<420.){
               // The groomer leaves a bank along both sides of a run.
-              float t=white*(1.-smoothstep(160.,420.,dist)),bank=smoothstep(13.2,13.9,rim)*smoothstep(15.6,14.3,rim),back=smoothstep(14.6,15.4,rim)*smoothstep(17.,15.6,rim);
+              float t=white*(1.-.75*max(fresh,0.))*(1.-smoothstep(160.,420.,dist)),bank=smoothstep(13.2,13.9,rim)*smoothstep(15.6,14.3,rim),back=smoothstep(14.6,15.4,rim)*smoothstep(17.,15.6,rim);
               vec2 way=runSlope(P.xz)*sign(off);n=normalize(n+vec3(way.x,0.,way.y)*(-.95*bank+.35*back)*t);g*=1.-.16*smoothstep(12.7,13.5,rim)*smoothstep(14.1,13.6,rim)*t;
             }
             if(on>.01){
@@ -754,7 +754,9 @@ vec2 runSlope(vec2 p){vec2 g=vec2(runAt(p+vec2(2.,0.))-runAt(p-vec2(2.,0.)),runA
       float shadow=ridgeShade(P+flatN*1.7*smoothstep(.62,1.05,max(length(s),length(fwidth(P.y))/max(length(fwidth(P.xz)),.001)*.8))*smoothstep(6.,20.,dist),flatN,dist);
       // Past the live shadows, single trees keep the shade baked for them.
       if(here)shadow*=mix(1.,texture2D(lightMap,st).a,LEVEL<1?1.-.65*high*smoothstep(.3,.8,site.z):smoothstep(LEVEL<2?30.:LEVEL<3?108.:155.,LEVEL<2?46.:LEVEL<3?142.:200.,dist)*(1.-smoothstep(.3,.8,site.z)));
-      vec3 c=lit(albedo,n,P,site,shadow,clamp(ao,.35,1.15),cameraPosition,mix(rough,.35,snow));
+      // Scraped and frozen overnight: a dull shine, and grey ice where many have turned.
+      float slick=0.;if(fresh<-.5&&white>.01&&abs(runAt(P.xz))<14.&&here){slick=white*snow*smoothstep(.40,.62,texture2D(drift,P.xz*vec2(1.,.3)/23.).a*.6+texture2D(drift,P.xz/7.).g*.4)*(1.-smoothstep(200.,500.,dist));albedo=mix(albedo,albedo*vec3(.80,.90,.99),slick*.7);}
+      vec3 c=lit(albedo,n,P,site,shadow,clamp(ao,.35,1.15),cameraPosition,mix(mix(rough,.35,snow),.06,slick));
       // Blades catch light from behind and from the side; snow glows blue.
       float lift=pow(1.-max(dot(flatN,v),0.),3.);
       c+=albedo*sunColor*site.x*shadow*cloudShade(P)*turf*(.10+.55*pow(max(dot(-v,sunDir),0.),3.))*lift*vec3(1.1,1.15,.6);

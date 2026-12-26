@@ -24,7 +24,7 @@ import { read, loadMaps } from './assets.js'
 import { handOver, thrift } from './thrift.js'
 import { uniforms as air, glsl as airGLSL, driftMap, airOnMaterials, sun } from './air.js'
 import { addSky } from './sky.js'
-import { Daylight, sunlit } from './daylight.js'
+import { Daylight, sunlit, times } from './daylight.js'
 import { planMasts } from './piste.js'
 import { addGround, surveyMaps } from './ground.js'
 import { addWater } from './water.js'
@@ -43,7 +43,7 @@ import { createPilot } from './pilot.js'
 import { rings } from './target.js'
 import { Course, LATE, courses, gateLights, hang } from './checkpoints.js'
 import { areas, kinds, levels, medal, modeOf } from './levels.js'
-import { chips, clock, descent, face, found, headline, icon, lever, runCard, rows, segments, shelf, splits, tabs, tiles, ways } from './menus.js'
+import { chips, clock, descent, face, found, headline, hours, icon, lever, runCard, rows, segments, shelf, splits, tabs, tiles, ways } from './menus.js'
 import { festivities } from './cheer.js'
 import { loadOutfit, snowsuit, tailor } from './outfit.js'
 import { MAX_BANK, TILT, bodyPitch, bodyRoll, stuntReady, turnsSoFar } from './flight.js'
@@ -264,7 +264,7 @@ function screen(name) {
   document.querySelector('.tools').hidden = name !== 'home' && name !== 'play'
   $('map').hidden = name !== 'map'
   $('chart').hidden = name !== 'play' || !!impact
-  $('settings').hidden = name !== 'home'
+  $('settings').hidden = $('sky').hidden = name !== 'home'
   $('menu').hidden = name !== 'play'
   $('cam').hidden = name !== 'play' || !!impact
   $('loading').hidden = !lost
@@ -291,7 +291,7 @@ function place(start = run.start, home = false, quiet = false) {
   screen(home ? 'home' : 'play')
   if (!home) sound.start()
   freshTour()
-  head = false
+  head = !home && preference('view', 'chase') === 'eyes'
   look.reset()
   zoom = 0
   controlTime = elapsed
@@ -325,6 +325,32 @@ function dialog(name, kicker, title, html, actions) {
   sound.update(0, 0, false, 0)
 }
 // Quality, sound and what else he can set. A new quality loads the mountain anew.
+// The hour, the snow and what he wears on his feet.
+function conditions() {
+  overlayOrigin = mode
+  const draw = () => {
+    dialog(
+      'settings',
+      '',
+      'Time and snow',
+      '<h4>Time of day</h4>' + hours(times, daylight.kind) +
+        '<h4>Riding on</h4>' + segments('gear', [['board', 'Snowboard'], ['ski', 'Skis']], run.gear) +
+        '<h4>Snow</h4>' + segments('snow', [['groomed', 'Groomed'], ['powder', 'New snow'], ['hard', 'Hard and fast']], preference('snow', 'groomed')) +
+        lever('safe', 'No falls', run.ride.safe, 'He always stays on his feet'),
+      [['Done', back]],
+    )
+    document.querySelectorAll('[data-time]').forEach((b) => (b.onclick = () => (choose.time(b.dataset.time), draw(), still())))
+    document.querySelectorAll('[data-gear]').forEach((b) => (b.onclick = () => (choose.gear(b.dataset.gear), draw(), still())))
+    document.querySelectorAll('[data-snow]').forEach((b) => (b.onclick = () => (choose.snow(b.dataset.snow), draw(), still())))
+    $('safe').onclick = () => (choose.safe(!run.ride.safe), draw())
+  }
+  draw()
+}
+// The picture behind a dialog stands still, but it shows what he picked.
+function still() {
+  const { x, y, z } = run
+  drawWorld(new T.Vector3(x, y, z), elapsed)
+}
 function settings() {
   overlayOrigin = mode
   let pending = tier
@@ -338,7 +364,9 @@ function settings() {
         '</div><p class="aside">' + profiles[pending][1] + '.' +
         (pending === tier ? '' : overlayOrigin === 'home' ? ' Reloads the level.' : ' This flight ends, and the level reloads.') +
         '</p>' +
+        '<h4>Camera</h4>' + segments('view', [['chase', 'Behind him'], ['eyes', 'Through his eyes']], preference('view', 'chase')) +
         lever('sound', 'Sound', sound.enabled) +
+        lever('cornerMap', 'Map in the corner', cornerOn) +
         (document.fullscreenEnabled ? lever('full', 'Full screen', document.fullscreenElement) : '') +
         lever('perf', 'Show frame rate', statsVisible),
       [
@@ -358,6 +386,8 @@ function settings() {
     document.querySelectorAll('[data-tier]').forEach((b) => (b.onclick = () => ((pending = +b.dataset.tier), draw())))
     $('perf').onclick = () => (togglePerf(), draw())
     $('sound').onclick = () => (hush(), draw())
+    $('cornerMap').onclick = () => (save('corner', (cornerOn = !cornerOn) ? 1 : 0), draw())
+    document.querySelectorAll('[data-view]').forEach((b) => (b.onclick = () => (save('view', b.dataset.view), (head = b.dataset.view === 'eyes'), draw())))
     if ($('full'))
       $('full').onclick = () => (document.fullscreenElement ? document.exitFullscreen() : stage.requestFullscreen()).then(draw, () => {})
   }
@@ -416,6 +446,13 @@ function front(l = offer()) {
     { far } = wayDown.get(l.course ?? l.start)
   $('descent').hidden = l.kind === 'foot'
   $('descent').innerHTML = descent(ground, [fmt(ground[0]) + ' m', fmt(ground[0] - ground.at(-1)) + ' m down, ' + (far / 1000).toFixed(1) + ' km out'])
+  // Skis or a board, wherever he starts on one.
+  const outfit = $('outfit')
+  outfit.hidden = l.kind !== 'board'
+  if (!outfit.hidden) {
+    outfit.innerHTML = segments('gear', [['board', icon('snowboard') + 'Snowboard'], ['ski', icon('ski') + 'Skis']], run.gear)
+    outfit.querySelectorAll('button').forEach((b) => (b.onclick = () => (choose.gear(b.dataset.gear), front(l))))
+  }
   $('sides').innerHTML = tabs(list, l.area)
   $('modes').innerHTML = ways(picked.mode)
   $('modes').querySelector('[aria-pressed=true]').scrollIntoView?.({ block: 'nearest', inline: 'center' })
@@ -727,13 +764,14 @@ const tricks = (button, canopy) => [
 // buttons.
 const boardHelp = (stick, sides, up, down, jump, grab, off) => [
   ['Carve, and spin in the air', sides],
-  ['Tuck, and front flip in the air', up],
-  ['Brake, and backflip in the air', down],
-  ['Pop off a lip or onto a rail', 'Hold ' + jump + ', let go'],
+  ['Faster, and front flip in the air', up],
+  ['Turn across and brake, and backflip in the air', down],
+  ['Jump', jump + '. Hold it longer to go higher'],
   ['Spin faster', 'Lean while you hold ' + jump],
-  ['Grab in the air', grab + ', with ' + stick],
+  ['Grabs in the air', grab + ', and any way with ' + stick],
   ['Turn the board on a rail', sides],
-  ['Step off', off],
+  ['Push, to get going', touch ? 'Tap the picture, or stick up' : 'F, or W'],
+  ['Walk, or change to ' + (run.gear === 'ski' ? 'a board' : 'skis'), off],
 ]
 function pause() {
   if (mode === 'replay') {
@@ -790,6 +828,7 @@ function pause() {
       ['Map', openMap, 'chartIcon'],
       ['Places', () => select(course ? (course.timed ? 'clock' : 'rings') : undefined), 'gridIcon'],
       ...(tape.duration > 0 ? [['Replay', startReplay, 'film']] : []),
+      ['Sky, snow', conditions, 'day'],
       ['Settings', settings, 'gear'],
       ['Controls', () => legend(true), 'keysIcon'],
       ['Main menu', () => place(run.index < 0 ? 0 : run.start, true), 'house'],
@@ -812,7 +851,10 @@ function back() {
       screen('play')
       pause()
     } else if (overlayOrigin === 'result') result()
-    else screen('home')
+    else {
+      screen('home')
+      front(shown)
+    }
   } else if (mode === 'pause') $('details').classList.contains('open') ? legend(false) : resume()
 }
 // Keeps the higher of a stored number and a new one.
@@ -1034,7 +1076,7 @@ function strap() {
   controlTime = elapsed
   currentHelp = ''
 }
-// What he has chosen for the snow: it is remembered.
+// What he has chosen for the snow and the sky: it is remembered.
 const choose = {
   gear(kind) {
     save('gear', kind)
@@ -1045,6 +1087,23 @@ const choose = {
       sound.event('strap')
       kit.reset()
     }
+  },
+  time(kind) {
+    save('time', kind)
+    if (kind === daylight.kind) return
+    daylight.set(kind)
+    adapted = 0
+  },
+  // Groomed as every morning, a foot of new snow, or hard and fast.
+  snow(kind) {
+    save('snow', kind)
+    air.fresh.value = { powder: 1, hard: -1 }[kind] ?? 0
+    run.ride.glide = kind === 'hard' ? 0.8 : 1
+    run.ride.grip = kind === 'hard' ? 0.8 : 1
+  },
+  safe(on) {
+    save('safe', on ? 1 : 0)
+    run.ride.safe = on
   },
 }
 // A tap anywhere on the picture: one push with the back foot, or with the poles.
@@ -1102,7 +1161,7 @@ function within() {
     if (run.b.air || run.b.rail) return null
     const lift = run.speed < 7 && slopes.lift(run.x, run.z)
     if (lift) return { label: 'Ride the lift', hint: '', act: () => takeLift(lift) }
-    return run.b.stood > 0.5 ? { label: 'Step off', hint: '', act: strap } : null
+    return run.b.stood > 0.5 ? { label: 'Walk', hint: '', act: strap } : null
   }
   if (run.mode === 'ride') {
     const { car } = run
@@ -1115,7 +1174,7 @@ function within() {
   const lift = slopes.lift(run.x, run.z)
   if (lift) return { label: 'Ride the lift', hint: 'To go up, ', act: () => takeLift(lift) }
   const stop = resort?.stop(run.x, run.z)
-  if (!stop) return snowy() ? { label: 'Snowboard', hint: '', act: strap } : null
+  if (!stop) return snowy() ? { label: run.gear === 'ski' ? 'Skis on' : 'Strap in', hint: '', act: strap } : null
   const [u] = resort.sideOf(stop.k, run.x, run.z),
     up = stop.k === 2 ? true : stop.k === 0 ? false : u > 0
   return {
@@ -1282,6 +1341,7 @@ function controls() {
   $('nearer').onclick = () => closer(0.5)
   $('farther').onclick = () => closer(2)
   $('settings').onclick = settings
+  $('sky').onclick = conditions
   $('back').onclick = back
   $('menu').onclick = pause
   $('cam').onclick = switchCam
@@ -1884,7 +1944,7 @@ const stuntName = (f, own) => {
 const boardStatus = () => {
   const { b } = run
   if (b.rail) return b.rail.name
-  if (!b.air) return b.tuck > 0.6 ? 'Tuck' : b.brake > 0.5 && run.speed > 1 ? 'Braking' : b.deep > 0.6 ? 'Powder' : 'Snowboard'
+  if (!b.air) return b.tuck > 0.6 ? 'Tuck' : b.brake > 0.5 && run.speed > 1 ? 'Braking' : b.stroke ? 'Pushing' : b.deep > 0.6 ? 'Powder' : run.gear === 'ski' ? 'Skiing' : 'Snowboarding'
   const half = Math.round(Math.abs(b.spin) / Math.PI) * 180,
     flips = Math.round(Math.abs(b.flip) / (Math.PI * 2) + 0.2)
   return [flips ? (b.flip > 0 ? 'Backflip' : 'Front flip') : '', half ? half + '°' : '', b.held > 0.15 ? b.grab : ''].filter(Boolean).join(' ') || 'Air'
@@ -2028,10 +2088,14 @@ function hud(clearance) {
     : boarding
     ? wings
       ? (touch ? 'Tap Wings' : 'X') + ' to fly'
+      : run.b.air > 0.35 && !run.b.held && tour.points < 400
+        ? (touch ? 'Hold Grab' : padState.connected ? 'Hold the bumper' : 'Hold Shift') + ' and push the stick any way'
+      : run.speed < 1.6 && elapsed - controlTime > 1.5
+        ? touch ? 'Tap the picture to push off' : 'W or F to push off'
       : elapsed - controlTime < 7
         ? touch
-          ? 'Stick leans · Hold Jump, let go to pop'
-          : 'A D lean · S brake · Hold Space, let go to pop'
+          ? 'Hold Jump longer to jump higher'
+          : 'A D lean · S brake · Hold Space longer to jump higher'
         : ''
     : sitting
     ? elapsed - controlTime < 5 ? 'Enjoy the ride. Look around' : ''
@@ -2168,13 +2232,13 @@ function hud(clearance) {
             ['W A S D', 'Move'],
             ...(riding ? [] : [['Shift', 'Sprint']]),
           ]
-    if (boarding) items.splice(0, 9, ['A D', 'Lean, spin'], ['W', 'Tuck'], ['S', 'Brake'], ['Space', 'Hold, let go: pop'], ['Shift', 'Grab'], ['B', 'Step off'])
+    if (boarding) items.splice(0, 9, ['A D', 'Lean, spin'], ['W', 'Faster'], ['S', 'Brake'], ['Space', 'Jump, hold: higher'], ['Shift', 'Grab'], ['F', 'Push'], ['B', 'Walk'])
     if (sitting) items.length = 0
     if (stuntsAvailable) items.push(...(open ? [] : [['Q E', 'Tilt']]), ['Shift', 'Stunt'])
     if (!open && !landed && !riding && !boarding && !sitting) items.push(['Space', air ? 'Deploy' : 'Jump'])
     if (riding) exit && items.push(['X', 'Jump out'])
     else if (sitting) items.push(['X', 'Jump off'])
-    else if (!air && !landed && !boarding) items.push(['X', 'Dive'], ['Q', 'Roll'], ...(snowy() && use?.label !== 'Snowboard' ? [['B', 'Snowboard']] : []))
+    else if (!air && !landed && !boarding) items.push(['X', 'Dive'], ['Q', 'Roll'], ...(snowy() && use?.act !== strap ? [['B', run.gear === 'ski' ? 'Skis on' : 'Strap in']] : []))
     if (use) items.push(['E', use.label])
     else if (state === 'exploring') items.push(['R', 'Return'])
     if (gamepad && !landed) {
@@ -2182,8 +2246,8 @@ function hud(clearance) {
       items.push(['L', air ? 'Fly' : 'Move'], ['R', 'Look'], ['Y', 'View'])
       if (stuntsAvailable && !open) items.push(['LT RT', 'Tilt'])
       if (stuntsAvailable || boarding) items.push(['LB', boarding ? 'Grab' : 'Stunt'])
-      if (!open && !sitting) items.push(['A', boarding ? 'Hold, let go: pop' : air ? 'Deploy' : 'Jump'])
-      if (boarding) items.push(['B', 'Step off'])
+      if (!open && !sitting) items.push(['A', boarding ? 'Jump, hold: higher' : air ? 'Deploy' : 'Jump'])
+      if (boarding) items.push(['B', 'Walk'])
       else if (!air) items.push(['RT', sitting ? 'Jump off' : 'Dive'], ...(sitting ? [] : [['B', 'Roll']]))
       if (use) items.push(['X', use.label])
     }
@@ -3028,7 +3092,7 @@ async function start() {
     return Math.max(resort.level(x, z, feet), h > 0.04 ? world.height(x, z) + h : -Infinity)
   }
   const outside = (x) => x < -3540 || x > -2800
-  run.ride = new Ride({ ground: (x, z) => Math.max(0, outside(x) ? world.height(x, z) : park.top(x, z)), powder: park.loose, park, blocked })
+  run.ride = new Ride({ ground: (x, z) => Math.max(0, outside(x) ? world.height(x, z) : park.top(x, z)), powder: (x, z) => (air.fresh.value > 0 && park.over(x, z) < 0.03 ? Math.max(park.loose(x, z), 0.62 * frostland(x, z)) : park.loose(x, z)), park, blocked })
   // Snow under a roof is smooth, and so is what is drawn there.
   const snowline = (x, z) => (world.hollows.depth(x, z) > 0 ? world.height(x, z) : ground.drawn(x, z))
   run.ripple = (x, z) => (outside(x) ? 0 : snowline(x, z) - world.base(x, z))
@@ -3048,6 +3112,8 @@ async function start() {
   last = performance.now()
   requestAnimationFrame(loop)
   if (preference('time', 'day') !== 'day') daylight.set(preference('time', 'day'))
+  choose.snow(preference('snow', 'groomed'))
+  choose.safe(preference('safe', '0') === '1')
   if (import.meta.env.MODE === 'harness') window.fallLineTest = testControls()
 }
 $('recover').onclick = () => {

@@ -489,7 +489,8 @@ export function addSlopes(scene, world, { skins, places, size, built }, shadows,
         if (b.track) b.track.mesh.visible = near
       }
       const cold = frostland(eye.x, eye.z) * (1 - ice.shade(eye.x, eye.y, eye.z))
-      flakes.update(eye, time, cold)
+      // On a powder day it has not stopped yet.
+      flakes.update(eye, time, cold * (1 + 1.6 * max(0, air.fresh.value)))
     },
   }
 }

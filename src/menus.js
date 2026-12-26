@@ -52,6 +52,8 @@ export const tiles = (data) => '<div class="tiles">' + data.map(([k, v]) => '<di
 export const rows = (data) => data.map(([k, v]) => '<div class="row"><span>' + k + '</span><span>' + v + '</span></div>').join('')
 // One of a few, side by side.
 export const segments = (key, list, now) => '<div class="segments" role="group">' + list.map(([id, name]) => '<button data-' + key + '="' + id + '" aria-pressed="' + (id === now) + '">' + name + '</button>').join('') + '</div>'
+// The hours of the day as little skies.
+export const hours = (list, now) => '<div class="hours" role="group" aria-label="Time of day">' + list.map(([id, name]) => '<button data-time="' + id + '" class="' + id + '" aria-pressed="' + (id === now) + '"><i></i><span>' + name + '</span></button>').join('') + '</div>'
 // What the map finds: the runs, the lifts and the places to start from.
 const facts = (r, fmt) => (r.kind === 'lift' ? fmt(r.rise) + ' m up' : fmt(r.drop) + ' m down') + ', ' + (r.length / 1000).toFixed(1) + ' km' + (r.kind === 'lift' ? '' : ', up to ' + Math.round(r.steepest) + '°')
 export function found(book, list, words, fmt) {

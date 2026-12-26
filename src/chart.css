@@ -553,3 +553,84 @@ h4 + .found {
     display: none;
   }
 }
+
+/* --- Time and snow. */
+.hours {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+#details .hours button {
+  position: relative;
+  display: block;
+  height: 66px;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 14px;
+  outline: 2px solid transparent;
+  outline-offset: 2px;
+  background: linear-gradient(#3f7fc8, #a9cbe6 72%, #e8eff4 73%);
+}
+#details .hours button[aria-pressed='true'] {
+  outline-color: #fff;
+}
+#details .hours .morning {
+  background: linear-gradient(#5b8fd0, #f3d9b4 70%, #dfe5ef 73%);
+}
+#details .hours .golden {
+  background: linear-gradient(#4a6aa8, #f7b56a 60%, #f0874a 72%, #c9b6c4 73%);
+}
+#details .hours .dusk {
+  background: linear-gradient(#26345f, #8a5a86 52%, #e8785a 71%, #6f7396 73%);
+}
+#details .hours .night {
+  background: radial-gradient(circle at 76% 24%, #f4efdc 0 5px, #f4efdc00 6px), linear-gradient(100deg, #0000 30%, #2fd58f55 48%, #0000 66%), linear-gradient(#050d22, #13294d 72%, #56719c 73%);
+}
+#details .hours .cycle {
+  background: linear-gradient(90deg, #5d9ddb, #f3a765 52%, #0b1a3a 84%);
+}
+.hours span {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 12px 6px 6px;
+  background: linear-gradient(#0a162000, #0a1620b0);
+  font-size: 0.78rem;
+  font-weight: 700;
+  text-align: center;
+  text-shadow: 0 1px 4px #0008;
+}
+.hours i {
+  display: none;
+}
+#outfit {
+  width: min(100%, 300px);
+}
+#outfit .segments {
+  background: #10202c9e;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+#outfit .segments button {
+  height: 42px;
+  gap: 8px;
+  border-radius: 13px;
+  font-size: 0.88rem;
+  font-weight: 700;
+}
+#outfit .segments svg {
+  width: 18px;
+  height: 18px;
+}
+#outfit .segments [aria-pressed='true'] {
+  background: #fff;
+  color: #0f1f2b;
+}
+[data-screen='settings'] #details h4 {
+  margin: 15px 0 8px;
+}
+[data-screen='settings'] #details h4:first-child {
+  margin-top: 0;
+}
