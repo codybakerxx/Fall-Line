@@ -119,3 +119,20 @@ export class GrabSwipe {
     return this.choice
   }
 }
+
+// A fast lateral tap can begin and finish between display frames. Count
+// the time from the first motion, so a long hold ends exactly on release.
+export function bufferTurn(b, x, y, releasing) {
+  const side = Math.abs(x) > 0.62 && Math.abs(y) < 0.52 ? Math.sign(x) : 0
+  if (side && side !== b.tapSide && (b.air || b.rail || b.launch || releasing)) {
+    b.tapX = x
+    // Preserve a full press in the air, including taps made in the same
+    // frame as a jump flick or partway through the 75 ms extension.
+    b.tapTime = b.time + 0.08 + (b.launch || releasing ? 0.09 - (b.launch?.t ?? 0) : 0)
+  }
+  b.tapSide = side
+}
+
+export function readTurn(b, x, y) {
+  return !x && !y && b.time < b.tapTime && (b.air || b.rail) ? b.tapX : x
+}

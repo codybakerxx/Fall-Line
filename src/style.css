@@ -921,6 +921,20 @@ button:focus-visible {
   font-size: 0.95rem;
   font-weight: 700;
 }
+#thread.linked {
+  width: min(92vw, 48rem);
+  flex-direction: column;
+  align-items: center;
+  gap: 0.32rem;
+  text-align: center;
+  text-wrap: balance;
+  white-space: normal;
+  text-shadow: 0 1px 4px #132436db, 0 0 14px #132436a6;
+}
+#thread.linked strong {
+  font-size: clamp(1.26rem, 5.3vw, 2rem);
+  line-height: 1.08;
+}
 #thread.show {
   animation: thread 2.4s ease-out both;
 }

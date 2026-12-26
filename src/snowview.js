@@ -1,3 +1,5 @@
+import { chase } from './view.js'
+
 // Keep the horizon steady across a lip. A camera operator follows the fall
 // line, not the attitude of the gear, and lets the rider rise in the frame.
 const ease = (rate, dt) => -Math.expm1(-rate * dt)
@@ -11,25 +13,88 @@ export class SnowFollow {
     if (reset) {
       this.rider = b
       this.y = y
-      this.pitch = b.air ? 0 : slope
+      this.pitch = this.grade = b.air ? 0 : slope
+      this.offset = 0
+      this.lift = 0
+      this.lastFrame = null
+      this.room = Infinity
       this.bank = this.lead = this.speed = this.float = this.dip = 0
     }
+    // Height follows whole 120 Hz simulation steps. A 90 Hz display sees
+    // alternating one- and two-step frames. Predict with that same travel
+    // or the rider bobs against the horizon even on a perfectly flat grade.
+    const moved = b.time && !reset ? b.time - this.time : this.y === y ? 0 : dt
+    this.time = b.time
     if (!dt) return
     // Keep following the takeoff slope through a jump. Only a long drop
     // gradually pulls the camera down. A landing compresses the legs first.
     const falling = b.air && b.air > 0.6 && slope < this.pitch
-    this.pitch += (slope - this.pitch) * ease(!b.air ? 4.6 : falling ? 1.45 : 0, dt)
+    this.grade += (slope - this.grade) * ease(!b.air ? 6.8 : falling ? 1.45 : 0, dt)
+    this.pitch += (this.grade - this.pitch) * ease(13, dt)
     this.float += ((b.air ? 1 : 0) - this.float) * ease(b.air ? 3 : 6, dt)
     this.speed += (Math.min(speed / 24, 1) - this.speed) * ease(4.5, dt)
     const travel = Math.tan(clamp(this.pitch, 1.12)) * speed
-    const offset = (this.y + travel * dt - y) * Math.exp(-dt * (b.air ? 7 : 13))
-    this.y = y + clamp(offset, b.air ? 0.63 : 0.38)
+    // The camera's allowance must not shrink 25 cm on the single frame
+    // when the edges touch down. Let the knees settle first.
+    const offset = (this.y + travel * moved - y) * Math.exp(-dt * (13 - 6 * this.float))
+    const goal = clamp(offset, 0.38 + 0.25 * this.float)
+    this.offset += clamp(goal - this.offset, 3.4 * dt)
+    this.y = y + this.offset
     // Ease from one shoulder to the other. Steering already moves the
     // velocity heading. Never chase a spin or swing round a switch landing.
     const steer = b.air || b.rail ? 0 : b.edge * Math.min(1, speed / 9)
     this.bank += (steer - this.bank) * ease(5, dt)
     this.lead += (this.bank - this.lead) * ease(8, dt)
     this.dip += (Math.min(1, b.squash) - this.dip) * ease(13, dt)
+  }
+  // Lift the end of the boom over the snow before shortening it. On a
+  // steep run the 80 cm wall probe used on foot intersects the uphill
+  // side even at the pivot. No amount of shortening can fix that.
+  chase(camera, pivot, yaw, pitch, reach, floor, solid, dt, tilt = 0, roof = false) {
+    // A photo can advance the rider without drawing each intermediate
+    // frame. Settle on the new shot once, never on a redraw at rest.
+    const cut = this.lastFrame === null || (!dt && this.lastFrame !== this.rider.time)
+    this.lastFrame = this.rider.time
+    if (!roof) {
+      const dx = -Math.sin(yaw), dz = Math.cos(yaw)
+      pivot.y = Math.max(pivot.y, floor(pivot.x, pivot.z) + 0.35)
+      // Find the highest line of sight along the whole horizontal span.
+      // A crest beyond the end of the raised arm cannot push it higher.
+      const count = Math.max(14, Math.ceil(reach / 0.35))
+      let limit = -Infinity, buffer = -Infinity
+      for (let i = 1; i <= count; i++) {
+        const d = i * reach / count,
+          h = floor(pivot.x + d * dx, pivot.z + d * dz) - pivot.y,
+          cap = Math.acos((i - 0.5) / count)
+        limit = Math.max(limit, Math.min(cap, Math.atan2(h + 0.23, d)))
+        buffer = Math.max(buffer, Math.min(cap, Math.atan2(h + 0.24 + Math.min(0.34, 0.09 * d), d)))
+      }
+      // Approach the soft limit early. Follow a falling crest gently.
+      // Orbit input can still tip through either pole on a clear jump.
+      const level = pitch - tilt,
+        wanted = Math.max(0, level + buffer)
+      this.lift += (wanted - this.lift) * (cut ? 1 : ease(wanted > this.lift ? 13 : 3.2, dt))
+      this.lift = Math.max(this.lift, level + limit)
+      pitch = Math.max(-1.48, level - this.lift) + tilt
+    }
+    let open = chase(camera, pivot, yaw, pitch, reach, floor, solid, 0)
+    // A lip of solid rock can project past the underlying height field.
+    // Swing just clear of it instead of retracting the arm by metres
+    // over one frame. Keep the user's orbit and enclosed spaces literal.
+    if (open < reach && !roof && Math.abs(Math.sin(tilt / 2)) < 0.01) {
+      const limit = Math.min(0.6, Math.PI / 2 + pitch - tilt - 0.08)
+      let step = 0
+      while (step < limit && open < reach) {
+        step = Math.min(limit, step * 2 + 0.012)
+        open = chase(camera, pivot, yaw, pitch - step, reach, floor, solid, 0)
+      }
+      if (open === reach) this.lift += step
+      else open = chase(camera, pivot, yaw, pitch, reach, floor, solid, 0)
+    }
+    if (open < this.room || cut) this.room = open
+    else this.room += (open - this.room) * ease(6, dt)
+    if (this.room < open) camera.position.lerp(pivot, 1 - this.room / open)
+    return this.room
   }
 }
 

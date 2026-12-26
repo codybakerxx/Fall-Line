@@ -2,7 +2,8 @@ import './style.css'
 import './menus.css'
 import './chart.css'
 import { keepScale } from './scale.js'
-import { JumpStroke, GrabSwipe } from './snowtouch.js'
+import { StickCircle } from './revert.js'
+import { JumpStroke, GrabSwipe, bufferTurn, readTurn } from './snowtouch.js'
 import { SnowFollow, GrabControl } from './snowview.js'
 import { Orbit, Pad, chase, canopyFocus } from './view.js'
 import { optics } from './finish.js'
@@ -204,7 +205,7 @@ let roomy = [0, 1]
 const startEye = new T.Vector3()
 let mist
 const handControl = new GrabControl(), snowFollow = new SnowFollow(),
-  jumpStroke = new JumpStroke(), grabSwipe = new GrabSwipe()
+  jumpStroke = new JumpStroke(), grabSwipe = new GrabSwipe(), touchCircle = new StickCircle()
 let stuntTouch = null,
   // The finger that bends his knees on the board.
   jumpTouch = null
@@ -258,6 +259,11 @@ function clear() {
   handControl.clear()
   jumpStroke.clear()
   grabSwipe.clear()
+  touchCircle.reset()
+  if (run?.b) {
+    run.b.circle.reset()
+    run.b.revertRequest = run.b.tapSide = run.b.tapTime = 0
+  }
   $('jump').classList.remove('loading')
   $('grabName').hidden = true
   keys.clear()
@@ -802,7 +808,9 @@ const boardHelp = (stick, sides, up, down, jump, grab, off) => [
   ['Wind up a spin', grab === 'Grab' ? 'Flick up diagonally or lean as you jump' : 'Lean while you hold ' + jump],
   ['Grab in the air', grab === 'Grab' ? 'Hold Grab, swipe for a different grip' : grab + ' and a direction with ' + stick],
   ['Grab while steering a spin', grab === 'Grab' ? 'Drag Grab with your other thumb' : grab === 'LB' ? 'LB + right stick for the grab, left to spin' : 'Shift + arrows for the grab, A / D to spin'],
-  ['Rail slide', sides + '. Centre and tap again to pivot'],
+  ['Revert 180°', grab === 'Shift' ? 'Z, or circle the direction keys' : 'Circle the left stick while riding on snow'],
+  ['Rail slide or spin', sides + '. Tap to slide, hold to spin'],
+  ['Spin on or off', jump + ' before the rail or near its end, then steer'],
   ['Nose or tail press', up + ' / ' + down],
   ['Push, to get going', touch ? 'Tap the picture, or stick up' : 'F, or W'],
   ['Walk, or change to ' + (run.gear === 'ski' ? 'a board' : 'skis'), off],
@@ -1440,6 +1448,8 @@ function controls() {
     if (k === 'KeyB' && mode === 'play' && !impact && (run.mode === 'board' || (run.mode === 'walk' && snowy()))) strap()
     if (k === 'KeyX') dive()
     if (k === 'KeyF' && mode === 'play') shove()
+    if (k === 'KeyZ' && mode === 'play' && run.mode === 'board' && !impact)
+      run.b.revertRequest = Math.sign(pushing()[0]) || run.b.last
     if (k === 'KeyQ') roll()
     if ((k === 'Space' || k === 'Enter') && !(k === 'Space' && mode === 'play' && run.mode === 'board' && !impact)) {
       action()
@@ -1467,18 +1477,34 @@ function controls() {
     const len = Math.max(1, Math.hypot(x, y))
     sx = rest(x / len, 0.08)
     sy = -rest(y / len, 0.07)
+    if (mode === 'play' && run.mode === 'board' && !impact) {
+      const b = run.b
+      if (b.air || b.rail || b.launch || b.revert) touchCircle.reset()
+      else b.revertRequest ||= touchCircle.sample(sx, sy, e.timeStamp / 1000)
+      bufferTurn(b, sx, sy, jumpStroke.release)
+    }
     pad.firstElementChild.style.transform =
       'translate(' + (x / len) * box.width * 0.34 + 'px,' + (y / len) * box.width * 0.34 + 'px)'
   }
   pad.onpointerdown = (e) => {
+    if (stick !== null) return
+    run.b?.circle.reset()
+    touchCircle.reset()
     stick = e.pointerId
     pad.setPointerCapture(stick)
     move(e)
   }
   pad.onpointermove = (e) => {
-    if (e.pointerId === stick) move(e)
+    if (e.pointerId !== stick) return
+    const samples = e.getCoalescedEvents?.()
+    if (samples?.length) for (const sample of samples) move(sample)
+    else move(e)
   }
-  pad.onlostpointercapture = () => {
+  pad.onlostpointercapture = (e) => {
+    if (stick !== e.pointerId) return
+    touchCircle.reset()
+    if (run.b) run.b.tapSide = 0
+    run.b?.circle.reset()
     stick = null
     sx = sy = 0
     pad.firstElementChild.style.transform = ''
@@ -1687,6 +1713,7 @@ function gatePassed(mark) {
 function banner(title, note) {
   bannerUntil = elapsed + 2.4
   const el = $('thread')
+  el.classList.toggle('linked', !!run.b && title.length > 16)
   el.lastElementChild.textContent = note
   el.firstElementChild.textContent = title
   el.classList.remove('show')
@@ -1796,7 +1823,9 @@ function tick(dt) {
     const before = run.mode,
       from = [run.x, run.y, run.z]
     const holding = before === 'board' && jumpStroke.sample(run.b)
-    run.step(1 / 120, { turn, forward, analog, run: modifier, stunt, reach: grabDirection, load: load || holding, tilt: tilting() })
+    const b = before === 'board' && run.b
+    const steer = b ? readTurn(b, turn, forward) : turn
+    run.step(1 / 120, { turn: steer, forward, analog, run: modifier, stunt, reach: grabDirection, load: load || holding, tilt: tilting() })
     if (run.b && run.mode === 'board') {
       if (run.told || run.b.parts.length) tally(run.told)
       kit.ride(run, elapsed, 1 / 120)
@@ -2024,8 +2053,9 @@ const stuntName = (f, own) => {
 }
 const boardStatus = () => {
   const { b } = run
+  if (b.revert) return 'Revert 180°'
   if (b.rail) return b.grind || b.rail.name
-  if (!b.air) return b.tuck > 0.6 ? 'Tuck' : b.brake > 0.5 && run.speed > 1 ? 'Braking' : b.stroke ? 'Pushing' : b.deep > 0.6 ? 'Powder' : run.gear === 'ski' ? 'Skiing' : 'Snowboarding'
+  if (!b.air) return b.tuck > 0.6 ? 'Tuck' : b.brake > 0.5 && run.speed > 1 ? 'Braking' : b.stroke ? 'Pushing' : b.switch ? 'Switch' : b.deep > 0.6 ? 'Powder' : run.gear === 'ski' ? 'Skiing' : 'Snowboarding'
   const half = Math.round(Math.abs(b.spin) / Math.PI) * 180,
     flips = Math.round(Math.abs(b.flip) / (Math.PI * 2) + 0.2)
   return [flips ? (b.flip > 0 ? 'Backflip' : 'Front flip') : '', half ? half + '°' : '', b.held > 0.04 ? b.grab : ''].filter(Boolean).join(' ') || 'Air'
@@ -2170,11 +2200,13 @@ function hud(clearance) {
     ? wings
       ? (touch ? 'Tap Wings' : 'X') + ' to fly'
       : run.b.rail
-        ? 'Left or right to slide · up or down to press'
+        ? run.b.holdTurn > 0.43 ? 'Jump to spin off' : 'Tap to slide · hold to spin · Jump to pop off'
       : run.b.air > 0.35 && !run.b.held && tour.points < 400
         ? padState.connected ? 'LB + right stick to grab · left to spin' : touch ? 'Swipe Grab · steer to spin' : 'Shift + arrows to grab · A D to spin'
       : run.speed < 1.6 && elapsed - controlTime > 1.5
         ? touch ? 'Tap the picture to push off' : 'W or F to push off'
+      : !run.b.air && !run.b.revert && run.speed > 4 && elapsed - controlTime >= 3.6 && elapsed - controlTime < 6
+        ? touch || padState.connected ? 'Circle the stick to revert' : 'Z to revert'
       : elapsed - controlTime < 3.6 && !run.b.air
         ? touch
           ? 'Pull Jump ↓ then flick ↑'
@@ -2441,8 +2473,6 @@ function beacon() {
   setText(tally.lastElementChild, course.timed ? 'Ring ' + ring : clock(course.time))
 }
 // Camera easing that carries over from one frame to the next.
-// How much higher than usual it stands to see over a slope behind him.
-let rise = 0
 const snowline = (x, z) => Math.max(floor(x, z), park.top(x, z))
 function follow(dt) {
   look.update(dt, !!mouse || run.mode === 'ride' || run.mode === 'chair', run.onFoot && run.push > 0.05)
@@ -2561,7 +2591,7 @@ function render(dt, clearance = aboveLedges(run.x, run.y, run.z)) {
       look.pitch +
       (boarding ? (head ? 0.06 : 0.195) + 0.84 * steep + 0.22 * Math.min(0, steep + 0.48) : sitting ? 0.3 : 0)
   if (!home) pos.y = eyeLevel
-  camera.fov = snowChase && !tight ? 56 + 13 * narrow + 6 * snowFollow.speed + 2 * snowFollow.float : home ? 66 + 9 * narrow : (head ? 79 : tight ? 71 : 63) + zoom * 19 + 14 * narrow + 5 * hurry
+  camera.fov = snowChase ? 56 + 13 * narrow + 6 * snowFollow.speed + 2 * snowFollow.float : home ? 66 + 9 * narrow : (head ? 79 : tight ? 71 : 63) + zoom * 19 + 14 * narrow + 5 * hurry
   camera.updateProjectionMatrix()
   if (head && !home) {
     camera.position.copy(pos)
@@ -2580,38 +2610,25 @@ function render(dt, clearance = aboveLedges(run.x, run.y, run.z)) {
         narrow * (0.84 + 1.25 * fly + 2 * chute)
     if (!home) {
       target.copy(pos)
-      if (snowChase) {
-        // Look through the turn. Keep the rider in frame even on a tight zoom.
-        const room = lead * Math.min(1, look.range) * Math.max(0, Math.cos(look.pitch)) * Math.max(0, Math.cos(look.yaw))
-        target.x += Math.cos(yaw) * room
-        target.z += Math.sin(yaw) * room
-      }
       if (t) target.y += 2.35 * chute
       else if (chute) canopyFocus(target, f)
       // From outside the cabin when he rides, clear of its walls.
       const riding = run.mode === 'ride',
-        afoot = run.mode !== 'air' && !riding,
-        reach = dist * (1 - 0.36 * indoors) * look.range + (riding ? 3.6 : 0),
-        from = (pitch) => chase(camera, target, yaw, pitch, reach, boarding ? snowline : floor, afoot ? enclosed : contact)
-      // A rider who has stopped below a steep face is looked at from higher up,
-      // unless somebody wants to see the sky.
-      let need = 0
-      if (boarding && !burrow) {
-        const level = dy - look.pitch,
-          enough = Math.min(3.4, reach * 0.75)
-        let most = from(level)
-        for (let up = 0.12; most < enough && level - up > -1.5; up += 0.12) {
-          const r = from(level - up)
-          if (r > most + 0.1) [most, need] = [r, up]
-        }
+        afoot = run.mode !== 'air' && !riding && !boarding,
+        reach = dist * (1 - 0.36 * indoors) * look.range + (riding ? 3.6 : 0)
+      if (boarding) {
+        boom = snowFollow.chase(camera, target, yaw, dy, reach, burrow ? floor : snowline, enclosed, dt, look.pitch, burrow)
+        // Pan through the turn without moving the pivot into a bank on
+        // the uphill side. Cap the pan on a tight zoom or while orbiting.
+        const ahead = lead * Math.min(1, look.range) * Math.max(0, Math.cos(look.pitch)) * Math.max(0, Math.cos(look.yaw))
+        camera.rotateY(-Math.atan2(ahead, reach))
+      } else {
+        const room = chase(camera, target, yaw, dy, reach, floor, afoot ? enclosed : contact)
+        // Close in at once when something is in the way, ease out again after.
+        boom = dt && (afoot || burrow) ? Math.min(room, mix(boom, room, 1 - Math.exp(-dt * 5))) : room
+        if (boom < room) camera.position.lerp(target, 1 - boom / room)
       }
-      rise = dt && !(run.b?.time < 0.3) ? mix(rise, need, 1 - Math.exp(-dt * (need > rise ? 9 : 2.5))) : need
-      const room = from(Math.min(dy, Math.max(-1.5, dy - rise)))
-      // Close in at once when something is in the way, ease out again after.
-      boom = dt && (afoot || burrow) ? Math.min(room, mix(boom, room, 1 - Math.exp(-dt * 5))) : room
-      if (boom < room) camera.position.lerp(target, 1 - boom / room)
-      // With his back to a wall, look out of his eyes instead of at the weave
-      // of his suit.
+      // Only a walker backed into a wall may switch to the helmet view.
       tight = afoot && !t && !sitting && boom < (tight ? 1.4 : 0.95)
       if (tight) {
         camera.position.copy(pos)
@@ -2904,7 +2921,7 @@ function testControls() {
     ride: run.car ? { cabin: run.car.i + 1, stop: run.car.stop, door: run.car.door, height: run.y - floor(run.x, run.z) } : null,
     gates: course ? { next: course.i, made: course.made, points: course.points } : null,
     impact: impact ? impact.time : null,
-    board: run.b ? { grind: run.b.grind, press: run.b.press, load: run.b.load, grab: run.b.grab, pressure: run.b.pressure, air: run.b.air, spin: run.b.spin, flip: run.b.flip, rail: run.b.rail?.name ?? '', edge: run.b.edge, deep: run.b.deep, scrape: run.b.scrape, sink: run.b.sink } : null,
+    board: run.b ? { switch: run.b.switch, revert: run.b.revert?.t ?? 0, railSpin: run.b.railSpin ?? 0, railLeft: run.b.rail ? run.b.rail.long - run.b.s : 0, grind: run.b.grind, press: run.b.press, load: run.b.load, grab: run.b.grab, pressure: run.b.pressure, air: run.b.air, spin: run.b.spin, flip: run.b.flip, rail: run.b.rail?.name ?? '', edge: run.b.edge, deep: run.b.deep, scrape: run.b.scrape, sink: run.b.sink } : null,
     chair: run.perch ? { s: run.perch.at?.s, L: run.perch.lift.L } : null,
     combo: combo ? { names: combo.names, points: combo.points } : null,
     recorded: tape.duration,

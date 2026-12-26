@@ -539,3 +539,21 @@ test('longer steel stays above the local snow with room for an approach and a la
     }
   }
 })
+
+test('winding up on a straight rail approach holds the chosen line until takeoff', () => {
+  for (const gear of ['ski', 'board']) for (const turn of [-1, 1]) for (const start of [143, 148, 152]) {
+    const lap = parkLap(gear, 0, (b, r) => {
+      const q = park.z - r.z
+      return { load: q > 142 && q <= 153, turn: q > start && q <= 158 ? turn : 0 }
+    }, 195)
+    assert.deepEqual(lap.bars, ['Box'])
+    assert.match(lap.parts[0].name, /° on/)
+  }
+})
+
+test('a settled slide with a neutral pause is credited before a full rail rotation', () => {
+  for (const gear of ['board', 'ski']) {
+    const lap = parkLap(gear, 0, b => b.rail && (b.s < 2 || b.s >= 12) ? { turn: 1 } : {}, 202)
+    assert.match(lap.parts[0].name, /^(Boardslide|Right slide) to Rail spin/)
+  }
+})

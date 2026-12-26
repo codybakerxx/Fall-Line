@@ -61,7 +61,7 @@ export class Orbit {
   }
 }
 const ray = new Vector3()
-export function chase(camera, pivot, yaw, pitch, range, floor, rockContact) {
+export function chase(camera, pivot, yaw, pitch, range, floor, rockContact, radius = 0.8) {
   camera.rotation.set(pitch, -yaw, 0, 'YXZ')
   ray.set(0, 0, 1).applyQuaternion(camera.quaternion)
   // Pull the boom inward on contact, without changing the requested angles.
@@ -72,7 +72,7 @@ export function chase(camera, pivot, yaw, pitch, range, floor, rockContact) {
     // The corners of the picture need room too, most of all beside a wall.
     const g = floor(x, z)
     if (y < g + 0.19) return true
-    if (y < g + 6 && y < Math.max(floor(x + 0.8, z), floor(x - 0.8, z), floor(x, z + 0.8), floor(x, z - 0.8)) + 0.16) return true
+    if (radius && y < g + 6 && y < Math.max(floor(x + radius, z), floor(x - radius, z), floor(x, z + radius), floor(x, z - radius)) + 0.16) return true
     return rockContact?.(x, y, z)
   }
   let r = range
