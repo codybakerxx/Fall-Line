@@ -1,3 +1,4 @@
+import { sorts } from './runs.js'
 import { areas, goals, kinds, medal, modes } from './levels.js'
 
 // What the menus look like, as markup. main.js fills them in and listens.
@@ -49,6 +50,33 @@ export const clock = (t) => Math.floor(t / 60) + ':' + (t % 60).toFixed(1).padSt
 
 export const tiles = (data) => '<div class="tiles">' + data.map(([k, v]) => '<div><strong>' + v + '</strong><small>' + k + '</small></div>').join('') + '</div>'
 export const rows = (data) => data.map(([k, v]) => '<div class="row"><span>' + k + '</span><span>' + v + '</span></div>').join('')
+// One of a few, side by side.
+export const segments = (key, list, now) => '<div class="segments" role="group">' + list.map(([id, name]) => '<button data-' + key + '="' + id + '" aria-pressed="' + (id === now) + '">' + name + '</button>').join('') + '</div>'
+// What the map finds: the runs, the lifts and the places to start from.
+const facts = (r, fmt) => (r.kind === 'lift' ? fmt(r.rise) + ' m up' : fmt(r.drop) + ' m down') + ', ' + (r.length / 1000).toFixed(1) + ' km' + (r.kind === 'lift' ? '' : ', up to ' + Math.round(r.steepest) + '°')
+export function found(book, list, words, fmt) {
+  const hit = list.map((p, i) => ({ p, i })).filter(({ p }) => !words || (p.name + ' ' + (sorts[p.kind] ?? p.kind)).toLowerCase().includes(words)),
+    row = ({ p, i }) =>
+      '<button class="found" data-found="' + i + '"><span class="run ' + p.kind + '"><i></i></span><span><b>' + p.name + (p === book.longest ? '<em>Longest</em>' : p === book.steepest ? '<em>Steepest</em>' : '') + '</b><small>' + (p.points ? facts(p, fmt) : p.note) + '</small></span></button>',
+    part = (title, test) => {
+      const some = hit.filter(({ p }) => test(p))
+      return some.length ? '<h4>' + title + '</h4>' + some.map(row).join('') : ''
+    }
+  return (
+    (words ? '' : tiles([['Vertical', fmt(book.vertical) + ' m'], ['Top', fmt(book.top) + ' m'], ['Runs', book.runs.length], ['Lifts', book.lifts.length]])) +
+      part('Runs', (p) => p.points && p.kind !== 'lift') + part('Lifts', (p) => p.kind === 'lift') + part('Places to start', (p) => p.kind === 'place') || '<p class="aside">Nothing here has that name.</p>'
+  )
+}
+export function runCard(r, book, gear, fmt) {
+  const lift = r.kind === 'lift'
+  return (
+    '<div class="runHead"><span class="run ' + r.kind + '"><i></i></span><div><strong>' + r.name + '</strong><small>' + (lift ? 'Lift' : sorts[r.kind]) + (r === book.longest ? ', the longest here' : r === book.steepest ? ', the steepest here' : '') + '</small></div></div>' +
+    (lift ? '' : descent(r.points.filter((_, i) => i % Math.ceil(r.points.length / 40) === 0).map((p) => p[1]))) +
+    tiles(lift ? [['Up', fmt(r.rise) + ' m'], ['Length', (r.length / 1000).toFixed(1) + ' km'], ['Top', fmt(r.top) + ' m']] : [['Down', fmt(r.drop) + ' m'], ['Length', (r.length / 1000).toFixed(1) + ' km'], ['Steepest', Math.round(r.steepest) + '°']]) +
+    (lift ? '' : segments('gear', [['board', 'Snowboard'], ['ski', 'Skis']], gear)) +
+    '<div class="ways"><button class="hot" data-go="run">' + (lift ? 'Start at the bottom' : 'Ride from the top') + '</button></div>'
+  )
+}
 // A setting that is on or off.
 export const lever = (id, name, on, note = '') => '<button class="lever" id="' + id + '" role="switch" aria-checked="' + !!on + '"><span>' + name + (note ? '<small>' + note + '</small>' : '') + '</span><i></i></button>'
 

@@ -58,6 +58,13 @@
         <g transform="rotate(-34 12 14.5)"><path stroke-width="2.3" d="M1.8 13.2 9 15h6l7.2-1.8M10.2 15.4l-1.4 6M13.8 15.4l1.4 6" /><circle cx="12" cy="11.4" r="2.3" fill="currentColor" stroke="none" /></g>
         <path stroke-width="2.1" d="M14.5 2.6A11.5 11.5 0 0 0 4 7.2M3.4 2.9 3.8 7.5l4.6-.4" />
       </symbol>
+      <symbol id="layers" viewBox="0 0 24 24"><path d="m12 3 9 5-9 5-9-5zM3.5 12.3 12 17l8.5-4.700M3.5 16.3 12 21l8.5-4.7" /></symbol>
+      <symbol id="locate" viewBox="0 0 24 24"><path d="M20.5 3.5 3.5 10.600l7.2 2.7 2.7 7.200z" /></symbol>
+      <symbol id="search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5" /><path d="m15.5 15.5 5.5 5.5" /></symbol>
+      <symbol id="ski" viewBox="0 0 24 24"><path stroke-width="2.2" d="M6.5 21.500V6.500c0-2.4.7-3.8 2.3-4.500M12 21.500V6.500c0-2.4.7-3.8 2.3-4.500M18.5 4v17M16.2 18.500h4.600M17 4h3" /></symbol>
+      <symbol id="lift" viewBox="0 0 24 24"><path d="M3 5.5 21 2.500M12 4v5M6.5 9H12v7h7.500M6.5 9v9.500H16M6.5 13.500H12" /></symbol>
+      <symbol id="day" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.3" /><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9 7 7M17 17l2.1 2.100M19.1 4.9 17 7M7 17l-2.1 2.1" /></symbol>
+      <symbol id="moon" viewBox="0 0 24 24"><path d="M20 14.500A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.500z" /></symbol>
       <symbol id="gridIcon" viewBox="0 0 24 24"><path d="M4 4h6.5v6.5H4zM13.5 4H20v6.5h-6.5zM4 13.5h6.5V20H4zM13.5 13.5H20V20h-6.5z" /></symbol>
       <symbol id="clockIcon" viewBox="0 0 24 24"><circle cx="12" cy="13.5" r="7.8" /><path d="M12 9v4.7l3 1.8M9.5 2.6h5M12 2.6v3" /></symbol>
       <symbol id="snowboard" viewBox="0 0 24 24"><path d="M4.2 19.8c-1.7-1.7-1.3-3.6.5-5.4l9.7-9.7c1.8-1.8 3.7-2.2 5.4-.5s1.3 3.6-.5 5.4l-9.7 9.7c-1.8 1.8-3.7 2.2-5.4.5zM8.2 12.4l3.4 3.4M12.4 8.2l3.4 3.4" /></symbol>
@@ -125,11 +132,15 @@
         <div class="hudHead">
           <svg class="brand"><use href="#wings" /></svg><span id="status"></span>
         </div>
+        <strong id="runName" hidden></strong>
         <div id="stats">
           <div><strong id="spd">0</strong><small>km/h</small></div>
           <div><strong id="alt">0</strong><small id="heightUnit">m above sea</small></div>
           <div class="glide"><strong id="ratio">0</strong><small id="ratioUnit">Glide</small></div>
         </div>
+        <div id="pace" hidden><i></i></div>
+        <button id="corner" hidden aria-label="Open the map"><canvas></canvas><b>N</b></button>
+        <button id="swap" hidden class="blur"><svg><use href="#ski" /></svg><span></span></button>
         <div id="hint"></div>
         <div id="thread"><strong></strong><small></small></div>
         <div id="award" hidden><strong></strong><span></span><small></small></div>
@@ -137,7 +148,7 @@
         <div id="beacon" hidden><i></i><strong></strong><small></small></div>
         <div id="tally" hidden><strong></strong><small></small></div>
         <div class="touch">
-          <div id="stick"><i></i></div>
+          <div id="stick"><b>Speed</b><i></i><b>Brake</b></div>
           <button id="stunt" hidden class="blur" aria-label="Hold for stunts">Stunt</button>
           <button id="tiltLeft" hidden class="blur tilt" aria-label="Hold to tilt left">
             <svg><use href="#tiltIcon" /></svg>Tilt
@@ -168,7 +179,6 @@
         </button>
       </div>
       <section id="map" hidden aria-label="Map of the mountain">
-        <svg id="lines" aria-hidden="true"></svg>
         <div id="marks"></div>
         <div class="mapHead">
           <h2>Langeggen</h2>
@@ -176,11 +186,21 @@
         </div>
         <div class="mapTools">
           <button class="blur" id="closeMap" aria-label="Close map"><svg><use href="#close" /></svg></button>
+          <button class="blur" id="lean" aria-label="Tilt the map">3D</button>
+          <button class="blur" id="compass" aria-label="Turn north up, or drag to turn"><svg viewBox="0 0 24 24"><path fill="#ff5427" stroke="none" d="M12 1.5 16 12H8z" /><path fill="#fff" stroke="none" d="M12 22.5 8 12h8z" /></svg></button>
+          <button class="blur" id="mapLook" aria-label="Look of the map" aria-expanded="false"><svg><use href="#layers" /></svg></button>
+          <button class="blur" id="findMe" aria-label="Find me"><svg><use href="#locate" /></svg></button>
           <button class="blur" id="nearer" aria-label="Zoom in">+</button>
           <button class="blur" id="farther" aria-label="Zoom out">−</button>
         </div>
         <div id="ruler"><i></i><span></span></div>
+        <div id="mapStyle" class="card blur" hidden></div>
+        <button id="mapFind" class="card blur"><svg><use href="#search" /></svg>Find a run, lift or place</button>
         <div id="mapCard" class="card blur" hidden></div>
+        <div id="mapList" class="card blur" hidden>
+          <div class="seek"><svg><use href="#search" /></svg><input id="mapSearch" type="search" placeholder="Run, lift or place" autocomplete="off" enterkeyhint="search" aria-label="Find a run, lift or place" /><button id="mapListClose" aria-label="Close the list"><svg><use href="#close" /></svg></button></div>
+          <div id="mapFound" class="scroll"></div>
+        </div>
       </section>
       <section id="replay" hidden aria-label="Flight replay">
         <div class="hudHead"><i></i><span id="replayTitle">Replay</span></div>

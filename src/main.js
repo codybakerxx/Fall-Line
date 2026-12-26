@@ -1,5 +1,6 @@
 import './style.css'
 import './menus.css'
+import './chart.css'
 import { keepScale } from './scale.js'
 import { Orbit, Pad, chase, canopyFocus } from './view.js'
 import { optics } from './finish.js'
@@ -15,7 +16,8 @@ import { addRailway } from './railway.js'
 import { addAloft, planAloft } from './aloft.js'
 import { addDesert } from './desert.js'
 import { lakesOf, thinAir, waterLevels } from './highland.js'
-import { MountainMap } from './map.js'
+import { CornerMap, LEAN, MountainMap } from './map.js'
+import { colours, rampCSS, runBook, steepColour } from './runs.js'
 import { describe, downhill, fromAbove, onFoot, standing } from './spots.js'
 import { openWorld, starts, fields, goalOf, highland, redland, frostland, clamp, mix, smooth, DEEP, SPAN, X0, Z0 } from './world.js'
 import { read, loadMaps } from './assets.js'
@@ -41,7 +43,7 @@ import { createPilot } from './pilot.js'
 import { rings } from './target.js'
 import { Course, LATE, courses, gateLights, hang } from './checkpoints.js'
 import { areas, kinds, levels, medal, modeOf } from './levels.js'
-import { chips, clock, descent, face, headline, icon, lever, rows, shelf, splits, tabs, tiles, ways } from './menus.js'
+import { chips, clock, descent, face, found, headline, icon, lever, runCard, rows, segments, shelf, splits, tabs, tiles, ways } from './menus.js'
 import { festivities } from './cheer.js'
 import { loadOutfit, snowsuit, tailor } from './outfit.js'
 import { MAX_BANK, TILT, bodyPitch, bodyRoll, stuntReady, turnsSoFar } from './flight.js'
@@ -99,7 +101,8 @@ let lens,
   mirror,
   forest,
   shadows,
-  statsVisible = preference('perf', '0') === '1'
+  statsVisible = preference('perf', '0') === '1',
+  cornerOn = preference('corner', '1') === '1'
 const counter = $('counter')
 counter.hidden = !statsVisible
 function togglePerf() {
@@ -287,6 +290,7 @@ function place(start = run.start, home = false, quiet = false) {
   $('thread').classList.remove('show')
   screen(home ? 'home' : 'play')
   if (!home) sound.start()
+  freshTour()
   head = false
   look.reset()
   zoom = 0
@@ -491,6 +495,8 @@ function bestOf({ start: s, course: c, name }) {
 const picked = { mode: preference('mode', 'free'), area: preference('area', 'fjord'), sort: 'all' }
 // --- The map: every start on it, and a pin that can go anywhere.
 let chart = null,
+  book = null,
+  corner = null,
   chartFrom = 'home',
   drop = 800,
   pinned = null
@@ -501,12 +507,18 @@ function openMap() {
   screen('map')
   sound.update(0, 0, false, 0)
   chosen(null)
-  const { x, z } = run
+  seekOnMap(false)
+  $('mapStyle').hidden = true
+  const { x, z } = run,
+    cold = frostland(x, z) > 0.5
   chart.you.style.setProperty('--turn', run.yaw + 'rad')
-  Object.assign(chart.here, { x, z })
-  chart.you.classList.toggle('away', chartFrom === 'home')
-  if (chartFrom === 'home') chart.look(0, -1780, 10700)
-  else chart.look(x, z, 3400)
+  chart.move(chart.here, x, z)
+  chart.here.off = chartFrom === 'home'
+  // The whole mountain first, or the slope he is on: from below, like the board
+  // at the foot of a lift.
+  if (chartFrom === 'home' && !cold) chart.look(0, -1780, 10700, 0, 0)
+  else if (cold && x > -3800) chart.look(-3290, -2620, 2250, Math.PI * 0.8, LEAN)
+  else chart.look(x, z, 3400, 0, LEAN)
 }
 function closeMap() {
   if (chartFrom === 'play') resume()
@@ -517,7 +529,8 @@ function closeMap() {
   else screen('home')
 }
 function drawChart() {
-  chart = new MountainMap(renderer, atlas, ground.uniforms, $('map'), { onPick: pin })
+  chart = new MountainMap(renderer, atlas, ground.uniforms, $('map'), world.height, { onPick: pin })
+  chart.topo = preference('map', 'topo') === 'topo'
   const node = (cls, html, tag = 'div') => {
     const n = document.createElement(tag)
     n.className = 'mark ' + cls
@@ -526,15 +539,16 @@ function drawChart() {
     return n
   }
   const icon = (name) => '<svg><use href="#' + name + '" /></svg>'
-  for (const o of sights[0].arches) chart.mark(node('arch', icon('ring')), o.x, o.z, 4200)
+  for (const o of sights[0].arches) chart.mark(node('arch', icon('ring')), o.x, o.z, 2100)
   for (const f of fields) chart.mark(node('goal', icon('ring') + '<b>Landing target</b>'), f.x, f.z)
   for (const [name, x, z] of resort.lift.stations.map((t, i) => [['Top station', '', 'Valley station'][i], t.x, t.z]).filter((q) => q[0])) chart.mark(node('name', name), x, z, 3000)
   for (const [name, x, z] of [['The gorge', 300, -3250], ['Fjord', 700, -5500], ['Bike trails', -150, -2150], ['The Narrows', 3010, -2560], ['Glacier', -3900, -700], ['Frost gorge', -4620, -2050], ['Ski resort', -3060, -1900], ['Spruce Lake', -78, 4322], ['Columbine Basin', 960, 3400], ['Aspens', 480, 6250]]) chart.mark(node('area', name), x, z, 7000)
-  // The runs by name, once he looks close enough to choose one.
-  for (const p of [...resort.places.pistes, ...resort.places.powder, { name: 'Terrain park', points: resort.places.park.points }]) {
-    if (p.name === 'Park out') continue
-    const [x, z] = p.points[Math.floor(p.points.length * 0.45)]
-    chart.mark(node('name', p.name), x, z, 2600)
+  // The runs and lifts by name, once he looks close enough to choose one.
+  for (const r of [...book.lifts, ...book.runs]) {
+    const [x, y, z] = r.points[Math.floor(r.points.length * (r.kind === 'lift' ? 0.62 : 0.45))],
+      b = node('name run ' + r.kind, '<i></i>' + r.name, 'button')
+    b.onclick = () => chosen(r)
+    r.mark = chart.mark(b, x, z, r.kind === 'powder' ? 2300 : 4300, y)
   }
   starts.forEach((s) => {
     const b = node('start ' + (s.air ? 'air' : s.foot ? 'foot' : 'cliff'), icon(s.air ? 'chute' : s.foot ? 'boot' : 'wings') + '<b>' + s.name + '</b>', 'button')
@@ -542,33 +556,70 @@ function drawChart() {
     chart.mark(b, s.x, s.z)
   })
   chart.you = node('you', '<i></i>')
-  chart.mark(chart.you, 0, 0)
-  chart.here = chart.marks.at(-1)
+  chart.here = chart.mark(chart.you, 0, 0)
   chart.pin = node('pin', icon('pin'))
-  chart.mark(chart.pin, 0, 0)
-  chart.spot = chart.marks.at(-1)
-  // Roads, trails and the lift as lines that keep their width.
-  const path = (points) => 'M' + points.map(([x, z]) => x.toFixed(0) + ' ' + z.toFixed(0)).join('L'),
-    line = (cls, d) => '<path class="' + cls + '" d="' + d + '"/>',
-    { roads, trails, stream, river, creeks, melt, pistes, powder, lifts, tunnels, cabins, buildings } = resort.places
-  $('lines').innerHTML =
-    line('stream', path(stream)) +
-    line('stream', path(river)) +
-    [...creeks, ...melt].map((c) => line('stream', path(c))).join('') +
-    Object.values(tunnels).map((t) => line('tunnel', path(t))).join('') +
-    powder.map((p) => line('piste powder', path(p.points))).join('') +
-    pistes.map((p) => line('piste ' + p.colour, path(p.points))).join('') +
-    line('piste park', path(resort.places.park.points)) +
-    lifts.map((l) => line('rope', path(l))).join('') +
-    roads.map((q) => line('road', path(q))).join('') +
-    trails.map((t) => line('trail', path(t.points))).join('') +
-    line('rail', path(resort.places.high.rail.filter((r) => !r[4]))) +
-    line('rope', path(resort.lift.up.map((t) => [t.x, t.z]))) +
-    line('house', [...buildings, ...cabins.map((c) => ['house', ...c])].map(([, x, z]) => 'M' + (x - 5).toFixed(0) + ' ' + (z - 5).toFixed(0) + 'h10v10h-10z').join(''))
+  chart.spot = chart.mark(chart.pin, 1e7, 0)
+  // Roads, trails and lifts as lines that keep their width.
+  const { roads, trails, stream, river, creeks, melt, tunnels, high } = resort.places
+  chart.line([stream, river, ...creeks, ...melt], { color: '#58b4d6', width: 1.7 })
+  chart.line(Object.values(tunnels), { color: '#1590c4', width: 3.6, dash: 5 })
+  chart.line(roads, { color: '#f4e6c4', edge: '#7a6a4a', width: 1.4 })
+  chart.line(trails.map((t) => t.points), { color: '#e98a2c', width: 1.8, dash: 5 })
+  chart.line([high.rail.filter((r) => !r[4])], { color: '#3b2a20', width: 2.6, dash: 3 })
+  chart.line(book.runs.filter((r) => r.kind === 'powder').map((r) => r.points), { solid: true, color: colours.powder, width: 2.4, dash: 4, from: 5200 })
+  const ridden = book.runs.filter((r) => r.kind !== 'powder')
+  chart.easy = ['blue', 'red', 'black', 'park'].flatMap((k) => chart.line(ridden.filter((r) => r.kind === k).map((r) => r.points), { solid: true, color: colours[k], width: k === 'park' ? 5 : 3, edge: '#ffffff', over: k === 'black' ? 0.2 : 0 }))
+  const slope = new Map(ridden.map((r) => [r.points, r.slope]))
+  chart.steep = chart.line([...slope.keys()], { solid: true, width: 4, edge: '#ffffff', paint: (way, i) => new T.Color(...steepColour(slope.get(way)[i]).map((v) => v / 255)).convertSRGBToLinear().toArray() })
+  chart.line(book.lifts.map((l) => l.points), { solid: true, color: colours.lift, width: 2.4, edge: '#ffffff', over: 2 })
+  paintRuns()
+}
+// By how hard they are said to be, or by how steep they really are.
+function paintRuns() {
+  const steep = preference('runs', 'sign') === 'steep'
+  for (const l of chart.easy) l.userData.off = steep
+  for (const l of chart.steep) l.userData.off = !steep
+  chart.stale = true
+}
+// Paper or photograph, and the colours of the runs.
+function mapStyle() {
+  const card = $('mapStyle'),
+    steep = preference('runs', 'sign') === 'steep'
+  card.innerHTML =
+    '<h4>Ground</h4>' + segments('map', [['photo', 'Photo'], ['topo', 'Topographic']], chart.topo ? 'topo' : 'photo') +
+    '<h4>Run colors</h4>' + segments('runs', [['sign', 'Difficulty'], ['steep', 'Steepness']], steep ? 'steep' : 'sign') +
+    (steep ? '<div class="ramp"><i style="background:' + rampCSS + '"></i><span>8°</span><span>25°</span><span>42°</span></div>' : '<div class="legend"><span class="run blue"><i></i>Easy</span><span class="run red"><i></i>Harder</span><span class="run black"><i></i>Expert</span><span class="run park"><i></i>Park</span><span class="run powder"><i></i>Off-piste</span><span class="run lift"><i></i>Lift</span></div>')
+  card.querySelectorAll('[data-map]').forEach((b) => (b.onclick = () => (save('map', b.dataset.map), (chart.topo = b.dataset.map === 'topo'), mapStyle())))
+  card.querySelectorAll('[data-runs]').forEach((b) => (b.onclick = () => (save('runs', b.dataset.runs), paintRuns(), mapStyle())))
+}
+// Everything that has a name, and what he types narrows it down.
+function seekOnMap(open) {
+  $('mapList').hidden = !open
+  $('mapFind').hidden = open || !!pinned
+  if (!open) return $('mapSearch').blur()
+  chosen(null)
+  $('mapFind').hidden = true
+  $('mapStyle').hidden = true
+  const list = [...book.runs, ...book.lifts, ...starts.map((s) => ({ kind: 'place', name: s.name, note: s.route, start: s }))]
+  const show = () => {
+    const words = $('mapSearch').value.trim().toLowerCase()
+    $('mapFound').innerHTML = found(book, list, words, fmt)
+    $('mapFound').querySelectorAll('[data-found]').forEach((b) => {
+      b.onclick = () => {
+        const p = list[+b.dataset.found]
+        seekOnMap(false)
+        chosen(p.start ?? p)
+      }
+    })
+  }
+  $('mapSearch').value = ''
+  $('mapSearch').oninput = show
+  show()
 }
 function pin(x, z) {
   if (Math.min(x - X0, X0 + SPAN - x, z - Z0, Z0 + DEEP - z) < 60) return chosen(null)
   const spot = standing(world, blocked, (a, b, y) => resort.level(a, b, y), x, z)
+  if (!$('mapStyle').hidden) return void ($('mapStyle').hidden = true)
   chosen({ name: 'Drop point', x, z, spot, pin: true })
 }
 // The card at the foot of the map: what is picked, and ways to begin there.
@@ -577,9 +628,12 @@ function chosen(place_) {
   const card = $('mapCard'),
     p = place_
   card.hidden = !p
-  Object.assign(chart.spot, p?.pin ? { x: p.x, z: p.z } : { x: 1e7 })
-  chart.marks.forEach((m) => m.node.classList.toggle('chosen', !!p && !p.pin && m.x === p.x && m.z === p.z))
+  $('mapFind').hidden = !!p || !$('mapList').hidden
+  chart.move(chart.spot, p?.pin ? p.x : 1e7, p?.pin ? p.z : 0)
+  chart.marks.forEach((m) => m.node.classList.toggle('chosen', !!p && (m === p.mark || (!p.pin && !p.mark && m.x === p.x && m.z === p.z))))
+  chart.stale = true
   if (!p) return
+  if (p.points) return chosenRun(p, card)
   // Up from under the card.
   if (chart.screenOf(p.x, p.z)[1] > innerHeight * 0.6) chart.go(p.x, p.z, chart.span, 0.14)
   const ways = p.pin
@@ -600,6 +654,19 @@ function chosen(place_) {
   card.querySelectorAll('[data-go]').forEach((b) => {
     b.onclick = () => begin(b.dataset.go === 'start' ? p : b.dataset.go === 'foot' ? onFoot(world, p.spot) : fromAbove(world, p.x, p.z, drop))
   })
+}
+// A run or a lift: how long, how steep, and on skis or on a board from the top.
+function chosenRun(r, card) {
+  const mid = r.points[r.points.length >> 1],
+    lift = r.kind === 'lift'
+  chart.go(mid[0], mid[2], Math.max(900, r.length * 0.95), 0.2)
+  card.innerHTML = runCard(r, book, run.gear, fmt)
+  card.querySelectorAll('[data-gear]').forEach((b) => (b.onclick = () => (choose.gear(b.dataset.gear), chosenRun(r, card))))
+  card.querySelector('[data-go]').onclick = () => {
+    const [x, , z] = r.points[lift ? 0 : 1],
+      next = r.points[Math.min(5, r.points.length - 1)]
+    begin(lift ? { name: r.name, route: 'At the foot of the lift', x: x + 9, z: z + 9, yaw: Math.atan2(-9, 9), foot: true } : { name: r.name, route: 'From the top', x, z, yaw: r.yaw ?? Math.atan2(next[0] - x, z - next[2]), foot: true, board: true })
+  }
 }
 // Behind a curtain: a new place needs a frame or two to grow its trees.
 function begin(start, then) {
@@ -963,6 +1030,7 @@ function strap() {
   if (run.mode === 'board' ? !run.stepOff() : !run.strapIn()) return
   sound.event('strap')
   kit.reset()
+  freshTour()
   controlTime = elapsed
   currentHelp = ''
 }
@@ -1179,7 +1247,38 @@ function controls() {
   $('chart').onclick = $('homeMap').onclick = $('openMap').onclick = openMap
   $('closeMap').onclick = closeMap
   // Towards the pin, if there is one.
-  const closer = (k) => (pinned ? chart.go(pinned.x, pinned.z, chart.span * k, 0.14) : chart.go(chart.x, chart.z, chart.span * k))
+  const closer = (k) => (pinned?.pin || pinned?.start ? chart.go(pinned.x, pinned.z, chart.span * k, 0.14) : chart.go(...chart.worldOf(chart.el.clientWidth / 2, chart.el.clientHeight / 2), chart.span * k))
+  $('lean').onclick = () => chart.lean(chart.goal ? chart.goal.tilt < 0.2 : undefined)
+  $('mapLook').onclick = () => {
+    $('mapStyle').hidden = !$('mapStyle').hidden
+    mapStyle()
+  }
+  $('findMe').onclick = () => {
+    chart.here.off = false
+    chart.go(run.x, run.z, Math.min(chart.span, 1500))
+  }
+  $('mapFind').onclick = () => seekOnMap(true)
+  $('mapListClose').onclick = () => seekOnMap(false)
+  $('corner').onclick = openMap
+  $('swap').onclick = () => choose.gear(run.gear === 'ski' ? 'board' : 'ski')
+  // A tap on the needle puts north up again. Dragged, it turns the map.
+  let needle = null
+  $('compass').onpointerdown = (e) => {
+    needle = { id: e.pointerId, x: e.clientX, y: e.clientY, far: 0 }
+    $('compass').setPointerCapture(e.pointerId)
+  }
+  $('compass').onpointermove = (e) => {
+    if (e.pointerId !== needle?.id) return
+    const dx = e.clientX - needle.x,
+      dy = e.clientY - needle.y
+    needle.far += Math.hypot(dx, dy)
+    if (needle.far > 6) chart.spin(dx, -dy)
+    Object.assign(needle, { x: e.clientX, y: e.clientY })
+  }
+  $('compass').onpointerup = $('compass').onpointercancel = () => {
+    if (needle && needle.far <= 6) chart.north()
+    needle = null
+  }
   $('nearer').onclick = () => closer(0.5)
   $('farther').onclick = () => closer(2)
   $('settings').onclick = settings
@@ -1510,6 +1609,7 @@ function settleTricks(dt) {
     const n = combo.names.length,
       total = Math.round((combo.points * (1 + 0.25 * (n - 1))) / 10) * 10
     if (total >= 60) {
+      tour.points += total
       const best = record('trick', total)
       banner(combo.names.slice(-3).join(' + '), '+' + fmt(total) + (best.fresh && best.last ? ' · your best' : run.b?.sketchy ? ' · sketchy' : ''))
       sound.pulse(0.2, 0.18, 620 + Math.min(500, total * 0.3))
@@ -1789,6 +1889,35 @@ const boardStatus = () => {
     flips = Math.round(Math.abs(b.flip) / (Math.PI * 2) + 0.2)
   return [flips ? (b.flip > 0 ? 'Backflip' : 'Front flip') : '', half ? half + '°' : '', b.held > 0.15 ? b.grab : ''].filter(Boolean).join(' ') || 'Air'
 }
+// The ride since he put his board on.
+const tour = { name: '', next: '', asked: -9, top: 0, down: 0, last: 0, points: 0 }
+function freshTour() {
+  const name = book?.under(run.x, run.z)?.name ?? 'Off-piste'
+  Object.assign(tour, { name, next: name, asked: elapsed, top: run.y, down: 0, last: run.y, points: 0 })
+}
+// The map in the corner, twenty times a second at most.
+let drawnAt = -9
+function cornerMap(boarding, air) {
+  const box = $('corner'),
+    shown_ = cornerOn && indoors < 0.5 && !impact && !run.touch && !(ice.shade(run.x, run.y, run.z) > 0.3)
+  if (box.hidden === shown_) box.hidden = !shown_
+  if (!shown_ || (Math.abs(elapsed - drawnAt) < 0.05 && !held)) return
+  drawnAt = elapsed
+  const goal = course ? course.def.gates[course.i] && course.gates[course.i] : air ? goalOf(run.start) : null
+  corner.draw(run.x, run.z, boarding ? run.b.way : run.yaw, air ? 3600 : boarding ? 1150 : run.mode === 'chair' || run.mode === 'ride' ? 1500 : 760, goal && { x: goal.x, z: goal.z, color: course ? '#e0a520' : undefined })
+}
+function drawCorner() {
+  corner = new CornerMap(renderer, atlas, ground.uniforms, $('corner').firstElementChild)
+  const { roads, trails, stream, river, creeks, melt, buildings, cabins, lodge, high } = resort.places
+  for (const w of [stream, river, ...creeks, ...melt]) corner.line(w, '#5aa9cb', 1.2)
+  for (const w of roads) corner.line(w, '#b59c69', 1.4)
+  for (const t of trails) corner.line(t.points, '#d9812b', 1.3, [3, 3])
+  corner.line(high.rail.filter((r) => !r[4]), '#3b2a20', 1.4)
+  for (const r of book.runs) corner.line(r.points, colours[r.kind], r.kind === 'powder' ? 1.3 : r.kind === 'park' ? 3 : 2, r.kind === 'powder' ? [2, 3] : null, true)
+  for (const l of book.lifts) corner.line(l.points, colours.lift, 1.7, null, true)
+  for (const [, x, z] of [...buildings, ...cabins.map((c) => ['cabin', ...c])]) corner.dot(x, z, '#8a5a33')
+  corner.dot(lodge[0], lodge[1], '#c0561f')
+}
 function hud(clearance) {
   const f = run.mode === 'air' ? run.f : null,
     air = !!f,
@@ -1849,21 +1978,49 @@ function hud(clearance) {
           ? 'Explore'
           : run.start.name,
   )
+  // On the snow: the name of the run, how far down he has come, his points.
+  if (boarding) {
+    if (elapsed - tour.asked > 0.4 || elapsed < tour.asked) {
+      tour.asked = elapsed
+      const r = book.under(run.x, run.z)?.name ?? (frostland(run.x, run.z) > 0.5 ? 'Off-piste' : 'Wild ground')
+      // A corner of another run is not a change of run.
+      if (r === tour.next) tour.name = r
+      tour.next = r
+    }
+    tour.top = Math.max(tour.top, run.y)
+    tour.down += Math.max(0, tour.last - run.y)
+    tour.last = run.y
+  }
+  $('runName').hidden = $('pace').hidden = !boarding
+  if (boarding) {
+    setText($('runName'), tour.name)
+    $('pace').style.setProperty('--k', clamp((run.speed * 3.6) / 110).toFixed(3))
+  }
+  cornerMap(boarding, air)
+  $('swap').hidden = !(boarding ? run.speed < 1.2 && !run.b.air : run.mode === 'walk' && !run.leap && run.exploring && snowy())
+  if (!$('swap').hidden) {
+    setText($('swap').lastElementChild, run.gear === 'ski' ? 'Snowboard' : 'Skis')
+    const u = $('swap').querySelector('use'),
+      sign = run.gear === 'ski' ? '#snowboard' : '#ski'
+    if (u.getAttribute('href') !== sign) u.setAttribute('href', sign)
+  }
   setText($('spd'), fmt(Math.abs(run.speed) * 3.6))
-  setText($('alt'), fmt(h))
+  setText($('alt'), fmt(boarding && !wings ? tour.down : h))
   $('alt').parentElement.classList.toggle('near', air && f.time > 2 && h < 25)
-  setText($('heightUnit'), air ? 'm to the ground' : 'm above sea')
+  setText($('heightUnit'), air || wings ? 'm to the ground' : boarding ? 'm down' : 'm above sea')
   const climbing = air && f.vy > 0.1
   setText(
     $('ratio'),
-    climbing
+    boarding
+      ? fmt(tour.points)
+      : climbing
       ? '+' + f.vy.toFixed(1)
       : air && f.vy < -0.1
         ? Math.min(9.9, f.speed / -f.vy).toFixed(1)
         : '–',
   )
-  setText($('ratioUnit'), climbing ? 'm/s climb' : 'glide')
-  document.querySelector('.glide').hidden = !air || f.time < 1
+  setText($('ratioUnit'), boarding ? 'points' : climbing ? 'm/s climb' : 'glide')
+  document.querySelector('.glide').hidden = !boarding && (!air || f.time < 1)
   const hint = $('hint')
   use = air ? null : within()
   const message = run.mode === 'flop'
@@ -2877,6 +3034,8 @@ async function start() {
   run.ripple = (x, z) => (outside(x) ? 0 : snowline(x, z) - world.base(x, z))
   kit = addKit(scene, resort.skins, { park, dust: slopes.dust, ink: slopes.ink }, snowline, tier < 1)
   shadow.add(kit.shades)
+  book = runBook(resort.places, world.height, resort.lift.up.map((t) => [t.x, t.z]))
+  drawCorner()
   controls()
   place(
     starts[Number(presetURL.searchParams.get('site'))]
