@@ -1,0 +1,121 @@
+// A complete gesture can arrive between two 120 Hz physics ticks. Keep the
+// release until the next tick, including how far the thumb pulled back.
+export class JumpStroke {
+  constructor() {
+    this.clear()
+  }
+  clear() {
+    this.owner = null
+    this.id = null
+    this.down = this.pull = this.spin = this.boost = 0
+    this.active = this.release = false
+  }
+  start(b, id, x, y, t) {
+    if (this.id !== null) return
+    this.clear()
+    this.owner = b
+    this.id = id
+    this.origin = this.low = this.prev = y
+    this.prevAt = t
+    this.x = x
+    this.active = true
+    // In flight the same button is the second hand of a two-handed grab.
+    this.trick = !!b.air
+  }
+  move(id, x, y, t) {
+    if (id !== this.id || !this.active || this.trick) return
+    if (y >= this.low) this.low = y
+    this.down = Math.max(0, y - this.origin)
+    this.pull = Math.max(this.pull, Math.min(1, (this.down - 4) / 32))
+    // A sideways wobble or a slow return to centre is not a flick. Measure
+    // the upswing locally, even after a long stationary hold at the bottom.
+    if (y >= this.prev || (t - this.prevAt > 145 && this.prev - y < 23)) {
+      this.prev = y
+      this.prevAt = t
+    }
+    const rise = this.low - y
+    if (rise < 23 || this.prev - y < 14) return
+    const dx = x - this.x
+    // Input events are coalesced differently on each device. Use the
+    // angle of the stroke, and power from preload, not the distance past
+    // the release point of whichever sample first crossed it.
+    if (Math.abs(dx) > rise * 0.54) this.spin = Math.sign(dx)
+    this.boost = Math.min(1, Math.max(0.70, this.pull + 0.22))
+    this.active = false
+    this.release = true
+  }
+  end(id, cancelled = false) {
+    if (id !== this.id) return
+    this.id = null
+    if (cancelled && this.active) {
+      this.owner.load = this.owner.wind = 0
+      this.clear()
+      return
+    }
+    this.release ||= this.active && !this.trick
+    this.active = false
+  }
+  // Drive the normal load, spring, rail exit and late-pop paths. A flick
+  // consumes this touch, so holding the finger down cannot start another hop.
+  sample(b) {
+    if (this.owner !== b || (!this.active && !this.release)) return false
+    if (this.trick) return this.active && !!b.air
+    if (b.air && (b.popped || b.air >= 0.17)) {
+      this.active = this.release = false
+      b.load = b.wind = 0
+      return false
+    }
+    if (!b.launch && !b.twoHands) {
+      b.load = Math.max(b.load, this.pull, this.boost, this.release ? 0.035 : 0)
+      if (this.spin) b.wind = this.spin
+    }
+    this.release = false
+    return this.active
+  }
+}
+
+// Independent of steering from the moment the thumb touches Grab. A quick
+// swipe gets enough time to see the reach, even on a slow rendering frame.
+export class GrabSwipe {
+  constructor() {
+    this.clear()
+  }
+  clear() {
+    this.owner = null
+    this.until = 0
+    this.choice = [0, 0]
+    this.sector = null
+    this.active = false
+  }
+  start(b, x, y) {
+    this.clear()
+    this.owner = b
+    this.active = true
+    this.x = x
+    this.y = y
+  }
+  move(x, y) {
+    if (!this.active) return
+    const u = x - this.x, v = this.y - y, d = Math.hypot(u, v)
+    if (d < 8) {
+      this.choice = [0, 0]
+      this.sector = null
+    } else if (d > 15) {
+      const a = Math.atan2(v, u)
+      // Let a thumb rest on the boundary between two sectors without
+      // changing grips every frame.
+      if (this.sector !== null && Math.cos(a - this.sector) > Math.cos(0.51)) return
+      this.sector = Math.round(a * 4 / Math.PI) * Math.PI / 4
+      this.choice = [Math.cos(this.sector), Math.sin(this.sector)]
+      this.until = this.owner.time + 0.29
+    }
+  }
+  end(cancelled = false) {
+    this.active = false
+    if (cancelled || !this.owner?.air || this.sector === null) this.clear()
+  }
+  sample(b) {
+    if (!b || this.owner !== b || (!this.active && (!b.air || b.time >= this.until))) return null
+    return this.choice
+  }
+}

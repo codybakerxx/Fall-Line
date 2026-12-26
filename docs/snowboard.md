@@ -15,12 +15,12 @@ The stick is his body, the jump button is his knees, and what comes of it is spe
 | Carve, spin in the air, turn across a rail | A / D | Left stick sideways | Stick sideways |
 | Tuck, front flip in the air | W | Stick up | Stick up |
 | Turn across and brake, backflip in the air | S | Stick down | Stick down |
-| Jump. The longer it is held, the higher | Space | A | Jump |
-| Choose a grab with the same steering input | Hold Shift and use WASD | Hold LB and use the left stick | Hold Grab and use the stick |
-| Choose a grab while still steering a spin | Shift and arrow keys | LB and right stick | Drag Grab with the other thumb |
+| Preload and jump | Hold Space and release | Hold A and release | Pull Jump down and flick up, or hold and release |
+| Choose a grab with the same steering input | Hold Shift and use WASD | Hold LB and use the left stick | Use the separate Grab button |
+| Choose a grab while still steering a spin | Shift and arrow keys | LB and right stick | Hold Grab for the center grip or swipe it in eight directions |
 | Open the wings with 14 m of air below | X | RT | Wings |
 
-| Stick, with Grab held | Snowboard | Skis |
+| Grab direction | Snowboard | Skis |
 | --- | --- | --- |
 | Middle | Indy | Safety |
 | Up | Nose grab | Nose grab |
@@ -30,9 +30,10 @@ The stick is his body, the jump button is his knees, and what comes of it is spe
 | With Jump held as well | Rocket air | Truck driver |
 
 - A tap on Jump is a hop of a hand or two. Held for a second it is 2.7 m, from flat snow. Off a ramp that already throws him the jump adds less.
-- To try a 180 on an open slope, load a full jump with the stick centred. Just after takeoff steer sideways for about a third of a second, then centre. Hold it longer for a 360. Speed, wind-up, landing slope and airtime all count.
+- On touch, pull **Jump** down until the ring fills and flick upward to pop while your finger is still down. A diagonal up-flick winds up a spin in that direction. Lift the finger to reset for another jump. A straight tap still hops.
+- To try a 180 on an open slope, load a full jump with the stick centred. Just after takeoff steer sideways for about a third of a second, then centre. Try about three quarters of a second for a 360 on the same jump. Once you centre, the rider uses the current spin and time left to aim for a half or full turn. Steer again at any time to adjust. Speed, wind-up, landing slope and airtime all count.
 - To spin right into a Melon, steer right after takeoff. While still turning, drag Grab left, or hold Shift with the left arrow, or LB with the right stick pointed left. On skis this gives a Mute left. Change direction with the grabbing hand to transfer, or slide back to the middle for Indy or Safety. Release Grab to open out.
-- When a single stick does both jobs, it chooses the grab while Grab is held. Centre the stick after letting go before starting another spin. The rider keeps momentum, so you can start a turn, pick a grab, then spot the landing.
+- On a keyboard or controller with only one direction input, it chooses the grab while Grab is held. Centre the stick after letting go before starting another spin. The rider keeps momentum, so you can start a turn, pick a grab, then spot the landing.
 - Lean while loading Jump for a head start on the spin. Pulling the knees in speeds it up a little. Push opposite the turn to check the rotation.
 - Pulled back, the stick swings the board or both skis across the way he goes. He slides on the edges and throws up snow until he stands.
 - Only what you push after leaving the snow makes a trick. A stick still held from the last carve does not.
@@ -66,7 +67,14 @@ The one in the corner shows runs, lifts, houses and the next target. A tap opens
 | Old Pine, Viking, Elk Glade, Lodge Run, Short Cut, Tree Run, Straight Up (red) | 350 to 1,010 m | 155 to 415 m |
 | The Bowl, Pillows, Powder Keg, Ghost Trees, Fjord Side, Last Light (powder, only signs) | 270 to 730 m | 130 to 325 m |
 
-The terrain park runs down to the lodge: five tables from S to XL on the right, two rows of boxes and rails on the left, then a half pipe of 176 m. There are side hits and fallen trunks to slide along the other runs.
+### Terrain park
+
+Select **Rails** or **Jumps** at the [park start](https://fall-line.bomberbot.workers.dev/?site=31). If you came through Places, open Pause to switch lines. Restart keeps the selected lane.
+
+- **Rails** lines you up with eleven features. Coast into the first box. The approach helps you line up if you are close and pointing along it. A deliberate turn takes you out of the assist. The narrower blue line is to the left.
+- Ride straight to grind a 50-50. Tap left or right for a slide. Centre, then tap again to pivot through to switch. Add forward or back for nose and tail presses or combine them with a slide. Hold the move briefly to score it. Release a loaded jump to pop off before the end.
+- **Jumps** puts you on the right lane for S, M, L, XL and a final M tabletop. Try letting the ramps lift you on your first lap. Then add a pop, a spin and a grab. Get the bases facing the way you travel when you meet the landing.
+- The halfpipe is 176 m long. Look for smaller side hits and fallen trunks along the other runs.
 
 North Fall Lodge has two doors. Inside are the fire, the bar, board hire, long tables under the big window, and stairs to the gallery with a pool table and books.
 
@@ -78,6 +86,9 @@ On **Low** the ground is drawn from corners 3.3 m apart. `ground.drawn(x, z)` sa
 
 | File | What it knows |
 | --- | --- |
+| `src/snowtouch.js` | Owns the Jump and Grab pointers separately and delivers quick touches between physics ticks |
+| `src/outerwear.js` | Shapes the loose layers, animates wind folds, and runs the scarf simulation |
+| `src/groom.js` | Builds the packed snow boundary for both the physics and the material |
 | `src/board.js` | The physics: edges, slip, drag, loose snow, take-off, spin, landing, rails. Draws nothing |
 | `src/park.js` | The shape of every table, pipe, box and rail. `over(x, z)` is the snow piled on the ground there, `rail()` finds a bar |
 | `src/parkview.js`, `src/piste.js` | How the park looks, and signs, snow guns and groomers beside the runs |

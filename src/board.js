@@ -1,4 +1,5 @@
-import { clamp, frostland, mix, smooth } from './world.js'
+import { clamp, mix, smooth } from './world.js'
+export { snowOf } from './groom.js'
 
 // Snowboarding and skiing. The stick leans him, the jump button bends his
 // knees, and what comes of it is up to speed, timing and the shape of the snow.
@@ -10,30 +11,6 @@ const wrap = (a) => a - TAU * Math.round(a / TAU)
 // The angle between two lines, when it does not matter which end is which.
 const across = (a) => a - PI * Math.round(a / PI)
 
-// How loose the snow is, 0 on a run and in the park, 1 where nobody has been
-// with a groomer. Off the winter side there is none.
-export function snowOf(places, world) {
-  const cell = 24,
-    grid = new Map()
-  const near = (points, half) => {
-    for (const [x, z] of points)
-      for (let i = -2; i <= 2; i++)
-        for (let j = -2; j <= 2; j++) {
-          const k = Math.floor(x / cell + i) * 65536 + Math.floor(z / cell + j)
-          if (!grid.has(k)) grid.set(k, [])
-          grid.get(k).push([x, z, half])
-        }
-  }
-  for (const p of places.pistes) near(p.points, p.half)
-  near(places.park.points, places.park.half)
-  return (x, z) => {
-    let on = 0
-    for (const [a, b, half] of grid.get(Math.floor(x / cell) * 65536 + Math.floor(z / cell)) ?? []) on = max(on, 1 - smooth(half - 1.5, half + 1.5, hypot(x - a, z - b)))
-    const cold = frostland(x, z)
-    if (!cold || on > 0.99) return 0
-    return cold * (1 - on) * (world.onIce?.(x, z) ? 0.25 : 1)
-  }
-}
 export const fresh = (yaw = 0, gear = 'board') => ({
   // On a board, or on two skis.
   gear,
@@ -52,11 +29,11 @@ export const fresh = (yaw = 0, gear = 'board') => ({
   // once he has let go of it.
   stale: null,
   // Travel the camera follows, turning rate, and the ground under the board.
-  way: yaw, rate: 0, nx: 0, ny: 1, nz: 0,
+  way: yaw, base: yaw, rate: 0, nx: 0, ny: 1, nz: 0,
   // In the air: time, turned so far, somersault so far, their speeds.
   air: 0, whole: 0, spin: 0, flip: 0, spinning: 0, flipping: 0, grab: '', compact: 0, hand: 0, folded: 0, held: 0, grabs: [], tweak: 0, tall: 0, from: 0,
   // On a bar: which one, how far along, angle of the board to it.
-  rail: null, s: 0, turn: 0, aim: 0, slid: 0, missed: 0,
+  rail: null, s: 0, turn: 0, aim: 0, slid: 0, missed: 0, press: 0, grind: '',
   // Knees giving after a landing, a wobble after a bad one.
   squash: 0, wobble: 0, time: 0, stood: 0,
   // What the last trick was made of, until main.js has read it.
@@ -87,7 +64,7 @@ function rotate(b, axis, target, stick, top, zero, time, dt) {
     const torque = sign(stick) * v < 0 ? 19 : axis === 'spinning' ? 11 : 13
     return v + clamp((stick * top - v) * (1 - exp(-dt * 10)), -torque * dt, torque * dt)
   }
-  if (time > 0.68) {
+  if (axis !== 'spinning' && time > 0.68) {
     b[target] = null
     return v * exp(-dt * mix(1.55, 0.18, b.folded))
   }
@@ -95,10 +72,16 @@ function rotate(b, axis, target, stick, top, zero, time, dt) {
     turned = yaw ? b.spin : b.flip,
     cycle = yaw ? PI : TAU
   if (b[target] == null) {
-    const coast = turned + v * min(0.29, 0.55 * time)
+    // Commit to the same half-turn on release, whether the rider grabs
+    // now, later, or never. A new steering input always overrides it.
+    const coast = turned + v * min(yaw ? 0.36 : 0.29, 0.55 * time)
     b[target] = zero + cycle * Math.round((coast - zero) / cycle)
   }
-  const t = max(0.11, time),
+  // Finish a spin on long jumps without hanging halfway around. Check
+  // momentum early enough to avoid unwinding at the end of a grab.
+  const toGo = b[target] - turned,
+    budget = yaw ? min(0.94, v * toGo > 0.001 ? 2.72 * toGo / v : 0.94) : time,
+    t = max(0.11, min(time, budget)),
     accel = (6 * (b[target] - turned) / t - 4 * v) / t
   return clamp(v + dt * clamp(accel, -28, 28), -9, 9)
 }
@@ -160,7 +143,7 @@ export class Ride {
       b.wind += ((grab && !reach ? 0 : x) - b.wind) * (1 - exp(-dt * 7))
     }
     let out
-    if (b.rail) out = this.slide(r, dt, x, jump, was)
+    if (b.rail) out = this.slide(r, dt, x, y, jump, was)
     else if (b.air > 0) {
       // Let go a moment after the lip, and it still counts.
       if (!jump && was > 0.02 && !b.popped && b.air < 0.17) {
@@ -171,6 +154,13 @@ export class Ride {
       out = this.fly(r, dt, x, y, grab, jump, reach)
     }
     else out = this.carve(r, dt, x, y, jump, was)
+    // Remember which way the steering stick actually pointed at the lip.
+    // A separate grab is allowed to steer on frame one, but must never
+    // convert an existing tuck or carve into an unintended trick.
+    if (out === 'air' || out === 'off') {
+      b.departX = x
+      b.departY = y
+    }
     if (!jump) {
       b.load = 0
       b.wind *= exp(-dt * 9)
@@ -244,8 +234,8 @@ export class Ride {
     if (b.stroke) {
       const t = b.stroke.t / way.stride,
         push = way.shove * smooth(0.22, 0.34, t) * smooth(0.66, 0.5, t) * smooth(way.top, way.top - 2.5, speed)
-      b.vx += sin(r.yaw) * push * dt
-      b.vz -= cos(r.yaw) * push * dt
+      b.vx += back * sin(r.yaw) * push * dt
+      b.vz -= back * cos(r.yaw) * push * dt
       speed = hypot(b.vx, b.vy, b.vz)
     }
     const nose = r.yaw + (back < 0 ? PI : 0)
@@ -316,6 +306,7 @@ export class Ride {
       b.stroke = null
     }
     if (b.launch && (b.launch.t += dt) > 0.075) return this.spring(r, nx, nz)
+    this.align(r, dt, x)
     const x1 = r.x + b.vx * dt,
       z1 = r.z + b.vz * dt
     if (this.blocked(x1, r.y + 0.75, z1) || this.blocked(x1, r.y + 1.4, z1)) {
@@ -383,6 +374,8 @@ export class Ride {
     b.grabs = []
     b.tweak = 0
     b.stale = null
+    b.departX = b.departY = 0
+    b.handSteering = false
     b.base = r.yaw
     b.scrape = 0
     // The slope he left is the one his board still lies along.
@@ -438,7 +431,7 @@ export class Ride {
     // The stick belongs to the hand from the first frame. After releasing
     // it, a held direction is still a grab direction until centred or reversed.
     const shared = grab && !reach
-    if (grab && reach && (!b.stale || b.handSteering)) b.stale = [0, 0]
+    if (grab && reach && b.handSteering) b.stale = [0, 0]
     b.handSteering = shared
     if (shared) {
       b.stale ??= [0, 0]
@@ -447,7 +440,10 @@ export class Ride {
     }
     // Whatever he was steering or tucking when the snow fell away is no trick.
     // Off a pop he has wound up for, the lean goes on into the spin.
-    if (!b.stale) b.stale = [b.popped && abs(b.wind) > 0.3 ? 0 : abs(x) > 0.15 ? sign(x) : 0, abs(y) > 0.3 ? sign(y) : 0]
+    if (!b.stale) {
+      const steer = grab && reach ? b.departX : x, tuck = grab && reach ? b.departY : y
+      b.stale = [b.popped && abs(b.wind) > 0.3 ? 0 : abs(steer) > 0.15 ? sign(steer) : 0, abs(tuck) > 0.3 ? sign(tuck) : 0]
+    }
     if (b.stale[0] && x * b.stale[0] < 0.15) b.stale[0] = 0
     if (b.stale[1] && y * b.stale[1] < 0.25) b.stale[1] = 0
     if (shared || b.stale[0]) x = 0
@@ -474,7 +470,7 @@ export class Ride {
       // On a short hop, pulling back tweaks the pitch instead of launching
       // a full somersault. Committed flips keep all their authority.
       room = smooth(0.65, 1.05, b.air + left),
-      pitch = b.air > 0.06 && abs(y) > 0.3 ? -y * mix(0.1, 1, room) : 0,
+      pitch = b.air > 0.06 && abs(y) > max(0.3, abs(x) * 0.58) ? -y * mix(0.1, 1, room) : 0,
       travel = hypot(b.vx, b.vz) > 0.4 ? atan2(b.vx, -b.vz) : b.base
     b.lean *= exp(-dt * 3)
     b.bend *= exp(-dt * 8)
@@ -508,8 +504,10 @@ export class Ride {
     if (b.air < 0.12 && hit < 4) return ''
     const off = abs(across(atan2(b.vx, -b.vz) - r.yaw)),
       tip = abs(wrap(b.flip)),
-      // Soft snow forgives.
-      soft = 1 + 0.4 * loose
+      // Landings are built up with softer snow. It helps if he gets
+      // the bases flat in time, never if he comes in sideways or headfirst.
+      apron = (this.park?.landing?.(r.x, r.z) ?? 0) * (1 - smooth(0.3, 0.9, max(off, tip))),
+      soft = 1 + max(0.4 * loose, 0.2 * apron)
     const air = b.air
     b.air = 0
     b.vx += hit * b.nx
@@ -527,6 +525,8 @@ export class Ride {
     b.vy *= carry
     b.vz *= carry
     b.squash = clamp(0.1 + hit * 0.073 / soft, 0.05, 0.75)
+    b.impactAt = b.time
+    b.impactLoad = smooth(0.2, 0.64, air) * smooth(1.3, 10.5, hit / soft)
     b.whole = Math.round(b.flip / TAU)
     b.flip = b.flipping = 0
     b.scrape = min(1, 0.3 + hit * 0.08)
@@ -570,19 +570,40 @@ export class Ride {
     // The trick is over once he rides away from it.
     b.done = { air, tall: b.tall, long: hypot(r.x - b.start[0], r.z - b.start[2]), rough }
   }
+  // Steer into the run-in as he lets go of the edge. This changes
+  // direction, never position, and drops out when he steers past a feature.
+  align(r, dt, x) {
+    const b = r.b
+    if (!this.park?.approach || abs(x) > 0.35 || b.brake > 0.25) return
+    const run = this.park.approach(r.x, r.z)
+    if (!run) return
+    const speed = hypot(b.vx, b.vz),
+      angle = wrap(atan2(b.vx, -b.vz) - this.park.yaw)
+    if (speed < 2 || abs(angle) > 0.42) return
+    const aim = atan2(-2 * run.cross, run.distance + 2.5),
+      limit = min(1.8, 16 / speed) * dt,
+      turn = clamp((aim - angle) * (1 - exp(-dt * 8)), -limit, limit) * (1 - smooth(0.08, 0.35, abs(x))),
+      vx = b.vx
+    b.vx = vx * cos(turn) - b.vz * sin(turn)
+    b.vz = b.vz * cos(turn) + vx * sin(turn)
+    r.yaw += turn
+  }
   // Onto a bar, if he comes down on one and more or less along it.
   catch(r, flying) {
     const b = r.b
     if (!this.park || b.missed) return false
-    const near = this.park.rail(r.x, r.y, r.z, flying ? 0.5 : 0.3)
-    if (!near || near.up > (flying ? 0.16 : 0.12) || near.up < (flying ? -0.45 : -0.2) || b.vy > 1.4) return false
+    const near = this.park.rail(r.x, r.y, r.z, flying ? 0.56 : 0.42)
+    if (!near || near.up > (flying ? 0.16 : 0.12) || near.up < (flying ? -0.32 : -0.2) || b.vy > 1.4 || abs(wrap(b.flip)) > 1) return false
     const o = this.park.on(near.r, near.s),
-      v = b.vx * o.dx + b.vz * o.dz,
-      flat = hypot(b.vx, b.vz)
-    if (abs(v) < 1.5 || abs(v) < flat * 0.72 || (v > 0 ? near.r.long - near.s : near.s) < 0.4) return false
+      v = b.vx * o.dx + b.vz * o.dz + b.vy * o.dy,
+      alongFlat = (b.vx * o.dx + b.vz * o.dz) / hypot(o.dx, o.dz)
+    if (abs(v) < 1.5 || alongFlat * sign(v) < hypot(b.vx, b.vz) * 0.72 || (v > 0 ? near.r.long - near.s : near.s) < 0.4 || v * o.dy - b.vy > 13) return false
     b.rail = near.r
     b.s = near.s
-    b.slid = 0
+    b.slid = b.press = b.settled = b.pivot = 0
+    b.grind = '50-50'
+    b.moves = []
+    b.join = { x: r.x - o.x, y: near.up - 0.015, z: r.z - o.z, time: 0 }
     b.pace = v
     if (flying) this.mount(r, b)
     b.air = 0
@@ -591,7 +612,7 @@ export class Ride {
     b.lap = Math.round((r.yaw - along - b.turn) / PI)
     b.aim = abs(b.turn) > 0.6 ? sign(b.turn) * PI * 0.5 : 0
     b.flip = b.flipping = 0
-    b.squash = min(0.6, 0.2 + max(0, -b.vy) * 0.05)
+    b.squash = min(0.6, 0.2 + max(0, v * o.dy - b.vy) * 0.05)
     b.edge = b.brake = b.tuck = b.pressure = b.compact = b.hand = b.folded = b.held = 0
     b.grab = ''
     b.swap = 0
@@ -603,37 +624,68 @@ export class Ride {
     if (half >= 0.5 && b.spin) b.parts.push({ name: half * 180 + ' on', points: 70 * half * 2 })
     b.spin = 0
   }
-  slide(r, dt, x, jump, was) {
+  slide(r, dt, x, y, jump, was) {
     const b = r.b,
       bar = b.rail,
-      o = this.park.on(bar, b.s, {})
-    const dir = sign(b.pace) || 1,
-      slope = o.dy / hypot(1, o.dy)
-    // Steel is quick, wood and snow a little less.
-    b.pace += (-G * slope * dir - (bar.kind === 'log' ? 0.09 : 0.045) * G) * dt * dir
-    b.s += (b.pace * dt) / hypot(1, o.dy)
-    b.slid += abs(b.pace) * dt
-    // The stick swings the board across the bar or back along it.
-    if (abs(x) > 0.4) {
-      if (!b.swap) {
-        b.aim = clamp(Math.round(b.aim / (PI / 2)) + sign(x), -2, 2) * (PI / 2)
-        b.swap = 1
-      }
-    } else if (abs(x) < 0.2) b.swap = 0
-    b.turn += (b.aim - b.turn) * (1 - exp(-dt * 9))
-    const along = atan2(o.dx, -o.dz) + (dir < 0 ? PI : 0)
-    r.yaw = along + b.turn + b.lap * PI
-    const p = this.park.on(bar, clamp(b.s, 0, bar.long), {})
-    r.x = p.x
-    r.y = p.y + 0.015
-    r.z = p.z
-    const flat = b.pace / hypot(1, p.dy)
-    b.vx = p.dx * flat
-    b.vz = p.dz * flat
-    b.vy = p.dy * flat
-    b.nx = 0
-    b.ny = 1
-    b.nz = 0
+      o = this.park.on(bar, b.s)
+    // s is distance along the 3D centreline. The tangent already includes
+    // pitch. Using the horizontal velocity here loses speed on steep bars.
+    const dir = sign(b.pace) || 1
+    b.pace -= (G * o.dy + ((bar.kind === 'log' ? 0.09 : 0.045) * G + 0.005 * b.pace ** 2) * dir) * dt
+    const prev = b.s
+    b.s = clamp(b.s + b.pace * dt, 0, bar.long)
+    b.slid += abs(b.s - prev)
+    const p = this.park.on(bar, b.s),
+      left = (dir > 0 ? bar.long - b.s : b.s) / max(0.5, abs(b.pace))
+    // One quarter-turn per tap. A second tap continues through to switch.
+    // Hold up/down to shift the balance point to the nose or tail.
+    if (abs(x) > 0.43) {
+      if (!b.swap && left > 0.18 && abs(b.aim - b.turn) < 1.25) b.aim += sign(x) * (PI / 2)
+      b.swap = 1
+    } else if (abs(x) < 0.22) b.swap = 0
+    const finish = 1 - smooth(0, 0.19, left),
+      square = Math.trunc(b.aim / PI) * PI,
+      goal = mix(b.aim, square, finish),
+      rate = 17
+    // Critically damped shoulder rotation, with a cap on pivot speed.
+    b.pivot += ((goal - b.turn) * rate - 2 * b.pivot) * rate * dt
+    b.turn += clamp(b.pivot, -10, 10) * dt
+    b.press += (sign(y) * smooth(0.2, 0.9, abs(y)) * (1 - finish) - b.press) * (1 - exp(-dt * 14))
+    const lateral = sin(b.turn), acrossRail = abs(lateral), side = acrossRail > 0.82
+    let move = abs(b.turn) > 2.7 ? 'Switch-up' : '50-50'
+    if (abs(b.press) > 0.56) move = (b.press > 0 ? 'Nose' : 'Tail') + (side ? ' slide' : ' press')
+    else if (side && b.gear === 'ski') move = lateral > 0 ? 'Right slide' : 'Left slide'
+    else if (side) move = lateral > 0 ? 'Boardslide' : 'Lipslide'
+    if (move !== b.grind) b.settled = 0
+    b.grind = move
+    b.settled += dt
+    if (!finish && b.settled > 0.08 && move !== '50-50' && !b.moves.includes(move)) b.moves.push(move)
+    // Look a board length along the feature. The contact follows the
+    // steel precisely, but the shoulders and pitch ease through each kink.
+    const tail = this.park.on(bar, max(0, b.s - 0.76)),
+      nose = this.park.on(bar, min(bar.long, b.s + 0.76)),
+      dx = nose.x - tail.x, dz = nose.z - tail.z,
+      grade = (nose.y - tail.y) / (dx * dx + dz * dz),
+      along = atan2(dx, -dz) + (dir < 0 ? PI : 0)
+    r.yaw += wrap(along + b.turn + b.lap * PI - r.yaw)
+    // Ease the board onto the line instead of snapping to its centre. A
+    // slide pivots over one binding, a press lifts the opposite end.
+    const join = b.join
+    join.time += dt
+    const offset = 1 - smooth(0, 0.21, join.time),
+      shift = -0.29 * b.press * acrossRail,
+      tip = 0.13 * b.press * (1 - acrossRail),
+      nx = -dx * grade + sin(r.yaw) * tip,
+      nz = -dz * grade - cos(r.yaw) * tip
+    b.ny = 1 / hypot(nx, 1, nz)
+    b.nx = nx * b.ny
+    b.nz = nz * b.ny
+    r.x = p.x + join.x * offset + sin(r.yaw) * shift
+    r.y = p.y + 0.015 + join.y * offset + 0.59 * abs(tip)
+    r.z = p.z + join.z * offset - cos(r.yaw) * shift
+    b.vx = p.dx * b.pace
+    b.vy = p.dy * b.pace
+    b.vz = p.dz * b.pace
     b.rate = 0
     this.track(b, r, dt)
     if (!jump && was > 0.02) {
@@ -646,12 +698,17 @@ export class Ride {
   }
   drop(r, spin, popped) {
     const b = r.b,
-      a = abs(across(b.turn)),
-      name = a > 0.7 ? (b.turn > 0 ? 'Boardslide' : 'Lipslide') : '50-50'
-    b.parts.push({ name, points: 60 + 5 * Math.round(b.slid * (a > 0.7 ? 5 : 3.4)) })
-    b.rail = null
+      name = b.moves.length ? b.moves.join(' to ') : '50-50',
+      points = 60 + 5 * Math.round(b.slid * 3.4) + 80 * b.moves.length
+    b.parts.push({ name, points })
+    b.rail = b.join = null
+    b.grind = ''
+    b.press = 0
     b.missed = 0.35
     this.leave(r, spin, popped)
+    // Carry the last part of the pivot through the dismount. An ollie
+    // takes its rotation from the winding of his shoulders instead.
+    if (!popped) b.spinning = clamp(b.pivot * 0.5, -4, 4)
     return 'off'
   }
   fall(r, reason) {

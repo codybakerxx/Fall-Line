@@ -248,14 +248,20 @@ export function posture(run) {
     dt = max(0, b.time - body.time),
     follow = (key, value, rate) => (body[key] = mix(body[key] ?? value, value, 1 - Math.exp(-dt * rate)))
   body.time = b.time
+  // Extend to meet the snow, then flex through the impact and recover
+  // once. Time since touchdown also works on a sparse replay or photo.
+  const since = b.time - (b.impactAt ?? -1),
+    absorb = b.air || b.rail ? 0 : (b.impactLoad ?? 0) * smooth(0, 0.13, since) * smooth(0.58, 0.16, since),
+    brace = b.air ? smooth(0.34, 0.09, b.left ?? 1) * smooth(0.22, 0.5, b.air) : 0
   return {
     gear: b.gear,
     facing: b.tip,
     pressure: b.pressure ?? 0,
     compact: b.compact,
     squash: b.squash ?? 0,
-    crouch: follow('crouch', b.crouch, 25),
-    give: b.air ? 0 : (b.ripple ?? 0),
+    absorb,
+    crouch: max(follow('crouch', b.crouch, 25), 0.27 * brace, 0.84 * absorb),
+    press: b.rail ? b.press || 0 : 0,
     edge: b.rail ? 0 : b.edge * (back ? -1 : 1),
     lean: b.rail ? 0 : b.lean * (1 - smooth(0, 0.28, b.air)),
     rel,
@@ -272,7 +278,7 @@ export function posture(run) {
     wind: follow('wind', b.air ? 0 : b.wind * b.load, 16),
     spin: follow('spin', b.air ? b.spinning : 0, 24),
     brake: b.brake,
-    slide: b.rail ? smooth(0.5, 1.3, abs(b.turn)) : 0,
+    slide: b.rail ? smooth(0.2, 0.95, abs(sin(b.turn))) : 0,
     wobble: b.wobble,
     tuck: b.tuck,
     time: b.time,
@@ -382,6 +388,7 @@ export function settle(root, height, b, first, second = null) {
   const on = !b.air && !b.rail
   first.nose = first.tail = 0
   if (second) second.nose = second.tail = 0
+  if (!on) b.suspension = null
   if (b.rail || (b.air && root.position.y - height(root.position.x, root.position.z) > 3.6)) return
   const a = support(first, !!second, height, root, on),
     c = second ? support(second, true, height, root, on) : a
@@ -392,16 +399,29 @@ export function settle(root, height, b, first, second = null) {
   const l = a + (first.lift ?? 0),
     r = c + (second?.lift ?? 0),
     lift = (l + r) * 0.5
-  root.position.y += lift
-  if (second) {
-    vertical.set(0, (l - r) * 0.5, 0).applyQuaternion(turn.copy(root.quaternion).invert())
-    first.x += vertical.x
-    first.y += vertical.y
-    first.z += vertical.z
-    second.x -= vertical.x
-    second.y -= vertical.y
-    second.z -= vertical.z
-  }
+  // Contact has to follow every triangle. Let the knees absorb that
+  // displacement before it reaches the trunk, including the rendered snow
+  // offset already applied by poise. Two first-order stages, in game time.
+  const offset = b.ripple ?? 0, raw = lift + offset,
+    spring = b.suspension ??= { at: b.time, knee: raw, hip: raw },
+    dt = max(0, b.time - spring.at),
+    gain = 1 - Math.exp(-dt * 17)
+  spring.at = b.time
+  spring.knee = mix(spring.knee, raw, gain)
+  spring.hip = clamp(mix(spring.hip, spring.knee, gain), raw - 0.105, raw + 0.085)
+  const body = spring.hip - offset
+  root.position.y += body
+  // Move each plank by exactly the remainder in world vertical, even on
+  // edge. The binding targets and the meshes use the same displacement.
+  vertical.set(0, 1, 0).applyQuaternion(turn.copy(root.quaternion).invert())
+  displace(first, l - body)
+  if (second) displace(second, r - body)
+}
+
+function displace(d, h) {
+  d.x += h * vertical.x
+  d.y += h * vertical.y
+  d.z += h * vertical.z
 }
 
 // Keep only the dynamic position buffer on a phone. Each frame writes the
@@ -605,28 +625,36 @@ export function addKit(scene, skins, { park, dust, ink }, height, low) {
           along = tail * (0.76 - 0.92 * random() ** 2),
           across = side * ((ski ? 0.19 : 0.12) + 0.07 * random()) * -tail,
           X = s * along + c * across, Z = -c * along + s * across,
-          haze = random() < 0.18 + 0.26 * bite + 0.19 * plume,
+          haze = random() < 0.10 + 0.19 * bite + 0.20 * plume,
           strength = 0.1 + 0.7 * bite + 0.33 * plume,
           speed = (0.36 + 0.045 * min(v, 26)) * strength,
-          kick = speed * (0.65 + 3.5 * random()) * side,
-          up = speed * (0.54 + 2.12 * random()) + random() * plume,
+          kick = speed * (0.65 + (3.2 + aslant) * random()) * side,
+          up = speed * (0.35 + (haze ? 1.85 : 2.65) * random() ** (haze ? 1 : 2.2)) + random() * plume,
           keep = (haze ? 0.23 : 0.37) + 0.18 * random(),
           vx = b.vx * keep - dz * kick, vz = b.vz * keep + dx * kick,
           // Project the initial motion onto the local ramp or snow plane.
           vy = (b.nx * vx + b.nz * vz) * slope,
           y = elevation + (b.nx * X + b.nz * Z) * slope,
-          big = haze ? 0.41 + (0.29 + 0.29 * random()) * strength : 0.03 + 0.23 * random()
+          big = haze ? 0.37 + (0.18 + 0.27 * random()) * strength : 0.038 + 0.18 * random()
         dust.puff(time, sole.x + X, y + 0.025, sole.z + Z, vx, vy + up, vz, min(1, big))
       }
     },
     // Down out of the air, or over on his face.
     burst(run, time, k) {
-      const { sole } = run,
-        n = Math.round((low ? 36 : 60) * k)
+      const { sole, b } = run, v = hypot(b.vx, b.vz),
+        dx = b.vx / max(0.1, v), dz = b.vz / max(0.1, v),
+        n = Math.round((low ? 60 : 96) * k)
       for (let i = 0; i < n; i++) {
-        const a = random() * 2 * PI,
-          v = 1 + 3 * random() * k
-        dust.puff(time, sole.x + 0.4 * cos(a), sole.y + 0.05, sole.z + 0.4 * sin(a), run.b.vx * 0.3 + v * cos(a), 0.8 + 2.4 * random() * k, run.b.vz * 0.3 + v * sin(a), 0.3 + 0.6 * random())
+        // Two fans from the running edges, thrown mostly across the
+        // slope. Preserve downslope velocity so the wake stays low.
+        const sign = i % 2 ? 1 : -1, across = sign * (b.gear === 'ski' ? 0.19 : 0.125),
+          back = random() - 0.25, lateral = sign * (0.4 + 5.2 * k * random()),
+          x = sole.x - dx * back - dz * across, z = sole.z - dz * back + dx * across,
+          keep = 0.14 + 0.48 * random(),
+          vx = b.vx * keep - dz * lateral, vz = b.vz * keep + dx * lateral,
+          vy = -(b.nx * vx + b.nz * vz) / max(0.26, b.ny) + 0.68 + 3.6 * k * random(),
+          size = random() < 0.48 ? 0.45 + 0.4 * random() : 0.055 + 0.17 * random()
+        dust.puff(time, x, snow(x, z) + 0.04, z, vx, vy, vz, size)
       }
     },
     flush: () => track.flush(),

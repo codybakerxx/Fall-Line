@@ -152,9 +152,16 @@ export async function makeSkins(scene, world, maps, shadows) {
         n=normalize(n+vec3(b.x*.21-sin(wave)*comb*.14,0.,b.y*.21));
         float mark=0.;
         if(C.r>0.){
-          float d=min(abs(S.x+.19),abs(S.x-(C.g*32.-.47)));
-          mark=(1.-smoothstep(.03,.103+fwidth(S.x),d+.063*granules.a))*(1.-smoothstep(C.r*8.-.14,C.r*8.,abs(u)));
-          mark*=.16/(.16+fwidth(S.x));
+          // Hand-sprayed blue on both shoulders through the takeoff,
+          // knuckle and upper landing. Let abrasion break up the edges.
+          float halfDeck=C.r*8.,gap=C.g*32.,across=abs(u)-halfDeck;
+          float d=min(abs(S.x+.19),abs(S.x-(gap-.47)));
+          mark=(1.-smoothstep(.04,.126+fwidth(S.x),d+.063*granules.a))*(1.-smoothstep(-.14,0.,across));
+          mark*=.21/(.21+fwidth(S.x));
+          float margin=abs(across+.19+.057*granules.r+.027*sin(S.x*1.3));
+          float shoulder=(1.-smoothstep(.035,.105+fwidth(u),margin+.06*granules.b))*.15/(.15+fwidth(u));
+          float faded=smoothstep(-8.,-1.2,S.x)*(1.-smoothstep(gap+13.,gap+29.,S.x));
+          mark=max(mark,shoulder*faded*clamp(.81+.45*granules.a-.35*granules.g,.38,1.));
         }else if(C.b>0.){
           float rim=abs(abs(u)-C.b*16.-.08);
           mark=(1.-smoothstep(.03,.119+fwidth(u),rim+.047*granules.a))*smoothstep(11.7,12.,S.x)*.16/(.16+fwidth(u));

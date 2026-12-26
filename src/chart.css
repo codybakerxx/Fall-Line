@@ -613,6 +613,9 @@ h4 + .found {
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
 }
+#outfit .segments + .segments {
+  margin-top: 6px;
+}
 #outfit .segments button {
   height: 42px;
   gap: 8px;
@@ -668,4 +671,38 @@ h4 + .found {
 .compact #swap {
   top: calc(var(--top) + 149px);
   min-width: 118px;
+}
+
+/* Leave the rider and the start of the selected line visible between the
+   title and controls. There is no useful descent graph for a park lap. */
+#home.park #descent {
+  display: none;
+}
+@media (orientation: portrait) {
+  #home.park .where {
+    position: fixed;
+    top: calc(var(--top) + 78px);
+    left: var(--side);
+    right: var(--side);
+  }
+  #home.park #outfit {
+    width: 100%;
+  }
+  #home.park {
+    background: linear-gradient(#06142194, #06142142 24%, transparent 45%, #06121dd9 85%);
+  }
+}
+@media (orientation: portrait) and (max-height: 720px) {
+  #home.park .front {
+    gap: 8px;
+  }
+  #home.park .where {
+    top: calc(var(--top) + 56px);
+  }
+  #home.park .where h1 {
+    font-size: 2.3rem;
+  }
+  #home.park .where p {
+    margin-top: 4px;
+  }
 }

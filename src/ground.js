@@ -6,6 +6,7 @@ import { uniforms as air, glsl as airGLSL } from './air.js'
 import { ICE } from './hollows.js'
 import { MIRRORED } from './mirror.js'
 import { valleyGLSL } from './valley.js'
+import { GROOM } from './groom.js'
 
 // How far off the insides of the glacier are drawn.
 export const ICE_REACH = 1500
@@ -421,6 +422,7 @@ export function addGround(scene, renderer, world, maps, shadows) {
     farGround: { value: maps.farGround },
     cover: { value: maps.cover },
     ways: { value: maps.ways },
+    parkBounds: { value: maps.ways.groom.park },
     detail: { value: maps.detail },
     relief: { value: maps.relief },
     openings: { value: openingsMap(world.hollows.openings) },
@@ -474,15 +476,21 @@ export function addGround(scene, renderer, world, maps, shadows) {
     fragmentShader:
       'varying vec3 P,G;uniform sampler2D ground,farGround,cover,ways,openings;' +
       `
-// Metres from the middle of the nearest ski run, 99 far from all of them. Read
-// texel by texel, because halfway between two runs the sign turns over.
-float runAt(vec2 p){
-  p=(p-${near2})/5.-.5;ivec2 i=ivec2(floor(p));vec2 f=p-vec2(i);if(min(i.x,i.y)<0||i.x>${CELLS - 2}||i.y>${ROWS - 2})return 99.;
-  vec4 v=vec4(texelFetch(ways,i,0).a,texelFetch(ways,i+ivec2(1,0),0).a,texelFetch(ways,i+ivec2(0,1),0).a,texelFetch(ways,i+ivec2(1,1),0).a)*255./5.-25.6;
-  vec4 w=abs(v);if(max(max(w.x,w.y),max(w.z,w.w))>25.2)return 99.;
-  // Halfway between two runs the side changes, and the distance does not.
-  if(min(min(w.x,w.y),min(w.z,w.w))>4.5)v=w*sign(f.x<.5?(f.y<.5?v.x:v.z):(f.y<.5?v.y:v.w));
-  return mix(mix(v.x,v.y,f.x),mix(v.z,v.w,f.x),f.y);
+// The same signed margin and feather used by the board. Read the groomer
+// coordinate separately so a join between two pistes never paints a new one.
+uniform vec4 parkBounds;
+const float feather=${num(GROOM.feather)};
+vec2 runAt(vec2 p){
+  const vec2 size_=vec2(${CELLS}.,${ROWS}.);
+  const vec2 strip=vec2(${GROOM.width}.,0.)/size_;
+  vec2 f=(p-vec2(${num(GROOM.x)},${num(GROOM.z)}))/${num(GROOM.step)};
+  if(min(f.x,f.y)<0.||f.x>=${GROOM.width - 1}.||f.y>=${ROWS - 1}.)return vec2(0.,-6.);
+  vec2 uv=(f+.5)/size_;
+  float margin=textureLod(ways,uv,0.).a*51.-6.;
+  if(margin<=-5.)return vec2(0.,-6.);
+  float major=textureLod(ways,uv+strip,0.).a*255.-128.;
+  float minor=textureLod(ways,uv+2.*strip,0.).a;
+  return vec2((major+minor)*.4,margin);
 }
 ` +
       airGLSL +
@@ -667,13 +675,22 @@ float runAt(vec2 p){
             vec3 glaze=mix(vec3(.71,.81,.95),vec3(1.02,1.04,1.09),smoothstep(-.37,.18,roll));
             g=mix(g,glaze*(1.+.13*cup+.14*furl.r+.045*lip),white);
             deep=mix(deep,.48,white);
-            float off=here?runAt(P.xz):99.,crumb=(texture2D(drift,P.xz/3.1).a-.5)*1.1;
-            float rim=abs(off)+crumb,on=white*(1.-smoothstep(13.3,14.1,rim))*(1.-max(fresh,0.));
+            vec2 lane=here?runAt(P.xz):vec2(0.,-6.);
+            float off=lane.x,crumb=(texture2D(drift,P.xz/3.1).a-.5)*1.1;
+            float rim=-lane.y+.52*crumb;
+            vec2 terminal=vec2(parkBounds.x,clamp(P.z,parkBounds.y,parkBounds.z));
+            float blanket=max(fresh,0.)*smoothstep(parkBounds.w-6.,parkBounds.w,length(P.xz-terminal));
+            float on=white*min(smoothstep(-feather,feather,lane.y),1.-.62*blanket);
             // Follow the cut without sampling the run atlas sixteen more times.
             // The footprint in world metres also filters subpixel corduroy.
             vec2 dx=dFdx(P.xz),dy=dFdy(P.xz),d=vec2(dFdx(off),dFdy(off));
             vec2 across=d.x*dy-d.y*dx;
-            vec2 way=sign(dx.x*dy.y-dx.y*dy.x)*vec2(across.y,-across.x)/max(length(across),1e-10);
+            float area=dx.x*dy.y-dx.y*dy.x;
+            vec2 way=sign(area)*vec2(across.y,-across.x)/max(length(across),1e-10);
+            // A groomer crosses the other passes at a junction. Keep the
+            // packed surface but feather out the markings where axes change.
+            float turn=length(across)/max(abs(area),1e-10);
+            float steady=smoothstep(.36,.81,turn)*(1.-smoothstep(1.18,1.90,turn));
             const float SEEN=LEVEL>0?260.:140.;
             if(here&&on<.99&&dist<SEEN){
               // Low pillows, feathered across the prevailing wind. Keep the
@@ -681,42 +698,52 @@ float runAt(vec2 p){
               float t=white*(1.-on)*(1.-smoothstep(SEEN*.27,SEEN,dist));
               float h0=pillow(P.xz);
               vec2 lean=vec2(pillow(P.xz+vec2(.35,0.))-h0,pillow(P.xz+vec2(0.,.35))-h0);
-              lean=lean*2.05+vec2(.94,-.34)*(.27*furl.g+.12*(lip-.5));
+              // Sastrugi across soft fields, with finer grains scoured
+              // into the far side of each crest. Mip-filter before distance fade.
+              vec4 scour=texture2D(drift,blown*vec2(.85,.21)+furl.rg*.09)-.5;
+              float bristle=(1.-smoothstep(7.,42.,dist))*(.55+.45*lip);
+              lean=lean*2.05+vec2(.94,-.34)*(.30*furl.g+.14*(lip-.5)+.43*scour.a*bristle);
+              g*=1.+bristle*t*(.22*scour.r-.105*scour.a);
               n=normalize(n-vec3(lean.x,0.,lean.y)*t);
               g*=mix(vec3(1.),mix(vec3(.83,.89,.96),vec3(1.07),smoothstep(.53,1.36,h0)),t);
             }
-            if(abs(off)<17.&&dist<420.){
+            if(abs(rim)<3.6&&dist<420.){
               // Groomer berm. A cool trough, then the lip and a longer back.
-              float t=white*(1.-.86*max(fresh,0.))*(1.-smoothstep(160.,420.,dist));
-              float bank=smoothstep(13.2,13.9,rim)*(1.-smoothstep(14.3,15.4,rim)),back=smoothstep(14.6,15.4,rim)*(1.-smoothstep(15.6,17.,rim));
-              n=normalize(n+vec3(way.x,0.,way.y)*sign(off)*(-.63*bank+.32*back)*t);
-              g*=1.-vec3(.20,.14,.09)*smoothstep(12.7,13.5,rim)*(1.-smoothstep(13.6,14.1,rim))*t;
+              float t=white*(1.-.76*blanket)*(1.-smoothstep(160.,420.,dist));
+              float bank=smoothstep(-.6,.1,rim)*(1.-smoothstep(.5,1.6,rim)),back=smoothstep(.8,1.6,rim)*(1.-smoothstep(1.8,3.2,rim));
+              n=normalize(n+vec3(way.x,0.,way.y)*sign(off)*(-.63*bank+.32*back)*t*steady);
+              g*=1.-vec3(.20,.14,.09)*smoothstep(-1.1,-.3,rim)*(1.-smoothstep(-.2,.3,rim))*t;
             }
             if(on>.01){
               // 4.8 m passes, 6 cm teeth. Soften the comb in worn patches.
-              float track=off+.06*face.b+.018*crumb,px=length(d),comb=1.-smoothstep(.009,.032,px);
-              float seam=fract(track/4.8+.5)-.5,join_=(1.-smoothstep(.004,.022+px*.27,abs(seam)))*.12/(.12+px);
+              float track=off+.045*face.b+.012*crumb,px=length(d);
+              float comb=steady*(1.-smoothstep(.010,.033,px));
+              float seam=fract(track/4.8+.5)-.5,join_=(1.-smoothstep(.004,.022+px*.27,abs(seam)))*.12/(.12+px)*steady;
               float wear=smoothstep(-.22,.25,face.b+.55*furl.r+.33*cup);
-              float teeth=comb*(.90-.67*wear)*(1.-.46*max(-fresh,0.)),u=track*104.72;
-              vec3 pack=vec3(.935,.972,1.02)*(1.+.18*furl.r+.115*face.b+.10*cup);
-              pack*=1.-vec3(.12,.097,.071)*(teeth*(.5+.5*cos(u))+join_*.78+.30*wear);
+              float pass=sin(floor(track/4.8+.5)*1.71+1.3)*steady;
+              float fluff=1.-smoothstep(4.,36.,dist);
+              float teeth=comb*(1.1-.59*wear)*(1.-.46*max(-fresh,0.)),u=track*104.72;
+              vec3 pack=vec3(.968,.991,1.02)*(1.+.12*furl.r+.101*face.b+.08*cup+.021*pass);
+              pack*=1.-vec3(.12,.097,.071)*(teeth*(.36+.50*cos(u)+.14*cos(2.*u)*comb)+join_*.96+.30*wear);
               // Old, partly filled cuts cross the grain. Vary both turn radii
               // and spacing, with a slight mound on the outside of each turn.
-              float cut=0.,pile=0.;
+              float cut=0.,pile=0.,shave=0.;
               for(int i=0;i<3;i++){
                 float k=float(i),q_=P.z/(9.7-1.6*k)+2.3*k;
                 float arc=sin(q_+.61*sin(q_*.41+k)),path=6.6*(k-1.)+2.6*sin(P.z/55.+k*1.9)+(2.8+.79*k)*arc;
                 float mark=off-path+.018*crumb;
                 if(i!=1)mark=abs(mark)-(.16+.033*arc);
-                float width=i==1?.12:.064;
+                float width=i==1?.105+.09*abs(arc):.057+.022*abs(arc);
+                float lee=(1.-smoothstep(.025,.17+px,abs(mark-sign(arc)*width*1.65)));
+                shave=max(shave,lee*abs(arc));
                 cut=max(cut,1.-smoothstep(.012,width+px,abs(mark)));
                 pile=max(pile,1.-smoothstep(.01,.07+px,abs(abs(mark)-width-.018)));
               }
-              float trace=(.47+.61*wear)*(.078/(.078+px))*(1.-smoothstep(65.,260.,dist));
-              pack*=1.+trace*(.095*pile-vec3(.27,.225,.17)*cut);
+              float trace=steady*(.54+.58*wear)*(.091/(.091+px))*(1.-smoothstep(65.,260.,dist));
+              pack*=1.+trace*(.13*pile-vec3(.30,.245,.18)*cut+shave*(.08+.27*crumb));
               g=mix(g,pack,on);
               deep*=1.-.64*on;
-              float edge=sign(seam)*join_*.11-sin(u)*teeth*.21*(1.-cut);
+              float edge=sign(seam)*join_*.13-sin(u)*teeth*.24*(1.-cut)+shave*trace*fluff*crumb*.40;
               n=normalize(n+vec3(way.x,0.,way.y)*edge*on);
             }
             // Suppressing the bump on packed snow must not suppress sky light.
@@ -815,7 +842,7 @@ float runAt(vec2 p){
       // Past the live shadows, single trees keep the shade baked for them.
       if(here)shadow*=mix(1.,texture2D(lightMap,st).a,LEVEL<1?1.-.65*high*smoothstep(.3,.8,site.z):smoothstep(LEVEL<2?30.:LEVEL<3?108.:155.,LEVEL<2?46.:LEVEL<3?142.:200.,dist)*(1.-smoothstep(.3,.8,site.z)));
       // Scraped and frozen overnight: a dull shine, and grey ice where many have turned.
-      float slick=0.;if(fresh<-.5&&white>.01&&abs(runAt(P.xz))<14.&&here){slick=white*snow*smoothstep(.40,.62,texture2D(drift,P.xz*vec2(1.,.3)/23.).a*.6+texture2D(drift,P.xz/7.).g*.4)*(1.-smoothstep(200.,500.,dist));albedo=mix(albedo,albedo*vec3(.80,.90,.99),slick*.7);}
+      float slick=0.;if(fresh<-.5&&white>.01&&here){slick=smoothstep(-feather,feather,runAt(P.xz).y)*white*snow*smoothstep(.40,.62,texture2D(drift,P.xz*vec2(1.,.3)/23.).a*.6+texture2D(drift,P.xz/7.).g*.4)*(1.-smoothstep(200.,500.,dist));albedo=mix(albedo,albedo*vec3(.80,.90,.99),slick*.7);}
       vec3 c=lit(albedo,n,P,site,shadow,clamp(ao,.35,1.15),cameraPosition,mix(mix(rough,.35,snow),.06,slick));
       // Blades catch light from behind and from the side; snow glows blue.
       float lift=pow(1.-max(dot(flatN,v),0.),3.);

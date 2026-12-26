@@ -16,7 +16,7 @@ const sizes = {
   phone: { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true },
   landscape: { viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true },
 }
-const sites = ['Storegg', 'Ridge hut', 'Lift station', 'Fjord village']
+const sites = starts.map(s => s.name)
 const tiers = ['low', 'medium', 'high', 'ultra']
 
 async function crashed(g) {
@@ -101,7 +101,7 @@ const scenes = {
   // Stroll, sprint, turn, look around, then jump with nowhere to fall.
   async foot(g) {
     // The landing field by the village is the levellest ground there is.
-    await g.page.goto(g.url.replace(/site=\d/, 'site=3'))
+    await g.page.goto(g.url.replace(/site=\d+/, 'site=3'))
     await g.page.waitForFunction(() => window.fallLineTest, null, { timeout: 180000 })
     await g.launchpad()
     const stick = (x, y) => g.page.evaluate(([x, y]) => fallLineTest.stick(x, y), [x, y])
@@ -169,7 +169,7 @@ const scenes = {
     assert.equal(s.phase, 'air')
     await g.shot('into the dive')
     await stick(0, 0)
-    await g.page.goto(g.url.replace(/site=\d/, 'site=3'))
+    await g.page.goto(g.url.replace(/site=\d+/, 'site=3'))
     await g.page.waitForFunction(() => window.fallLineTest, null, { timeout: 180000 })
     await g.launchpad()
     await stick(0, 1)
@@ -280,7 +280,7 @@ const scenes = {
   },
   // Walk up to the gondola, ride it to the top and look out on the way.
   async gondola(g) {
-    await g.page.goto(g.url.replace(/site=\d/, 'site=3'))
+    await g.page.goto(g.url.replace(/site=\d+/, 'site=3'))
     await g.page.waitForFunction(() => window.fallLineTest, null, { timeout: 180000 })
     await g.launchpad()
     await g.page.evaluate(() => {
@@ -331,7 +331,7 @@ const scenes = {
   },
   // Up the steps of a house, open the door with a tap, upstairs, balcony.
   async house(g) {
-    await g.page.goto(g.url.replace(/site=\d/, 'site=3'))
+    await g.page.goto(g.url.replace(/site=\d+/, 'site=3'))
     await g.page.waitForFunction(() => window.fallLineTest, null, { timeout: 180000 })
     await g.launchpad()
     const H = await g.page.evaluate(() => fallLineTest.homes()[4]),
@@ -877,7 +877,7 @@ if (opt.help) {
       'npm run play -- line crash            only these scenes',
       '  --size ' + Object.keys(sizes).join('|'),
       '  --detail ' + tiers.join('|'),
-      '  --site 0|1|2|3                      ' + sites.join(', '),
+      '  --site 0..' + (sites.length - 1) + '                       start number, e.g. 31 for Terrain park',
       '  --out shots                         folder for the pictures, emptied first',
       '  --script my-scene.mjs               play a file that exports default async (g) => {}',
       '',
@@ -1169,6 +1169,10 @@ try {
     const began = performance.now()
     const context = await b.newContext(sizes[opt.size])
     const page = await context.newPage()
+    // On software WebGL, flushing the previous scene on a full reload
+    // can itself exceed the browser's 30 s default. Keep the movement
+    // deadlines separate so a stopped game still fails the live check.
+    page.setDefaultNavigationTimeout(180000)
     const errors = []
     page.on('pageerror', (e) => errors.push(e.message))
     page.on('console', (m) => {

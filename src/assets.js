@@ -1,10 +1,18 @@
 import * as T from 'three'
 import { horizonRing } from './sky.js'
-import { CELLS, ROWS, gunzip } from './world.js'
+import { CELLS, ROWS } from './world.js'
+import { groomRuns } from './groom.js'
 import { putAway } from './thrift.js'
 
 const at = (name) => './world/' + name
+// Reuse the layout request when the resort is built after the ground.
+let locations
 export async function read(name) {
+  if (name === 'places.json' && locations) {
+    const bytes = locations
+    locations = undefined
+    return bytes
+  }
   const r = await fetch(at(name))
   if (!r.ok) throw Error('Missing ' + name)
   return r.arrayBuffer()
@@ -77,10 +85,10 @@ async function channels(names, anisotropy, layers, rows) {
   t.generateMipmaps = t.needsUpdate = true
   return t
 }
-// Offsets to the nearest path in red, green and blue. In alpha, fifths of a
-// metre from the middle of the nearest ski run.
+// Preserve the footpaths in RGB and share the groomed snow map in alpha.
 async function waysAndRuns() {
-  const [{ image }, combed] = await Promise.all([loader.loadAsync(at('ways.webp')), read('runs.bin').then(gunzip)])
+  const [{ image }, layout] = await Promise.all([loader.loadAsync(at('ways.webp')), read('places.json')])
+  locations = layout
   const c = document.createElement('canvas'),
     n = (c.width = image.width),
     rows = (c.height = image.height)
@@ -89,11 +97,8 @@ async function waysAndRuns() {
   const data = new Uint8Array(g.getImageData(0, 0, n, rows).data.buffer)
   putAway(image)
   putAway(c)
-  for (let k = 3; k < data.length; k += 4) data[k] = 255
-  // The box is written down in tools/mountain/layout.py as well.
-  const [x, z, w, h] = [284, 508, 152, 1044]
-  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) data[((z + j) * CELLS + x + i) * 4 + 3] = combed[j * w + i]
   const t = new T.DataTexture(data, n, rows)
+  t.groom = groomRuns(JSON.parse(new TextDecoder().decode(layout)), data)
   t.magFilter = T.LinearFilter
   t.minFilter = T.LinearMipmapLinearFilter
   t.generateMipmaps = t.needsUpdate = true

@@ -147,3 +147,24 @@ test('a full stop holds even on a 45 degree field of powder', () => {
     assert.ok(Math.abs(r.z - here) < 0.01)
   }
 })
+
+test('extra airtime and changing the grip do not change the spin selected on release', () => {
+  for (const gear of gears) for (const half of [1, 2, -1, -2]) {
+    for (const height of [7.25, 11.5, 13.8]) for (const grabAt of [0.16, 0.48, 3.5]) {
+      const { b, jump, step } = start(gear)
+      jump()
+      b.vy = height
+      const end = Math.abs(half) === 1 ? 0.37 : 0.78
+      for (let i = 0; b.air && i < 480; i++) {
+        const event = step({
+          x: b.air < 0.05 || b.air > end ? 0 : Math.sign(half),
+          grab: b.air > grabAt && b.air < 1.3,
+          reach: b.air < 0.59 ? [1, 0] : [0, 1],
+        })
+        if (event) assert.equal(event, 'land')
+      }
+      assert.equal(b.air, 0)
+      assert.ok(Math.abs(b.spin - half * Math.PI) < 0.08, [gear, half, height, grabAt, b.spin].join(' '))
+    }
+  }
+})
