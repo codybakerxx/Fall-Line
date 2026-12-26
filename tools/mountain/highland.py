@@ -183,9 +183,9 @@ def spans(h, c, x, z):
                 for l in range(14, 56, 3):
                     for r in range(14, 56, 3):
                         p, s = c[i, :2] + n * r, c[i, :2] - n * l; a1, a2 = (float(v) for v in at_([p[0], s[0]], [p[1], s[1]])); m = min(a1, a2) - c[i, 3]
-                        if abs(a1 - a2) > 2.5 or m < 11: continue
+                        if abs(a1 - a2) > 2.5 or m < 14 or not 50 <= l + r <= 92: continue
                         if (at_(s[0] + (p - s)[0] * k, s[1] + (p - s)[1] * k) > min(a1, a2) - .06 * (l + r) * 4 * k * (1 - k) - 1.5).any(): continue
-                        e = at_([p[0], s[0]], [p[1], s[1]], steep); v = min(m, 45) - .30 * (l + r) - 22 * np.maximum(e - .55, 0).sum()          # and level enough to stand there
+                        e = at_([p[0], s[0]], [p[1], s[1]], steep); v = min(m, 45) - .15 * (l + r) - 22 * np.maximum(e - .55, 0).sum()          # and level enough to stand there
                         if v > best[0]: best = (v, *s, a2, *p, a1)
         out.append(best[1:]); log('bridge', np.round(best[1:], 1), 'long', round(float(np.hypot(best[1] - best[4], best[2] - best[5]))))
     return np.array(out)
@@ -234,7 +234,7 @@ def water():
         y = np.minimum.accumulate(sample(np.maximum(h, full), q[:, 0], q[:, 1], x[0, 0] - C5 / 2, z[0, 0] - C5 / 2, C5)); t = L / L[-1]; half = w0 + (w1 - w0) * t ** .7; lake_ = sample(wet * 1., q[:, 0], q[:, 1], x[0, 0] - C5 / 2, z[0, 0] - C5 / 2, C5) > .3
         if name == 'monarch':
             for nz, k, r in NARROW: half = half * (1 - (1 - k) * np.exp(-((q[:, 1] - nz) / r) ** 2))
-        half = half * (1 + .22 * fbm(L[None], L[None] * 0, 70, 3, .5, 780 + len(name))[0]); ys = y.copy(); a = 0
+        half = half * (1 + .46 * fbm(L[None], L[None] * 0, 58, 3, .5, 780 + len(name))[0]); ys = y.copy(); a = 0
         while a < len(y):                        # one flight of stairs from lake to lake
             if lake_[a]: a += 1; continue
             b = a
@@ -263,7 +263,7 @@ def water():
         if not 34 < n < 260 or drop < .42 * run or drop < 130: continue
         made.append((sx, sz)); held[band(sz)] += 1; dig('rill%d' % len(made), claim(p), .8, float(rng.uniform(1.5, 2.6)), 44)
     log('rills', [(round(a), round(b)) for a, b in made])
-    line = np.vstack([v[:, :3] for v in creeks.values()]); dl_, kl = reach(line, x, z, 30.); bed_ = dl_ < line[kl, 2] + 2.5          # but the way out stays open
+    line = np.vstack([v[:, :3] for v in creeks.values()]); dl_, kl = reach(line[:, :2], x, z, 30.); bed_ = dl_ < line[kl, 2] + 2.5          # but the way out stays open
     for lx, lz, level, rx, rz, deep, turn in LAKES.values():                 # nothing beside a lake lies lower than its water, except its outlet, and that only farther on
         r = max(rx, rz); d = np.hypot(x - lx, z - lz); b = d < 1.8 * r; pool, _ = label(b & (h < level)); own = pool[int((lz - z[0, 0]) / C5), int((lx - x[0, 0]) / C5)]; lift = level + .12 - np.maximum(d - 1.42 * r, 0) * .5; h = np.where(b & ~bed_ & ((pool != own) | (d > 1.16 * r)), np.maximum(h, lift), h); dh = h - level; h = np.where(b & ~bed_ & (d < 1.42 * r) & (np.abs(dh) < .6), level + np.sign(dh) * np.minimum(np.abs(dh) * 2.6, .6), h)
     log('creeks', {k: len(v) * 4 for k, v in creeks.items()})
@@ -333,7 +333,7 @@ def paint():
     for L in (6, 14, 24, 38, 56): fed = np.maximum(fed, cv2.remap(rock.astype(np.float32), (ii + ux * L).astype(np.float32), (jj + uz * L).astype(np.float32), cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE) * (1 - L / 80))
     high = ss(3480, 3900, h + 150 * f1 + 60 * f2); scree = np.clip(ss(.30, .62, fed + .30 * f2 + .12 * f3) * ss(.42, .66, sb + .10 * f2) * ss(2050, 2700, h + 200 * f1) + high * (.62 + .5 * f2) + .35 * ss(3300, 3700, h) * ss(.1, .4, f2 + .4 * f3), 0, 1); scree = np.maximum(scree, (1 - ss(1., 7, d + 5 * f3)) * .9); scree = gaussian_filter(np.maximum(scree, (lake < 5) * .85), .8) * (1 - rock) * ss(60, 150, field)
     # Snow lies late in the couloirs, on ledges, under the headwalls and on the shoulders of the summits.
-    ledge = ss(.08, .32, sb - slope); cap = (h - 3650) / 420 + .5 * ledge; snow = cap + .085 * hollow + .035 * wide_hollow + .42 * shade_ * ss(.25, .6, sb) + .62 * f1 + .46 * f2 + .34 * f3 - 1.15 * ss(.80, 1.45, slope) - .55 * ss(-.5, 3., -hollow) - .34 * (1 - ss(.22, .52, sb)) * ss(3820, 3600, h) - .20 * ss(3500, 3300, h); snow = np.maximum(ss(.30, .52, snow), ss(.62, .80, snow + .55 * ss(2.2, 5, hollow) * ss(3000, 3400, h))) * (1 - wet) * ss(6, 14, lake) * ss(1, 3.5, d) * ss(2.2, 5, dp + 2 * f3 + 4 * ss(4050, 4200, h)); snow = gaussian_filter(snow, .55)
+    ledge = ss(.08, .32, sb - slope); cap = (h - 3650) / 420 + .5 * ledge; snow = cap + .085 * hollow + .035 * wide_hollow + .42 * shade_ * ss(.25, .6, sb) + .62 * f1 + .46 * f2 + .34 * f3 - 1.15 * ss(.80, 1.45, slope) - .55 * ss(-.5, 3., -hollow) - .34 * (1 - ss(.22, .52, sb)) * ss(3820, 3600, h) - .20 * ss(3500, 3300, h); snow = np.maximum(ss(.30, .52, snow), ss(.62, .80, snow + .55 * ss(2.2, 5, hollow) * ss(3000, 3400, h))) * (1 - wet) * ss(6, 14, lake) * ss(.2, 1.6, d) * np.maximum(ss(2.2, 5, dp + 2 * f3 + 4 * ss(4050, 4200, h)), ss(3120, 3300, h)); snow = gaussian_filter(snow, .55)
     lab, many = label(snow > .4); size_ = np.bincount(lab.ravel(), minlength=many + 1); small = (size_ < np.where(np.bincount(lab.ravel(), h.ravel(), many + 1) / np.maximum(size_, 1) > 3700, 6, 45)); small[0] = False; snow = np.where(cv2.dilate(small[lab].astype(np.uint8), np.ones((3, 3), np.uint8)) > 0, np.minimum(snow, .05), snow)          # no lonely blobs on the grass
     # Trees: spruce up to 2,950 m, thinning out in groves; aspen on the lower slopes. Avalanches keep some strips clear.
     chute = ss(.35, .75, gaussian_filter(ss(1.5, 4, hollow) * ss(2100, 2500, h), 3) * 2.4); line = ss(3120, 2850, h + 130 * f1 + 60 * f2); wood = np.clip(ss(-.26, .10, 1.05 * f2 + .95 * f1 + .19 + .18 * ss(2600, 2100, h) - .55 * ss(330, 60, field - 130) - .30 * ss(1.0, .3, sb) * ss(1760, 1560, h)), 0, 1) * line * (1 - ss(1.02, 1.34, slope)) * (1 - .92 * chute) * ss(1.5, 7, d) * ss(4, 16, lake) * ss(150, 260, field) * (1 - .8 * scree) * (1 - snow)
@@ -368,7 +368,7 @@ def paint():
         sc = np.empty_like(img); sc[:] = col(.205, .187, .162); lay(sc, col(.285, .262, .225), ss(0, .4, e1 + .4 * e3)); lay(sc, col(.140, .126, .112), .7 * ss(.05, .4, -e1 - .3 * e3)); lay(sc, col(.262, .148, .080), .85 * rust * ss(-.35, .25, e3 + .5 * e1)); lay(sc, col(.310, .222, .118), .6 * rust * ss(.1, .4, e1 - .3 * e3)); lay(sc, col(.178, .108, .088), .85 * red * ss(-.4, .2, e3 + .4 * e1)); lay(sc, col(.305, .290, .265), .7 * gran); sc *= (1 + .26 * e2)[..., None]; lay(img, sc, ss(.36, .64, U['scree'] + .26 * e2 + .10 * e1))
         lay(img, rockface(X, U['h'].astype(np.float64), Zz, e1.astype(np.float64)) * (1 + .3 * e2)[..., None], ss(.40, .60, U['rock'] + .25 * e2)); melt = ss(.03, .20, U['melt'] + .10 * e2 + .05 * e1) * (1 - ss(.5, .7, U['rock'])); lay(img, np.where((e2 + .6 * e1 > .02)[..., None], col(.150, .122, .070), col(.112, .098, .074)) * (1 + .3 * e2)[..., None], .80 * melt); sn = np.empty_like(img); sn[:] = col(.60, .635, .69); lay(sn, col(.52, .50, .49), .55 * ss(.0, .35, e1 + .5 * e2)); lay(img, sn, ss(.47, .60, U['snow'] + .10 * e2))
         # Shores: pale flat stones, darker under water, green where it is deep.
-        lay(img, col(.270, .248, .205) * (1 + .3 * e2)[..., None], (1 - ss(.5, 6, U['lake'] - 9 * ss(-.22, .42, e3 + .7 * e1) + 3 * e2)) * .85); lay(img, col(.185, .170, .130) * (1 + .3 * e2)[..., None], ss(.35, .65, U['wet'])); lay(img, col(.215, .165, .118) * (1 + .1 * e2)[..., None], .55 * (1 - ss(.4, 1.9, U['dp'] + .6 * e2))); lay(img, col(.105, .150, .042) * (1 + .1 * e2)[..., None], .8 * (1 - ss(MEADOW[2] - 10, MEADOW[2] + 40, U['field'] + 14 * e1)))
+        lay(img, col(.270, .248, .205) * (1 + .3 * e2)[..., None], (1 - ss(.5, 6, U['lake'] - 9 * ss(-.22, .42, e3 + .7 * e1) + 3 * e2)) * .85); lay(img, col(.185, .170, .130) * (1 + .3 * e2)[..., None], ss(.35, .65, U['wet'])); lay(img, col(.215, .165, .118) * (1 + .1 * e2)[..., None], .55 * (1 - ss(.4, 1.9, U['dp'] + .6 * e2)) * (1 - .75 * ss(.45, .7, U['snow']))); lay(img, col(.105, .150, .042) * (1 + .1 * e2)[..., None], .8 * (1 - ss(MEADOW[2] - 10, MEADOW[2] + 40, U['field'] + 14 * e1)))
         img *= 1 - .50 * (1 - ss(1.2, 5.5, U['d'] + 2.5 * e2))[..., None] * (1 - ss(.4, .6, U['snow']))[..., None]          # wet along the water
         lay(img, col(.052, .105, .098) * (1 + .3 * e2)[..., None], .92 * ss(-.4, 1.2, U['inside'])); lay(img, col(.50, .56, .57) * (1 + .25 * e2)[..., None], ss(-.2, 1., U['inside']) * np.clip(.16 + 1.1 * U['falls'] + .5 * e2, 0, .9))          # as it looks from far off: teal, and white where it falls
         a = ss(.38, .62, U['f'] + .24 * e1 + .12 * e2)[..., None].astype(np.float32) * (U['f'] > .02)[..., None]; a = np.where((Zz > Z0 + SPAN - 6)[..., None], 1, a); g = ground[top:top + n].astype(np.float32); ground[top:top + n] = np.clip(g + (srgb(img).astype(np.float32) - g) * a + .5, 0, 255).astype(np.uint8)
@@ -417,9 +417,9 @@ def plant():
         if len(c) < 9: continue
         t = np.gradient(c[:, :2], axis=0); t /= np.hypot(*t.T)[:, None] + 1e-9; quick = ss(.2, 1.2, np.r_[c[:-1, 3] - c[1:, 3], 0])
         for r_ in range(3):
-            on = rng.random(len(c)) < (.20 + .34 * quick) * ss(1.0, 5., c[:, 2]) ** .6; u = rng.uniform(-.95, .95, len(c)) * c[:, 2]; u = np.where((c[:, 1] > 7540) & (k == 'creek_monarch'), np.sign(u) * np.maximum(np.abs(u), .62 * c[:, 2]), u); w_ = np.clip(np.exp(rng.normal(.62, .48, len(c))) * (.55 + .07 * c[:, 2]), .7, .62 * c[:, 2] + .5); mid.append(np.stack([c[:, 0] - t[:, 1] * u, c[:, 1] + t[:, 0] * u, w_], 1)[on])
-    mid = np.vstack(mid); log('in the water', len(mid)); x, z, size = np.r_[x, mid[:, 0]], np.r_[z, mid[:, 1]], np.r_[size, mid[:, 2]]
-    rocks = pack(np.vstack([old, np.stack([x, z, size, rng.integers(0, 6, x.size), whole('sun', x, z)], 1)]), T + 'high_rocks.bin', rng); log('trees', len(trees), 'rocks', len(rocks), 'new', len(x))
+            on = rng.random(len(c)) < (.11 + .25 * quick) * ss(1.0, 5., c[:, 2]) ** .6; u = rng.uniform(-.95, .95, len(c)) * c[:, 2]; u = np.where((c[:, 1] > 7540) & (k == 'creek_monarch'), np.sign(u) * np.maximum(np.abs(u), .62 * c[:, 2]), u); w_ = np.clip(np.exp(rng.normal(.70, .45, len(c))) * (.55 + .07 * c[:, 2]), .8 + 1.9 * (.42 + .09 * c[:, 2]), .62 * c[:, 2] + 1.6); mid.append(np.stack([c[:, 0] - t[:, 1] * u, c[:, 1] + t[:, 0] * u, w_], 1)[on])          # tall enough to stand well out of the water
+    mid = np.vstack(mid); log('in the water', len(mid)); kinds_ = np.r_[rng.integers(0, 6, x.size), np.array([0, 1, 3, 4])[rng.integers(0, 4, len(mid))]]; x, z, size = np.r_[x, mid[:, 0]], np.r_[z, mid[:, 1]], np.r_[size, mid[:, 2]]
+    rocks = pack(np.vstack([old, np.stack([x, z, size, kinds_, whole('sun', x, z)], 1)]), T + 'high_rocks.bin', rng); log('trees', len(trees), 'rocks', len(rocks), 'new', len(x))
 def places():
     """Creeks, footpaths and lakes for the game to draw: src/highland.js reads them."""
     q = np.load(T + 'stage3.npz')['h'].astype(np.float64); hi = np.load(T + 'high.npz'); at_ = lambda x, z: sample(q, x, z, X0, Z0, C5); creeks = []

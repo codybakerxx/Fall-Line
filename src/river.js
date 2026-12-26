@@ -118,7 +118,7 @@ export function planRiver(points, world, rocks = []) {
         hang = Math.min(1, Math.max(0, (above - 1.1) / 1.2)),
         edge = k === 0 || k === row - 1
       // White water below a fall, less and less of it.
-      boils[k] = Math.max(boils[k] * Math.exp(-step / (8 + 1.3 * half)), Math.min(1, above * 1.3))
+      boils[k] = Math.max(boils[k] * Math.exp(-step / (5 + 0.75 * half)), Math.min(1, above * 1.3))
       // It runs in under the bank, and shows no edge.
       p.push(spot[c * 2] + fx * 0.5 * hang, edge ? Math.min(h - 0.1, Math.max(world.height(spot[c * 2], spot[c * 2 + 1]) - 0.3, h - 1.2)) : h + 0.2 * hang, spot[c * 2 + 1] + fz * 0.5 * hang)
       // Even a still pool says which way it runs.
@@ -142,7 +142,8 @@ const vertexShader = `attribute vec4 skin,lie;attribute float run;varying vec4 S
   void main(){S=skin;D=lie;R=run;P=position;
     // It heaves where it is quick.
     float wild=min(1.,skin.z*2.5+lie.w)*(1.-abs(skin.x));P.y+=wild*(texture2D(drift,vec2(skin.x*skin.w/9.,(skin.y-airTime)*.21)).b-.42)*min(1.1,.16*skin.w);
-    gl_Position=projectionMatrix*viewMatrix*vec4(P,1.);}`
+    // Falling water stands off the rock behind it, or the two would fight.
+    vec3 to=cameraPosition-P;gl_Position=projectionMatrix*viewMatrix*vec4(P,1.);vec4 near_=projectionMatrix*viewMatrix*vec4(P+to*min(.35,(.25+1.7*smoothstep(.5,1.4,skin.z))/max(length(to),.1)),1.);gl_Position.z=near_.z/near_.w*gl_Position.w;}`
 const fragmentShader = `varying vec4 S,D;varying vec3 P;varying float R;${airGLSL}
   // Crests: thin bright lines where a slow noise crosses its middle.
   float crest(float v){return 1.-smoothstep(.0,.075,abs(v-.5));}
@@ -159,10 +160,12 @@ const fragmentShader = `varying vec4 S,D;varying vec3 P;varying float R;${airGLS
     float w0=texture2D(drift,q*.31+vec2(0.,airTime*.012)).b,w1=texture2D(drift,q*.83+vec2(.4,-airTime*.030)).a,line=max(crest(w0),.75*crest(w1))*wild;
     // Lumps of foam ride on the current. Two copies take turns, so none is ever drawn out into a streak.
     float quick=1.4+4.2*min(1.12,sqrt(max(S.z,0.))),f0=fract(airTime*.55+c*.35),f1=fract(f0+.5),mixed=abs(f0*2.-1.);
-    vec2 o0=P.xz-way*quick*(f0-.5)*1.3,o1=P.xz-way*quick*(f1-.5)*1.3+3.7;
-    float g0=texture2D(drift,o0/2.7).b*.5+texture2D(drift,o0/.95).a*.5,g1=texture2D(drift,o1/2.7).b*.5+texture2D(drift,o1/.95).a*.5,lump=mix(g0,g1,mixed);
+    // They are drawn out along the current, the more the quicker it is.
+    vec2 o0=vec2(u,R-quick*(f0-.5)*1.5),o1=vec2(u+3.7,R-quick*(f1-.5)*1.5+5.1);
+    float g0=texture2D(drift,o0/vec2(2.9,9.5)).b*.55+texture2D(drift,o0/vec2(.95,2.9)).a*.45,g1=texture2D(drift,o1/vec2(2.9,9.5)).b*.55+texture2D(drift,o1/vec2(.95,2.9)).a*.45,lump=mix(g0,g1,mixed);
     lump=.5+(lump-.5)*1.25;
-    float froth=mix(a*.44+b*.34+k*.27,a*.30+b*.22+lump*.53,near_*(1.-fall))+.16*line+.10*(c-.5),low=mix(.90,.33,wild);
+    float shore=smoothstep(.62,.88,abs(S.x))*(.35+.65*wild);
+    float froth=.10*shore+mix(a*.44+b*.34+k*.27,a*.30+b*.22+lump*.53,near_*(1.-fall))+.16*line+.10*(c-.5),low=mix(.90,.33,wild);
     float foam=smoothstep(low,low+mix(.34,.24,near_),froth);
     // Water full of air is milky green long before it is white.
     float milk=clamp(wild*(.35+.9*smoothstep(.35,.62,a*.6+c*.4))+foam*.4,0.,1.);
@@ -184,18 +187,24 @@ const fragmentShader = `varying vec4 S,D;varying vec3 P;varying float R;${airGLS
     vec3 body=mix(mix(vec3(.105,.092,.058)*(.55+stones),vec3(.022,.082,.074),.35+.55*deep),vec3(.120,.260,.245),milk*.85)*light;
     vec3 mirror=mix(vec3(.030,.052,.034)*light,mix(horizonColor(r)*.55,skyColor*vec3(.55,.80,1.05),smoothstep(.1,.6,r.y)),smoothstep(.10,.42,r.y+(a-.5)*.4));
     // Foam has light and shade of its own, or it would be paint.
-    vec3 white=vec3(.80,.86,.88)*light*mix(.50+.68*smoothstep(.34,.66,mix(b*.55+k*.45,lump,near_)),.60+.52*smoothstep(.34,.66,strand*.6+spit*.4),fall);
+    vec3 white=vec3(.93,.94,.91)*light*mix(.50+.68*smoothstep(.34,.66,mix(b*.55+k*.45,lump,near_)),.60+.52*smoothstep(.34,.66,strand*.6+spit*.4),fall);
     vec3 col=mix(body+mirror*min(F,.55)*mix(.45,1.,site.y)*(1.-.5*milk),white,foam);
     col+=sunColor*sunny*pow(max(dot(m,normalize(v+sunDir)),0.),140.)*1.5*(1.-foam)*(1.-fall);
-    float al=edge*mix(mix(mix(.52,.90,deep),.96,max(foam,milk)),.16+.80*foam,fall);
+    float al=edge*mix(mix(mix(.62,.95,deep),.985,max(foam,milk)),mix(.34,.97,foam),fall);
     gl_FragColor=vec4(haze(col,P,cameraPosition),al);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
   }`
 
+// Twice as many points, on a curve through the ones there are.
+export function finer(points) {
+  const at = (i) => points[Math.max(0, Math.min(points.length - 1, i))]
+  return points.flatMap((p, i) => (i === points.length - 1 ? [p] : [p, [0, 1, 2, 3].map((k) => (k < 2 ? (9 * (p[k] + at(i + 1)[k]) - at(i - 1)[k] - at(i + 2)[k]) / 16 : (p[k] + at(i + 1)[k]) / 2))]))
+}
 export function addRivers(scene, world, courses, stones = []) {
   const plan = { p: [], skin: [], lie: [], run: [], index: [], falls: [], row: ACROSS.length, middles: [] }
-  for (const points of courses) {
+  for (const course of courses) {
+    const points = course.some((q) => q[2] > 4) ? finer(course) : course
     const box = [1e9, 1e9, -1e9, -1e9]
     for (const [x, z, half] of points) {
       box[0] = Math.min(box[0], x - half)

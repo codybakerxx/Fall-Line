@@ -201,6 +201,15 @@ vec3 blockAt(vec3 q,out float gap){
     if(d<d1){d2=d1;d1=d;own=h;}else d2=min(d2,d);}
   gap=sqrt(d2)-sqrt(d1);return own;
 }
+// Cracks that run down a wall: long and thin, some close, some open. The face is
+// unrolled along the two nearest of eight headings, so they never smear.
+float fissures(vec3 p,vec4 way,vec2 size,float width){
+  float f=0.;
+  for(int i=0;i<2;i++){float w=i==0?1.-way.y:way.y;if(w<.02)continue;float a=(way.x+float(i))*.78539816;
+    vec2 u=vec2(dot(p.xz,vec2(-sin(a),cos(a)))+.07*p.y,p.y)/size+way.x*.31+float(i)*.31;vec4 k=texture2D(drift,u);
+    f+=w*(1.-smoothstep(.25*width,width,abs(k.r-.5)))*smoothstep(.40,.60,k.g);}
+  return f;
+}
 // plain: granite, which splits into few and large plates.
 vec3 fractured(vec3 p,inout vec3 n,float dist,float plain,out float cavity){
   // Joints lean, and no two run quite the same way.
@@ -208,32 +217,39 @@ vec3 fractured(vec3 p,inout vec3 n,float dist,float plain,out float cavity){
   bent.y+=.24*p.x-.17*p.z;bent.x+=.12*p.y;
   // Edges are chipped, and only some of the joints have opened.
   vec4 chip=allRound(p/8.3,n)-.5,wear=allRound(p/37.+.2,n);float worn=wear.g*.7+wear.r*.3;
-  bent+=vec3(chip.a,.7*chip.b,chip.g)*1.5+5.5*(wear.rgb-.5);float seam=smoothstep(.44,.66,worn)*(1.-.62*smoothstep(120.,520.,dist));
+  bent+=vec3(chip.a,.7*chip.b,chip.g)*1.8+6.5*(wear.rgb-.5);float seam=smoothstep(.44,.66,worn)*(1.-.75*smoothstep(90.,360.,dist));
   float g1,g2,g3,k,shade=1.,open_=1.;vec3 h,m=n,lean=vec3(0.);
   // One size or the other: so far from the origin a sliding scale would shear it all.
   float wide=plain>.5?1.7:1.,px=dist*.0013;
-  // Buttresses, blocks, stones. Each size fades before it is too small to see.
-  h=blockAt(bent/(vec3(27.,58.,27.)*wide),g1);lean+=(h-.5)*vec3(1.,.55,1.)*mix(.75,.45,plain);shade*=1.+.30*(h.y-.5);
-  open_*=mix(1.,smoothstep(0.,.03+px*.05,g1),.34*seam*(1.-.6*plain));
-  k=1.-smoothstep(700.,1700.,dist);
-  if(k>0.){h=blockAt(bent/(vec3(6.8,15.5,6.8)*wide)+17.,g2);lean+=k*(h-.5)*vec3(1.,.7,1.)*mix(1.35,.60,plain);shade*=1.+k*.36*(h.z-.5);open_*=mix(1.,smoothstep(0.,.05+px*.18,g2),.48*k*seam*(1.-.55*plain));}
+  // Buttresses, blocks, stones. A block shows by the way it is turned, hardly by its colour.
+  h=blockAt(bent/(vec3(27.,58.,27.)*wide),g1);lean+=(h-.5)*vec3(1.,.55,1.)*mix(.75,.45,plain)*smoothstep(0.,.20,g1);shade*=1.+.10*(h.y-.5);
+  open_*=mix(1.,smoothstep(0.,.03+px*.05,g1),.30*seam*(1.-.6*plain));
+  k=1.-smoothstep(500.,1300.,dist);
+  if(k>0.){h=blockAt(bent/(vec3(6.8,15.5,6.8)*wide)+17.,g2);lean+=k*(h-.5)*vec3(1.,.7,1.)*mix(1.25,.60,plain)*smoothstep(0.,.24,g2);shade*=1.+k*.13*(h.z-.5);open_*=mix(1.,smoothstep(0.,.05+px*.18,g2),.42*k*seam*(1.-.55*plain));}
   k=1.-smoothstep(130.,330.,dist);
-  if(k>0.){h=blockAt(bent/(vec3(2.1,3.9,2.1)*wide)+41.,g3);lean+=k*(h-.5)*vec3(1.,.9,1.)*mix(1.15,.5,plain);shade*=1.+k*.26*(h.x-.5);open_*=mix(1.,smoothstep(0.,.06+px*.5,g3),.34*k*smoothstep(.62,.42,worn));}
+  if(k>0.){h=blockAt(bent/(vec3(2.1,3.9,2.1)*wide)+41.,g3);lean+=k*(h-.5)*vec3(1.,.9,1.)*mix(1.05,.5,plain)*smoothstep(0.,.20,g3);shade*=1.+k*.16*(h.x-.5);open_*=mix(1.,smoothstep(0.,.06+px*.5,g3),.30*k*smoothstep(.62,.42,worn));}
   // They tilt, but no block turns its back.
   lean-=n*dot(lean,n);m=normalize(n+lean);
-  // The grain of the stone itself is a photograph.
   float q=mod(atan(n.z,n.x)/.78539816,8.);vec4 way=vec4(floor(q),smoothstep(.32,.68,fract(q)),0.,0.);
-  float top=smoothstep(.62,.80,abs(n.y)),b=.6;vec3 c=vec3(1.);
-  k=1.-smoothstep(150.,420.,dist);
-  if(k>0.){vec3 u=m;bool slab=plain>.5;vec3 e=roundStone(slab?0.:1.,p/(slab?13.7:4.7)+.6+.4*(h.x-.5),way,top,u,slab?.55:.8,b);c*=mix(vec3(1.),clamp(1.+(slab?.85:1.25)*(e-1.),vec3(.35),vec3(1.9)),k*.8);m=normalize(mix(m,u,k*.85));b=mix(.6,b,k);}
+  float top=smoothstep(.62,.80,abs(n.y)),b=.6,b2=.6;vec3 c=vec3(1.);
+  // Long cracks, near and far.
+  float crack=.62*fissures(p,way,vec2(61.,430.),.016+px*.006)+.5*(1.-smoothstep(260.,800.,dist))*fissures(p,way,vec2(17.,97.),.022+px*.03);
+  open_*=1.-min(.8,crack)*(1.-.75*top);
+  // The grain of the stone itself is a photograph, at the size that can be seen from here.
+  k=smoothstep(500.,1100.,dist);
+  if(k>0.){vec3 u=m;vec3 e=roundStone(0.,p/71.+.2,way,top,u,1.15,b2);c*=mix(vec3(1.),clamp(1.+1.5*(e-1.),vec3(.4),vec3(1.7)),k*.8);m=normalize(mix(m,u,k*.75));b=mix(b,b2,k*.8);}
+  k=smoothstep(70.,240.,dist)*(1.-smoothstep(800.,1500.,dist));
+  if(k>0.){vec3 u=m;vec3 e=roundStone(1.,p/21.+.31,way,top,u,1.05,b2);c*=mix(vec3(1.),clamp(1.+1.45*(e-1.),vec3(.38),vec3(1.8)),k*.85);m=normalize(mix(m,u,k*.8));b=mix(b,b2,k*.85);}
+  k=1.-smoothstep(130.,330.,dist);
+  if(k>0.){vec3 u=m;bool slab=plain>.5;vec3 e=roundStone(slab?0.:1.,p/(slab?13.7:4.7)+.6+.4*(h.x-.5),way,top,u,slab?.55:.8,b2);c*=mix(vec3(1.),clamp(1.+(slab?.85:1.25)*(e-1.),vec3(.35),vec3(1.9)),k*.8);m=normalize(mix(m,u,k*.85));b=mix(b,b2,k*.9);}
   #if LEVEL>1
   const float hand=80.;
   #else
   const float hand=40.;
   #endif
   k=1.-smoothstep(hand*.35,hand,dist);
-  if(k>0.){vec3 u=m;float r;vec3 e=roundStone(0.,p/1.7+.27,way,top,u,.75,r);c*=mix(vec3(1.),clamp(e,vec3(.4),vec3(1.7)),k*.7);m=normalize(mix(m,u,k*.7));b=mix(b,r,k*.4);}
-  cavity=(.30+.70*open_)*(.45+.62*b);n=m;return c*shade*(.42+.60*open_);
+  if(k>0.){vec3 u=m;vec3 e=roundStone(0.,p/1.7+.27,way,top,u,.75,b2);c*=mix(vec3(1.),clamp(e,vec3(.4),vec3(1.7)),k*.7);m=normalize(mix(m,u,k*.7));b=mix(b,b2,k*.4);}
+  cavity=(.30+.70*open_)*(.40+.72*b);n=m;return c*shade*(.40+.62*open_);
 }
 // How red it is here, with a frayed edge.
 float redAt(vec2 p){float r=redland(p);return r<=.01?0.:r>=.99?1.:smoothstep(.36,.64,r+(texture2D(drift,p/520.).g-.5)*.55+(texture2D(drift,p/71.).a-.5)*.25);}
@@ -598,7 +614,7 @@ vec2 runSlope(vec2 p){vec2 g=vec2(runAt(p+vec2(2.,0.))-runAt(p-vec2(2.,0.)),runA
           // The scan is of greenish stone. Up here it is granite and rust.
           if(high>.01){g=mix(g,dot(g,vec3(.33))*vec3(1.05,1.,.93),high*.8);
             // Rubble, stone by stone: each lies its own way, with a dark gap round it.
-            float t=high*(1.-smoothstep(90.,300.,dist));
+            float t=high*(1.-smoothstep(90.,300.,dist))*smoothstep(-.02,.03,base.r-base.b);
             if(t>0.){float e1,e2=1.,coarse=smoothstep(.42,.60,texture2D(drift,P.xz/19.).g),size=1.35;vec3 q=P+.9*(texture2D(drift,P.xz/2.9).rgb-.5),o=blockAt(q/size,e1),l=(o-.5)*vec3(1.,0.,1.)*mix(.45,1.,coarse);float px=dist*.0013/size,sh=1.+mix(.25,.55,coarse)*(o.y-.45);
               float t2=1.-smoothstep(24.,75.,dist);if(t2>0.){vec3 o2=blockAt(q/(size*.36)+9.,e2);l+=t2*.7*(o2-.5)*vec3(1.,0.,1.);sh*=1.+t2*.45*(o2.y-.5);}
               float dark_=mix(1.,smoothstep(.0,.10+px,e1),mix(.04,.34,coarse))*mix(1.,smoothstep(0.,.14,e2),.30*t2);

@@ -270,7 +270,8 @@ export async function addCrags(scene, world, maps, shadows, read) {
       if(face<1.){vec3 m=flatN;float q;vec3 e=stone(P,m,dist,q);grain=mix(e,grain,face);n=normalize(mix(m,n,face));cavity=mix(q,cavity,face);}
       }
       #else
-      vec3 grain=brokenStone(P,n,dist,small,cavity),base=strata(P,flatN);
+      vec3 grain,base=strata(P,flatN);
+      if(small<.5&&highAt(P.xz)>.99)grain=fractured(P,n,dist,rocksAt(P.xz).y,cavity);else grain=brokenStone(P,n,dist,small,cavity);
       #endif
       float alp=highAt(P.xz);
       #ifdef WALL
@@ -378,7 +379,7 @@ export async function addCrags(scene, world, maps, shadows, read) {
   // At 250 km/h a rock 100 m off is next to him in a second and a half, so it
   // has to be the finished one long before that.
   const sharp = [72, 84, 110, 150][quality],
-    least = [0.0012, 0.0012, 0.001, 0.0008][quality],
+    least = [0.0028, 0.0022, 0.0015, 0.001][quality],
     dressing = new Set(['crag', 'ledge', 'face'])
   return {
     ...stone,

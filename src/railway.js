@@ -25,6 +25,8 @@ const timber = [0x6f5a45, 0x5f4c3a, 0x7d6852, 0x54432f].map(hex),
   dark = hex(0x080706)
 plaque('rail-name', 'MONARCH & WESTERN', '#c8811a', '#3a1c08')
 plaque('rail-tender', 'M & W  488', '#17181b', '#e8c56a')
+// Nearer than this the timbers of a trestle are drawn one by one.
+const FAR = 640
 const HALF = 0.5 // between the rails, from the middle
 
 // Where something on the line is, by how far along it has come.
@@ -63,15 +65,15 @@ function trestle(k, line, i, land, seed) {
     tall = top - deep
   if (tall < 0.6) return
   for (const u of [-1.45, -0.72, 0, 0.72, 1.45]) {
-    const low = foot(spread(u, deep)) - 0.8
-    k.tube([u, top, 0], [spread(u, low), low, 0], 0.17, 0.2, timber[(seed + floor(u * 3) + 8) % 4], LOGS, 6)
+    const low = foot(spread(u, deep)) - 2.6
+    k.tube([u, top, 0], [spread(u, low), low, 0], 0.22, 0.27, timber[(seed + floor(u * 3) + 8) % 4], LOGS, 6)
   }
   k.box(0, top, 0, 3.7, 0.34, 0.34, timber[seed % 4], BOARDS, 2)
   for (let y = top - 5.6, j = 0; y > deep + 1.6; y -= 5.6, j++) {
     const w = spread(1.45, y),
       up = spread(1.45, y + 5.6)
-    k.box(0, y - 0.14, 0.21, 2 * w + 0.7, 0.28, 0.16, timber[(seed + j) % 4], BOARDS, 2)
-    for (const e of [-1, 1]) k.tube([e * w, y, 0.3 * e], [-e * up, y + 5.6, 0.3 * e], 0.085, 0.085, timber[(seed + j + 1) % 4], BOARDS, 4)
+    k.box(0, y - 0.17, 0.27, 2 * w + 0.8, 0.34, 0.2, timber[(seed + j) % 4], BOARDS, 2)
+    for (const e of [-1, 1]) k.tube([e * w, y, 0.3 * e], [-e * up, y + 5.6, 0.3 * e], 0.13, 0.13, timber[(seed + j + 1) % 4], BOARDS, 4)
   }
 }
 export function planRailway(rows, world, built) {
@@ -87,11 +89,13 @@ export function planRailway(rows, world, built) {
     open = rows.map((r) => !r[4])
   const first = open.indexOf(true),
     last = open.lastIndexOf(true)
+  // From far off a trestle is a curtain with its timbers drawn on it, or they would crawl.
+  const veil = { p: [], st: [], i: [] }
   // Track in stretches of forty rows.
   for (let from = first; from < last; from += 40) {
     const to = min(last, from + 40),
       ties = fresh(300),
-      far = fresh(1500)
+      far = fresh(3600)
     for (let i = from; i < to; i++) {
       const [a, b] = [line.at(line.along[i]), line.at(line.along[i + 1])],
         L = line.along[i + 1] - line.along[i],
@@ -114,6 +118,8 @@ export function planRailway(rows, world, built) {
         ties.box(((j % 3) - 1) * 0.03, rise * v - 0.29, v, over ? 2.9 : 1.95, 0.16, 0.2 + 0.01 * j, timber[(i + q) % 4], BOARDS, 1.6)
       }
       if (over) {
+        // The ties run together from far off.
+        far.box(0, -0.36 + (rise * L) / 2, L / 2, 2.8, 0.14, L + 0.05, timber[1], BOARDS, 2.4)
         // Stringers under it, timbers that keep a wheel from going over the edge, a plank to walk on and a rail to hold.
         for (const e of [-1, 1]) {
           far.box(e * 0.55, -0.72 + (rise * L) / 2, L / 2, 0.42, 0.44, L + 0.05, timber[(i + (e > 0 ? 1 : 0)) % 4], BOARDS, 2.4)
@@ -138,22 +144,30 @@ export function planRailway(rows, world, built) {
       girts = []
       continue
     }
-    if (!k || (i - first) % 24 < 2) k = fresh(3600)
+    if (!k || (i - first) % 24 < 2) k = fresh(FAR)
     trestle(k, line, i, land, floor(i / 2))
     const deep = land(p.x, p.z) - p.y,
       c = cos(p.yaw),
       s = sin(p.yaw)
     built.add({ x: p.x, z: p.z, y: p.y + deep - 1, top: p.y - 0.4, w: 1.6, d: 0.35, cos: c, sin: s })
+    for (const e of [-1, 1]) {
+      const w = 1.45 * (1 + 0.115 * 1.45 * ((-0.78 - deep) / 7)),
+        n = veil.p.length / 3
+      veil.p.push(p.x + c * e * 1.45, p.y - 0.78, p.z - s * e * 1.45, p.x + c * e * w, p.y + deep - 0.5, p.z - s * e * w)
+      veil.st.push(floor(i / 2), 0, floor(i / 2), (-0.28 - deep) / 5.6)
+      if (girts.on) veil.i.push(n - 4, n - 3, n, n, n - 3, n + 1)
+    }
     const now = []
+    now.on = true
     for (let y = -0.78 - 5.6, j = 0; y > deep + 1.6; y -= 5.6, j++) {
       const w = 1.45 * (1 + 0.115 * 1.45 * ((-0.78 - y) / 7))
       now.push([-1, 1].map((e) => [p.x + c * e * w, p.y + y, p.z - s * e * w]))
       if (!girts[j]) continue
       k.frame(0, 0, 0, 0)
       for (const e of [0, 1]) {
-        k.tube(girts[j][e], now[j][e], 0.1, 0.1, timber[(i + j) % 4], BOARDS, 4)
+        k.tube(girts[j][e], now[j][e], 0.15, 0.15, timber[(i + j) % 4], BOARDS, 4)
         // Every other bay is braced lengthwise as well.
-        if (floor(i / 2) % 2 && girts[j - 1]) k.tube(girts[j][e], now[j - 1][e], 0.075, 0.075, timber[(i + j + 1) % 4], BOARDS, 4)
+        if (floor(i / 2) % 2 && girts[j - 1]) k.tube(girts[j][e], now[j - 1][e], 0.12, 0.12, timber[(i + j + 1) % 4], BOARDS, 4)
       }
     }
     girts = now
@@ -192,7 +206,7 @@ export function planRailway(rows, world, built) {
     s.box(0, 5.5, -1.5, 10.6, 3.2, 3.4)
     for (const e of [-1, 1]) s.box(e * 3.7, -1, -1.5, 3, 9.6, 3.4)
   }
-  return { line, chunks, first, last }
+  return { line, chunks, first, last, veil }
 }
 
 // --- the train ---
@@ -390,7 +404,7 @@ const PUFFS = 46,
 export function addRailway(scene, world, shadows, resort) {
   const rows = resort.places.high?.rail
   if (!rows) return { update() {} }
-  const { line, chunks, first, last } = planRailway(rows, world, resort.built),
+  const { line, chunks, first, last, veil } = planRailway(rows, world, resort.built),
     { skins } = resort,
     parts = chunks.filter((c) => c.i.length).map((c) => {
       const mesh = new T.Mesh(release(meshOf(c)), skins.still)
@@ -402,6 +416,37 @@ export function addRailway(scene, world, shadows, resort) {
       shadows.add(mesh, skins.stillShade, 2)
       return mesh
     })
+  const sheet = new T.BufferGeometry()
+  sheet.setAttribute('position', new T.Float32BufferAttribute(veil.p, 3))
+  sheet.setAttribute('st', new T.Float32BufferAttribute(veil.st, 2))
+  sheet.setIndex(veil.i)
+  const curtain = new T.Mesh(
+    release(sheet),
+    new T.ShaderMaterial({
+      uniforms: { ...air },
+      transparent: true,
+      depthWrite: false,
+      side: T.DoubleSide,
+      vertexShader: 'attribute vec2 st;varying vec2 S;varying vec3 P;void main(){S=st;P=position;gl_Position=projectionMatrix*viewMatrix*vec4(P,1.);}',
+      fragmentShader: `varying vec2 S;varying vec3 P;${airGLSL}
+        // How much of a pixel a timber covers: d away from its middle, w half its width.
+        float timber(float d,float w,float f){return clamp((w-d)/f+.5,0.,1.)*min(1.,2.*w/f);}
+        void main(){float dist=distance(P,cameraPosition);if(dist<${FAR - 60}.)discard;
+          vec2 f=max(fwidth(S),vec2(1e-4)),q=abs(fract(S+.5)-.5);float bay=mod(floor(S.x),2.);
+          float a=timber(q.x,.036,f.x);a=max(a,timber(q.y,.034,f.y));
+          float slant=abs(fract(S.x)-fract(S.y))/1.4142;a=max(a,bay*timber(slant,.024,max(f.x,f.y)));
+          vec3 site=siteLight(P.xz),c=vec3(.118,.086,.060)*(sunColor*.52*site.x*cloudShade(P)+skyColor*.75);
+          gl_FragColor=vec4(haze(c,P,cameraPosition),a*smoothstep(${FAR - 60}.,${FAR + 60}.,dist));
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+        }`,
+    }),
+  )
+  curtain.name = 'Trestle'
+  curtain.matrixAutoUpdate = false
+  curtain.renderOrder = 5
+  curtain.layers.enable(MIRRORED)
+  scene.add(curtain)
   const models = { engine, tender, coach: (b) => coach(b, gold), open: (b) => coach(b, gold, { open: true }), hopper, caboose, folk: (b) => passengers(b) },
     stock = {}
   for (const kind in models) {
@@ -569,7 +614,7 @@ export function addRailway(scene, world, shadows, resort) {
       for (const m of parts) m.visible = here && m.geometry.boundingSphere.center.distanceTo(eye) < m.userData.range + m.geometry.boundingSphere.radius
       for (const o of [...Object.values(stock), spin, rods, mains]) o.mesh.visible = here
       stock.folk.mesh.visible = here && rolling.some((o) => o.kind === 'open' && hypot(o.x - eye.x, o.y - eye.y, o.z - eye.z) < 420)
-      smoke.visible = here
+      smoke.visible = curtain.visible = here
       if (here) move(time)
     },
   }

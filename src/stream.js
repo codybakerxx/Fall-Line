@@ -201,8 +201,8 @@ export function addSpray(scene, falls, tall = 110) {
           vec3 way=normalize(Q-cameraPosition);float bow=degrees(acos(clamp(dot(way,-sunDir),-1.,1.))),h=(42.6-bow)/2.7;
           vec3 hue=vec3(smoothstep(-.05,.12,h)*(1.-smoothstep(.28,.52,h))+.45*smoothstep(.80,.92,h)*(1.-smoothstep(.95,1.12,h)),smoothstep(.16,.38,h)*(1.-smoothstep(.55,.78,h)),smoothstep(.48,.70,h)*(1.-smoothstep(.95,1.15,h)));
           float wet=a*k*thick,glow=(.55+.45*s.x)*cloudShade(P);
-          c=mix(c,c*.55,min(1.,dot(hue,vec3(1.)))*glow);c+=sunColor*glow*hue*.62;c+=sunColor*glow*.05*smoothstep(0.,1.,h);
-          gl_FragColor=vec4(haze(c,P,cameraPosition),min(.75,wet*(1.+3.2*dot(hue,vec3(.34))*glow)));
+          c=mix(c,c*.8,min(1.,dot(hue,vec3(1.)))*glow);c+=sunColor*glow*hue*.34;c+=sunColor*glow*.05*smoothstep(0.,1.,h);
+          gl_FragColor=vec4(haze(c,P,cameraPosition),min(.75,wet*(1.+1.5*dot(hue,vec3(.34))*glow)));
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
         }`,
