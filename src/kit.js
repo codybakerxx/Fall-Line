@@ -379,7 +379,7 @@ export function addKit(scene, skins, { park, dust, ink }, height, low) {
           cloud = random() < 0.45 + 0.3 * fan && fan > 0.05,
           kick = (0.8 + 2.6 * random()) * (0.5 + 0.09 * v) * (0.45 + b.scrape),
           big = cloud ? 0.5 + 0.5 * random() * fan : clamp(mix(0.12 + 0.35 * random(), 0.45 + 0.55 * random(), soft))
-        dust.puff(time, sole.x + s * u + c * out * far, sole.y + 0.06 + (b.ripple ?? 0), sole.z - c * u + s * out * far, b.vx * (0.42 - 0.14 * soft + 0.14 * fan) + c * out * kick, 0.7 + kick * (0.4 + (0.5 + 0.35 * fan) * random()) + plume * (0.4 + 1.5 * random()) * (0.6 + abs(b.edge)), b.vz * (0.42 - 0.14 * soft + 0.14 * fan) + s * out * kick, big)
+        dust.puff(time, sole.x + s * u + c * out * far, sole.y + 0.06 + (b.ripple ?? 0), sole.z - c * u + s * out * far, b.vx * (0.42 - 0.14 * soft + 0.14 * fan) + c * out * kick, 0.7 + min(2.7, kick * (0.4 + (0.5 + 0.35 * fan) * random())) + plume * (0.4 + 1.5 * random()) * (0.6 + abs(b.edge)), b.vz * (0.42 - 0.14 * soft + 0.14 * fan) + s * out * kick, big)
       }
     },
     // Down out of the air, or over on his face.

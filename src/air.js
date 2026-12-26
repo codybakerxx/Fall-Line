@@ -108,6 +108,10 @@ vec3 lampLight(vec3 p,vec3 n){
   if(headAt.w>.01){vec3 d=p-headAt.xyz;float L=length(d);d/=max(L,.01);float c=dot(d,headTo);sum+=vec3(1.,.95,.86)*headAt.w*(smoothstep(.76,.985,c)+.10*smoothstep(.2,.8,c))*(.25+.75*max(dot(n,-d),0.))/(1.+L*L*.0065);}
   return sum;
 }
+// How much of the light of a clear day there is: from the sky, from the sun. For
+// colours that were chosen by eye in daylight.
+float skyDim(){return mix(1.,dot(skyColor,vec3(.3,.5,.2))/.80,late.x);}
+float sunDim(){return mix(1.,dot(sunColor,vec3(.3,.5,.2))/2.80,late.x);}
 vec3 horizonColor(vec3 d){
   vec3 h=texture2D(horizon,vec2(atan(d.z,d.x)/6.2831853+.5,.5)).rgb;
   float s=max(dot(d,sunDir),0.);

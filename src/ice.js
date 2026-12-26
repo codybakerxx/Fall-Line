@@ -61,10 +61,10 @@ export function addIce(scene, world, maps, shadows) {
       // Light that has been through ice arrives blue. The nearer to the snow
       // above, or to an opening, the more of it there is.
       float through=exp(-under/13.),deep=D.z;
-      vec3 seep=mix(vec3(.13,.46,1.),vec3(.34,.86,1.08),clamp(1.4*deep+through,0.,1.))*(.40+.95*through+.90*deep*deep+.45*deep);
+      vec3 seep=mix(vec3(.13,.46,1.),vec3(.34,.86,1.08),clamp(1.4*deep+through,0.,1.))*(.40+.95*through+.90*deep*deep+.45*deep)*(.22+.78*skyDim());
       vec3 c=albedo*(sunColor*direct+skyColor*D.y*site.y*(.55+.45*n.y)*1.15+seep*(.52+.30*n.y+.22*(a-.5)));
       // The glow inside a wall, where it is thin or the sun is on the other side.
-      c+=(1.-snow)*ice*vec3(.35,.85,1.1)*(.26*sun*(1.-max(dot(flatN,sunDir),0.))+.34*through*(.5+.5*deep)+.22*deep+.10)*(.85+.3*b);
+      c+=(1.-snow)*ice*vec3(.35,.85,1.1)*(.26*sun*(1.-max(dot(flatN,sunDir),0.))+.34*through*(.5+.5*deep)+.22*deep+.10)*(.85+.3*b)*(.15+.85*skyDim());
       // Snow is snow, inside as well as out.
       vec3 white=lit(vec3(.53,.57,.63),n,P,vec3(sun,D.y*site.y,0.),shadow/max(cloudShade(P),.01),.9,cameraPosition,.4)+vec3(.53,.57,.63)*seep*(1.-D.y)*(.6+.3*n.y)+vec3(.02,.05,.09)*D.y;
       c=mix(c,white,snow);

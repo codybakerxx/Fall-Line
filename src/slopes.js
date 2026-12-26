@@ -502,7 +502,7 @@ function snowfall(count) {
   for (let i = 0; i < at.length; i++) at[i] = r()
   g.setAttribute('position', new T.BufferAttribute(new Float32Array(count * 3), 3))
   g.setAttribute('seed', new T.BufferAttribute(at, 4))
-  const uniforms = { eye: { value: new T.Vector3() }, amount: { value: 0 }, airTime: air.airTime, tall: { value: 1 } }
+  const uniforms = { eye: { value: new T.Vector3() }, amount: { value: 0 }, skyColor: air.skyColor, airTime: air.airTime, tall: { value: 1 } }
   const mesh = new T.Points(
     g,
     new T.ShaderMaterial({
@@ -517,8 +517,8 @@ function snowfall(count) {
           gl_Position=projectionMatrix*v;float px=.021*(.6+seed.w)*projectionMatrix[1][1]*tall*.5/max(d,.4);
           gl_PointSize=clamp(px,1.4,16.);see=min(1.,px/1.4)*smoothstep(32.,20.,d)*smoothstep(.5,2.,d);
         }`,
-      fragmentShader: `uniform float amount;varying float see;
-        void main(){float r=length(gl_PointCoord-.5);float a=(1.-smoothstep(.18,.5,r))*see*amount*.85;if(a<.01)discard;gl_FragColor=vec4(vec3(1.15,1.2,1.3),a);
+      fragmentShader: `uniform vec3 skyColor;uniform float amount;varying float see;
+        void main(){float r=length(gl_PointCoord-.5);float a=(1.-smoothstep(.18,.5,r))*see*amount*.85;if(a<.01)discard;gl_FragColor=vec4(vec3(1.15,1.2,1.3)*clamp(skyColor.g*1.45,.2,1.),a);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
         }`,

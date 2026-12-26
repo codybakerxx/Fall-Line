@@ -634,3 +634,12 @@ h4 + .found {
 [data-screen='settings'] #details h4:first-child {
   margin-top: 0;
 }
+/* Room for the button that changes skis for a board. */
+#stage.boarding:has(#swap:not([hidden])) #hint {
+  top: calc(var(--top) + 214px);
+}
+@media (max-height: 520px), (min-width: 961px) and (min-height: 521px) {
+  #stage.boarding:has(#swap:not([hidden])) #hint {
+    top: calc(var(--top) + 52px);
+  }
+}

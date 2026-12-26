@@ -725,7 +725,7 @@ vec2 runSlope(vec2 p){vec2 g=vec2(runAt(p+vec2(2.,0.))-runAt(p-vec2(2.,0.)),runA
           base=mix(base,mix(base*1.2,hue*vec3(.66,.64,.62),.6),bed*min(all_,1.)*clump*.36);
           base=mix(base,hue*vec3(.72,.68,.66),bed*min(all_,1.)*.17*(1.-apart*.7));
         }
-        base=mix(base,min(base,mix(mix(vec3(.60,.63,.68),vec3(.53,.56,.605),high),vec3(.62,.655,.71),white)),snow);
+        base=mix(base,min(base,mix(mix(vec3(.60,.63,.68),vec3(.53,.56,.605),high),vec3(.705,.735,.785),white)),snow);
         base=mix(base,vec3(dot(base,vec3(.33)))*vec3(.98,1.,1.03),scree*white*.85);
         base=mix(base,base*vec3(.80,.90,1.),blue*.5);
         float hang=smoothstep(.34,.52,length(s))*(1.-smoothstep(.80,1.0,length(s)));
@@ -774,7 +774,7 @@ vec2 runSlope(vec2 p){vec2 g=vec2(runAt(p+vec2(2.,0.))-runAt(p-vec2(2.,0.)),runA
       // Blades catch light from behind and from the side; snow glows blue.
       float lift=pow(1.-max(dot(flatN,v),0.),3.);
       c+=albedo*sunColor*site.x*shadow*cloudShade(P)*turf*(.10+.55*pow(max(dot(-v,sunDir),0.),3.))*lift*vec3(1.1,1.15,.6);
-      c+=snow*vec3(.02,.05,.09)*site.y;
+      c+=snow*vec3(.02,.05,.09)*site.y*skyDim();
       // Snow lights snow: up in the bowls the shade on it is pale, and only a little blue.
       if(high>.01){float lit_=site.x*shadow*cloudShade(P)*max(dot(n,sunDir),0.);c+=snow*high*albedo*skyColor*vec3(1.08,1.,.93)*mix(site.y,1.,.4)*(1.-smoothstep(.05,.6,lit_));}
       if(white>.01&&dist<90.){
@@ -782,7 +782,7 @@ vec2 runSlope(vec2 p){vec2 g=vec2(runAt(p+vec2(2.,0.))-runAt(p-vec2(2.,0.)),runA
         vec2 q=P.xz*38.;vec2 i=floor(q);float r=fract(sin(dot(i,vec2(127.1,311.7)))*43758.5);vec3 spark=normalize(vec3(fract(r*57.)-.5,.55,fract(r*113.)-.5)),half_=normalize(v+sunDir);
         c+=snow*white*site.x*shadow*(1.-smoothstep(12.,90.,dist))*step(.93,r)*pow(max(dot(spark,half_),0.),60.)*(1.-smoothstep(.1,.5,length(fract(q)-.5)))*vec3(5.,5.2,5.6);
       }
-      c+=blue*vec3(.02,.10,.15)*site.y*(.5+.5*site.x);
+      c+=blue*vec3(.02,.10,.15)*site.y*(.5+.5*site.x)*skyDim();
       c=haze(c,P,cameraPosition);
       gl_FragColor=vec4(c,1.);
       #include <tonemapping_fragment>

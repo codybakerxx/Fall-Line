@@ -180,16 +180,17 @@ export function spray(count) {
           P=p;vec4 v=viewMatrix*vec4(p,1.);
           // Which way it flies across the picture, and how fast still: a plume is drawn out along that.
           vec3 w=mat3(viewMatrix)*(go.xyz*exp(-drag*t)-vec3(0.,2.*t,0.));run=vec3(normalize(vec2(w.x,-w.y)+1e-4),smoothstep(.6,4.,length(w.xy))*big);float d=length(v.xyz);
-          gl_Position=projectionMatrix*v;float size=mix(.05,.86,big*big)*(.55+2.1*u*big);
+          gl_Position=projectionMatrix*v;float size=mix(.05,1.15,big*big)*(.50+2.3*u*big);
           float px=size*projectionMatrix[1][1]*tall*.5/max(d,.3);gl_PointSize=clamp(px,1.,tall*.22);
           see=smoothstep(0.,.06,u)*pow(1.-u,1.3)*mix(.95,.92,big)*min(1.,px)*smoothstep(.4,1.6,d);grain=big;
         }`,
       fragmentShader: `varying float see,grain;varying vec3 P,run;${airGLSL}
-        void main(){vec2 q=gl_PointCoord*2.-1.;float along=dot(q,run.xy),aside=dot(q,vec2(-run.y,run.x)),r=length(vec2(along,aside*(1.+1.5*run.z)));if(r>1.)discard;
-          vec2 k=mix(q,vec2(along*.35,aside*1.7),run.z);float n=texture2D(drift,k*.12+P.xz*.07).a*.6+texture2D(drift,k*.31-P.xz*.05).b*.5,up=.5-.5*q.y;
-          float a=see*mix(1.-smoothstep(.5,1.,r),(1.-smoothstep(.55,1.,r))*(1.-smoothstep(.0,1.,r+(n-.52)*1.7)),grain);if(a<.01)discard;
+        void main(){vec2 q=gl_PointCoord*2.-1.;float along=dot(q,run.xy),aside=dot(q,vec2(-run.y,run.x)),r=length(vec2(along,aside*(1.+1.9*run.z)));if(r>1.)discard;
+          vec2 k=mix(q,vec2(along*.45,aside*1.6),run.z),o=vec2(fract(P.x*.37+P.z*.11),fract(P.z*.29));float n=texture2D(drift,k*.10+o).a*.45+texture2D(drift,k*.27+o.yx).b*.35+texture2D(drift,k*.62-o).g*.30-.05,soft=pow(max(1.-r*r,0.),1.5),up=.5-.5*q.y;
+          float a=see*mix(1.-smoothstep(.5,1.,r),soft*smoothstep(.34,.86,n+soft*.36)*1.25,grain);if(a<.01)discard;
           // Lit from above, blue underneath.
           vec3 s=siteLight(P.xz),c=vec3(.95,.98,1.02)*(skyColor*mix(.46,1.15,up)+sunColor*s.x*cloudShade(P)*mix(.16,1.02,up*(.45+1.1*n)));
+          if(late.y>.02||headAt.w>.01)c+=.9*lampLight(P,vec3(0.,1.,0.))*(.55+.45*up);
           gl_FragColor=vec4(haze(c,P,cameraPosition),a);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>

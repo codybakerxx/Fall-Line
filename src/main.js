@@ -2634,7 +2634,8 @@ function drawWorld(point, time, speed = impact ? 0 : run.speed) {
   sunlight.intensity = 3.3 * mix(light, 1, lift) * (1 - 0.94 * indoors) * (1 - Math.min(1, deep * 1.3))
   const [r, g, b] = daylight.now.sky
   skylight.color.setRGB(mix(0.62, 0.22, deep) * (r / 0.62), mix(0.76, 0.56, deep) * (g / 0.79), b / 1.08)
-  skylight.intensity = (tier ? 1.1 : 2.1) * (1 - 0.45 * deep)
+  // Under the moon he would be a black shape on the snow.
+  skylight.intensity = (tier ? 1.1 : 2.1) * (1 - 0.45 * deep) * (1 + 1.9 * daylight.now.night)
   // The fire and the lamps on him.
   hearth.intensity = 7 * indoors
   if (hall) hearth.position.set(...hall.glow(point.y))
