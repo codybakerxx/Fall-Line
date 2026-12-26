@@ -1,5 +1,5 @@
 import { launch, stepFlight, bodyPitch, bodyRoll, carry } from './flight.js'
-import { clamp, mix, starts, smooth } from './world.js'
+import { clamp, fields, mix, starts, smooth } from './world.js'
 import { score } from './target.js'
 import { fresh } from './board.js'
 
@@ -47,9 +47,11 @@ export class Run {
     const { x, z, yaw, foot = false, air = 0 } = start,
       // The title picture has him nearer the edge.
       ahead = preview && !foot && !air && !start.deck ? 9.6 : 0
+    // Over a target the title shows him at the edge of the rings.
+    const to = preview && air && start.goal !== undefined ? fields[start.goal] : null
     Object.assign(this, {
-      x: x + ahead * Math.sin(yaw),
-      z: z - ahead * Math.cos(yaw),
+      x: to ? to.x - 44 * Math.sin(yaw) : x + ahead * Math.sin(yaw),
+      z: to ? to.z + 44 * Math.cos(yaw) : z - ahead * Math.cos(yaw),
       yaw,
       speed: 0,
       walk: 0,

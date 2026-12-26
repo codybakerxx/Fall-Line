@@ -49,4 +49,4 @@ k = np.clip((6 - ang) / 5, 0, 1)[..., None]; cap = glow * 1.7 * (1 + 1.4 * k ** 
 soft = cv2.blur(cv2.copyMakeBorder(sky.astype(np.float32), 0, 0, 500, 500, cv2.BORDER_WRAP), (701, 9))[:, 500:-500]; q = np.clip((6.5 - EE) / 4, 0, 1)[..., None]; sky = sky + (soft - sky) * q
 print('zenith', sky[5].mean(0), 'horizon', sky[int(H * .93)].mean(0), 'cloud p99', np.percentile(sky, 99.5))
 enc = np.sqrt(np.clip(sky, 0, 4) / 4)
-cv2.imwrite(out + 'sky.webp', (enc[..., ::-1] * 255 + .5).astype(np.uint8), [cv2.IMWRITE_WEBP_QUALITY, 97]); cv2.imwrite(out + 'sky-low.webp', (cv2.resize(enc, (2048, 512), interpolation=cv2.INTER_AREA)[..., ::-1] * 255 + .5).astype(np.uint8), [cv2.IMWRITE_WEBP_QUALITY, 88])
+cv2.imwrite(out + 'sky.webp', (enc[..., ::-1] * 255 + .5).astype(np.uint8), [cv2.IMWRITE_WEBP_QUALITY, 97]); cv2.imwrite(out + 'sky-low.webp', (cv2.resize(enc, (2048, 512), interpolation=cv2.INTER_AREA)[..., ::-1] * 255 + .5).astype(np.uint8), [cv2.IMWRITE_WEBP_QUALITY, 95])          # any less and the clear blue falls into squares

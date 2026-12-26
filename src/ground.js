@@ -107,6 +107,8 @@ vec3 tone(float layer,vec2 p){vec3 c=texture(detail,vec3(p,layer)).rgb;return c*
 vec3 bump(float layer,vec2 p){vec3 c=texture(relief,vec3(p,layer)).rgb;return vec3(c.xy*2.-1.,c.z);}
 // Two turned copies, swapped by a slow noise, so no tile can be counted.
 vec3 looseTone(float l,vec2 p,float k){vec3 a=tone(l,p),b=tone(l,mat2(.78,.63,-.63,.78)*p*.83+.37);return mix(a,b,k);}
+// On a steep bank a picture laid from above smears: there it is laid from the side.
+vec3 bankTone(float l,vec3 p,float s){return mix(tone(l,p.xy),tone(l,p.zy),s);}
 vec3 looseBump(float l,vec2 p,float k){return mix(bump(l,p),bump(l,p.yx*.83+.37),k);}
 // The outer map fills only the upper part of its layer.
 vec2 slopeAt(vec2 p){return isNear(p)?texture(slopes,vec3(nearAt(p),0.)).xy:texture(slopes,vec3(farAt(p)*vec2(1.,${num(FAR_CELLS / ROWS)}),1.)).xy;}
@@ -594,16 +596,20 @@ vec2 runSlope(vec2 p){vec2 g=vec2(runAt(p+vec2(2.,0.))-runAt(p-vec2(2.,0.)),runA
         float f=1.-smoothstep(700.,1500.,dist),z=1.-smoothstep(30.,140.,dist);
         vec3 c=vec3(0.),b=vec3(0.);
         float swap=smoothstep(.40,.60,texture2D(drift,P.xz/61.).r);
-        if(turf>.01){vec3 u=looseBump(3.,P.xz/23.,swap);vec3 g=looseTone(3.,P.xz/23.,swap);g=mix(vec3(1.),vec3(dot(g,vec3(.3,.6,.1)))*mix(vec3(1.),g/max(dot(g,vec3(.33)),.05),.25),.62);
+        if(turf>.01){vec3 u=looseBump(3.,P.xz/23.,swap);vec3 g=looseTone(3.,P.xz/23.,swap),fine_=mix(vec3(1.),tone(2.,P.xz/3.1),z);
+          float bank=smoothstep(.84,.64,flatN.y);
+          if(bank>0.){float s_=smoothstep(.3,.7,flatN.x*flatN.x/(1.0001-flatN.y*flatN.y));g=mix(g,bankTone(3.,P/23.,s_),bank);if(z>0.)fine_=mix(fine_,mix(vec3(1.),bankTone(2.,P/3.1,s_),z),bank);}
+          g=mix(vec3(1.),vec3(dot(g,vec3(.3,.6,.1)))*mix(vec3(1.),g/max(dot(g,vec3(.33)),.05),.25),.62);
           #if LEVEL>0
           // Tussocks: the shade between them is what the eye reads as grass from the air.
           float t=1.-smoothstep(260.,900.,dist),far=1.-smoothstep(90.,300.,dist);
           vec2 q=mat2(.61,.79,-.79,.61)*P.xz;
+          t*=1.-.8*bank;far*=1.-.8*bank;
           float k=dot(tone(2.,q/11.3),vec3(.3,.6,.1)),j=dot(tone(3.,q/7.1),vec3(.3,.6,.1));
           g*=mix(1.,clamp(1.+1.35*(k-1.),.42,1.7),t*.85)*mix(1.,clamp(1.+1.2*(j-1.),.45,1.6),far*.7);
           b+=turf*(t*bump(2.,q/11.3)*.75+far*bump(3.,q/7.1)*.6);
           #endif
-          c+=turf*g*mix(vec3(1.),tone(2.,P.xz/3.1),z);b+=turf*(u*.7+z*bump(2.,P.xz/3.1)*.8);}
+          c+=turf*g*fine_;b+=turf*(1.-.7*bank)*(u*.7+z*bump(2.,P.xz/3.1)*.8);}
         if(wood>.01){c+=wood*mix(vec3(1.),tone(5.,P.xz/3.7),1.-smoothstep(50.,210.,dist))*looseTone(4.,P.xz/29.,swap);b+=wood*bump(5.,P.xz/3.7);}
         if(scree>.01){vec3 g=tone(4.,P.xz/8.5),u=bump(4.,P.xz/8.5)*1.3;
           #if LEVEL>0

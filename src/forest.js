@@ -233,7 +233,7 @@ export async function addForest(scene, world, maps, shadows, read) {
     alphaToCoverage: quality > 1,
     defines: { BLEND: quality > 0 ? 1 : 0 },
     vertexShader: `
-    attribute vec4 root,trait;uniform float nearLimit,share,reach;
+    attribute vec4 root,trait;uniform float nearLimit,share,reach;uniform vec3 clearing;
     varying vec3 P;varying vec3 weight;varying vec2 a,b,c;varying vec4 info;flat varying vec2 slot,ga,gb,gc;varying float fade;flat varying float aspen;
     ${spin}${broad}
     // Undo the camera's position on the view hemisphere.
@@ -249,7 +249,7 @@ export async function addForest(scene, world, maps, shadows, read) {
       vec3 center=root.xyz+vec3(0.,size*.5-sink,0.),view=cameraPosition-center;float L=length(view);
       float grow=1.-smoothstep(share-.08,share,rank);
       fade=smoothstep(nearLimit*.74,nearLimit*.88,distance(cameraPosition,root.xyz));
-      grow*=1.-smoothstep(reach*.86,reach,L);
+      grow*=(1.-smoothstep(reach*.86,reach,L))*step(clearing.z,distance(root.xz,clearing.xy));
       if(fade<=0.||grow<=0.){gl_Position=vec4(2.,2.,2.,1.);return;}
       vec3 z=view/L,x=normalize(vec3(z.z,0.,-z.x)+vec3(1e-5,0.,0.)),y=cross(z,x);
       vec3 q=(x*position.x*.30+y*position.y*.56);
@@ -344,7 +344,7 @@ export async function addForest(scene, world, maps, shadows, read) {
   // --- boughs ------------------------------------------------------------
   const boughVertex = `
     attribute vec4 root,trait;attribute vec4 shape;attribute vec2 leaf;attribute vec4 facing;
-    varying vec3 P,N;varying vec2 st;varying vec4 info;varying float open;uniform float airTime,nearLimit;
+    varying vec3 P,N;varying vec2 st;varying vec4 info;varying float open;uniform float airTime,nearLimit;uniform vec3 clearing;
     ${spin}${broad}
     void main(){
       float size=root.w;vec3 v=shape.xyz*1.2;
@@ -354,7 +354,7 @@ export async function addForest(scene, world, maps, shadows, read) {
       w.xz+=vec2(.8,.6)*(gust*.012*size*v.y*v.y+flex*size*.10*sin(airTime*2.3+trait.x*9.+v.y*31.+v.x*40.)*.16);
       w.y+=flex*size*.018*sin(airTime*1.9+trait.x*5.+v.x*50.+v.z*47.);
       P=root.xyz+w;N=turn(facing.xyz,trait.x);st=leaf;open=facing.w;info=vec4(trait.z,trait.w,v.y,flex);
-      gl_Position=projectionMatrix*viewMatrix*vec4(P,1.);
+      gl_Position=distance(root.xz,clearing.xy)<clearing.z?vec4(2.,2.,2.,1.):projectionMatrix*viewMatrix*vec4(P,1.);
     }`
   const boughFragment = (depth) => `
     varying vec3 P,N;varying vec2 st;varying vec4 info;varying float open;uniform sampler2D boughColor,boughAlpha;uniform float nearLimit;

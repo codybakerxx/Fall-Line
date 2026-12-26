@@ -151,7 +151,7 @@ export function hanging(k, built, [ax, az, ay, bx, bz, by], strands, seed = 0) {
       const u = e * 0.62
       strands.push([p(u * 0.9, deck(t) - 0.07, t), p(u * 0.9, deck(q) - 0.07, q)], [p(u, rail(t), t), p(u, rail(q), q)], [p(u, rail(t), t), p(u * 0.95, deck(t), t)])
       // A net along both sides, so that nobody slips through.
-      strands.push([p(u, rail(t) - 0.02, t), p(u * 0.95, deck(q), q)], [p(u * 0.95, deck(t), t), p(u, rail(q) - 0.02, q)])
+      strands.push(i % 2 ? [p(u, rail(t) - 0.02, t), p(u * 0.95, deck(q), q)] : [p(u * 0.95, deck(t), t), p(u, rail(q) - 0.02, q)])
     }
   }
   // Ends: two posts with a beam, held back by stays, on a landing of logs.
@@ -165,7 +165,7 @@ export function hanging(k, built, [ax, az, ay, bx, bz, by], strands, seed = 0) {
     k.tube([-1.15, y + 2.5, v], [1.15, y + 2.5, v], 0.12, 0.11, pine[0], LOGS, 8)
     for (let i = 0; i < 5; i++) k.plank(0, y - 0.075, v + way * (0.14 + i * 0.26), 1.5, 0.07, 0.24, at(old, i + 1), i + 20)
     k.box(0, y - 0.5, v + way * 0.6, 1.4, 0.42, 1.1, pine[1], BOARDS, 1.4)
-    k.sign(0, y + 2.02, v + way * 0.14, way > 0 ? 0 : PI, 0.3, cells['high-swing'], pine[1], 0.05)
+    k.sign(0, y + 2.66, v + way * 0.05, way > 0 ? 0 : PI, 0.3, cells['high-swing'], pine[1], 0.05)
   }
   // Floors for his feet, and something to hit for whoever flies too low.
   const parts = ceil(L / 5),

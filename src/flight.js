@@ -11,7 +11,7 @@ const CANOPY_TRIM = Math.hypot(CANOPY_SPEED, SINK)
 const CANOPY_DRAG = (G * SINK) / CANOPY_TRIM ** 3
 export const MAX_BANK = 1.23
 // Tilted by hand he lies on his side, close to upright on one wing.
-export const TILT = 1.4
+export const TILT = 1.26
 const REV = Math.PI * 2
 const limit = (x, min, max) => Math.max(min, Math.min(max, x))
 const smooth = (x) => {

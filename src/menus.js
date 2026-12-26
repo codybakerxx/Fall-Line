@@ -7,12 +7,10 @@ const picture = (name) => '<img src="./places/' + name + '.webp" alt="" loading=
 export const chips = (list, chosen, key) => list.map(([id, name, sign]) => '<button data-' + key + '="' + id + '" aria-pressed="' + (id === chosen) + '">' + (sign ? icon(sign) : '') + name + '</button>').join('')
 export const ways = (chosen) => chips(modes.map((m) => [m.id, m.name, m.icon]), chosen, 'mode')
 
-// One tab for every side of the mountain that has something to offer.
+// One tab for every side of the mountain. They keep their places, and those with
+// nothing to offer are dim.
 export const tabs = (list, chosen) =>
-  areas
-    .filter((a) => list.some((l) => l.area === a.id))
-    .map((a) => '<button role="tab" data-area="' + a.id + '" aria-selected="' + (a.id === chosen) + '">' + a.name + '</button>')
-    .join('')
+  areas.map((a) => '<button role="tab" data-area="' + a.id + '" aria-selected="' + (a.id === chosen) + '"' + (list.some((l) => l.area === a.id) ? '' : ' disabled') + '>' + a.name + '</button>').join('')
 
 // The way down as it really is: height over distance, from his feet to the
 // target. `ground` holds the heights at even steps, the first is where he starts.

@@ -80,11 +80,11 @@ export function sow(scene, world, maps, shadows, { kinds, planted, away, soft = 
     viewer = { value: new T.Vector3() },
     pixel = { value: 0.002 },
     uniforms = { ...air, ...shadows.uniforms, detail: { value: maps.detail }, relief: { value: maps.relief }, slopes: { value: null }, viewer, pixel },
-    vertexShader = `attribute vec3 paint;attribute vec4 spot,more;varying vec3 P,N,C;varying float up;uniform vec3 viewer;uniform float pixel;${soft ? 'attribute vec3 puff;uniform sampler2D drift;uniform float airTime;' : ''}
+    vertexShader = `attribute vec3 paint;attribute vec4 spot,more;varying vec3 P,N,C;varying float up;uniform vec3 viewer,clearing;uniform float pixel;${soft ? 'attribute vec3 puff;uniform sampler2D drift;uniform float airTime;' : ''}
       // The turn of a plant also carries how far its kind is drawn. Towards that
       // edge it shrinks into the ground, so none ever pops up.
       void main(){float R=floor(spot.w/8.),yaw=spot.w-8.*R,away=distance(spot.xz,viewer.xz),c=cos(yaw),s=sin(yaw);
-      vec3 v=position*more.x*(1.-smoothstep(R*.72,R*.97,away));
+      vec3 v=position*more.x*(1.-smoothstep(R*.72,R*.97,away))*step(clearing.z,distance(spot.xz,clearing.xy));
       ${soft ? 'float leaf=length(puff)*more.x;if(leaf>0.)v+=puff*more.x*max(0.,min(3.,1.15*pixel*distance(spot.xyz,viewer)/leaf)-1.);' : ''}
       v=vec3(c*v.x+s*v.z,v.y,-s*v.x+c*v.z);N=vec3(c*normal.x+s*normal.z,normal.y,-s*normal.x+c*normal.z);
       up=position.y;

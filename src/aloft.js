@@ -280,8 +280,15 @@ export function addAloft(scene, resort, river) {
   // A tongue of fire, now here and now there.
   const fire = new Builder()
   for (const e of [-1, 1]) {
-    fire.lathe(e * 0.24, 3.0, 0, [[0.05, 0], [0.17, 0.35], [0.2, 0.8], [0.1, 1.6], [0.01, 2.3]], [1.0, 0.42, 0.1], LAMP, 8)
-    fire.lathe(e * 0.24, 3.0, 0, [[0.05, 0], [0.1, 0.3], [0.11, 0.7], [0.01, 1.4]], [0.5, 0.65, 1.0], LAMP, 6)
+    // Blue where the gas comes out, then white and yellow, with a red tip.
+    const hot = Array.from({ length: 13 }, (_, i) => {
+      const t = i / 12,
+        warm = min(1, max(0, (t - 0.16) / 0.16)),
+        red = max(0, (t - 0.4) / 0.6)
+      return [0.05 + 0.16 * sin(PI * t ** 0.62) * (1 - 0.35 * t) * (t < 1 ? 1 : 0) - (t < 1 ? 0 : 0.045), 2.4 * t, [0.16 + 0.84 * warm, 0.32 + 0.42 * warm - 0.52 * red, 1 - 0.55 * warm - 0.42 * red]]
+    })
+    const ring_ = ([r, y]) => Array.from({ length: 8 }, (_, i) => [e * 0.24 + r * cos((i / 8) * 2 * PI), 3 + y, -r * sin((i / 8) * 2 * PI)])
+    fire.loft(hot.map(ring_), (r) => [hot[r][2], LAMP], { crease: 0 })
   }
   const flames = skins.fleet(fire, all.length, { shadow: false })
   flames.mesh.name = 'Burners'

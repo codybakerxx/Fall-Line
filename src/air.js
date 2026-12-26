@@ -16,6 +16,8 @@ export const uniforms = {
   airTime: { value: 0 },
   // How much of the thin, dry air of the Fourteeners is round the camera, 0 to 1.
   alpine: { value: 0 },
+  // x, z and radius: nothing grows here for as long as somebody looks at him from near by.
+  clearing: { value: new T.Vector3() },
 }
 // The high Rockies in the south, then the canyon country: 1 inside, 0 outside.
 // See highland() and redland() in world.js.

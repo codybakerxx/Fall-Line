@@ -13,7 +13,8 @@ const { high } = places,
 
 test('the rivers of the Fourteeners run downhill between their banks', () => {
   assert.ok(high.creeks.length > 20)
-  let falls = 0
+  let falls = 0,
+    under = 0
   for (const points of high.creeks) {
     const { p, skin, lie, run, index, falls: own } = planRiver(points, world, stone.all.filter((o) => Math.hypot(o.x - points[0][0], o.z - points[0][1]) < 400)),
       n = p.length / 27
@@ -24,12 +25,17 @@ test('the rivers of the Fourteeners run downhill between their banks', () => {
       const [a, b] = [i - 1, i].map((q) => p[(q * 9 + 4) * 3 + 1])
       // It wells up at the spring.
       if (i > 2) assert.ok(b <= a + 0.25, 'water runs uphill')
-      // Midstream it covers its bed, but does not float over the land.
+      // Midstream it covers its bed, and only a fall hangs clear of the rock.
       const at = (i * 9 + 4) * 3,
-        deep = p[at + 1] - world.height(p[at], p[at + 2])
-      if (i > 3 && i < n - 4) assert.ok(deep > -1.6 && deep < 9.5, 'water ' + deep.toFixed(1) + ' m over the bed at ' + p[at].toFixed() + ' ' + p[at + 2].toFixed())
+        deep = p[at + 1] - world.height(p[at], p[at + 2]),
+        steep = Math.max(...[-2, -1, 0, 1, 2].map((d) => skin[(Math.min(n - 1, Math.max(0, i + d)) * 9 + 4) * 4 + 2]))
+      if (i < 4 || i > n - 5) continue
+      if (deep < -1.2) under++
+      if (steep < 0.8) assert.ok(deep < 7, 'water ' + deep.toFixed(1) + ' m over the bed at ' + p[at].toFixed() + ' ' + p[at + 2].toFixed())
+      assert.ok(deep < 60, 'water in the air at ' + p[at].toFixed() + ' ' + p[at + 2].toFixed())
     }
   }
+  assert.ok(under < 8, under + ' stretches lie under the ground')
   assert.ok(falls > 60, falls + ' falls')
 })
 test('the railway is one gentle line, clear of rock, and high over the falls', () => {

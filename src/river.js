@@ -53,7 +53,7 @@ export function planRiver(points, world, rocks = []) {
   for (let i = n - 2; i >= 0; i--)
     for (let k = 0; k < row; k++) {
       const c = i * row + k
-      if (k > 1 && k < row - 2) high[c] += Math.min(2.4, Math.max(0, world.height(spot[c * 2], spot[c * 2 + 1]) + 0.14 - high[c]))
+      if (k > 1 && k < row - 2) high[c] += Math.min(4.6, Math.max(0, world.height(spot[c * 2], spot[c * 2 + 1]) + 0.14 - high[c]))
       high[c] = Math.max(high[c], high[c + row])
     }
   // Both ends dip under: into the ground at the spring, below the water it runs into.

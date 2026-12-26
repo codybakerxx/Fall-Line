@@ -275,6 +275,7 @@ function place(start = run.start, home = false, quiet = false) {
   impact = null
   mist.visible = false
   run.reset(start, home)
+  air.clearing.value.set(run.x, run.z, home ? 8 : 0)
   cheered = alarm = chained = 0
   resort.cabins.take(-1)
   slopes.take(null)
@@ -329,7 +330,7 @@ function settings() {
       '<h4>Picture</h4><div class="segments" role="group" aria-label="Picture quality">' +
         profiles.map(([name], i) => '<button data-tier="' + i + '" aria-pressed="' + (i === pending) + '">' + name + '</button>').join('') +
         '</div><p class="aside">' + profiles[pending][1] + '.' +
-        (pending === tier ? '' : overlayOrigin === 'home' ? ' The mountain loads again.' : ' This flight ends and the mountain loads again.') +
+        (pending === tier ? '' : overlayOrigin === 'home' ? ' Reloads the level.' : ' This flight ends, and the level reloads.') +
         '</p>' +
         lever('sound', 'Sound', sound.enabled) +
         (document.fullscreenEnabled ? lever('full', 'Full screen', document.fullscreenElement) : '') +
@@ -338,7 +339,7 @@ function settings() {
         pending === tier
           ? ['Done', back]
           : [
-              'Load with ' + profiles[pending][0],
+              'Reload in ' + profiles[pending][0],
               () => {
                 save('tier', pending)
                 presetURL.searchParams.set('detail', pending)
@@ -466,7 +467,6 @@ function select(way) {
   if (!sorts.includes(picked.sort) || sorts.length < 2) picked.sort = 'all'
   $('levelMode').textContent = modeOf(picked.mode).name
   $('areas').innerHTML = tabs(list, picked.area)
-  $('areas').hidden = new Set(list.map((l) => l.area)).size < 2
   $('sorts').hidden = sorts.length < 2 || picked.mode !== 'free'
   $('sorts').innerHTML = chips([['all', 'All ' + mine.length], ...sorts.map((k) => [k, kinds[k].name, kinds[k].icon])], picked.sort, 'sort')
   $('shelf').innerHTML = shelf(list, picked.area, { mode: picked.mode, sort: picked.sort, best: bestOf, height: heightOf, profile })
@@ -476,7 +476,7 @@ function select(way) {
   document.querySelectorAll('[data-level]').forEach((b) => (b.onclick = () => go(list[+b.dataset.level])))
 }
 // What the cards say about a place: how high it is, and how well he has done.
-const heightOf = ({ start: s, course: c }) => (c ? '' : fmt(s.altitude ?? world.surface(s.x, s.z, s.inside ? -Infinity : Infinity) + (s.air ?? 0)) + ' m')
+const heightOf = ({ start: s, course: c }) => (c ? '' : (s.foot && !s.board ? 'At ' : 'Starts at ') + fmt(s.altitude ?? world.surface(s.x, s.z, s.inside ? -Infinity : Infinity) + (s.air ?? 0)) + ' m')
 function bestOf({ start: s, course: c, name }) {
   if (c && picked.mode === 'clock') {
     const t = Number(preference('clock.' + name, 0))
@@ -645,13 +645,13 @@ function closeReplay() {
   }
 }
 const tricks = (button, canopy) => [
-  ['Hold ' + button + ' + ← →', 'Barrel rolls'],
-  [button + (canopy ? ' + ↑ ↓' : ' + ↑, or ↙ ↘'), 'Front flips, backflips'],
+  ['Barrel rolls', 'Hold ' + button + ' + ← →'],
+  ['Front flips, backflips', button + (canopy ? ' + ↑ ↓' : ' + ↑, or ↙ ↘')],
   ...(canopy
-    ? [[button + ' + a corner', 'Corkscrew']]
+    ? [['Corkscrew', button + ' + a corner']]
     : [
-        [button + ' + ↖ ↗', 'Tornado dive'],
-        [button + ' + ↓', 'Upside down, and back'],
+        ['Tornado dive', button + ' + ↖ ↗'],
+        ['Upside down, and back', button + ' + ↓'],
       ]),
 ]
 // On the board the stick is his body. What he does with it has names, and no
@@ -688,7 +688,7 @@ function pause() {
         ? [
             ['Move / look', 'Left / right stick'],
             ['Sprint', 'Left stick to the edge'],
-            ['Jump, flip, dive / canopy', 'A'],
+            ['Jump, flip, dive, deploy', 'A'],
             ['Dive / roll', 'RT / B'],
             ...(canopy ? [] : [['Tilt, straight ahead', 'LT / RT']]),
             ['View / center', 'Y / R3'],
@@ -699,16 +699,16 @@ function pause() {
               ['Walk or fly', 'Left stick'],
               ['Sprint', 'Stick to the edge'],
               ['Look around', 'Drag the view'],
-              [canopy ? 'Dive / flare' : 'Tuck / pull up', 'Stick up / down'],
-              ['Jump, flip, dive / canopy', 'Orange button'],
+              [canopy ? 'Dive, flare' : 'Dive, pull up', 'Stick up, down'],
+              ['Jump, flip, dive, deploy', 'Orange button'],
               ...(canopy ? [] : [['Tilt, straight ahead', 'Hold Tilt, left or right']]),
               ...tricks('Stunt', canopy),
             ]
           : [
               ['Move', 'W A S D'],
               ['Sprint / look', 'Shift / drag'],
-              [canopy ? 'Dive / flare' : 'Tuck / pull up', 'W / S'],
-              ['Jump, flip, dive / canopy', 'Space'],
+              [canopy ? 'Dive, flare' : 'Dive, pull up', 'W, S'],
+              ['Jump, flip, dive, deploy', 'Space'],
               ['Dive / roll', 'X / Q'],
               ...(canopy ? [] : [['Tilt, straight ahead', 'Hold Q / E in the air']]),
               ['View / center / restart', 'C / F / R'],
@@ -722,7 +722,7 @@ function pause() {
       ['Places', () => select(course ? (course.timed ? 'clock' : 'rings') : undefined), 'gridIcon'],
       ...(tape.duration > 0 ? [['Replay', startReplay, 'film']] : []),
       ['Settings', settings, 'gear'],
-      ['Controls', () => $('details').classList.toggle('open'), 'keysIcon'],
+      ['Controls', () => ($('headline').textContent = $('details').classList.toggle('open') ? 'Controls' : 'Paused'), 'keysIcon'],
       ['Main menu', () => place(run.index < 0 ? 0 : run.start, true), 'house'],
     ],
   )
@@ -1826,7 +1826,8 @@ function hud(clearance) {
   )
   setText($('spd'), fmt(Math.abs(run.speed) * 3.6))
   setText($('alt'), fmt(h))
-  setText($('heightUnit'), air ? 'm clearance' : 'm above sea')
+  $('alt').parentElement.classList.toggle('near', air && f.time > 2 && h < 25)
+  setText($('heightUnit'), air ? 'm to the ground' : 'm above sea')
   const climbing = air && f.vy > 0.1
   setText(
     $('ratio'),
@@ -1836,7 +1837,7 @@ function hud(clearance) {
         ? Math.min(9.9, f.speed / -f.vy).toFixed(1)
         : '–',
   )
-  setText($('ratioUnit'), climbing ? 'm/s climb' : 'Glide')
+  setText($('ratioUnit'), climbing ? 'm/s climb' : 'glide')
   document.querySelector('.glide').hidden = !air || f.time < 1
   const hint = $('hint')
   use = air ? null : within()
@@ -1976,7 +1977,7 @@ function hud(clearance) {
     const items = air
       ? [
           ['A D', 'Steer'],
-          ['W', open ? 'Dive' : 'Tuck'],
+          ['W', 'Dive'],
           ['S', open ? 'Flare' : 'Pull up'],
         ]
       : landed
@@ -2204,7 +2205,8 @@ function render(dt, clearance = aboveLedges(run.x, run.y, run.z)) {
   // If he has hit the target, once round him to see his face first.
   const glad = t && t.glee < 1 ? smooth(0.04, 0.4, t.glee) * (1 - smooth(0.78, 1, t.glee)) : 0,
     aside = mode === 'result' && t ? 2.62 : t ? (t.wait ? 0.45 : 0.62) * smooth(0.5, 1, t.fall) * (1 - smooth(0.45, 1, t.stow)) * (1 - glad) + 2.45 * glad : 0
-  const yaw = run.rig + look.yaw + aside + introSwing - (home ? 0.18 * narrow : 0) - (sitting ? 0.62 : 0)
+  // Lying on his side he is seen a little from above it, or he would be a stick.
+  const yaw = run.rig + look.yaw + aside + 0.2 * (f?.tilt || 0) + introSwing - (home ? 0.18 * narrow : 0) - (sitting ? 0.62 : 0)
   const dy = home
     ? -0.378 - 0.078 * narrow + Math.sin(elapsed * 0.17) * 0.012
     : (head ? -0.16 : -0.39) +

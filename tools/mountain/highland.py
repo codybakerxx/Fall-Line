@@ -16,7 +16,7 @@ from shape import *
 from layout import *
 from bake import sunlight, skylight, shade, pack
 from scipy.spatial import cKDTree
-from scipy.ndimage import gaussian_filter1d, distance_transform_edt, label
+from scipy.ndimage import gaussian_filter1d, distance_transform_edt, label, median_filter
 T = '/tmp/mt/'; C5 = SPAN / N; F = SPAN * 5; fc = F / N; fx0, fz0 = X0 - 2 * SPAN, Z0 - 2 * SPAN
 def lattice(x0, z0, nx, nz, cell): return np.meshgrid(x0 + (np.arange(nx) + .5) * cell, z0 + (np.arange(nz) + .5) * cell)
 def lerp(v, pts): p = np.array(pts, float); o = np.argsort(p[:, 0]); return np.interp(v, p[o, 0], p[o, 1])
@@ -427,6 +427,8 @@ def places():
     for k in hi.files:
         if not k.startswith('creek_'): continue
         c = hi[k]; ok = (np.abs(c[:, 0]) < SPAN / 2 - 60) & (c[:, 1] < Z0 + ROWS * C5 - 70) & (under(c[:, 0], c[:, 1]) < .5)
+        # Beyond the crest the land is another's: no water hangs in the air over it.
+        over = c[:, 3] - at_(c[:, 0], c[:, 1]); ok &= median_filter(over, 21, mode='nearest') < 9.
         # Where it has run into a wider one it is that one's water.
         for o in hi.files:
             if o.startswith('creek_') and o != k and hi[o][:, 2].mean() > c[:, 2].mean():

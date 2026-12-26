@@ -263,6 +263,20 @@ svg.brand {
   gap: 20px;
   align-items: end;
 }
+/* Dark behind the numbers, or snow and pale rock would swallow them. */
+#stats::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: -34px -46px -22px -40px;
+  background: radial-gradient(closest-side, #0a1a268f, #0a1a2600);
+}
+#stats div {
+  min-width: 3.6em;
+}
+#stats .near {
+  color: #ffc23c;
+}
 #stats strong {
   font: 700 clamp(2.25rem, 4vw, 3.5rem) / 1 'Barlow Condensed';
   display: block;
@@ -270,11 +284,10 @@ svg.brand {
 }
 #stats small {
   display: block;
-  text-transform: uppercase;
-  font-size: 0.69rem;
-  letter-spacing: 0.1em;
-  font-weight: 800;
-  margin-top: 5px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  margin-top: 3px;
+  white-space: nowrap;
 }
 #hint,
 #help {
@@ -432,8 +445,8 @@ kbd {
     gap: 6px;
   }
   .tools button {
-    width: 42px;
-    height: 42px;
+    width: 44px;
+    height: 44px;
   }
   #hint {
     font-size: 0.85rem;
@@ -442,7 +455,7 @@ kbd {
     font-size: 1.9rem;
   }
   #stats small {
-    font-size: 0.63rem;
+    font-size: 0.75rem;
   }
   .hudHead {
     gap: 8px;
@@ -483,14 +496,14 @@ kbd {
     font-size: 1.8rem;
   }
   #stats small {
-    font-size: 0.61rem;
+    font-size: 0.75rem;
   }
   .touchDevice #stats {
     top: calc(var(--top) + 43px);
   }
   .tools button {
-    width: 40px;
-    height: 40px;
+    width: 44px;
+    height: 44px;
   }
   #details button {
     padding: 9px 0;
@@ -833,8 +846,8 @@ button:focus-visible {
   gap: 5px;
 }
 .compact .tools button {
-  width: 39px;
-  height: 39px;
+  width: 44px;
+  height: 44px;
 }
 .compact .hudHead {
   letter-spacing: 0.065em;
@@ -844,7 +857,7 @@ button:focus-visible {
   font-size: 1.9rem;
 }
 .compact #stats small {
-  font-size: 0.62rem;
+  font-size: 0.75rem;
 }
 .compact #stats {
   gap: 14px;
