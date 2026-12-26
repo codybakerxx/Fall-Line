@@ -13,7 +13,7 @@ export const modes = [
   { id: 'free', icon: 'wings', name: 'Free play', note: 'Fly, walk or ride anywhere' },
   { id: 'rings', icon: 'ring', name: 'Checkpoints', note: 'Hit every ring on the way down' },
   { id: 'clock', icon: 'clockIcon', name: 'Time trial', note: 'Race the clock to the target' },
-  { id: 'board', icon: 'snowboard', name: 'Ski or board', note: 'Runs, deep powder, terrain park' },
+  { id: 'board', icon: 'snowboard', name: 'Ski or board', note: 'Runs, glades, powder, terrain park' },
   { id: 'target', icon: 'bull', name: 'Target landing', note: 'Put it down on the bullseye' },
   { id: 'foot', icon: 'boot', name: 'On foot', note: 'Villages, canyons, ice halls' },
 ]
@@ -55,7 +55,7 @@ export function levels(mode) {
       : mode === 'target'
         ? [...over, ...['Last cliff', 'Last wall', 'Frost step', 'Osprey ledge'].map(named)].map(place)
         : mode === 'board'
-          ? ['Resort summit', 'Terrain park', 'The Bowl', 'Ski village'].map(named).map(place)
+          ? [...starts.filter((s) => s.board), named('Ski village')].map(place)
           : starts.filter((s) => mode !== 'foot' || kindOf(s) === 'foot').map(place)
   const order = Object.keys(kinds),
     main = areas.map((a) => a.main)

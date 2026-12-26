@@ -1,3 +1,5 @@
+import { glades } from './glades.js'
+
 // Everything the maps and the display want to know about the runs and lifts of
 // the ski area: where they go in three dimensions, how long and how steep.
 const { hypot, atan2, max, min, PI } = Math
@@ -42,6 +44,7 @@ export function runBook(places, H, gondola = []) {
     ...places.pistes.filter((p) => p.name !== 'Park out').map((p) => run(p, p.colour)),
     run({ ...places.park, name: 'Terrain Park' }, 'park'),
     ...places.powder.map((p) => run(p, 'powder')),
+    ...glades.map((p) => ({ ...run(p, 'powder'), glade: true })),
   ]
   const line = (name, ends) => {
     const points = []
@@ -64,7 +67,7 @@ export function runBook(places, H, gondola = []) {
     let best = null,
       least = 1
     for (const r of runs) {
-      const reach = r.kind === 'powder' ? 34 : r.half + 5
+      const reach = r.glade ? r.half / 0.6 : r.kind === 'powder' ? 34 : r.half + 5
       for (let i = 0; i < r.points.length; i += 1) {
         const d = hypot(r.points[i][0] - x, r.points[i][2] - z) / reach + (r.kind === 'powder' ? 0.4 : 0)
         if (d < least) {
