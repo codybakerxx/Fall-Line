@@ -825,6 +825,27 @@ const scenes = {
       after = (await g.state()).clock
     }
     assert.ok(after > before + 0.1, 'The normal game loop is not running')
+    if (detail > 1) return
+    // Each way of getting about has lines of its own in that loop: an error in one
+    // of them stops the picture while the clock runs on. So the display has to
+    // follow, and he has to get somewhere.
+    const rides = async (name, gear, snow = 'groomed') => {
+      await g.start(name)
+      if (gear) await g.page.evaluate(([k, s]) => (fallLineTest.gear(k), fallLineTest.snow(s)), [gear, snow])
+      const from = await g.state(),
+        shown = () => g.page.evaluate(() => +document.querySelector('#spd').textContent)
+      for (let i = 0; i < 6; i++) {
+        await g.live(2)
+        const s = await g.state()
+        if (Math.hypot(s.x - from.x, s.z - from.z) > 4 && (await shown()) > 0) return
+      }
+      assert.fail(name + (gear ? ' on ' + gear : '') + ': the picture stands still')
+    }
+    await rides('Resort summit', 'ski')
+    await rides('Resort summit', 'board', 'hard')
+    await rides('The Bowl', 'ski', 'powder')
+    await g.start('Ski lodge')
+    await g.live(3)
   },
 }
 

@@ -2726,17 +2726,18 @@ function loop(now) {
   if (mode === 'play' || mode === 'home') {
     simulate(dt)
     clearance = aboveLedges(run.x, run.y, run.z)
-    const air = run.mode === 'air' ? run.f : null,
+    // Not "air": that is the light and weather, and the snow is asked for below.
+    const flight = run.mode === 'air' ? run.f : null,
       buried = ice.shade(run.x, run.y, run.z)
-    sound.update(impact?.speed ?? run.speed, air || impact ? 0 : run.walk, mode === 'play', dt, {
+    sound.update(impact?.speed ?? run.speed, flight || impact ? 0 : run.walk, mode === 'play', dt, {
       cycle: run.mode === 'walk' || run.mode === 'landed' ? run.cycle : null,
-      roll: air?.roll || 0,
-      loop: air?.loop || 0,
-      tuck: air?.tuck || 0,
-      stuntRate: air?.stuntRate || 0,
-      bank: air?.bank || 0,
-      chute: air?.chute || 0,
-      spread: air?.spread || 0,
+      roll: flight?.roll || 0,
+      loop: flight?.loop || 0,
+      tuck: flight?.tuck || 0,
+      stuntRate: flight?.stuntRate || 0,
+      bank: flight?.bank || 0,
+      chute: flight?.chute || 0,
+      spread: flight?.spread || 0,
       near: clearance,
       indoors: Math.max(indoors, 0.35 * buried),
       ice: buried,
@@ -2834,6 +2835,7 @@ function testControls() {
   })
   return {
     gear: choose.gear,
+    snow: choose.snow,
     dressed: () => !run.snowy || pilot.dressed,
     hour(kind) {
       daylight.set(kind)
