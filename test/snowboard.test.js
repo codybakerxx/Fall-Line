@@ -116,7 +116,7 @@ test('the longer his knees are wound up the higher he goes, and he comes down on
 })
 
 // Off the lip of a table at the speed the run-in gives him.
-const tables = park.pieces.filter((p) => p.jump)
+const tables = park.pieces.filter((p) => p.jump && !p.big)
 function launch(j, hold, air, approach) {
   const o = rider(ride, { x: j.x, z: j.z + 46, v: 14 })
   let best = null
@@ -128,13 +128,13 @@ function launch(j, hold, air, approach) {
     (q, what) => {
       if (q.b.done && (!best || q.b.done.air > best.air)) best = { ...q.b.done, parts: q.b.parts.map((p) => p.name) }
       if (q.b.done) (q.b.done = null), (q.b.parts = [])
-      return q.z < j.z - 50 || (what && !['air', 'land', 'rail', 'off'].includes(what))
+      return q.z < j.z - 67 || (what && !['air', 'land', 'rail', 'off'].includes(what))
     },
   )
   return { best, said, o }
 }
 test('every table throws him over its deck, and a pop makes more of it', () => {
-  assert.deepEqual(tables.map((j) => j.size), ['S', 'M', 'L', 'XL', 'M'])
+  assert.deepEqual(tables.map((j) => j.size), ['S', 'M', 'L', 'XL', 'XL'])
   for (const j of tables) {
     const a = launch(j, false),
       b = launch(j, true)
@@ -433,14 +433,14 @@ test('a skier who slides off tails first turns round, one who landed a half spin
 
 // Play from the menu spawn. No repositioning or artificial speed between
 // features; a sideways departure from one spoils the approach to the next.
-function parkLap(gear, lane = 0, stick = () => ({}), finish = 700) {
+function parkLap(gear, lane = 0, stick = () => ({}), finish = 717) {
   const r = new Run(world, blocked),
     start = starts.find((s) => s.name === 'Terrain park'),
     bars = [], airs = []
   r.ride = ride
   r.gear = gear
   r.reset(start, false, lane)
-  for (let i = 0; i < 45 / dt && park.z - r.z < finish; i++) {
+  for (let i = 0; i < 62 / dt && park.z - r.z < finish; i++) {
     const yaw = r.yaw, rail = r.b.rail, x = r.x
     r.step(dt, stick(r.b, r))
     assert.equal(r.mode, 'board', gear + ': ' + r.reason + ' at ' + r.z)
@@ -454,8 +454,8 @@ function parkLap(gear, lane = 0, stick = () => ({}), finish = 700) {
   assert.ok(park.z - r.z >= finish, 'stopped short of the run-out')
   return { bars, airs, parts: r.b.parts }
 }
-test('the park start feeds the whole rail line, including the two curves and the cannon', () => {
-  const line = ['Box', 'Box', 'Double rail', 'C-box', 'S-rail', 'Cannon', 'Rail', 'Box', 'Kink rail', 'Rainbow rail', 'Battleship']
+test('the park start feeds the whole rail line, including the two curves and the battleship', () => {
+  const line = ['Box', 'Double rail', 'C-box', 'S-rail', 'Rainbow rail', 'Battleship']
   for (const gear of ['board', 'ski']) {
     for (const offset of [0, -1.85, 1.85]) {
       const lap = parkLap(gear, offset)
@@ -467,7 +467,7 @@ test('the park start feeds the whole rail line, including the two curves and the
 })
 test('taps pivot, presses balance over one end and jumping gets off the box early', () => {
   for (const gear of ['board', 'ski']) {
-    const first = (sticks) => parkLap(gear, 0, (b) => b.rail ? sticks(b) : {}, 202),
+    const first = (sticks) => parkLap(gear, 0, (b) => b.rail ? sticks(b) : {}, 225),
       right = gear === 'ski' ? 'Right slide' : 'Boardslide',
       left = gear === 'ski' ? 'Left slide' : 'Lipslide',
       straight = first(() => ({})),
@@ -521,18 +521,18 @@ test('spin on, rotate along the box, pop into a grab and ride away on both sets 
       }
       if (b.air) return { turn: b.air < 0.28 ? turn : 0, stunt: true, reach: [0, 0] }
       return {}
-    }, 203)
-    assert.deepEqual(lap.parts.map(p => p.name), ['180° on', 'Rail spin 360°', '180° out ' + (gear === 'board' ? 'Indy' : 'Safety')])
+    }, 242)
+    assert.deepEqual(lap.parts.map(p => p.name), ['180° on', 'Rail spin 900°', '270° out ' + (gear === 'board' ? 'Indy' : 'Safety')])
     assert.ok(lap.parts.every(p => p.points > 0))
     const tour = parkLap(gear, 0, b => b.rail ? { turn } : {})
-    assert.equal(tour.bars.length, 11)
-    assert.ok(tour.parts.filter(p => p.name.includes('Rail spin')).length >= 8)
+    assert.equal(tour.bars.length, 6)
+    assert.ok(tour.parts.filter(p => p.name.includes('Rail spin')).length === 6)
   }
 })
 
 test('longer steel stays above the local snow with room for an approach and a landing', () => {
   for (const rail of park.rails.filter(r => r.course)) {
-    assert.ok(rail.long > (rail.name === 'Cannon' ? 14 : 23))
+    assert.ok(rail.long >= 35)
     for (let s = 1; s < rail.long; s += 0.25) {
       const p = park.on(rail, s)
       assert.ok(p.y - park.top(p.x, p.z) > 0.25, rail.name)
@@ -553,7 +553,7 @@ test('winding up on a straight rail approach holds the chosen line until takeoff
 
 test('a settled slide with a neutral pause is credited before a full rail rotation', () => {
   for (const gear of ['board', 'ski']) {
-    const lap = parkLap(gear, 0, b => b.rail && (b.s < 2 || b.s >= 12) ? { turn: 1 } : {}, 202)
+    const lap = parkLap(gear, 0, b => b.rail && (b.s < 2 || b.s >= 12) ? { turn: 1 } : {}, 225)
     assert.match(lap.parts[0].name, /^(Boardslide|Right slide) to Rail spin/)
   }
 })

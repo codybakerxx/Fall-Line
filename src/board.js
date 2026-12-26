@@ -71,7 +71,11 @@ function rotate(b, axis, target, stick, top, zero, time, dt) {
       b.intent = sign(stick)
       b.spot = null
     }
-    if (time < min(0.46, 0.48 * (b.air + time)) && stick * v > 0 && abs(v) > 1.8) b.finishing = sign(stick)
+    // On a tap jump start spotting the landing before the halfway
+    // point. Waiting longer leaves a partly deflected stick short of 180.
+    const low = time < 0.56 && b.intent * stick > 0 && abs(b.spin) < 1.55
+    if (low || (time < min(0.46, 0.48 * (b.air + time)) && stick * v > 0 && abs(v) > 1.8))
+      b.finishing = sign(stick)
     if (stick * b.finishing > 0) stick = 0
     else b.finishing = 0
   }
@@ -100,8 +104,9 @@ function rotate(b, axis, target, stick, top, zero, time, dt) {
     budget = yaw ? min(0.94, v * toGo > 0.001 ? 2.72 * toGo / v : 0.94) : time,
     t = max(0.11, min(time, budget)),
     accel = (6 * (b[target] - turned) / t - 4 * v) / t
-  const limit = yaw && b.air + time < 0.72 ? 46 : 28
-  return clamp(v + dt * clamp(accel, -limit, limit), -9, 9)
+  const hop = yaw && b.air + time < 0.75
+  const limit = hop ? 56 : 28, maxRate = hop ? 10.5 : 9
+  return clamp(v + dt * clamp(accel, -limit, limit), -maxRate, maxRate)
 }
 
 // What he takes hold of, by where the stick points while the grab button is
@@ -183,7 +188,9 @@ export class Ride {
     // Jump plus Grab uses both hands. Keep that chord from loading a
     // second jump on landing, even if Grab is the first button released.
     if (!jump) b.twoHands = false
-    else if (b.air && grab) b.twoHands = true
+    // Preserve a charge carried across a lip until the late-pop window
+    // closes. Pressing Grab a fraction early must not cancel that jump.
+    else if (b.air && grab && (b.popped || b.air >= 0.17 || !b.load)) b.twoHands = true
     if (b.twoHands) b.load = b.wind = 0
     if (!b.air && !b.rail) {
       // Distinguish the last instant of a pop from a held carve over a
@@ -243,8 +250,9 @@ export class Ride {
     // the ground again before he comes down.
     const up_ = b.air ? smooth(0.08, 0.34, b.air) * smooth(0.04, 0.33, b.left ?? 1) : 0
     const low = b.revert ? 0.28 + 0.22 * sin(PI * b.revert.t) : b.rail ? 0.35 : b.air ? 0.05 + mix(0.42, 0.72, b.folded) * up_ * min(1, b.air + (b.left ?? 0)) : 0.16 + 0.3 * b.tuck + 0.34 * b.pressure + 0.3 * b.brake
-    b.reach += ((b.launch ? 1 : 0) - b.reach) * (1 - exp(-dt * (b.launch ? 34 : 6)))
-    b.crouch += (b.launch ? -0.05 - b.crouch : min(1, max(low, 0.16 + 0.84 * b.load * (b.air ? 0 : 1)) + b.squash) - b.crouch) * (1 - exp(-dt * (b.launch ? 30 : b.load > 0.02 ? 8 : 13)))
+    const extending = b.launch && b.launch.t >= 0
+    b.reach += ((extending ? 1 : 0) - b.reach) * (1 - exp(-dt * (b.launch ? 34 : 6)))
+    b.crouch += (b.launch ? (extending ? -0.05 : 0.16 + 0.84 * b.launch.load) - b.crouch : min(1, max(low, 0.16 + 0.84 * b.load * (b.air ? 0 : 1)) + b.squash) - b.crouch) * (1 - exp(-dt * (b.launch ? 30 : b.load > 0.02 ? 8 : 13)))
     return out
   }
   carve(r, dt, x, y, jump, was) {
@@ -255,6 +263,7 @@ export class Ride {
     // preload winds his shoulders. It must not carve him off the run-in.
     if ((was || jump || b.launch) && !b.brakingIn && this.park?.approach) {
       const line = this.park.approach(r.x, r.z)
+      if (b.launch && b.launch.t < 0) x = 0
       if (line && abs(line.cross) < 1.2 && abs(wrap(b.way - this.park.yaw)) < 0.22) x = 0
     }
     const loose = this.powder(r.x, r.z)
@@ -360,11 +369,12 @@ export class Ride {
       // Use the flat between features to set an edge. Unweighting on a
       // small pop must not launch him back into a full downhill tuck.
       const lane = this.park?.railLane?.(r.x, r.z) ?? 0
+      const fastTrack = (this.park?.inrun?.(r.x, r.z) ?? 0) * (1 - b.brake) * (1 - abs(b.edge))
       const drag =
         lane * smooth(9, 16, speed) * mix(2.0, 1.12, b.tuck) +
         G * ny * mix(0.035, 0.062, b.deep) * this.glide +
         G * ny * (pivot ? 0.41 : 0.76 + 0.13 * b.brake + 0.14 * b.deep + bite) * cut +
-        speed * speed * (mix(0.0092, 0.0056, b.tuck) + 0.0052 * b.deep + 0.0026 * abs(b.edge) * (1 - 0.5 * b.pressure))
+        speed * speed * (mix(mix(0.0092, 0.0056, b.tuck), mix(0.00525, 0.00465, b.tuck), fastTrack) + 0.0052 * b.deep + 0.0026 * abs(b.edge) * (1 - 0.5 * b.pressure))
       const kept = max(0, speed - drag * dt)
       b.scrape = clamp(side * smooth(1, 7, speed) + 0.48 * b.pressure + 0.3 * b.squash)
       const k = kept / max(1e-6, hypot(b.vx, b.vy, b.vz))
@@ -402,7 +412,10 @@ export class Ride {
     // Let go: his legs straighten, and only then does he leave the snow, out of
     // it and not just upwards.
     if (!jump && was > 0.02 && !b.launch) {
-      b.launch = { t: 0, load: was, wind: was * smooth(0.1, 0.5, abs(b.wind)) * sign(b.wind) * mix(0.5, 1, abs(b.wind)) }
+      // Wait through the last fraction of a rising transition. Popping
+      // into its face would kill the selected spin before the real jump.
+      const delay = max(0, (this.park?.toLip?.(r.x, r.z, b.vx, b.vz) ?? 0) - 0.075)
+      b.launch = { t: -delay, load: was, wind: was * smooth(0.1, 0.5, abs(b.wind)) * sign(b.wind) * mix(0.5, 1, abs(b.wind)) }
       b.stroke = null
     }
     if (b.launch && (b.launch.t += dt) > 0.075) return this.spring(r, nx, nz)
@@ -638,7 +651,7 @@ export class Ride {
       // Landings are built up with softer snow. It helps if he gets
       // the bases flat in time, never if he comes in sideways or headfirst.
       apron = (this.park?.landing?.(r.x, r.z) ?? 0) * (1 - smooth(0.3, 0.9, max(off, tip))),
-      soft = 1 + max(0.4 * loose, 0.2 * apron)
+      soft = 1 + max(0.4 * loose, 0.36 * apron)
     const air = b.air
     b.air = 0
     b.vx += hit * b.nx

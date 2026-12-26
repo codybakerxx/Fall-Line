@@ -43,17 +43,15 @@ places.powder.forEach((p, k) => {
 })
 // The park.
 const line = (u, a = 132, b = 735) => [a, 170, 250, 360, 480, 600, b].filter((s) => s >= a && s <= b).map((s) => park.park(s, u)),
-  lips = park.pieces.filter((p) => p.jump).map((p) => park.z - 132 - p.z)
+  lips = park.pieces.filter((p) => p.jump && !p.big).map((p) => park.z - 132 - p.z)
 const shows = [
   { most: 12.5, turns: (k) => [0, 1, -1, 2, 1][k], grab: (k) => k > 0 },
   { most: 13.5, turns: (k) => [1, 2, -2, 2, 0][k], grab: () => true, flip: (k) => (k === 4 ? 1 : 0) },
   { most: 13, turns: (k) => [0, 0, 2, 0, -1][k], flip: (k) => (k === 3 ? 1 : 0), grab: (k) => k !== 3 },
 ]
 shows.forEach((how, k) => add('Jumps ' + (k + 1), line(park.JUMPS), { ...how, lips }, k === 1 ? 'ski' : 'board', 2))
-for (const [k, u] of [0, -4].entries()) add('Rails ' + (k + 1), line(u), { most: 9.5 }, 'board', 2)
-const p = park.pieces.find((q) => q.pipe)
-add('Pipe', over([park.park(330, -20)], Array.from({ length: 27 }, (_, i) => park.park(406 + i * 7, -20 + 6.2 * Math.sin((i / 26) * 4 * Math.PI + 0.4)))), { most: 12 }, 'board', 1)
-void p
+for (const [k, u] of [0, -6].entries()) add('Rails ' + (k + 1), line(u), { most: 9.5 }, 'board', 2)
+add('Pipe', over([park.park(369, -23)], Array.from({ length: 27 }, (_, i) => park.park(406 + i * 7, -23 + 6.2 * Math.sin((i / 26) * 4 * Math.PI + 0.4)))), { most: 12 }, 'board', 1)
 
 const values = [],
   table = []

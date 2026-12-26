@@ -21,7 +21,9 @@ export function pipe({ long, tall }) {
     return d <= 0 ? 0 : Math.sign(u) * (d < bend ? d / Math.sqrt(radius * radius - d * d) : tangent)
   }
   return {
-    slope, from: 0, to: long, half, fine: 0.35, rim, rims: rim, tall, wall,
+    // 75 columns place the last upright sample at ±9.996 m. A coarser
+    // fraction of the wall under the lip must not cut across the deck.
+    slope, from: 0, to: long, half, fine: 2 * half / 75, rim, tall,
     h(q, u) {
       return wall(u) * smooth(0, 14, q) * smooth(0, 21, long - q)
     },
@@ -48,14 +50,14 @@ export function ridePipe(ride, r, p, dt, jump, was) {
     round = (cross + k * (b.vy * c - downhill * s)) * a - 9.81 * c * k * a * dt
   if (release) {
     // Extend into the curve, saving the shoulder wind for the lip.
-    round += side * (1.6 + 2.3 * was)
+    round += side * (0.9 + 1.85 * was)
     b.pump = { wind: b.wind * was, at: b.time }
   }
   // Roll onto the new edge across the base, then let the radius of the
   // wall take over. Steering against the line checks the traverse.
   const drive = smooth(7.7, 3.6, bank), speed = Math.hypot(along, round),
     bearing = Math.atan2(round, along),
-    steering = clamp((b.edge * 1.12 - bearing) * 5.8, -1.85, 1.85) * drive * Math.abs(b.edge),
+    steering = clamp((clamp(b.edge * 1.28, -1.12, 1.12) - bearing) * 5.8, -1.85, 1.85) * drive * Math.abs(b.edge),
     turn = bearing + steering * dt,
     drag = 0.20 + 0.006 * speed * speed + 1.4 * Math.max(0, speed - 16) + 8 * b.brake,
     v = Math.max(0, speed - drag * dt)
@@ -81,12 +83,16 @@ export function ridePipe(ride, r, p, dt, jump, was) {
     // Extend off the inside edge. Cross the lip nearly vertically and
     // touch down just inside the same wall, not on the service deck.
     horizontal = -side * 0.52
-    b.vy = Math.max(0, b.vy + 0.7)
+    // Check extension when the far wall starts to taper. Leave space
+    // to land on the transition before the flat run-out underneath it.
+    const room = (p.to - 10 - q) / forward
+    const high = Math.max(1, Math.min(12.6, 4.90 * room - 4 / room))
+    b.vy = Math.min(b.vy + 0.7, high + forward * grade)
   }
   b.vx = forward * p.s + horizontal * p.c
   b.vz = horizontal * p.s - forward * p.c
   const aim = Math.atan2(b.vx, -b.vz) + (b.switch ? Math.PI : 0)
-  r.yaw += Math.atan2(Math.sin(aim - r.yaw), Math.cos(aim - r.yaw)) * (1 - Math.exp(-20 * dt))
+  r.yaw += Math.atan2(Math.sin(aim - r.yaw), Math.cos(aim - r.yaw)) * (exit ? 1 : 1 - Math.exp(-20 * dt))
   b.rate = b.slip = b.scrape = 0
   b.bend = steering
   b.lean += ((b.switch ? -1 : 1) * steering * 0.33 - b.lean) * (1 - Math.exp(-11 * dt))

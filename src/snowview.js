@@ -8,7 +8,9 @@ const clamp = (x, r) => Math.max(-r, Math.min(r, x))
 export class SnowFollow {
   update(b, y, dt) {
     const speed = Math.hypot(b.vx, b.vz),
-      slope = Math.atan2(b.vy, Math.max(2, speed)),
+      // Looking along the pipe keeps both rims visible while the rider
+      // turns almost vertically up a wall and drops back down it.
+      slope = b.inPipe ? -0.30 : Math.atan2(b.vy, Math.max(2, speed)),
       reset = this.rider !== b
     if (reset) {
       this.rider = b
@@ -42,7 +44,7 @@ export class SnowFollow {
     this.y = y + this.offset
     // Ease from one shoulder to the other. Steering already moves the
     // velocity heading. Never chase a spin or swing round a switch landing.
-    const steer = b.air || b.rail ? 0 : b.edge * Math.min(1, speed / 9)
+    const steer = b.air || b.rail || b.inPipe ? 0 : b.edge * Math.min(1, speed / 9)
     this.bank += (steer - this.bank) * ease(5, dt)
     this.lead += (this.bank - this.lead) * ease(8, dt)
     this.dip += (Math.min(1, b.squash) - this.dip) * ease(13, dt)
@@ -98,9 +100,10 @@ export class SnowFollow {
   }
 }
 
-// On keyboard or pad the second stick or arrows can take over choosing
-// tricks independently of the steering stick until the button is
-// released. Don't turn leftover arrow or right-stick input into a flip or pan.
+// Like the Grab button on touch, start centred. Keep A/D and the left
+// stick free to spin from the first frame. Don't turn leftover arrow or
+// right-stick input into a flip or pan.
+const centreGrip = [0, 0]
 export class GrabControl {
   constructor() {
     this.clear()
@@ -114,6 +117,7 @@ export class GrabControl {
       if (pad.bumper && Math.hypot(pad.rx, pad.ry) > 0.22) this.pad = true
       if (this.arrows) return [arrowsX, arrowsY]
       if (this.pad) return [pad.rx, -pad.ry]
+      return centreGrip
     } else {
       if (!arrowsX && !arrowsY) this.arrows = false
       if (!pad.rx && !pad.ry) this.pad = false

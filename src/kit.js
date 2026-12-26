@@ -184,9 +184,10 @@ const up = new T.Vector3(),
   X = new T.Vector3(1, 0, 0),
   Z = new T.Vector3(0, 0, 1)
 // A frame with -z along `yaw` and y as near to (nx, ny, nz) as can be.
-function lie(q, yaw, nx, ny, nz) {
+function lie(q, yaw, nx, ny, nz, rise = 0) {
   up.set(nx, ny, nz).normalize()
-  ahead.set(sin(yaw), 0, -cos(yaw)).addScaledVector(up, -(sin(yaw) * up.x - cos(yaw) * up.z)).normalize()
+  ahead.set(sin(yaw), rise, -cos(yaw))
+  ahead.addScaledVector(up, -ahead.dot(up)).normalize()
   side.crossVectors(ahead, up)
   return q.setFromRotationMatrix(frame.makeBasis(side, up, ahead.negate()))
 }
@@ -209,6 +210,10 @@ export function poise(run, q, at) {
     b.tip = mix(b.tip, first, 1 - Math.exp(-dt * (pivoting ? 8 : 11)))
   }
   const lean = b.rail ? 0 : b.lean * 1.08 + 0.12 * b.wobble * sin(b.time * 15)
+  // On the pipe wall most of the traverse is vertical. Project the full
+  // velocity so his bases actually climb the transition and meet it on return.
+  const wall = b.inPipe && !pivoting ? smooth(0.1, 0.5, abs(b.nx)) * smooth(1, 4, v) : 0,
+    rise = wall ? wall * b.vy / v : 0
   if (b.air) {
     // Off the slope he left, slowly level, and onto the one he comes down to.
     const k = smooth(0, 0.55, b.air),
@@ -224,7 +229,7 @@ export function poise(run, q, at) {
       ny = b.tilt[1] * (1 - k) + mix(k, o.ny, w),
       nz = b.tilt[2] * (1 - k) + o.nz * w
     const way = Math.atan2(b.vx, -b.vz)
-    lie(q, way, nx, ny, nz)
+    lie(q, way, nx, ny, nz, rise)
     up.set(0, 1, 0).applyQuaternion(q)
     const pivot = 0.85 * smooth(0, 0.18, b.air)
     at.set(sole.x, sole.y, sole.z).addScaledVector(up, pivot)
@@ -233,7 +238,12 @@ export function poise(run, q, at) {
     up.set(0, HIPS - pivot, 0).applyQuaternion(q)
     return at.add(up)
   }
-  lie(q, sole.yaw, b.nx, b.ny, b.nz)
+  let yaw = sole.yaw
+  if (wall) {
+    const angle = Math.atan2(b.vx * first, -b.vz * first) - yaw
+    yaw += wall * Math.atan2(sin(angle), cos(angle))
+  }
+  lie(q, yaw, b.nx, b.ny, b.nz, rise * first)
   q.multiply(turn.setFromAxisAngle(Z, -lean))
   // In loose snow he sits back and the tip of the board comes up out of it,
   // whichever end that is.
@@ -407,7 +417,10 @@ export function settle(root, height, b, first, second = null) {
   if (second) second.nose = second.tail = 0
   if (!on) b.suspension = null
   if (b.rail || (b.air && root.position.y - height(root.position.x, root.position.z) > 3.6)) return
-  const a = support(first, !!second, height, root, on),
+  // On a near-vertical wall the raised print on the base needs a few
+  // extra millimetres of vertical clearance for the same normal gap.
+  const label = b.inPipe && !second ? 0.004 * smooth(0.8, 0.96, abs(b.nx)) : 0,
+    a = support(first, !!second, height, root, on) + label,
     c = second ? support(second, true, height, root, on) : a
   if (!on) {
     root.position.y += max(0, a, c)

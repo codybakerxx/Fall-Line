@@ -673,10 +673,10 @@ const scenes = {
     assert.equal(s.phase, 'board', s.reason)
     await g.ride([[-3129, -1960]], 0.8)
     await g.shot('landed')
-    await g.page.evaluate(() => fallLineTest.board({ x: -3154, z: -1676, yaw: 0, speed: 9 }))
-    s = await g.ride([[-3154, -1692], [-3154, -1720]], 4, { until: (s) => s.board.rail })
+    await g.page.evaluate(() => fallLineTest.board({ x: -3144, z: -1578, yaw: 0, speed: 9 }))
+    s = await g.ride([[-3144, -1596], [-3144, -1622]], 4, { until: (s) => s.board.rail })
     assert.equal(s.board.rail, 'Kink rail')
-    s = await g.ride([[-3154, -1720]], 0.4)
+    s = await g.ride([[-3144, -1622]], 0.4)
     await g.shot('kink rail')
     // Aim at an actual 7.8 m tree present on Low through Ultra. Steering
     // across a whole forest used to depend on the exact radius of the turns.

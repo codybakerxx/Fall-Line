@@ -19,8 +19,9 @@ export class JumpStroke {
     this.prevAt = t
     this.x = x
     this.active = true
-    // In flight the same button is the second hand of a two-handed grab.
-    this.trick = !!b.air
+    // Leave the same late-pop window as the physical buttons. After
+    // that the same thumb is the second hand of a two-handed grab.
+    this.trick = !!b.air && (b.popped || b.air >= 0.17)
   }
   move(id, x, y, t) {
     if (id !== this.id || !this.active || this.trick) return
@@ -120,19 +121,27 @@ export class GrabSwipe {
   }
 }
 
-// A fast lateral tap can begin and finish between display frames. Count
-// the time from the first motion, so a long hold ends exactly on release.
-export function bufferTurn(b, x, y, releasing) {
-  const side = Math.abs(x) > 0.62 && Math.abs(y) < 0.52 ? Math.sign(x) : 0
-  if (side && side !== b.tapSide && (b.air || b.rail || b.launch || releasing)) {
+// A key or a touch can go down and up between display frames. Start
+// counting when it first crosses the threshold, not when it ends.
+export function bufferTurn(b, x, y, releasing = false) {
+  const side = Math.abs(x) > 0.4 && Math.abs(y) < Math.max(0.55, Math.abs(x)) ? Math.sign(x) : 0
+  if (side && side !== b.tapSide && !b.revert) {
     b.tapX = x
-    // Preserve a full press in the air, including taps made in the same
-    // frame as a jump flick or partway through the 75 ms extension.
-    b.tapTime = b.time + 0.08 + (b.launch || releasing ? 0.09 - (b.launch?.t ?? 0) : 0)
+    // A new press after releasing the stick cancels the carve lock
+    // even when no simulation step sampled the stick at rest.
+    if (b.air && !b.handLatch) {
+      b.departX = 0
+      if (b.stale) b.stale[0] = 0
+    }
+    // Preserve a tap through the extension of the legs. On an unpowered
+    // lip remember just the last instant, so a carve stays a carve.
+    const extension = b.load || b.launch || releasing
+    b.tapTime = b.time + (b.air || b.rail ? 0.08 : extension ? 0.17 - (b.launch?.t ?? 0) : 0.04)
   }
   b.tapSide = side
 }
 
 export function readTurn(b, x, y) {
-  return !x && !y && b.time < b.tapTime && (b.air || b.rail) ? b.tapX : x
+  if (!x && (!y || b.departY * y > 0) && b.time < b.tapTime && (b.air || b.rail)) return b.tapX
+  return x
 }

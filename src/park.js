@@ -12,34 +12,6 @@ const { abs, cos, floor, hypot, max, min, sin, sqrt } = Math
 const CELL = 16
 
 const ease = (t) => mix(t, t * t * (3 - 2 * t), 0.6)
-// A table: a ramp that curves up to a lip, a deck, and a steeper landing.
-function table({ lip, run, gap, wide, knuckle }) {
-  // A high-speed landing needs to keep dropping after a rider who pops
-  // off the lip. Build a shallow deck into a long, steepening transition
-  // and a short concave run-out. The small warm-up jump is a short roller.
-  const deck = lip * 0.9,
-    land = deck / 0.23,
-    end = knuckle ? (lip >= 3 ? 84 : 76) : gap + land,
-    crest = 37,
-    length = end - crest - 2
-  return {
-    from: -run,
-    to: end,
-    half: wide / 2 + (knuckle ?? lip) * 1.2 + 0.8,
-    h(q, u) {
-      let ridge
-      if (q < 0) ridge = lip * clamp((q + run) / run) ** 2
-      else if (q < gap) ridge = mix(lip, deck, clamp(q / 0.5))
-      else if (!knuckle) ridge = deck * (1 - ease(clamp((q - gap) / land)))
-      else if (q < crest) ridge = mix(deck, knuckle, smooth(gap, crest, q))
-      else {
-        const k = q > end - 4 ? 1 - (end - q) ** 2 / (8 * length) : (q - crest) / length
-        ridge = knuckle * (1 - k * k * (2 - k))
-      }
-      return ridge * (1 - smooth(wide / 2, wide / 2 + ridge * 1.2 + 0.5, abs(u)))
-    },
-  }
-}
 // A heap of snow beside a run that throws him up and back in.
 const hit = ({ lip, run, wide }) => ({
   from: -run,
@@ -50,10 +22,10 @@ const hit = ({ lip, run, wide }) => ({
 // A competition kicker is a rising transition with a swept lip, a
 // recessed deck and a separate, progressively steeper landing ramp.
 // All heights are measured above the fall line, including the knuckle.
-function stadium({lip, run, wide, gap, knuckle, end, bank, big}) {
-  const crown = gap + 5
+function stadium({ lip, run, wide, gap, knuckle, end, bank, big }) {
+  const crown = gap + 5, half = big ? 14.6 : 11.9
   return {
-    half: big ? 14.6 : 11.9,
+    half,
     from: -run,
     to: end,
     fine: 0.5,
@@ -64,7 +36,7 @@ function stadium({lip, run, wide, gap, knuckle, end, bank, big}) {
       else if (q < crown) h = lip - bank * smooth(0, 2, q) + (knuckle - lip + bank) * smooth(4, crown, q)
       else h = knuckle * (1 - smooth(crown, end, q))
       const edge = wide / 2 + 1.2 * shoulder
-      const width = min(this.half - edge, 0.65 + h * 0.67)
+      const width = min(half - edge, 0.65 + h * 0.67)
       return h * (1 - smooth(edge, edge + width, abs(u)))
     },
   }
@@ -91,8 +63,8 @@ const bars = {
 // Where along the park they stand: how far down it, how far to the right.
 const layout = {
   jumps: [
-    ['S', 178, { lip: 1.55, run: 6.5, gap: 7, wide: 7 }],
-    ['M', 259, { lip: 2.8, run: 8.6, gap: 12, wide: 8.5, knuckle: 4.4 }],
+    ['S', 178, { lip: 1.9, run: 6.2, gap: 7, wide: 7, knuckle: 3.4, bank: 1.1, end: 70 }],
+    ['M', 259, { lip: 2.8, run: 8.6, gap: 12, wide: 8.5, knuckle: 4.4, bank: 1.5, end: 80 }],
     ['L', 370, { lip: 4.35, run: 11.7, gap: 17, wide: 10, knuckle: 6, bank: 2.2, end: 92 }],
     ['XL', 494, { lip: 6.65, run: 15.5, gap: 22, wide: 11, knuckle: 9, bank: 3.5, end: 104 }],
     ['XL', 628, { lip: 7.25, run: 16, gap: 24, wide: 12, knuckle: 9, bank: 3.9, end: 108 }],
@@ -199,7 +171,7 @@ export function planPark(places, height) {
     laid.push({ ...def, o, course })
   }
   const inPark = (s, u) => from(park, s, u)
-  for (const [size, s, shape] of layout.jumps) put(...inPark(s, JUMPS), yaw, shape.bank ? stadium(shape) : table(shape), { size, jump: true, ...shape })
+  for (const [size, s, shape] of layout.jumps) put(...inPark(s, JUMPS), yaw, stadium(shape), { size, jump: true, ...shape })
   const bigAir = put(...inPark(223, -23), yaw, stadium(layout.arena), { jump: true, size: 'BIG', ...layout.arena })
   for (const [s, u, kind, n] of layout.rails) {
     slide(...inPark(s, u), yaw, kind, n, { course: true })
@@ -263,6 +235,15 @@ export function planPark(places, height) {
   for (const r of rails)
     for (let i = floor((r.x - r.r) / CELL); i <= floor((r.x + r.r) / CELL); i++)
       for (let j = floor((r.z - r.r) / CELL); j <= floor((r.z + r.r) / CELL); j++) bins.set(i * 65536 + j, [...(bins.get(i * 65536 + j) ?? []), r])
+  // Smooth packed entry to Big Air. Only straight approaches get the
+  // full benefit of the tucked run-in. Bleed back into regular snow
+  // in the rollout, well before the first wall of the pipe.
+  function inrun(x, z) {
+    const q = (x - bigAir.x) * park.s - (z - bigAir.z) * park.c
+    if (q < -160 || q > 0) return 0
+    const u = abs((x - bigAir.x) * park.c + (z - bigAir.z) * park.s)
+    return smooth(9, 5, u) * smooth(-160, -130, q) * smooth(0, -6, q)
+  }
   // Compact, brushed snow between the jib lanes. Ease the resistance
   // away when crossing over to the jumps or leaving the run-out.
   function railLane(x, z) {
@@ -283,6 +264,19 @@ export function planPark(places, height) {
       if (a.s - q > 18) return
       if (abs(u - a.u) < 1.95) return { distance: a.s - q, cross: u - a.u }
     }
+  }
+  // Only assist a straight approach to a competition lip. Measure the
+  // remaining time along the actual velocity, including a slow approach.
+  function toLip(x, z, vx, vz) {
+    for (const p of cells.get(floor(x / CELL) * 65536 + floor(z / CELL)) ?? []) {
+      if (!p.jump) continue
+      const dx = x - p.x, dz = z - p.z, remaining = dz * p.c - dx * p.s,
+        along = vx * p.s - vz * p.c, across = vx * p.c + vz * p.s
+      if (along < 9 || abs(across) > 0.24 * along || remaining < 0 || remaining > 8.2) continue
+      if (abs(dx * p.c + dz * p.s + across * remaining / along) < p.wide / 2 - 0.5)
+        return min(0.4, (remaining - 0.35) / along)
+    }
+    return 0
   }
   // Extra snow laid down on the landings. Fade it out on the knuckle
   // and the shoulders instead of granting softer hits anywhere in the park.
@@ -336,5 +330,5 @@ export function planPark(places, height) {
     out.dz = (b[2] - a[2]) / l
     return out
   }
-  return { ...park, loose: () => 0, park: inPark, JUMPS, bigAir, superpipe, pieces, rails, railLane, approach, landing, over, top, drawn, rail, on, from }
+  return { ...park, loose: () => 0, park: inPark, JUMPS, bigAir, superpipe, pieces, rails, railLane, inrun, approach, toLip, landing, over, top, drawn, rail, on, from }
 }

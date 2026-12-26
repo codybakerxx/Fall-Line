@@ -21,7 +21,7 @@ export default async function parkplay(g) {
   }
   await run(1.45, null, 'drop in')
   const names = new Set()
-  for (let i = 0; i < 11; i++) {
+  for (let i = 0; i < 6; i++) {
     const { rail } = await run(13, (s) => !!s.board?.rail)
     assert.ok(rail, 'Missed rail ' + (i + 1))
     names.add(Math.round((await g.state()).z))
@@ -33,9 +33,9 @@ export default async function parkplay(g) {
       assert.ok(b.grind && Math.abs(b.press) > 0.3)
       await point(0)
     }
-    await run(4, (s) => !s.board?.rail, i === 3 ? 'pop off' : null)
+    await run(7, (s) => !s.board?.rail, i === 3 ? 'pop off' : null)
   }
-  assert.equal(names.size, 11)
+  assert.equal(names.size, 6)
   await g.pause()
   await g.page.getByText('Start at jumps', { exact: true }).click()
   assert.equal((await g.state()).x, -3129)

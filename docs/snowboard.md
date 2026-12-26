@@ -19,7 +19,7 @@ The stick is his body, the jump button is his knees, and what comes of it is spe
 | Tuck, front flip in the air | W | Stick up | Stick up |
 | Turn across and brake, backflip in the air | S | Stick down | Stick down |
 | Preload and jump | Hold Space and release | Hold A and release | Pull Jump down and flick up, or hold and release |
-| Choose a grab with the same steering input | Hold Shift and use WASD | Hold LB and use the left stick | Use the separate Grab button |
+| Grab Indy on the board or Safety on skis | Hold Shift | Hold LB | Hold Grab |
 | Choose a grab while still steering a spin | Shift and arrow keys | LB and right stick | Hold Grab for the center grip or swipe it in eight directions |
 | Open the wings with 14 m of air below | X | RT | Wings |
 
@@ -35,9 +35,9 @@ The stick is his body, the jump button is his knees, and what comes of it is spe
 - A tap on Jump is a hop of a hand or two. Held for a second it is 2.7 m, from flat snow. Off a ramp that already throws him the jump adds less.
 - On touch, pull **Jump** down until the ring fills and flick upward to pop while your finger is still down. A diagonal up-flick winds up a spin in that direction. Lift the finger to reset for another jump. A straight tap still hops.
 - To ride switch, get moving on open snow and trace one quick circle round the rim of the left stick, either way. On a keyboard press **Z**. The skis or board skid round 180° while he keeps travelling downhill. Repeat to face forward again.
-- To try a 180 in the air, load a full jump with the stick centred. Give it a firm sideways tap as you leave the snow, then centre. For a 360 on the same jump, hold sideways for about three quarters of a second. Once you centre, the rider uses the current spin and time left to aim for a half or full turn. Steer again to adjust. Speed, wind-up, landing slope and airtime all count.
+- Try a 180 on a hop. Tap Jump, then tap left or right at takeoff and let go. For a 360, load a full jump and hold sideways for about three quarters of a second. Centring lets the rider line up the landing. Steer again to adjust. Very late presses trim the landing when there is too little time for another half turn.
 - To spin right into a Melon, steer right after takeoff. While still turning, drag Grab left, or hold Shift with the left arrow, or LB with the right stick pointed left. On skis this gives a Mute left. Change direction with the grabbing hand to transfer, or slide back to the middle for Indy or Safety. Release Grab to open out.
-- On a keyboard or controller with only one direction input, it chooses the grab while Grab is held. Centre the stick after letting go before starting another spin. The rider keeps momentum, so you can start a turn, pick a grab, then spot the landing.
+- A / D and the left stick keep steering the spin even if you start the grab first. Choose a different grip with the arrow keys, right stick or a swipe on Grab.
 - Lean while loading Jump for a head start on the spin. Pulling the knees in speeds it up a little. Push opposite the turn to check the rotation.
 - Pulled back, the stick swings the board or both skis across the way he goes. He slides on the edges and throws up snow until he stands.
 - Riding over a bump with the stick still held from a carve keeps the same line. Centre it and push again in the air to start a spin.

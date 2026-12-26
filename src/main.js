@@ -801,13 +801,14 @@ const tricks = (button, canopy) => [
 ]
 // On the board the stick is his body. What he does with it has names, and no
 // buttons.
-const boardHelp = (stick, sides, up, down, jump, grab, off) => [
+const boardHelp = (sides, up, down, jump, grab, off) => [
   ['Carve, and spin in the air', sides],
   ['Faster, and front flip in the air', up],
   ['Turn across and brake, and backflip in the air', down],
   ['Jump', grab === 'Grab' ? 'Pull Jump down and flick up, or hold and release' : jump + '. Hold it longer to go higher'],
+  ['Spin 180°', 'Tap left or right as you jump. Hold to keep turning'],
   ['Wind up a spin', grab === 'Grab' ? 'Flick up diagonally or lean as you jump' : 'Lean while you hold ' + jump],
-  ['Grab in the air', grab === 'Grab' ? 'Hold Grab, swipe for a different grip' : grab + ' and a direction with ' + stick],
+  ['Grab in the air', 'Hold ' + grab + ' for ' + (run.gear === 'ski' ? 'Safety' : 'Indy')],
   ['Grab while steering a spin', grab === 'Grab' ? 'Drag Grab with your other thumb' : grab === 'LB' ? 'LB + right stick for the grab, left to spin' : 'Shift + arrows for the grab, A / D to spin'],
   ['Revert 180°', grab === 'Shift' ? 'Z, or circle the direction keys' : 'Circle the left stick while riding on snow'],
   ['Rail slide or spin', sides + '. Tap to slide, hold to spin'],
@@ -830,10 +831,10 @@ function pause() {
     '<div class="keys">' + rows(
       run.mode === 'board'
         ? padState.connected
-          ? boardHelp('the stick', 'Stick left / right', 'Stick up', 'Stick down', 'A', 'LB', 'B')
+          ? boardHelp('Left stick sideways', 'Stick up', 'Stick down', 'A', 'LB', 'B')
           : touch
-            ? boardHelp('the stick', 'Stick left / right', 'Stick up', 'Stick down', 'Jump', 'Grab', 'Stand still')
-            : boardHelp('A W S D', 'A / D', 'W', 'S', 'Space', 'Shift', 'B')
+            ? boardHelp('Stick left / right', 'Stick up', 'Stick down', 'Jump', 'Grab', 'Stand still')
+            : boardHelp('A / D', 'W', 'S', 'Space', 'Shift', 'B')
         : padState.connected
         ? [
             ['Move / look', 'Left / right stick'],
@@ -1456,9 +1457,24 @@ function controls() {
       action()
       return
     }
+    if (mode === 'play' && run.mode === 'board' && !impact) {
+      const b = run.b
+      // At a low frame rate both key events can arrive before the next
+      // step. Buffer the press exactly as on a phone. Arrows selecting a
+      // grab must never leak into the rotation.
+      const hand = handControl.arrows || e.shiftKey || padState.bumper
+      if (k === 'KeyA' || (k === 'ArrowLeft' && !hand)) bufferTurn(b, -1, 0, keys.has('Space'))
+      if (k === 'KeyD' || (k === 'ArrowRight' && !hand)) bufferTurn(b, 1, 0, keys.has('Space'))
+    }
     keys.add(k)
   })
-  addEventListener('keyup', (e) => keys.delete(e.code))
+  addEventListener('keyup', (e) => {
+    if (!keys.delete(e.code) || mode !== 'play' || run.mode !== 'board' || impact) return
+    const b = run.b
+    if (e.code === 'Space' && !b.load && !b.launch && !b.revert && !b.twoHands &&
+        (!b.air || (!b.popped && b.air < 0.17))) b.load = 0.035
+    if (['KeyA', 'KeyD', 'ArrowLeft', 'ArrowRight'].includes(e.code)) b.tapSide = 0
+  })
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) pause()
   })
@@ -1482,7 +1498,7 @@ function controls() {
       const b = run.b
       if (b.air || b.rail || b.launch || b.revert) touchCircle.reset()
       else b.revertRequest ||= touchCircle.sample(sx, sy, e.timeStamp / 1000)
-      bufferTurn(b, sx, sy, jumpStroke.release)
+      bufferTurn(b, sx, sy, jumpStroke.release || jumpStroke.active)
     }
     pad.firstElementChild.style.transform =
       'translate(' + (x / len) * box.width * 0.34 + 'px,' + (y / len) * box.width * 0.34 + 'px)'

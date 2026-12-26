@@ -142,13 +142,14 @@ export async function makeSkins(scene, world, maps, shadows) {
       }else if(layer==${PARK_NET}.) {
         // The safety mesh is knotted nylon. A strip of woven tape stays
         // visible when the individual knots become smaller than a pixel.
-        vec2 uv=S.xy*vec2(8.,9.);
+        vec2 uv=S.xy*vec2(6.,7.);
         vec2 fw=fwidth(uv);
-        vec2 wire=1.-smoothstep(vec2(.013),vec2(.04)+.42*fw,abs(fract(uv+.5)-.5));
-        wire*=1.-smoothstep(vec2(.1),vec2(.59),fw);
-        float edge=min(S.y,1.-S.y);
-        if(max(wire.x,wire.y)<.48&&edge>.042)discard;
-        c=shine(C*mix(.76,1.,smoothstep(.0,.04,edge)),n,site,shadow,1.,.8);
+        vec2 wire=1.-smoothstep(vec2(.012),vec2(.033)+.54*fw,abs(fract(uv+.5)-.5));
+        wire*=1.-smoothstep(vec2(.08),vec2(.44),fw);
+        float edge=min(S.y,1.-S.y),coverage=max(wire.x,wire.y);
+        if(coverage<.36&&edge>.042)discard;
+        vec3 cord=edge<.042?C*.82:mix(vec3(.32,.38,.44),C,smoothstep(.35,.86,coverage));
+        c=shine(cord,n,site,shadow,1.,.8);
       }else if(layer==${PARK_SNOW}.) {
         // S is in metres down and across a jump, C encodes the dye layout.
         // The course markings are in the snow itself, including on curved lips.
@@ -167,10 +168,10 @@ export async function makeSkins(scene, world, maps, shadows) {
           // knuckle and upper landing. Let abrasion break up the edges.
           float halfDeck=C.r*8.,gap=C.g*32.,across=abs(u)-halfDeck;
           float d=min(abs(S.x+.19),abs(S.x-(gap-.47)));
-          mark=(1.-smoothstep(.04,.126+fwidth(S.x),d+.063*granules.a))*(1.-smoothstep(-.14,0.,across));
-          mark*=.21/(.21+fwidth(S.x));
+          mark=(1.-smoothstep(.04,.126+dq,d+.063*granules.a))*(1.-smoothstep(-.14,0.,across));
+          mark*=.21/(.21+dq);
           float margin=abs(across+.19+.057*granules.r+.027*sin(S.x*1.3));
-          float shoulder=(1.-smoothstep(.035,.105+fwidth(u),margin+.06*granules.b))*.15/(.15+fwidth(u));
+          float shoulder=(1.-smoothstep(.035,.105+du,margin+.06*granules.b))*.15/(.15+du);
           float faded=smoothstep(-8.,-1.2,S.x)*(1.-smoothstep(gap+13.,gap+29.,S.x));
           mark=max(mark,shoulder*faded*clamp(.81+.45*granules.a-.35*granules.g,.38,1.));
           if(C.g<.98){
