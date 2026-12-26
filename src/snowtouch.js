@@ -29,7 +29,7 @@ export class JumpStroke {
     this.pull = Math.max(this.pull, Math.min(1, (this.down - 4) / 32))
     // A sideways wobble or a slow return to centre is not a flick. Measure
     // the upswing locally, even after a long stationary hold at the bottom.
-    if (y >= this.prev || t - this.prevAt > 145) {
+    if (y >= this.prev || (t - this.prevAt > 145 && this.prev - y < 23)) {
       this.prev = y
       this.prevAt = t
     }
@@ -56,7 +56,7 @@ export class JumpStroke {
   // consumes this touch, so holding the finger down cannot start another hop.
   sample(b) {
     if (this.owner !== b || (!this.active && !this.release)) return false
-    if (this.trick) return this.active
+    if (this.trick) return this.active && !!b.air
     if (b.air && (b.popped || b.air >= 0.17)) {
       this.active = this.release = false
       b.load = b.wind = 0
