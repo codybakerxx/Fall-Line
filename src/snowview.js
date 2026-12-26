@@ -37,6 +37,9 @@ export class SnowFollow {
 // thumb (or the arrows) can take over choosing tricks until the button is
 // released. Don't turn leftover arrow or right-stick input into a flip or pan.
 export class GrabControl {
+  constructor() {
+    this.clear()
+  }
   clear() {
     this.arrows = this.pad = false
     this.touch = null

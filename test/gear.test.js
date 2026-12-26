@@ -156,3 +156,44 @@ test('park lips and both walls of the halfpipe support the whole base', async (t
     }
   }
 })
+
+test('a loaded jump, independent grab and switch landing keep the edges above the snow every frame', async (t) => {
+  const pilot = await dress(t),
+    ground = (x, z) => 1540 + 0.32 * z,
+    world = { height: (x, z) => ground(x, z) + 0.045 * Math.cos(x + z * 1.6) },
+    ride = new Ride({ ground, powder: () => 0.8, blocked: () => false })
+  for (const gear of ['ski', 'board']) {
+    const b = fresh(0, gear), sole = { b, x: 0, z: 0, yaw: 0, y: ground(0, 0) },
+      height = drawnHeight(world, gear === 'ski' ? 3.3 : 0.5),
+      run = { b, sole, ride },
+      { kit, shown } = equipment(height, { over: () => 0 })
+    ride.normal(b, 0, 0)
+    b.vz = -15
+    b.vy = -15 * 0.32
+    let landed = 0, held = 0, peak = 0
+    for (let frame = 0; frame < 210; frame++) {
+      for (let k = 0; k < 2; k++) {
+        const event = ride.step(sole, 1 / 120, {
+          jump: frame < 60, x: b.air > 0.05 && b.air < 0.36 ? 1 : 0,
+          grab: b.air > 0.15 && b.air < 1.12, reach: [-1, 0],
+        })
+        if (event === 'land') landed++
+      }
+      held += Number(b.grab === (gear === 'ski' ? 'Mute left' : 'Melon'))
+      run.yaw = sole.yaw
+      run.height = sole.y - ground(sole.x, sole.z)
+      peak = Math.max(peak, run.height)
+      poise(run, pilot.root.quaternion, pilot.root.position)
+      pilot.update({ snow: kit.stance(run, pilot) })
+      kit.show(pilot, 'ride', gear)
+      checkBoots(pilot, gear)
+      for (const fleet of shown.slice(0, 3)) if (fleet.mesh.visible) {
+        const gap = clearance(fleet, height)
+        assert.ok(gap >= -0.001 && (b.air || gap < 0.015), [gear, frame, gap].join(' '))
+      }
+    }
+    assert.ok(peak > 2 && held > 35)
+    assert.equal(landed, 1)
+    assert.equal(b.switch, true)
+  }
+})

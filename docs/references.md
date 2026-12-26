@@ -13,6 +13,12 @@ The 71-second reference established the scale of the pilot in frame, the deep bl
 | 35–49 s | Rail traffic, bright snow and darker rock | Cabins, riders and boats move. High peaks catch snow across the fjord. |
 | 60–70 s | Low, warm light and a clear suit silhouette | Warm directional light contrasts with blue fabric and the cooler shaded faces. |
 
+## Turns on snow
+
+The supplied gameplay clip framed the rider low enough to read the slope past the shoulders. Around 3.5–5.5 seconds the camera held the horizon as the rider crossed from one edge to the other. For the follow view, keep the boots near two thirds of the way down a tall screen and move across the rider more slowly than the board rolls. Carry the angle of the slope over a jump.
+
+In the two real riding clips, the outside leg lengthens under load, the upper body starts to face the next turn before the skis come round and the arms balance the board through the change of edge. A light plume follows the tail and thickens when the edge slides sideways. These were motion and framing references. The source videos stay private.
+
 ## Norway photo study
 
 - [Kjerag, Fjord Norway](https://www.fjordnorway.com/en/attractions/kjerag) informed the sense of scale between the plateau, steep face and water.
