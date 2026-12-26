@@ -46,7 +46,7 @@ export class Run {
     this.index = starts.indexOf(start)
     const { x, z, yaw, foot = false, air = 0 } = start,
       // The title picture has him nearer the edge.
-      ahead = preview && !foot && !air ? 9.6 : 0
+      ahead = preview && !foot && !air && !start.deck ? 9.6 : 0
     Object.assign(this, {
       x: x + ahead * Math.sin(yaw),
       z: z - ahead * Math.cos(yaw),

@@ -43,6 +43,7 @@ for (const [name, text] of [
   ['mine', 'SILVER BASIN MINE  1884'],
 ]) words(name, text)
 words('danger', 'DANGER  KEEP OUT', '#b02a22', '#f7f2e8')
+words('swing', 'SWING BRIDGE  FIVE AT A TIME', '#4f3320', '#f3e6c4')
 words('bear', 'STORE FOOD IN BEAR BOXES', '#2f6b45', '#f7f2e8')
 
 const at = (list, i) => list[max(0, min(list.length - 1, i))]
@@ -118,6 +119,71 @@ function footbridge(k, built, a, b, land) {
   }
   const s = new Site(built, x, y, z, yaw)
   s.floor(0, 0, 0, 1.25, L + 0.5, rise)
+}
+// A swing bridge over the gorge: planks on two cables, ropes to hold, and all
+// of it hangs from two pairs of posts. It is lowest in the middle.
+export function hanging(k, built, [ax, az, ay, bx, bz, by], strands, seed = 0) {
+  const L = hypot(bx - ax, bz - az),
+    yaw = atan2(bx - ax, bz - az),
+    x = (ax + bx) / 2,
+    z = (az + bz) / 2,
+    ya = ay + 0.35,
+    yb = by + 0.35,
+    sag = 0.045 * L,
+    r = rng(5 + seed),
+    c = cos(yaw),
+    s = sin(yaw),
+    deck = (t) => ya + (yb - ya) * t - sag * 4 * t * (1 - t),
+    rail = (t) => ya + (yb - ya) * t + 1.12 + 0.75 * (2 * t - 1) ** 2 - sag * 0.96 * 4 * t * (1 - t),
+    p = (u, y, t) => ({ x: x + c * u + s * (t - 0.5) * L, y, z: z - s * u + c * (t - 0.5) * L })
+  k.frame(x, 0, z, yaw)
+  // Planks, no two alike, and here and there a new one.
+  const n = floor(L / 0.31)
+  for (let i = 0; i < n; i++) {
+    const t = (i + 0.5) / n
+    if (i % 41 === 23) continue
+    k.plank((r() - 0.5) * 0.09, deck(t) - 0.06 + 0.014 * r(), (t - 0.5) * L, 1.22 + 0.12 * r(), 0.055, 0.235, i % 17 === 5 ? pine[2] : at(old, floor(r() * 4)), i * 3 + seed)
+  }
+  const m = ceil(L / 1.25)
+  for (let i = 0; i < m; i++) {
+    const [t, q] = [i / m, (i + 1) / m]
+    for (const e of [-1, 1]) {
+      const u = e * 0.62
+      strands.push([p(u * 0.9, deck(t) - 0.07, t), p(u * 0.9, deck(q) - 0.07, q)], [p(u, rail(t), t), p(u, rail(q), q)], [p(u, rail(t), t), p(u * 0.95, deck(t), t)])
+      // A net along both sides, so that nobody slips through.
+      strands.push([p(u, rail(t) - 0.02, t), p(u * 0.95, deck(q), q)], [p(u * 0.95, deck(t), t), p(u, rail(q) - 0.02, q)])
+    }
+  }
+  // Ends: two posts with a beam, held back by stays, on a landing of logs.
+  for (const [t, y, way] of [[0, ya, -1], [1, yb, 1]]) {
+    const v = (t - 0.5) * L
+    for (const e of [-1, 1]) {
+      k.tube([e * 0.86, y - 2.2, v], [e * 0.74, y + 2.75, v], 0.16, 0.13, pine[1], LOGS, 8)
+      strands.push([p(e * 0.62, rail(t), t), p(e * 0.76, y + 2.45, t)], [p(e * 0.76, y + 2.45, t), p(e * 1.5, y - 0.5, t + (way * 4.6) / L)])
+      k.tube([e * 1.5, y - 1.3, v + way * 4.6], [e * 1.46, y + 0.05, v + way * 4.7], 0.11, 0.1, old[1], LOGS, 7)
+    }
+    k.tube([-1.15, y + 2.5, v], [1.15, y + 2.5, v], 0.12, 0.11, pine[0], LOGS, 8)
+    for (let i = 0; i < 5; i++) k.plank(0, y - 0.075, v + way * (0.14 + i * 0.26), 1.5, 0.07, 0.24, at(old, i + 1), i + 20)
+    k.box(0, y - 0.5, v + way * 0.6, 1.4, 0.42, 1.1, pine[1], BOARDS, 1.4)
+    k.sign(0, y + 2.02, v + way * 0.14, way > 0 ? 0 : PI, 0.3, cells['high-swing'], pine[1], 0.05)
+  }
+  // Floors for his feet, and something to hit for whoever flies too low.
+  const parts = ceil(L / 5),
+    site = new Site(built, x, 0, z, yaw)
+  for (let i = 0; i < parts; i++) {
+    const [t, q] = [i / parts, (i + 1) / parts],
+      long = L / parts,
+      v = ((t + q) / 2 - 0.5) * L,
+      y = (deck(t) + deck(q)) / 2
+    site.floor(0, y, v, 1.3, long + 0.1, (deck(q) - deck(t)) / long)
+    site.box(0, min(deck(t), deck(q)) - 0.3, v, 1.3, 0.16, long)
+  }
+  for (const [t, y, way] of [[0, ya, -1], [1, yb, 1]]) {
+    site.floor(0, y, (t - 0.5) * L + way * 0.7, 1.6, 1.5)
+    site.floor(0, y - 0.24, (t - 0.5) * L + way * 1.8, 1.8, 1.0)
+    for (const e of [-1, 1]) site.box(e * 0.8, y - 2, (t - 0.5) * L, 0.28, 4.7, 0.28)
+  }
+  return { at: (t, u = 0) => ({ ...p(u, deck(t), t), yaw }), long: L }
 }
 // A dome tent with a fly, its door half open. Cloth hangs in a little between the poles.
 function tent(k, color) {
@@ -670,10 +736,12 @@ export function planBackcountry(places, world, built) {
   k.frame(-1246, land(-1246, 2844.5), 2844.5, 0.4)
   oreCart(k, 0, -0.05, 0, 0.4, false)
   tramway(fresh, built, land, strands)
+  // Two bridges that hang high over the gorge.
+  const spans = (places.high.spans ?? []).map((q, i) => hanging(fresh(1100), built, q, strands, i * 9))
   k = fresh(2400)
   const MILL = places.high.mill && { x: places.high.mill[0], z: places.high.mill[1], yaw: places.high.mill[2], y: places.high.mill[3] + 3.1 }
   if (MILL) mill(k, built, MILL)
-  return { mill: MILL, chunks, cairns, strands, paths, bridges, land }
+  return { mill: MILL, spans, chunks, cairns, strands, paths, bridges, land }
 }
 
 export function addBackcountry(scene, world, maps, shadows, resort) {

@@ -26,11 +26,11 @@ export const areaOf = ({ x, z, yaw = 0, air = 0 }) => {
 }
 export const kinds = {
   cliff: { name: 'Jump from a cliff', tag: 'Wingsuit' },
-  sky: { name: 'Jump from a plane', tag: 'Sky drop' },
+  sky: { name: 'Jump from the sky', tag: 'Sky drop' },
   board: { name: 'On the snowboard', tag: 'Snowboard' },
   foot: { name: 'On foot', tag: 'On foot' },
 }
-export const kindOf = (s) => (s.board ? 'board' : s.air ? 'sky' : s.foot ? 'foot' : 'cliff')
+export const kindOf = (s) => (s.board ? 'board' : s.air || s.deck ? 'sky' : s.foot ? 'foot' : 'cliff')
 export const slug = (name) => name.toLowerCase().replace(/[^a-z0-9]+/g, '-')
 
 // Straight over a landing target, for nothing but the landing.

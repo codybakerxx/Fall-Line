@@ -12,6 +12,7 @@ import * as T from 'three'
 import { addAlpine } from './alpine.js'
 import { addBackcountry } from './backcountry.js'
 import { addRailway } from './railway.js'
+import { addAloft, planAloft } from './aloft.js'
 import { addDesert } from './desert.js'
 import { lakesOf, thinAir, waterLevels } from './highland.js'
 import { MountainMap } from './map.js'
@@ -2355,7 +2356,8 @@ function loop(now) {
 // `vite build --mode harness` includes this. The public build drops it, and
 // tools/check-cloudflare.mjs stops a release that still contains it.
 let wilds = null,
-  rail = null
+  rail = null,
+  aloft = null
 function testControls() {
   const state = () => ({
     screen: mode,
@@ -2645,6 +2647,8 @@ async function start() {
   sights.push((wilds = addBackcountry(scene, world, maps, shadows, resort)))
   await next()
   sights.push((rail = addRailway(scene, world, shadows, resort)))
+  planAloft(resort.built)
+  sights.push((aloft = addAloft(scene, resort)))
   await next()
   sights.push((forest = await addForest(scene, world, maps, shadows, read)))
   await next()

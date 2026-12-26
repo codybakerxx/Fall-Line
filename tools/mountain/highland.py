@@ -154,7 +154,7 @@ def stairs(L, y, tall, rng):
     out = y.copy(); wide = np.ones(len(y)); n = len(y); a = 0
     while a < n - 1:
         far = min(n - 1, a + 30); slope = max((y[a] - y[far]) / max(L[far] - L[a], 1), 0.); long = float(np.clip((30 + 34 * rng.random()) * (1.15 - .35 * min(slope, 1)), 18, 80)); b = a
-        while b < n - 1 and L[b] - L[a] < long and y[a] - y[b] < tall: b += 1
+        while b < n - 1 and L[b] - L[a] < long and y[a] - y[b] < tall[a]: b += 1
         drop = y[a] - y[b]
         if drop > 1.1:
             # Some fall free, most tumble down a ramp of rubble. Then level all the way to the lip.
@@ -171,6 +171,24 @@ def railway(h, x, z):
         t = np.linspace(0, 1, len(c)); y = RAIL_LEVEL[0] + (RAIL_LEVEL[1] - RAIL_LEVEL[0]) * t; over = at_(hs) - y - 1.; gx, gz = at_(gx_), at_(gz_); g2 = np.maximum(gx * gx + gz * gz, .05); free = (1 - (np.abs(c[:, 0] - np.mean(TRESTLE)) < (TRESTLE[1] - TRESTLE[0]) / 2) * (c[:, 1] < 6900)) * ss(0, 30, np.minimum(np.arange(len(c)), len(c) - 1 - np.arange(len(c))) - 12.)
         step = np.clip(over / g2, -40, 40) * free * .25; c = c - np.stack([step * gx, step * gz], 1); keep = c[[0, -1]].copy(); c = gaussian_filter1d(c, 7, axis=0, mode='nearest'); c[[0, -1]] = keep; L = np.r_[0, np.cumsum(np.hypot(*np.diff(c, axis=0).T))]; n = int(L[-1] / 4) + 1; q = np.linspace(0, L[-1], n); c = np.stack([np.interp(q, L, c[:, i]) for i in (0, 1)], 1)
     t = np.linspace(0, 1, len(c)); y = RAIL_LEVEL[0] + (RAIL_LEVEL[1] - RAIL_LEVEL[0]) * t; ground = at_(h); gap = cv2.dilate(cv2.erode((ground < y - 3.2).astype(np.uint8), np.ones((3, 1), np.uint8)), np.ones((5, 1), np.uint8)).ravel() > 0; return c, y, gap, ground
+def spans(h, c, x, z):
+    """Where a hanging bridge can cross the gorge: both ends equally high, far over the water, nothing in the way."""
+    at_ = lambda p, q: sample(h, np.asarray(p), np.asarray(q), x[0, 0] - C5 / 2, z[0, 0] - C5 / 2, C5); out = []; k = np.linspace(.08, .92, 11)
+    for z0, z1 in ((4480, 4680), (6240, 6420)):
+        best = (-1e9,)
+        for i in np.flatnonzero((c[:, 1] > z0) & (c[:, 1] < z1)):
+            t = c[i + 3, :2] - c[i - 3, :2]; t /= np.hypot(*t)
+            for a in np.linspace(-.5, .5, 5):
+                n = np.array([-t[1] * np.cos(a) - t[0] * np.sin(a), t[0] * np.cos(a) - t[1] * np.sin(a)])
+                for l in range(14, 56, 3):
+                    for r in range(14, 56, 3):
+                        p, s = c[i, :2] + n * r, c[i, :2] - n * l; a1, a2 = (float(v) for v in at_([p[0], s[0]], [p[1], s[1]])); m = min(a1, a2) - c[i, 3]
+                        if abs(a1 - a2) > 2.5 or m < 11: continue
+                        if (at_(s[0] + (p - s)[0] * k, s[1] + (p - s)[1] * k) > min(a1, a2) - .06 * (l + r) * 4 * k * (1 - k) - 1.5).any(): continue
+                        v = min(m, 45) - .30 * (l + r)
+                        if v > best[0]: best = (v, *s, a2, *p, a1)
+        out.append(best[1:]); log('bridge', np.round(best[1:], 1), 'long', round(float(np.hypot(best[1] - best[4], best[2] - best[5]))))
+    return np.array(out)
 def shape():
     x, z = lattice(X0, Z0 + J0 * C5, N, ROWS - J0, C5); c = 2 * C5; x2, z2 = x[::2, ::2] + C5 / 2, z[::2, ::2] + C5 / 2; h, e, own = design(x2, z2); log('design', h.min(), h.max())
     still = peaks(x2, z2); hold = (ss(-30, 60, e) * .94 + .06) * (1 - .93 * still); h = weather(h, hold, still, c, (x2, z2), 40, .046, 1.2); log('weather', h.min(), h.max())
@@ -198,15 +216,15 @@ def water():
     # Water: from every spring down to the edge or into a lake.
     wet = np.zeros(x.shape, bool); full = np.full(x.shape, -9e3)          # `full`: how high the water stands, so that an outlet starts there and not at the bottom of the lake
     for lx, lz, level, rx, rz, deep, turn in LAKES.values(): w_ = (np.hypot(x - lx, z - lz) < 1.5 * max(rx, rz)) & (h < level - .02); wet |= w_; full[w_] = level - .05
-    dam = h.copy()
+    dam = h.copy() + 40 * (1 - ss(30, 75, np.hypot(x - 165, z - 7994)))          # not through the car park
     rec, order, f = flow_order(dam); W = x.shape[1]; creeks, taken = {}, np.zeros(h.size, bool)
     rng = np.random.default_rng(83)
     def dig(name, p, w0, w1, tall):
         """The channel of one creek, its falls and its banks."""
-        nonlocal h
+        nonlocal h; rng = np.random.default_rng([83, *name.encode()])
         q = smooth_path(np.stack([x.ravel()[p], z.ravel()[p]], 1), 4., 4.5); L = np.r_[0, np.cumsum(np.hypot(*np.diff(q, axis=0).T))]
         # Water never runs straight for long: it swings from side to side, the wider the flatter the ground, and less where it leaves and reaches a lake.
-        read = lambda a: sample(a, q[:, 0], q[:, 1], x[0, 0] - C5 / 2, z[0, 0] - C5 / 2, C5); ramp = np.abs(np.gradient(gaussian_filter1d(read(np.maximum(h, full)), 12), 4.)); calm = gaussian_filter1d((read(wet * 1.) > .2) * 1., 9); w_ = w0 + (w1 - w0) * (L / L[-1]) ** .7; swing = (3 + 2.1 * w_) / (1 + 2.6 * ramp) * np.clip(1 - 2.5 * calm, 0, 1) * ss(0, 60, np.minimum(L, L[-1] - L)); tx, tz = np.gradient(q, axis=0).T; tl = np.hypot(tx, tz) + 1e-9; off = swing * (4.2 if name == 'monarch' else 2.4) * (fbm(L[None], L[None] * 0, 15 * w_.mean() + 45, 3, .45, 790 + len(name))[0]); q = q + np.stack([-tz / tl * off, tx / tl * off], 1); L = np.r_[0, np.cumsum(np.hypot(*np.diff(q, axis=0).T))]; n_ = int(L[-1] / 4); q = np.stack([np.interp(np.linspace(0, L[-1], n_), L, q[:, i]) for i in (0, 1)], 1); L = np.linspace(0, L[-1], n_)
+        read = lambda a: sample(a, q[:, 0], q[:, 1], x[0, 0] - C5 / 2, z[0, 0] - C5 / 2, C5); ramp = np.abs(np.gradient(gaussian_filter1d(read(np.maximum(h, full)), 12), 4.)); calm = gaussian_filter1d((read(wet * 1.) > .2) * 1., 9); w_ = w0 + (w1 - w0) * (L / L[-1]) ** .7; swing = (3 + 2.1 * w_) / (1 + 2.6 * ramp) * np.clip(1 - 2.5 * calm, 0, 1) * ss(0, 60, np.minimum(L, L[-1] - L)); tx, tz = np.gradient(q, axis=0).T; tl = np.hypot(tx, tz) + 1e-9; off = swing * (np.where(q[:, 1] < 6980, 4.2, 1.7) * ss(70, 190, np.hypot(q[:, 0] - LOT[0], q[:, 1] - LOT[1])) if name == 'monarch' else 2.4) * (fbm(L[None], L[None] * 0, 15 * w_.mean() + 45, 3, .45, 790 + len(name))[0]); q = q + np.stack([-tz / tl * off, tx / tl * off], 1); L = np.r_[0, np.cumsum(np.hypot(*np.diff(q, axis=0).T))]; n_ = int(L[-1] / 4); q = np.stack([np.interp(np.linspace(0, L[-1], n_), L, q[:, i]) for i in (0, 1)], 1); L = np.linspace(0, L[-1], n_)
         y = np.minimum.accumulate(sample(np.maximum(h, full), q[:, 0], q[:, 1], x[0, 0] - C5 / 2, z[0, 0] - C5 / 2, C5)); t = L / L[-1]; half = w0 + (w1 - w0) * t ** .7; lake_ = sample(wet * 1., q[:, 0], q[:, 1], x[0, 0] - C5 / 2, z[0, 0] - C5 / 2, C5) > .3
         if name == 'monarch':
             for nz, k, r in NARROW: half = half * (1 - (1 - k) * np.exp(-((q[:, 1] - nz) / r) ** 2))
@@ -215,7 +233,8 @@ def water():
             if lake_[a]: a += 1; continue
             b = a
             while b < len(y) and not lake_[b]: b += 1
-            ys[a:b], room = stairs(L[a:b], y[a:b], tall, rng); half[a:b] *= gaussian_filter1d(room, .8); a = b
+            # Below Mirror Lake the steps are low enough for a raft.
+            ys[a:b], room = stairs(L[a:b], y[a:b], np.where((q[a:b, 1] > 7560) & (name == 'monarch'), 1.9, tall), rng); half[a:b] *= gaussian_filter1d(room, .8); a = b
         ys = np.minimum.accumulate(ys) - .35; creeks[name] = np.column_stack([q, half, ys])
         # The bed is flat, a bank of rubble runs along it, and beyond that the rock stands as steep as it can.
         d, k = reach(q, x, z, 130.); m = np.isfinite(d) & ~wet; s_ = ys[np.clip(np.round(k + 1.9 * fbm(x, z, 15, 3, .6, 783)), 0, len(q) - 1).astype(int)]; s_ = np.where(d < half[k] + 9, s_, ys[k]); w = half[k]; out = np.maximum(d - w - 1.5, 0); firm = 1.15 + .75 * fbm(x, z, 60, 3, .5, 782); wall = s_ + .7 + firm * out + .012 * out ** 2; inner = ss(w + 2.2, w - .4, d); bed = s_ - (.40 + .09 * w) * inner + .5 * (1 - inner)
@@ -246,19 +265,20 @@ def water():
     lie = y[k] - .35; m &= ~hole_; cut = lie + np.maximum(d - 3.6, 0) * (1.7 + .5 * fbm(x, z, 30, 2, .5, 784)); fill = lie - np.maximum(d - 4., 0) * .75; h = np.where(m, np.clip(h, fill, np.maximum(cut, fill)), h); rails = np.column_stack([c, y, gap, ground - y > 13]); bends = np.abs(np.gradient(np.unwrap(np.arctan2(*np.gradient(c, axis=0).T)), 4.)); log('railway %d m, trestles %d m up to %d m high, under ground %d m, tightest bend %d m' % (len(c) * 4, gap.sum() * 4, (y - ground)[gap].max(), rails[:, 4].sum() * 4, 1 / bends[3:-3].max()))
     # The old mill stands on the bank where the river is about to fall again, with its wheel in the water.
     c = creeks['monarch']; best = (-1e9,)
-    for i in np.flatnonzero((c[:, 1] > 6795) & (c[:, 1] < 6925)):
+    for i in np.flatnonzero((c[:, 1] > 6862) & (c[:, 1] < 6925)):
         t = c[min(i + 2, len(c) - 1), :2] - c[max(i - 2, 0), :2]; t /= np.hypot(*t); fall_ = c[i, 3] - c[min(i + 7, len(c) - 1), 3]; still_ = c[max(i - 3, 0), 3] - c[min(i + 1, len(c) - 1), 3]
         for side in (-1, 1):
             nx, nz = -t[1] * side, t[0] * side; r_ = c[i, 2] + 6.6; px, pz = c[i, 0] + nx * r_, c[i, 1] + nz * r_; g_ = float(sample(h, [px], [pz], x[0, 0] - C5 / 2, z[0, 0] - C5 / 2, C5)[0]) - c[i, 3]; dr = reach(rails[:, :2], np.array([[px]]), np.array([[pz]]))[0][0, 0]; v = min(fall_, 16) - 6 * still_ - 1.4 * abs(g_ - 2.0) - 3 * max(0, 17 - dr)
             if v > best[0]: best = (v, px, pz, float(np.arctan2(nz, -nx)), c[i, 3], g_, fall_)
     mill = np.array(best[1:5]); log('mill at %.1f %.1f, bank %.1f m over the water, fall %.1f m' % (*best[1:3], *best[5:]))
+    hang = spans(h, creeks['monarch'], x, z)
     # Footpaths. Lakes, creeks and each other's company are to be avoided or paid for.
     block_ = np.where(wet, 60., 0.); water_ = np.vstack([v[:, :2] for v in creeks.values()]); broad = np.concatenate([v[:, 2] for v in creeks.values()]); dw, kw = reach(water_, x, z, 60.); dw = dw - broad[kw]; block_ += np.where(dw < 7, 4., 0.) + np.where(dw < 1, 5., 0.); walks = {}; soft_h = gaussian_filter(h, 1.5); at_ = lambda p: int((p[1] - z[0, 0]) / C5) * W + int((p[0] - x[0, 0]) / C5)
     for name, P in paths_high.items():
         parts = []
         for a, b in zip(P, P[1:]): parts.append(walk(soft_h, block_, C5, at_(a), at_(b), .15 if a[1] > 3300 else .22)[:-1])
         p = np.concatenate(parts); c = smooth_path(np.stack([x.ravel()[p], z.ravel()[p]], 1), 3., 1.6); y = gaussian_filter1d(sample(h, c[:, 0], c[:, 1], x[0, 0] - C5 / 2, z[0, 0] - C5 / 2, C5), 7, mode='nearest'); walks[name] = np.column_stack([c, y]); g = np.abs(np.gradient(y, 3)); log('  path %-10s %5d m, steepest %.2f, mean %.2f' % (name, len(c) * 3, np.percentile(g, 98), g.mean())); h = bench(h, x, z, c, y, *((4.5, 14.) if name == 'road' else (2.6, 8.)))
-    np.savez(T + 'high.npz', h=h.astype(np.float32), e=e.astype(np.float32), wet=wet, sed=sed.astype(np.float32), rail=rails, mill=mill, **{'creek_' + k: v for k, v in creeks.items()}, **{'walk_' + k: v for k, v in walks.items()}); log('shape', h.min(), h.max()); return h
+    np.savez(T + 'high.npz', h=h.astype(np.float32), e=e.astype(np.float32), wet=wet, sed=sed.astype(np.float32), rail=rails, mill=mill, spans=hang, **{'creek_' + k: v for k, v in creeks.items()}, **{'walk_' + k: v for k, v in walks.items()}); log('shape', h.min(), h.max()); return h
 def ranges():
     """The land out to the horizon: more of the same high ridges, and the wide valley to the south that all the water runs to.
     The rock is pushed up while rivers cut into it, until both keep pace. That is what makes valleys branch and ridges meet in peaks."""
@@ -365,7 +385,7 @@ def plant():
     line_ = cKDTree(hi['rail'][hi['rail'][:, 4] < 1, :2])
     ways_ = [q for q in json.load(open('public/world/stone.json'))['formations'] if q[0] in CORE and q[3] > 2300]          # no trees in the air a pilot needs before a hole in the rock
     def lane(x, z, q): dx, dz = x - q[1], z - q[3]; u, v = dx * np.cos(q[4]) - dz * np.sin(q[4]) - CORE[q[0]][0] * q[5] * q[7], dx * np.sin(q[4]) + dz * np.cos(q[4]); return (np.abs(u) < 17 + .06 * np.maximum(-v, 0)) & (v > -170) & (v < 75)
-    free = lambda x, z: np.logical_and.reduce([np.hypot(x - a, z - b) > r for a, b, r in CLEAR + [(hi['mill'][0], hi['mill'][1], 13)]] + [~lane(x, z, q) for q in ways_])
+    free = lambda x, z: np.logical_and.reduce([np.hypot(x - a, z - b) > r for a, b, r in CLEAR + [(hi['mill'][0], hi['mill'][1], 13)] + [(p[0] + (p[3] - p[0]) * k, p[1] + (p[4] - p[1]) * k, 8) for p in hi['spans'] for k in np.linspace(-.1, 1.1, 13)]] + [~lane(x, z, q) for q in ways_])
     for step, box, inside in ((6.7, (-1250, 1250, 3700, end), True), (13.2, (X0 + 20, X0 + SPAN - 20, 950, end), False), (6.8, (-1100, 1100, 5700, 7700), None)):
         x, z = scatter(step, *box); ok = part('aspen', x, z) > .6 if inside is None else core(x, z) == inside; x, z = x[ok], z[ok];
         w = whole('wood', x, z) / .84 * (1 - ss(.35, .6, whole('rock', x, z))); y = sample(q, x, z, X0, Z0, C5); sl = part('hslope', x, z); land = highland(x, z); asp = part('aspen', x, z); dp, dc, dl = part('dpath', x, z), part('dcreek', x, z), part('dlake', x, z); dt_ = np.minimum(line_.query(np.stack([x, z], 1), distance_upper_bound=30)[0], 30); top = ss(2350, 3000, y); g = noise(x, z, 95, 862); g2 = noise(x, z, 30, 863)
@@ -416,7 +436,7 @@ def places():
                 creeks.append([[round(float(v), 1) for v in r] for r in zip(x[keep], z[keep], w[keep], y[keep])])
             a = b
     walks = {k[5:]: [[round(float(v), 1) for v in r[:2]] for r in hi[k][::3]] for k in hi.files if k.startswith('walk_')}
-    P = json.load(open('public/world/places.json')); P['high'] = dict(mill=[round(float(v), 2) for v in hi['mill']], rail=[[round(float(v), 2) for v in r[:3]] + [int(r[3]), int(r[4])] for r in hi['rail']], creeks=creeks, walks=walks, lakes=[[k] + [round(float(v), 2) for v in l] for k, l in LAKES.items()]); json.dump(P, open('public/world/places.json', 'w'), separators=(',', ':')); log('places', len(creeks), {k: len(v) for k, v in walks.items()})
+    P = json.load(open('public/world/places.json')); P['high'] = dict(mill=[round(float(v), 2) for v in hi['mill']], spans=[[round(float(v), 2) for v in r] for r in hi['spans']], rail=[[round(float(v), 2) for v in r[:3]] + [int(r[3]), int(r[4])] for r in hi['rail']], creeks=creeks, walks=walks, lakes=[[k] + [round(float(v), 2) for v in l] for k, l in LAKES.items()]); json.dump(P, open('public/world/places.json', 'w'), separators=(',', ':')); log('places', len(creeks), {k: len(v) for k, v in walks.items()})
 def stones():
     """Rocks from the pack of stone.py: some with a hole to fly through, teeth along the ridges, scanned crags on the walls."""
     from stone import CORE
