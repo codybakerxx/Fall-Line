@@ -554,7 +554,12 @@ export class Ride {
     b.compact = smooth(0, 1, b.hand) * clear
     b.folded += ((grab && b.grab ? clear : 0) - b.folded) * (1 - exp(-dt * 13))
     const quick = (1 + 0.14 * b.folded) / (1 + 0.14 * before),
-      turn = sign(x) * clamp((abs(x) - 0.15) / 0.85),
+      // Reach full authority a little inside the rim. A thumb rarely
+      // stays on the last pixel of the stick while the other hand grabs.
+      // A very late first nudge can tweak a landing, but there isn't
+      // time to throw a fresh 180. Never damp an established rotation.
+      starting = abs(b.spin) < 0.45 && abs(b.spinning) < 2 && abs(b.intent) < 0.06,
+      turn = sign(x) * clamp((abs(x) - 0.15) / 0.70) * (starting ? smooth(0.16, 0.42, left) : 1),
       // On a short hop, pulling back tweaks the pitch instead of launching
       // a full somersault. Committed flips keep all their authority.
       room = smooth(0.65, 1.05, b.air + left),

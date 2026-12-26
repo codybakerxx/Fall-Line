@@ -2,12 +2,13 @@
 
 Where the game stands, for whoever carries on: Claude, Codex or Cody. The rules for working together are in [AGENTS.md](../AGENTS.md). **Update this page at the end of every change**, so that it always describes `main`.
 
-*Last updated 26 December 2026 for [pull request 26](https://github.com/codybakerxx/Fall-Line/pull/26).*
+*Last updated 26 December 2026 for [pull request 27](https://github.com/codybakerxx/Fall-Line/pull/27).*
 
 ## Right now
 
-- Production at https://fall-line.bomberbot.workers.dev is on #25. Its 140 served game files matched the reviewed build after the merge. The next skiing change is on `codex/park-flow` in #26. Cody asked to merge #25, then start this pass. Leave #26 open for his review. Check its current status before continuing. If it is merged, fetch current main.
-- The #26 description has the latest preview, test runs and limitations. Open that preview at `/?site=31` for rails or `/?site=31&line=jumps` for jumps. The Bowl is `/?site=32`. Low Chromium heap was 364 MB at startup and 318 MB open against limits of 380 and 330.
+- Production at https://fall-line.bomberbot.workers.dev was verified on #26 (`7fd56ab`). The glades, reverts and rail changes are on `codex/glades-and-reverts` in #27. Check the status before continuing. If still open, use its latest commit and leave the merge to Cody. Once merged, fetch current main.
+- The #27 description has the latest preview and checks. Try `/?site=31` for rails, `/?site=31&line=jumps` for jumps and `/?site=32` for the Bowl. Fir Glades is `/?site=54` and Raven Glades is `/?site=55`.
+- Low in Chromium measured 364 MB opening and 318 MB open in three runs. The first run alongside the release suite briefly measured 384 MB opening, above the 380 MB limit. Repeat the memory check on its own after changing assets. Confirm the actual result on Safari.
 - **Not yet confirmed by Cody:** he reported on 26 December that the picture froze on skis. The cause was found and fixed before the merge (see below), but he has not said yet that it works on his iPhone.
 
 ## What the game is now
@@ -21,9 +22,18 @@ One mountain, 10 by 15 km, that opens in a browser. Cody plays it on an iPhone i
 | North Icefall (west) | Glacier, ice tunnels, the ski resort with two chairlifts, a terrain park and a lodge |
 | Fourteeners (south) | High Rockies: rivers, aspens, flower meadows, trails, a steam train, balloons |
 
-54 places to start, eight checkpoint runs, and six ways to play: Free play, Checkpoints, Time trial, Ski or board, Target landing, On foot.
+56 places to start, eight checkpoint runs, and six ways to play: Free play, Checkpoints, Time trial, Ski or board, Target landing, On foot.
 
 ## Latest changes
+
+### Pull request 27, Reverts, rail spins and glades
+
+- Circle the left stick either way on snow, or press Z. A revert changes which end leads and skids a little speed away. Hold the approach heading through the pivot, especially if he comes to a stop uphill. Touch samples arrive between frames. Keep both the pointer path and the controller path through `StickCircle`.
+- A firm tap at takeoff commits a 180. Holding out near the rim for about three quarters of a second on a full jump gives a 360. The takeoff snapshot still protects a held carve on a natural lip. Carry quick taps through the leg extension. With almost no airtime left, a new nudge trims the landing. A swipe on Grab can change the grip independently.
+- Both park rail lanes are longer. Tap sideways to set a slide, hold to keep turning, load and release Jump to trick out. `tools/trickline.mjs` links a spin on, a rail rotation and a grabbed exit, then reverts. Settling in a slide earns it separately. Braking between features cancels assistance. Rebake `tools/riders.mjs` after any more changes to the approach or snow physics.
+- On snow the follow camera lifts over the uphill side before moving in. Use the actual elapsed physics ticks for the downhill travel and blend the landing allowance. Keep the wider walking probe for other modes. `tools/slopes.mjs` checks successive rendered frames. A wall or low roof may still require a tighter shot.
+- Carry both kinds of gear from the pack, with bindings facing out and ski poles strapped alongside. Check the rear, side, walk and remount shots from `tools/carry.mjs`. Keep the shoulder hysteresis through 90° pivots.
+- Fir and Raven are signed powder routes in the ski menu and map. `src/glades.js` defines both the line and the tree spacing. Apply spacing to the full planting order before quality filtering so a phone has the same gaps as a PC. Both runs return to a piste. Use `tools/glades.mjs` for an actual descent in each. See the [playtest steps](playtest.md#snow-contact-and-tricks).
 
 ### Pull request 26, Terrain park and snow controls
 
@@ -128,3 +138,4 @@ npm run memory
 | 24 | Shared handoff and instructions for switching between contributors |
 | 25 | Ski and board contact, loaded turns, grabs, spins, snow, follow camera and resort riders |
 | 26 | Park lanes and grinds, gesture controls, linked spins, suspension, winter layers and groomed snow |
+| 27 | Glades, reverts, spin timing, longer rails and linked tricks, slope camera and pack mounts |

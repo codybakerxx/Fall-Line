@@ -12,10 +12,10 @@ Press **Quick start**, or choose **Free play** and press **Start here** under St
 
 | | |
 | --- | --- |
-| **Free play** | Fly, walk or ride from any of the fifty-four starts |
+| **Free play** | Fly, walk or ride from any of the fifty-six starts |
 | **Checkpoints** | Hit every ring on the way down, for points |
 | **Time trial** | The same eight runs against the clock, with medals and your best time. A missed ring costs 5 seconds, a missed target 10 |
-| **Ski or board** | The resort summit, the terrain park, the Bowl and the ski village |
+| **Ski or board** | Resort summit, Terrain park, The Bowl, Fir Glades, Raven Glades and Ski village |
 | **Target landing** | Out of a plane above a target, or off a short cliff near one |
 | **Explore on foot** | Villages, canyons, ice halls and the ski lodge |
 
@@ -36,7 +36,7 @@ The title screen shows the mountain itself, at the place where you would start, 
 - **Fly the winter side.** West of the ridge the mountain is under snow. It starts between rock horns more than 3,500 metres up and drops steeply all the way to the fjord. Down the middle falls a glacier that rock ridges split into lanes, with hundreds of steep snow hills on it and eleven giant shapes of blue ice: cathedrals with a gate in them, frozen waves to fly through under the lip, walls full of holes, and towers of a hundred metres in between. Inside the glacier are 5.8 km of ice tunnels that split and meet again. Crevasses run across it, from two metres wide to twenty, and it breaks over two icefalls. To the west a gorge full of frozen waterfalls runs between black rock. To the east lie white forest and a ski resort. It ends at a snow field by the fjord with its own landing target, and has two checkpoint runs, one of them under the ice from end to end.
 - **Fly the Fourteeners.** South of the crest stand the high Rockies: banded red peaks up to 4,391 metres with snow on every ledge, a dome of pale granite with a sheer wall of 600 metres, and a knife edge between them. From the top it is six kilometres down a valley of lakes, waterfalls, flower meadows and aspen woods to a target by Mirror Lake. Twelve rocks have a hole to fly through, and two checkpoint runs link them. A river falls from pool to pool all the way down, with a bow in the spray when the sun is behind you. Hot-air balloons and paragliders share the air, and one balloon stands still with its door open: jump from it, 750 metres over the gorge.
 - **Hike it.** Five trails with signs, cairns and footbridges lead from the trailhead to the summits. On the way are columbine, paintbrush and sunflowers by the thousand, elk, mountain goats, marmots and other hikers, a silver mine with its ore tramway, an old mill by the falls, two swing bridges high over the gorge, two camps, and a landing stage to jump off. A narrow-gauge steam railway crosses the falls on trestles 70 metres tall, and rafts run the river below Mirror Lake.
-- **Ride the resort.** Two chairlifts carry you 1,800 metres up from the frozen bay to a summit with eleven groomed runs and six fields of deep powder. Put on skis or a snowboard anywhere on the snow. Push off, carve, hold the jump for height, steer a spin while choosing a grab with your other hand, slide boxes and rails, ride the half pipe, and leave your own track in the powder. Halfway up stands North Fall Lodge, with a fire, a bar and a sun deck. The [ski and snowboard guide](docs/snowboard.md) has the controls, the grabs and the runs.
+- **Ride the resort.** Two chairlifts carry you 1,800 metres up from the frozen bay. Choose from eleven groomed runs, six powder fields, two glades and a terrain park. Put on skis or a snowboard anywhere on the snow. Circle the stick to skid round 180° and ride backwards. In the park, spin onto a box, keep turning along it and grab on the way off. Halfway up stands North Fall Lodge, with a fire, a bar and a sun deck. The [ski and snowboard guide](docs/snowboard.md) has the controls, the grabs and the runs.
 - **Pick the hour.** The sun button on the title screen, or **Pause → Sky, snow**, sets morning, day, golden hour, dusk or night with northern lights, or lets the day pass into night. It also sets the snow: groomed, a foot of it fresh, or hard and fast.
 - **Start anywhere.** Open the map from the title screen, the pause menu, the button at the top or with M. It stands up in 3D: drag to move, pinch or scroll to zoom from the whole mountain down to single houses, twist or drag the compass to turn it. Search for a run, a lift or a place by name. Tap to put down a pin, then stand there or drop in from 300, 800 or 2,000 m above it. The marked starts cover cliffs, places on foot or on the board, and jumps from a plane or a balloon.
 - **Go into the houses.** Every home in the valley and the hut on the ridge has a front door. Tap it, or press the button. Downstairs a fire is burning, upstairs a door leads out to a balcony that looks up at the mountain, and no two households care about the same things.
@@ -57,6 +57,8 @@ Use a mouse, a standard-layout gamepad or the touch controls. When using a contr
 | Roll | Q | B | Roll |
 | Board the gondola or a chairlift, step out, open a door | E, or click the door | X | The button above Dive, or tap the door |
 | Strap in on snow, walk again | B | X, B | The button above Dive |
+| Revert 180° while riding on snow | Z | Circle the left stick | Circle the left stick |
+| On a rail, tap to slide or hold to spin | A / D | Left stick sideways | Stick sideways |
 | Bank | A/D | Left stick sideways | Stick sideways |
 | Dive or pull up | W/S | Left stick up/down | Stick up/down |
 | Tilt, straight ahead | Hold Q / E | Hold a trigger | Hold Tilt on the left or right |
@@ -130,8 +132,10 @@ On a keyboard, press **V** from pause or results. Use **Space** to play or pause
 | Blue hall | 1,606 m | On foot deep in the ice, where the tunnels meet |
 | Ski village | 74 m | On foot at the bottom of the lifts |
 | Resort summit | 1,889 m | On skis or the board, all the runs below |
-| Terrain park | 1,315 m | On skis or the board, above the first jump |
+| Terrain park | 1,315 m | Choose the rail line or the jumps |
 | The Bowl | 1,886 m | On skis or the board, in deep powder |
+| Fir Glades | 940 m | Wide turns through the firs to Elk Glade |
+| Raven Glades | 500 m | Steeper rolls through the woods to Viking |
 | Ski lodge | 1,018 m | On foot, in front of the lodge |
 | White forest | 1,317 m | On foot, firs under deep snow |
 | Frozen falls | 989 m | On foot at the bottom of the frost gorge |

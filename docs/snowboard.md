@@ -12,7 +12,10 @@ The stick is his body, the jump button is his knees, and what comes of it is spe
 | --- | --- | --- | --- |
 | Strap in on any snow, walk when he stands | B, or E | X, B | The button above Grab |
 | Push off, with the back foot or with the poles | F, or W | Stick up | Tap the picture, or stick up |
-| Carve, spin in the air, turn across a rail | A / D | Left stick sideways | Stick sideways |
+| Carve, spin in the air | A / D | Left stick sideways | Stick sideways |
+| Revert 180° on snow | Z | Circle the left stick | Circle the left stick |
+| On a rail, tap to slide or hold to spin | A / D | Left stick sideways | Stick sideways |
+| Nose or tail press on a rail | W / S | Stick up / down | Stick up / down |
 | Tuck, front flip in the air | W | Stick up | Stick up |
 | Turn across and brake, backflip in the air | S | Stick down | Stick down |
 | Preload and jump | Hold Space and release | Hold A and release | Pull Jump down and flick up, or hold and release |
@@ -31,12 +34,13 @@ The stick is his body, the jump button is his knees, and what comes of it is spe
 
 - A tap on Jump is a hop of a hand or two. Held for a second it is 2.7 m, from flat snow. Off a ramp that already throws him the jump adds less.
 - On touch, pull **Jump** down until the ring fills and flick upward to pop while your finger is still down. A diagonal up-flick winds up a spin in that direction. Lift the finger to reset for another jump. A straight tap still hops.
-- To try a 180 on an open slope, load a full jump with the stick centred. Just after takeoff steer sideways for about a third of a second, then centre. Try about three quarters of a second for a 360 on the same jump. Once you centre, the rider uses the current spin and time left to aim for a half or full turn. Steer again at any time to adjust. Speed, wind-up, landing slope and airtime all count.
+- To ride switch, get moving on open snow and trace one quick circle round the rim of the left stick, either way. On a keyboard press **Z**. The skis or board skid round 180° while he keeps travelling downhill. Repeat to face forward again.
+- To try a 180 in the air, load a full jump with the stick centred. Give it a firm sideways tap as you leave the snow, then centre. For a 360 on the same jump, hold sideways for about three quarters of a second. Once you centre, the rider uses the current spin and time left to aim for a half or full turn. Steer again to adjust. Speed, wind-up, landing slope and airtime all count.
 - To spin right into a Melon, steer right after takeoff. While still turning, drag Grab left, or hold Shift with the left arrow, or LB with the right stick pointed left. On skis this gives a Mute left. Change direction with the grabbing hand to transfer, or slide back to the middle for Indy or Safety. Release Grab to open out.
 - On a keyboard or controller with only one direction input, it chooses the grab while Grab is held. Centre the stick after letting go before starting another spin. The rider keeps momentum, so you can start a turn, pick a grab, then spot the landing.
 - Lean while loading Jump for a head start on the spin. Pulling the knees in speeds it up a little. Push opposite the turn to check the rotation.
 - Pulled back, the stick swings the board or both skis across the way he goes. He slides on the edges and throws up snow until he stands.
-- Only what you push after leaving the snow makes a trick. A stick still held from the last carve does not.
+- Riding over a bump with the stick still held from a carve keeps the same line. Centre it and push again in the air to start a spin.
 - Letting go up to a sixth of a second after the lip still counts.
 - With the stick in the middle he looks for the landing by himself. The board has to come down roughly along the way he goes, and the right way up.
 - A skier who slides off tails first steps round. One who lands a half spin goes on backwards.
@@ -66,13 +70,18 @@ The one in the corner shows runs, lifts, houses and the next target. A tap opens
 | West Wall (black) | 780 m | 360 m |
 | Old Pine, Viking, Elk Glade, Lodge Run, Short Cut, Tree Run, Straight Up (red) | 350 to 1,010 m | 155 to 415 m |
 | The Bowl, Pillows, Powder Keg, Ghost Trees, Fjord Side, Last Light (powder, only signs) | 270 to 730 m | 130 to 325 m |
+| [Fir Glades](https://fall-line.bomberbot.workers.dev/?site=54) to Elk Glade | 660 m | 298 m |
+| [Raven Glades](https://fall-line.bomberbot.workers.dev/?site=55) to Viking | 620 m | 359 m |
+
+Both glades start in deep snow. Follow the dashed purple line on the map or pick your own gaps between the trees. Fir Glades has room for wide turns, with trunks at least 16 m apart. Raven Glades is steeper, with trunks at least 12 m apart. Both lead back onto a groomed red run.
 
 ### Terrain park
 
 Select **Rails** or **Jumps** at the [park start](https://fall-line.bomberbot.workers.dev/?site=31). If you came through Places, open Pause to switch lines. Restart keeps the selected lane.
 
-- **Rails** lines you up with eleven features. Coast into the first box. The approach helps you line up if you are close and pointing along it. A deliberate turn takes you out of the assist. The narrower blue line is to the left.
-- Ride straight to grind a 50-50. Tap left or right for a slide. Centre, then tap again to pivot through to switch. Add forward or back for nose and tail presses or combine them with a slide. Hold the move briefly to score it. Release a loaded jump to pop off before the end.
+- **Rails** lines you up with eleven features. The first box gives you about 33 m to play with and the Battleship at the end nearly 45 m. Seven shorter features lie to the left. The approach helps you line up when you are close and pointing along a rail. A deliberate turn takes you out of the assist.
+- Ride straight for a 50-50. Tap left or right for a slide. Centre, then tap again to pivot through to switch. Hold sideways to keep spinning. Push forward or back to press the nose or tail.
+- Try a whole trick on the first box. Pop just before it, steer sideways in the air and centre as you come down onto it. Hold sideways along the box, load Jump and release before the end. Steer again as you pop off and swipe Grab with the other thumb. Ride away to see the spin on, rail spin and spin out scored together.
 - **Jumps** puts you on the right lane for S, M, L, XL and a final M tabletop. Try letting the ramps lift you on your first lap. Then add a pop, a spin and a grab. Get the bases facing the way you travel when you meet the landing.
 - The halfpipe is 176 m long. Look for smaller side hits and fallen trunks along the other runs.
 
@@ -87,6 +96,8 @@ On **Low** the ground is drawn from corners 3.3 m apart. `ground.drawn(x, z)` sa
 | File | What it knows |
 | --- | --- |
 | `src/snowtouch.js` | Owns the Jump and Grab pointers separately and delivers quick touches between physics ticks |
+| `src/revert.js` | Recognises a circle round the rim of the stick in either direction |
+| `src/glades.js` | The two starts, the lines on the map and the spacing of the trees on every detail setting |
 | `src/outerwear.js` | Shapes the loose layers, animates wind folds, and runs the scarf simulation |
 | `src/groom.js` | Builds the packed snow boundary for both the physics and the material |
 | `src/board.js` | The physics: edges, slip, drag, loose snow, take-off, spin, landing, rails. Draws nothing |
@@ -102,6 +113,6 @@ On **Low** the ground is drawn from corners 3.3 m apart. `ground.drawn(x, z)` sa
 | `src/lodge.js` | Plan, shell and rooms of the lodge, on the same system as the houses |
 | `src/run.js` | The modes `board` and `chair` |
 
-The physics follows the smooth slope. Visual contact uses the actual triangles under each edge, including the separate park mesh. The stiff section holds the bindings while the tips and tails flex over ridges. Each ski gets its own support height and the knees absorb the difference. On a rail the rail itself supplies support. The camera follows the direction of travel and carries the takeoff angle across a jump, so the whole view stays steady during a spin.
+The physics follows the smooth slope. Visual contact uses the actual triangles under each edge, including the separate park mesh. The stiff section holds the bindings while the tips and tails flex over ridges. Each ski gets its own support height and the knees absorb the difference. On a rail the rail itself supplies support. The camera follows the direction of travel through a revert, carries the takeoff angle across a jump and lifts over rising snow behind the rider.
 
 After any change to the land, the park or the physics, run `node tools/riders.mjs`. It rides every line, says how far each one got, and writes `public/world/riders.bin`.

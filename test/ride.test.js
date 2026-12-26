@@ -195,3 +195,29 @@ test('a tap jump can spin, and stick noise stays quiet', () => {
     assert.equal(b.switch, x === 1)
   }
 })
+
+test('holding just inside the rim spins a full turn as consistently as full deflection', () => {
+  for (const gear of gears) for (const hz of [60, 120]) for (const dir of [-1, 1])
+    for (const power of [0.8, 0.9, 1]) for (const delay of [0, 0.12, 0.26]) {
+      const { b, jump, step } = start(gear, { hz })
+      jump()
+      for (let i = 0; b.air && i < 2 * hz; i++) {
+        const event = step({ x: b.air >= delay && b.air < delay + 0.75 ? dir * power : 0 })
+        if (event) assert.equal(event, 'land')
+      }
+      assert.ok(Math.abs(b.spin - dir * 2 * Math.PI) < 0.10)
+    }
+})
+
+test('a late nudge on a small hop adjusts the landing without forcing a sideways touchdown', () => {
+  for (const gear of gears) for (const hz of [60, 120]) for (const dir of [-1, 1]) {
+    const { b, jump, step } = start(gear, { hz })
+    jump()
+    b.vy = 2.85
+    for (let i = 0; b.air && i < hz; i++) {
+      const event = step({ x: b.air > 0.3 && b.air < 0.4 ? dir : 0 })
+      if (event) assert.equal(event, 'land')
+    }
+    assert.ok(Math.abs(b.spin) < 0.35 && !b.switch)
+  }
+})

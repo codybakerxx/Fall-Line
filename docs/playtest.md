@@ -40,7 +40,7 @@ If no browser is found, run `npx playwright-core install chromium` once. To reac
 
 ### Snow contact and tricks
 
-Run these in sequence. Each one starts its own copy of the game.
+Run these in sequence. Each one starts its own copy of the game. Check the pictures before the next run or give each a separate `--out` folder.
 
 ```sh
 npm run play -- snowboard resort live --size phone
@@ -49,11 +49,23 @@ npm run play -- --script tools/edges.mjs --size phone
 npm run play -- --script tools/edges.mjs --size desktop
 npm run play -- --script tools/flick.mjs --size phone
 npm run play -- --script tools/parkplay.mjs --size phone --site 31
+npm run play -- --script tools/trickline.mjs --size phone --site 31
+npm run play -- --script tools/glades.mjs --size phone --site 54
+npm run play -- --script tools/slopes.mjs --size phone --site 32
+npm run play -- --script tools/carry.mjs --size desktop --site 32
 ```
 
 `flick` taps to skate, drags Jump down, then flicks up without lifting. It sends two touches for a right spin through Indy, Melon and Nose grab before a switch landing. Inspect which boot lifts and check knee clearance as each grip changes.
 
 `parkplay` switches lines on the park start card, coasts into all eleven features from Terrain park, checks a nose and tail slide, then uses Pause to start at the jumps on skis. Inspect the two landings after a 360 Safety. On a phone, repeat with each lane button on the home screen and with the device sideways. Try a diagonal Jump flick, then a light trim against the spin.
+
+`trickline` uses the keys to spin onto the first long box, rotate along it and pop off into a Melon. Check that the three parts score together. On the phone setting it then circles the touch stick to ride switch and presses Z to turn back. Try both directions by hand. The board should skid round on the snow while the camera keeps looking downhill. Sweep from speed to brake in a half circle and hold it there. He should stop without a revert.
+
+`glades` weaves through Fir Glades (site 54) on skis and Raven Glades (site 55) on the board. Follow the dashed purple lines on the map back to Elk Glade and Viking. On a phone, stop across a steep bank, start again and ride over a roll. Watch for the camera jumping into the helmet or bobbing on landing.
+
+`slopes` draws five consecutive frames on skis in the Bowl and five on the board below the summit. The camera should stay behind the rider and rise smoothly when the terrain slopes up behind him. Compare the helmet against the horizon and look for any flashes of the inside of the jacket.
+
+`carry` shows the pack from behind and from the side, then walks and straps in on each set of gear. Check that the bindings face out, the poles travel with the skis and the scarf, elbows and heels clear the gear as he moves.
 
 `carves` compares both sets of gear on the same slope. Check the edges against the snow and the boots against the bindings, including the transfer and the first tracks after landing. `edges` steps through the change of direction one frame at a time and sends two simultaneous touch points or keyboard events. The rider must spin right, take a Melon to the left, release and ride out. The desktop scene then feeds the normal gamepad loop a right spin and Mute left on skis, releases the bumper before the stick, and checks the landing. Repeat that move on hardware with LB and the right stick. Check that the camera stays steady until the stick returns to centre.
 
