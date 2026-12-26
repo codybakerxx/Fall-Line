@@ -666,11 +666,11 @@ vec2 runSlope(vec2 p){vec2 g=vec2(runAt(p+vec2(2.,0.))-runAt(p-vec2(2.,0.)),runA
             }
             if(on>.01){
               // Combed by the groomer, in passes five metres wide, and cut up by skis.
-              float comb=1.-smoothstep(14.,60.,dist),pass=abs(fract(off/4.8)-.5)*2.,u=off*11.,wave=sin(u)*comb;
+              float px=fwidth(off),comb=1.-smoothstep(.025,.075,px),pass=abs(fract(off/4.8)-.5)*2.,u=off*48.,wave=sin(u)*comb*(.55+.45*smoothstep(.38,.62,texture2D(drift,P.xz/9.).g));
               vec2 way=normalize(vec2(dFdx(off),dFdy(off))+1e-6);
-              g=mix(g,vec3(1.)*(1.-.10*comb*(.5+.5*sin(u+1.57))-.05*smoothstep(.90,1.,pass)+.03*sin(floor(off/4.8+.5)*4.1)),on);
-              float cut=0.;for(int i=0;i<3;i++){float k=float(i),c=(k*7.-7.+3.*sin(P.z/90.+k*2.))+(2.4+k*.7)*sin(P.z/(7.+k*2.6)+k*1.9);cut=max(cut,1.-smoothstep(.10,.34,abs(abs(off-c)-.16)));}
-              g*=1.-.22*cut*on*(1.-smoothstep(120.,420.,dist));deep*=1.-.85*on;n=normalize(n+vec3(runSlope(P.xz).x,0.,runSlope(P.xz).y)*wave*.22*on);
+              g=mix(g,vec3(1.)*(1.-.085*comb*(.5+.5*sin(u+1.57))-.05*smoothstep(.965,1.,pass)+.022*sin(floor(off/4.8+.5)*4.1)),on);
+              float cut=0.;for(int i=0;i<3;i++){float k=float(i),c=(k*7.-7.+3.*sin(P.z/90.+k*2.))+(2.4+k*.7)*sin(P.z/(7.+k*2.6)+k*1.9);cut=max(cut,1.-smoothstep(.03+px,.10+px*1.6,abs(abs(off-c)-.17)));}
+              g*=1.-.22*cut*on*(1.-smoothstep(120.,420.,dist));deep*=1.-.85*on;n=normalize(n+vec3(runSlope(P.xz).x,0.,runSlope(P.xz).y)*wave*.30*on);
             }
           }
           c+=snow*g;b+=snow*deep*(bump(7.,P.xz/9.)*.8+bump(7.,q/31.)*1.1);}
@@ -711,7 +711,7 @@ vec2 runSlope(vec2 p){vec2 g=vec2(runAt(p+vec2(2.,0.))-runAt(p-vec2(2.,0.)),runA
           base=mix(base,mix(base*1.25,hue,.6),bed*min(all_,1.)*clump*.36);
           base=mix(base,hue,bed*min(all_,1.)*.17*(1.-apart*.7));
         }
-        base=mix(base,min(base,mix(mix(vec3(.60,.63,.68),vec3(.53,.56,.605),high),vec3(.53,.57,.63),white)),snow);
+        base=mix(base,min(base,mix(mix(vec3(.60,.63,.68),vec3(.53,.56,.605),high),vec3(.62,.655,.71),white)),snow);
         base=mix(base,vec3(dot(base,vec3(.33)))*vec3(.98,1.,1.03),scree*white*.85);
         base=mix(base,base*vec3(.80,.90,1.),blue*.5);
         float hang=smoothstep(.34,.52,length(s))*(1.-smoothstep(.80,1.0,length(s)));
@@ -807,8 +807,38 @@ vec2 runSlope(vec2 p){vec2 g=vec2(runAt(p+vec2(2.,0.))-runAt(p-vec2(2.,0.)),runA
     }
     if (count < capacity) nodes.setXYZW(count++, x, z, size, level)
   }
+  // The ground as it is drawn right under him: flat between the corners of the
+  // finest grid. With large tiles that is a hand higher or lower than the curve.
+  const cell = leaf / grid
+  function drawn(x, z) {
+    const u = (x - X0) / cell,
+      v = (z - Z0) / cell,
+      i = Math.floor(u),
+      j = Math.floor(v),
+      a = u - i,
+      b = v - j,
+      h = (p, q) => world.height(X0 + (i + p) * cell, Z0 + (j + q) * cell)
+    if (((i % 2) + (j % 2)) & 1) {
+      // Cut from the lower left to the upper right.
+      if (a + b < 1) {
+        const o = h(0, 0)
+        return o + (h(1, 0) - o) * a + (h(0, 1) - o) * b
+      }
+      const o = h(1, 1)
+      return o + (h(0, 1) - o) * (1 - a) + (h(1, 0) - o) * (1 - b)
+    }
+    const o = h(0, 0),
+      t = h(1, 1)
+    if (a < b) {
+      const c = h(0, 1)
+      return o + (c - o) * b + (t - c) * a
+    }
+    const c = h(1, 0)
+    return o + (c - o) * a + (t - c) * b
+  }
   return {
     uniforms,
+    drawn,
     update(camera) {
       m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
       frustum.setFromProjectionMatrix(m)

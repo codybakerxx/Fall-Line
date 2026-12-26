@@ -2872,8 +2872,10 @@ async function start() {
   }
   const outside = (x) => x < -3540 || x > -2800
   run.ride = new Ride({ ground: (x, z) => Math.max(0, outside(x) ? world.height(x, z) : park.top(x, z)), powder: park.loose, park, blocked })
-  run.ripple = (x, z) => (outside(x) ? 0 : world.height(x, z) - world.base(x, z))
-  kit = addKit(scene, resort.skins, { park, dust: slopes.dust, ink: slopes.ink }, world.height, tier < 1)
+  // Snow under a roof is smooth, and so is what is drawn there.
+  const snowline = (x, z) => (world.hollows.depth(x, z) > 0 ? world.height(x, z) : ground.drawn(x, z))
+  run.ripple = (x, z) => (outside(x) ? 0 : snowline(x, z) - world.base(x, z))
+  kit = addKit(scene, resort.skins, { park, dust: slopes.dust, ink: slopes.ink }, snowline, tier < 1)
   controls()
   place(
     starts[Number(presetURL.searchParams.get('site'))]
