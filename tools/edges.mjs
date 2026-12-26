@@ -58,4 +58,51 @@ export default async function edges(g) {
   assert.equal(s.phase, 'board', s.reason)
   assert.equal(s.board.air, 0)
   await frames(3, 'absorb')
+  if (!g.touch) await gamepad(g)
+}
+
+// Drive the actual gamepad polling loop with standard gamepad axes. Hold
+// right on the left stick, left on the right stick, then release LB first.
+async function gamepad(g) {
+  const result = await g.page.evaluate(async () => {
+    const t = fallLineTest
+    t.gear('ski')
+    t.board({ x: -3409, z: -742, yaw: 0.34, speed: 12 })
+    t.stick(0, 0)
+    t.load(true)
+    t.advance(1)
+    t.load(false)
+    t.advance(10 / 60)
+    const pad = { connected: true, axes: [1, 0, -1, 0], buttons: Array.from({ length: 16 }, (_, i) => ({ pressed: i === 4 })) }
+    Object.defineProperty(navigator, 'getGamepads', { configurable: true, value: () => [pad] })
+    try {
+      t.hold(false)
+      const peak = await new Promise((resolve, reject) => {
+        const deadline = performance.now() + 60000
+        const tick = () => {
+          const { board } = t.state()
+          if (!board?.air || board.air >= 0.47) resolve(board)
+          else if (performance.now() > deadline) reject(new Error('Gamepad jump stalled in the normal loop'))
+          else requestAnimationFrame(tick)
+        }
+        requestAnimationFrame(tick)
+      })
+      pad.buttons[4].pressed = false
+      pad.axes[0] = 0
+      await new Promise(requestAnimationFrame)
+      pad.axes[2] = 0
+      await new Promise(requestAnimationFrame)
+      return peak
+    } finally {
+      t.hold(true)
+      delete navigator.getGamepads
+    }
+  })
+  assert.equal(result?.grab, 'Mute left')
+  assert.ok(result.spin > 0.45 && Math.abs(result.flip) < 0.02)
+  await g.shot('ski sticks')
+  const s = await g.run(4, (s) => !s.board?.air)
+  assert.equal(s.phase, 'board', s.reason)
+  assert.equal(s.board.air, 0)
+  await g.shot('ski landing')
 }
