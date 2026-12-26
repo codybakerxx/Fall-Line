@@ -90,7 +90,9 @@ test('a turn ends when he lets go of the stick, at any speed and on any snow', (
 test('a stick held over a bump is no trick, one pushed in the air is', () => {
   const j = tables[1]
   for (const held of [{ x: 0.9 }, { y: 1 }, { x: -0.8, y: 0.9 }]) {
-    const a = launch(j, false, () => held)
+    // Start the carve on snow. Applying the very first input one frame
+    // *after* takeoff is a deliberate spin, even on a natural lip.
+    const a = launch(j, false, () => held, held)
     assert.equal(a.said.at(-1) === 'land' || a.said.includes('land'), true, a.said.join())
     assert.deepEqual(a.best.parts, ['Straight air'], JSON.stringify(held))
   }
@@ -115,14 +117,14 @@ test('the longer his knees are wound up the higher he goes, and he comes down on
 
 // Off the lip of a table at the speed the run-in gives him.
 const tables = park.pieces.filter((p) => p.jump)
-function launch(j, hold, air) {
+function launch(j, hold, air, approach) {
   const o = rider(ride, { x: j.x, z: j.z + 46, v: 14 })
   let best = null
   const said = go(
     ride,
     o,
     12,
-    (q) => (q.b.air ? air?.(q) ?? {} : { x: Math.max(-1, Math.min(1, (j.x - q.x) * 0.4 - q.yaw * 2.4)), jump: hold && q.z - j.z < 9 && q.z - j.z > 0.9 }),
+    (q) => (q.b.air ? air?.(q) ?? {} : approach && q.z - j.z < 2.5 ? approach : { x: Math.max(-1, Math.min(1, (j.x - q.x) * 0.4 - q.yaw * 2.4)), jump: hold && q.z - j.z < 9 && q.z - j.z > 0.9 }),
     (q, what) => {
       if (q.b.done && (!best || q.b.done.air > best.air)) best = { ...q.b.done, parts: q.b.parts.map((p) => p.name) }
       if (q.b.done) (q.b.done = null), (q.b.parts = [])

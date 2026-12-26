@@ -168,3 +168,30 @@ test('extra airtime and changing the grip do not change the spin selected on rel
     }
   }
 })
+
+test('the first airborne input and a brief side tap both commit a half turn', () => {
+  for (const gear of gears) for (const hz of [60, 120]) for (const dir of [-1, 1])
+    for (const delay of [0, 0.05, 0.18]) for (const vy of [4.5, 7.35]) for (const duration of [0.09, 0.25, 0.36]) {
+      const { b, jump, step } = start(gear, { hz })
+      jump()
+      b.vy = vy
+      for (let i = 0; b.air && i < 2 * hz; i++) {
+        const x = b.air >= delay && b.air < delay + duration ? dir * 0.84 : 0
+        const event = step({ x, grab: b.air > 0.12, reach: [-dir, 0] })
+        if (event) assert.equal(event, 'land')
+      }
+      assert.ok(Math.abs(b.spin - dir * Math.PI) < 0.14, [gear, hz, dir, delay, vy, duration, b.spin])
+      assert.equal(b.switch, true)
+    }
+})
+
+test('a tap jump can spin, and stick noise stays quiet', () => {
+  for (const gear of gears) for (const dir of [-1, 1]) for (const x of [0.3, 1]) {
+    const { b, jump, step } = start(gear)
+    jump()
+    b.vy = 2.55
+    for (let i = 0; b.air && i < 120; i++) step({ x: i < 15 ? x * dir : 0 })
+    assert.ok(Math.abs(b.spin - (x === 1 ? dir * Math.PI : 0)) < 0.3)
+    assert.equal(b.switch, x === 1)
+  }
+})

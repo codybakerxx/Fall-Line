@@ -25,8 +25,7 @@ export const fresh = (yaw = 0, gear = 'board') => ({
   switch: false, launch: null, reach: 0, stroke: null, foot: 1, plant: null,
   // The board against the way it moves, how hard it scrapes, how deep it is in.
   slip: 0, scrape: 0, deep: 0, sink: 0,
-  // A direction he was already holding when he left the snow. It turns him only
-  // once he has let go of it.
+  // Remember a held carve or tuck separately from new air input.
   stale: null,
   // Travel the camera follows, turning rate, and the ground under the board.
   way: yaw, base: yaw, rate: 0, nx: 0, ny: 1, nz: 0,
@@ -59,23 +58,34 @@ const RIDE = {
 // landing gives the acceleration, limited by how hard he can check a turn.
 function rotate(b, axis, target, stick, top, zero, time, dt) {
   const v = b[axis]
+  const yaw = axis === 'spinning'
+  if (yaw && stick) {
+    // A definite sideways press asks for at least one half turn. Allow
+    // tiny corrections and opposite pressure to trim or cancel it.
+    if (stick * b.intent < 0) b.intent = 0
+    if (abs(stick) > 0.45 && abs(b.spin) < 1.55) b.intent += sign(stick) * dt
+    if (time < min(0.46, 0.48 * (b.air + time)) && stick * v > 0 && abs(v) > 1.8) b.finishing = sign(stick)
+    if (stick * b.finishing > 0) stick = 0
+    else b.finishing = 0
+  }
   if (stick) {
     b[target] = null
-    const torque = sign(stick) * v < 0 ? 19 : axis === 'spinning' ? 11 : 13
+    const torque = sign(stick) * v < 0 ? 21 : yaw ? mix(32, 13, smooth(0.52, 1.15, time + b.air)) : 13
     return v + clamp((stick * top - v) * (1 - exp(-dt * 10)), -torque * dt, torque * dt)
   }
   if (axis !== 'spinning' && time > 0.68) {
     b[target] = null
     return v * exp(-dt * mix(1.55, 0.18, b.folded))
   }
-  const yaw = axis === 'spinning',
-    turned = yaw ? b.spin : b.flip,
+  const turned = yaw ? b.spin : b.flip,
     cycle = yaw ? PI : TAU
   if (b[target] == null) {
     // Commit to the same half-turn on release, whether the rider grabs
     // now, later, or never. A new steering input always overrides it.
     const coast = turned + v * min(yaw ? 0.36 : 0.29, 0.55 * time)
     b[target] = zero + cycle * Math.round((coast - zero) / cycle)
+    if (yaw && abs(b.intent) >= 0.065 && abs(b[target]) < 1.2 && abs(turned) < 1.6 && time >= 0.17)
+      b[target] += sign(b.intent) * PI
   }
   // Finish a spin on long jumps without hanging halfway around. Check
   // momentum early enough to avoid unwinding at the end of a grab.
@@ -83,7 +93,8 @@ function rotate(b, axis, target, stick, top, zero, time, dt) {
     budget = yaw ? min(0.94, v * toGo > 0.001 ? 2.72 * toGo / v : 0.94) : time,
     t = max(0.11, min(time, budget)),
     accel = (6 * (b[target] - turned) / t - 4 * v) / t
-  return clamp(v + dt * clamp(accel, -28, 28), -9, 9)
+  const limit = yaw && b.air + time < 0.72 ? 46 : 28
+  return clamp(v + dt * clamp(accel, -limit, limit), -9, 9)
 }
 
 // What he takes hold of, by where the stick points while the grab button is
@@ -363,6 +374,8 @@ export class Ride {
     b.air = 1e-4
     b.spin = b.flip = 0
     b.spinning = spin * SPIN
+    b.intent = abs(spin) > 0.22 ? sign(spin) * 0.1 : 0
+    b.finishing = 0
     b.flipping = 0
     b.tall = 0
     b.from = r.y
@@ -375,7 +388,7 @@ export class Ride {
     b.tweak = 0
     b.stale = null
     b.departX = b.departY = 0
-    b.handSteering = false
+    b.handSteering = b.handLatch = false
     b.base = r.yaw
     b.scrape = 0
     // The slope he left is the one his board still lies along.
@@ -434,6 +447,7 @@ export class Ride {
     if (grab && reach && b.handSteering) b.stale = [0, 0]
     b.handSteering = shared
     if (shared) {
+      b.handLatch = true
       b.stale ??= [0, 0]
       b.stale[0] = abs(x) > 0.15 ? sign(x) : 0
       b.stale[1] = abs(y) > 0.3 ? sign(y) : 0
@@ -441,10 +455,10 @@ export class Ride {
     // Whatever he was steering or tucking when the snow fell away is no trick.
     // Off a pop he has wound up for, the lean goes on into the spin.
     if (!b.stale) {
-      const steer = grab && reach ? b.departX : x, tuck = grab && reach ? b.departY : y
-      b.stale = [b.popped && abs(b.wind) > 0.3 ? 0 : abs(steer) > 0.15 ? sign(steer) : 0, abs(tuck) > 0.3 ? sign(tuck) : 0]
+      const steer = b.departX, tuck = b.departY
+      b.stale = [b.popped ? 0 : abs(steer) > 0.15 ? sign(steer) : 0, abs(tuck) > 0.3 ? sign(tuck) : 0]
     }
-    if (b.stale[0] && x * b.stale[0] < 0.15) b.stale[0] = 0
+    if (b.stale[0] && (x * b.stale[0] < 0.15 || abs(x) > abs(b.departX) + 0.32 && !b.handSteering && !b.handLatch)) b.stale[0] = 0
     if (b.stale[1] && y * b.stale[1] < 0.25) b.stale[1] = 0
     if (shared || b.stale[0]) x = 0
     if (shared || b.stale[1]) y = 0
