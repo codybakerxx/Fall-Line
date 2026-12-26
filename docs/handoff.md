@@ -2,13 +2,12 @@
 
 Where the game stands, for whoever carries on: Claude, Codex or Cody. The rules for working together are in [AGENTS.md](../AGENTS.md). **Update this page at the end of every change**, so that it always describes `main`.
 
-*Last updated 26 December 2026, after pull request 23.*
+*Last updated 26 December 2026 for [pull request 25](https://github.com/codybakerxx/Fall-Line/pull/25).*
 
 ## Right now
 
-- `main` is live at https://fall-line.bomberbot.workers.dev and holds everything up to pull request 23.
-- No unfinished work is waiting in another branch. The old `claude/...` and `codex/...` branches are all merged.
-- Last checks: 202 tests pass, `npm run check:cloudflare` passes, memory on Low is 340 MB while opening and 315 MB open (limits 380 and 330).
+- At handoff `main` is through #24 (the shared handoff), live at https://fall-line.bomberbot.workers.dev. The skiing changes are on `codex/snow-contact` for review in #25. Check the pull request status before continuing. If merged, start with current `main`. Otherwise use the latest preview and commits on that branch.
+- The #25 description has the latest preview and device checks. All 219 tests, the production build, the asset check and Wrangler dry run passed. On Low the Chromium memory test measured 361 MB while opening and 315 MB open (limits 380 and 330).
 - **Not yet confirmed by Cody:** he reported on 26 December that the picture froze on skis. The cause was found and fixed before the merge (see below), but he has not said yet that it works on his iPhone.
 
 ## What the game is now
@@ -25,6 +24,14 @@ One mountain, 10 by 15 km, that opens in a browser. Cody plays it on an iPhone i
 54 places to start, eight checkpoint runs, and six ways to play: Free play, Checkpoints, Time trial, Ski or board, Target landing, On foot.
 
 ## Latest changes
+
+### Pull request 25, Turns on snow
+
+- Ski and snowboard edges build pressure, unload and set again through a linked turn. Each ski follows the slope independently. Boots stay in the bindings and knees absorb changes in height. The deck and ski tips flex over the actual rendered ground and park triangles. Rails have separate support.
+- The follow camera moves between shoulders, carries the slope angle over a lip and looks down the run during a spin. Turn the stick across the slope on landing to feel the difference between a clean line and a skid.
+- See [the controls](snowboard.md) for spins and grabs. With just one stick, holding Grab hands that stick to the grab and the spin carries on. Drag the Grab button separately, or use Shift with arrows, or LB with the right stick, to keep steering a spin. Let the stick return to centre early to spot a landing. A two-handed grab no longer loads a jump on touchdown.
+- More varied packed and loose snow, spray from the loaded edge, paired ski tracks, a softer start to tracks after landing, more light on the jacket and winter trees. New poses and contact for riders nearby. Rebuilt the 31 recorded lines for 59 riders and six menu pictures.
+- Inspected the phone, landscape, keyboard and simulated gamepad sequences. After another review moved the camera back a little, adjusted heel turns, arm reach and poles and moved a hint away from the rider. The phone `snowboard`, `resort` and `live` scenes passed, including the table, rail, actual tree impact and recovery. The old forest route came to a stop before a collision, so the test now aims at a specific trunk.
 
 ### Pull request 23, Snow days
 
@@ -47,7 +54,8 @@ Full rivers with steps and white water, new rock, more trees and flowers, balloo
 
 Ideas and known weak spots, in no fixed order. Ask Cody what he wants first.
 
-- **On his phone:** how the held jump, turns and braking feel, the sounds, and the frame rate at night, in the 3D map and with Day into night. None of that can be judged without a device.
+- **On devices**, check sustained speed on High on Cody's laptop, iPhone Safari portrait and landscape, and a real controller. Compare the follow view through quick edge changes and the release timing on a 180. Confirm the original ski freeze stays gone. Software rendering checks the frames and simulation but gives no useful device frame rate.
+- Check switch landings at awkward angles near rail ends and irregular lips. The contact tests cover both sets of gear, grabs, jumps and the halfpipe, but cannot exhaust every approach. Low uses simpler distant trees. Inspect those and the shape of powder in low sunlight on a moving phone.
 - Rock faces above the ski runs repeat when seen from close by.
 - There are no goals or challenges on the snow, such as a score to reach. The game he sent as a reference has them.
 - At night he is a dark figure, even near lamps.
@@ -65,6 +73,8 @@ Each of these has cost somebody an hour.
 - **A new uniform in `src/air.js`** has to be declared in `airOnMaterials()` too, and has to survive the text replacements in `shade()` in `src/cascades.js`.
 - **After changing `src/board.js`, or land or park in the resort**, run `node tools/riders.mjs`. The other skiers follow lines recorded with the same physics.
 - **On Low the ground is drawn from corners 3.3 m apart**, a hand higher or lower than `world.height`. Anything that lies on the snow uses `ground.drawn(x, z)`.
+- **In the park** use the higher of `ground.drawn` and `park.drawn` for visual contact. Leave `Ride.ground` on the smooth surface. Changing one without the other can bury a tail or shake the camera. Run `test/gear.test.js` and `test/ground-drawn.test.js` after changes.
+- **Spin and grab** share the first stick until a second input takes over. Keep the arrow and right-stick latches through bumper or Shift release to prevent a late flip or camera swing. Run the [carves and edges scripts](playtest.md#snow-contact-and-tricks) on both screen shapes.
 - **Backwards.** `b.edge` is his left and right as he travels, `b.lean` is that of the board. They differ in sign when he rides switch.
 - **Write file names out in full** in `src/outfit.js` and `src/assets.js`. `tools/check-cloudflare.mjs` reads them from there to see that nothing is missing.
 - **New starts go at the end of the list** in `src/world.js`. Links and saved distances count on the order.
@@ -107,3 +117,5 @@ npm run memory
 | 20 | New menus and game modes, time trial, landing cheer, camera and control fixes |
 | 21, 22 | The Fourteeners, then fuller rivers, rock and woods, tilt, easier menus |
 | 23 | Ski or board, time of day, 3D map |
+| 24 | Shared handoff and instructions for switching between contributors |
+| 25 | Ski and board contact, loaded turns, grabs, spins, snow, follow camera and resort riders |
