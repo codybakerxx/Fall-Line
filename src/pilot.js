@@ -2,6 +2,7 @@ import { makeCanopy } from './canopy.js'
 import * as T from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { absorb, blank, blend, curled, flopped, gleeful, onFoot, packing, springing } from './gait.js'
+import { loosen, neckwear } from './outerwear.js'
 import { riding, seated, skiing } from './stance.js'
 
 const { sin, cos, PI, max, min, abs } = Math
@@ -357,7 +358,8 @@ export async function createPilot(tier = 0) {
   // first time somebody wants it, and worn as soon as it is here.
   const flying = [suit, joint('Shell'), joint('Visor')]
   let snowing = false,
-    winter = null
+    winter = null,
+    scarf = null
   function change() {
     const on = snowing && !!winter
     for (const o of flying) o.visible = !on
@@ -371,10 +373,12 @@ export async function createPilot(tier = 0) {
     const find = (name) => other.getObjectByName(name),
       body = new T.SkinnedMesh(find('Suit').geometry, look.suit)
     body.name = 'Snow suit'
+    loosen(body.geometry)
     body.bind(suit.skeleton, suit.bindMatrix)
     steady(body)
     suit.parent.add(body)
-    const parts = [body]
+    scarf = neckwear(torso, look.scarf, look.flow, detail, head)
+    const parts = [body, scarf.mesh]
     for (const [name, material] of [['Shell', look.shell], ['Visor', look.visor]]) {
       const from = find(name),
         o = new T.Mesh(from.geometry, material)
@@ -393,6 +397,7 @@ export async function createPilot(tier = 0) {
   function dress(snow) {
     if (snow === snowing) return
     snowing = snow
+    scarf?.reset()
     change()
   }
 
@@ -421,6 +426,7 @@ export async function createPilot(tier = 0) {
   // Physics owns the fifteen local transforms until update() resumes.
   function refreshCloth(time = 0, collapse = 0) {
     ragdoll = true
+    if (cloth.off) scarf.update(time, null, root)
     const t = min(1, max(0, collapse))
     pelvis.getWorldQuaternion(orientation)
     gravity.set(0, -1, 0).applyQuaternion(orientation.invert())
@@ -515,6 +521,7 @@ export async function createPilot(tier = 0) {
     airspeed = 44,
     // On a snowboard, or in a chair: everything stance.js wants to know.
     snow = null,
+    motion = null,
     chair = null,
   } = {}) {
     if (ragdoll) {
@@ -541,6 +548,7 @@ export async function createPilot(tier = 0) {
         fore.rotation.set(...pose.fore[i])
         hand.rotation.set(...pose.hand[i])
       })
+      if (cloth.off) scarf.update(time, snow ? motion : null, root)
       bindCloth(time, 0, 0, 0, airspeed, 0)
       canopy.update(0, 0, time, sides)
       return
@@ -615,6 +623,7 @@ export async function createPilot(tier = 0) {
       fore.rotation.set(...pose.fore[i])
       hand.rotation.set(...pose.hand[i])
     }
+    if (cloth.off) scarf.update(time, null, root)
     bindCloth(time, spread, left, 0, airspeed, dive)
     canopy.update(crashed ? 0 : chute, bank, time, sides, trim, airspeed, stuntRate, loop, touch, footing)
   }

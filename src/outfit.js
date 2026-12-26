@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { uniforms as air, glsl as airGLSL } from './air.js'
 import { surveyGLSL } from './ground.js'
+import { ripple } from './outerwear.js'
 import { swatch } from './surfaces.js'
 
 // What the pilot wears. The prints and baked maps are painted by
@@ -138,12 +139,15 @@ export async function snowsuit(maps, sky, reflections, tier) {
   const baked = { map, normalMap, roughnessMap: rough, metalnessMap: rough, aoMap: rough, roughness: 1, metalness: 1, envMap: reflections }
   // The snow below the rider fills in the shaded side of the jacket. The
   // falloff follows the fabric normal, including the baked folds, at dusk too.
-  function winter(name, gloss) {
+  const flow = new T.Vector4()
+  function winter(name, gloss, moving = false) {
     const material = new T.MeshStandardMaterial({
       name, ...baked, color: new T.Color(1.6, 1.65, 1.37).multiplyScalar(tier ? 1.4 : 1.2),
       envMapIntensity: gloss, aoMapIntensity: 0.8,
     })
+    material.customProgramCacheKey = () => name
     material.onBeforeCompile = (shader) => {
+      if (moving) ripple(shader, flow)
       shader.uniforms.snowSky = air.skyColor
       shader.fragmentShader = 'uniform vec3 snowSky;\n' + shader.fragmentShader.replace(
         '#include <lights_fragment_end>',
@@ -157,7 +161,12 @@ export async function snowsuit(maps, sky, reflections, tier) {
     return material
   }
   return {
-    suit: winter('Snow suit', 0.42),
+    flow,
+    scarf: new T.MeshStandardMaterial({
+      name: 'Wool', vertexColors: true, side: T.DoubleSide, roughness: 0.95,
+      color: new T.Color(1.7, 1.45, 1.25), envMap: reflections, envMapIntensity: 0.72,
+    }),
+    suit: winter('Snow suit', 0.42, true),
     shell: winter('Snow helmet', 0.58),
     visor: mirror(maps, sky, tier),
   }
