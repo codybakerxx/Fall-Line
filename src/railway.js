@@ -25,8 +25,6 @@ const timber = [0x6f5a45, 0x5f4c3a, 0x7d6852, 0x54432f].map(hex),
   dark = hex(0x080706)
 plaque('rail-name', 'MONARCH & WESTERN', '#c8811a', '#3a1c08')
 plaque('rail-tender', 'M & W  488', '#17181b', '#e8c56a')
-// Nearer than this the timbers of a trestle are drawn one by one.
-const FAR = 640
 const HALF = 0.5 // between the rails, from the middle
 
 // Where something on the line is, by how far along it has come.
@@ -76,7 +74,8 @@ function trestle(k, line, i, land, seed) {
     for (const e of [-1, 1]) k.tube([e * w, y, 0.3 * e], [-e * up, y + 5.6, 0.3 * e], 0.13, 0.13, timber[(seed + j + 1) % 4], BOARDS, 4)
   }
 }
-export function planRailway(rows, world, built) {
+// Nearer than `reach` the timbers of a trestle are drawn one by one.
+export function planRailway(rows, world, built, reach = 460) {
   const line = new Line(rows),
     land = (x, z) => world.height(x, z),
     chunks = [],
@@ -144,7 +143,7 @@ export function planRailway(rows, world, built) {
       girts = []
       continue
     }
-    if (!k || (i - first) % 24 < 2) k = fresh(FAR)
+    if (!k || (i - first) % 24 < 2) k = fresh(reach)
     trestle(k, line, i, land, floor(i / 2))
     const deep = land(p.x, p.z) - p.y,
       c = cos(p.yaw),
@@ -401,10 +400,10 @@ const trains = [
 const PUFFS = 46,
   LIFE = 11
 
-export function addRailway(scene, world, shadows, resort) {
+export function addRailway(scene, world, shadows, resort, far = 460) {
   const rows = resort.places.high?.rail
   if (!rows) return { update() {} }
-  const { line, chunks, first, last, veil } = planRailway(rows, world, resort.built),
+  const { line, chunks, first, last, veil } = planRailway(rows, world, resort.built, far),
     { skins } = resort,
     parts = chunks.filter((c) => c.i.length).map((c) => {
       const mesh = new T.Mesh(release(meshOf(c)), skins.still)
@@ -431,12 +430,12 @@ export function addRailway(scene, world, shadows, resort) {
       fragmentShader: `varying vec2 S;varying vec3 P;${airGLSL}
         // How much of a pixel a timber covers: d away from its middle, w half its width.
         float timber(float d,float w,float f){return clamp((w-d)/f+.5,0.,1.)*min(1.,2.*w/f);}
-        void main(){float dist=distance(P,cameraPosition);if(dist<${FAR - 60}.)discard;
+        void main(){float dist=distance(P,cameraPosition);if(dist<${(far * 0.68).toFixed(1)})discard;
           vec2 f=max(fwidth(S),vec2(1e-4)),q=abs(fract(S+.5)-.5);float bay=mod(floor(S.x),2.);
-          float a=timber(q.x,.036,f.x);a=max(a,timber(q.y,.034,f.y));
+          float a=timber(q.x,.048,f.x);a=max(a,timber(q.y,.036,f.y));
           float slant=abs(fract(S.x)-fract(S.y))/1.4142;a=max(a,bay*timber(slant,.024,max(f.x,f.y)));
-          vec3 site=siteLight(P.xz),c=vec3(.118,.086,.060)*(sunColor*.52*site.x*cloudShade(P)+skyColor*.75);
-          gl_FragColor=vec4(haze(c,P,cameraPosition),a*smoothstep(${FAR - 60}.,${FAR + 60}.,dist));
+          vec3 site=siteLight(P.xz),c=vec3(.098,.070,.048)*(sunColor*.52*site.x*cloudShade(P)+skyColor*.75);
+          gl_FragColor=vec4(haze(c,P,cameraPosition),pow(a,.72)*smoothstep(${(far * 0.68).toFixed(1)},${(far * 0.93).toFixed(1)},dist));
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
         }`,

@@ -2753,7 +2753,7 @@ async function start() {
   sights.push(addAlpine(scene, world, maps, shadows, resort.places.high))
   sights.push((wilds = addBackcountry(scene, world, maps, shadows, resort)))
   await next()
-  sights.push((rail = addRailway(scene, world, shadows, resort)))
+  sights.push((rail = addRailway(scene, world, shadows, resort, [300, 380, 460, 460][tier])))
   planAloft(resort.built)
   sights.push((aloft = addAloft(scene, resort, river)))
   await next()

@@ -283,7 +283,7 @@ export function addAloft(scene, resort, river) {
     // Blue where the gas comes out, then white and yellow, with a red tip.
     const hot = Array.from({ length: 13 }, (_, i) => {
       const t = i / 12,
-        warm = min(1, max(0, (t - 0.16) / 0.16)),
+        warm = min(1, max(0, (t - 0.05) / 0.1)),
         red = max(0, (t - 0.4) / 0.6)
       return [0.05 + 0.16 * sin(PI * t ** 0.62) * (1 - 0.35 * t) * (t < 1 ? 1 : 0) - (t < 1 ? 0 : 0.045), 2.4 * t, [0.16 + 0.84 * warm, 0.32 + 0.42 * warm - 0.52 * red, 1 - 0.55 * warm - 0.42 * red]]
     })

@@ -6,13 +6,18 @@ import { PANE } from './house.js'
 import { DIGIT, paintSigns } from './signs.js'
 import { release } from './thrift.js'
 
-// A builder's faces, or the arrays a worker made of them, on the GPU.
+// A builder's faces, or the arrays a worker made of them, on the GPU. The
+// builder is empty after that, so that nothing is kept twice.
 export function meshOf(b) {
   const g = new T.BufferGeometry(),
     { index, ...rest } = b.arrays?.() ?? b
-  for (const k in rest) g.setAttribute(k, new T.BufferAttribute(rest[k], 3))
+  for (const k in rest) {
+    const short = rest[k] instanceof Int16Array
+    g.setAttribute(k, new T.BufferAttribute(rest[k], short ? 4 : 3, short))
+  }
   g.setIndex(new T.BufferAttribute(index, 1))
   g.computeBoundingSphere()
+  if (b.arrays) for (const k of ['p', 'n', 'c', 's', 'i']) b[k] = []
   return g
 }
 // What everything built wears: scanned boards, logs, slate and rubble, paint,
