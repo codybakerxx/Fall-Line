@@ -129,9 +129,12 @@ export async function loadOutfit(tier) {
 // same mirror in the goggles as in the visor.
 export async function snowsuit(maps, sky, reflections, tier) {
   const fine = tier > 0,
-    tail = fine ? '.webp' : '-low.webp',
     a = [2, 4, 8, 16][tier],
-    [map, normalMap, rough] = await Promise.all([print('snow' + tail, { color: true, anisotropy: a }), print('snow-n' + tail, { anisotropy: a }), print('snow-s' + tail, { anisotropy: a })])
+    [map, normalMap, rough] = await Promise.all([
+      print(fine ? 'snow.webp' : 'snow-low.webp', { color: true, anisotropy: a }),
+      print(fine ? 'snow-n.webp' : 'snow-n-low.webp', { anisotropy: a }),
+      print(fine ? 'snow-s.webp' : 'snow-s-low.webp', { anisotropy: a }),
+    ])
   const baked = { map, normalMap, roughnessMap: rough, metalnessMap: rough, aoMap: rough, roughness: 1, metalness: 1, envMap: reflections }
   return {
     suit: new T.MeshStandardMaterial({ name: 'Snow suit', ...baked, color: new T.Color(1.3, 1.22, 1.08).multiplyScalar(tier ? 1.5 : 1), envMapIntensity: 0.32 }),

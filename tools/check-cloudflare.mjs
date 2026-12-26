@@ -31,7 +31,7 @@ const outfit = await readFile(fileURLToPath(new URL('../src/outfit.js', import.m
 for (const [, name] of outfit.matchAll(/'([\w-]+\.webp)'/g)) required.push('pilot/' + name)
 assert.ok(required.length > 35, 'The list of world files looks too short')
 for (const name of required) assert.ok(files.has(name), 'Missing production file: ' + name)
-for (const name of ['pilot.glb', 'pilot-hi.glb']) {
+for (const name of ['pilot.glb', 'pilot-hi.glb', 'rider.glb', 'rider-hi.glb']) {
   const glb = await readFile(join(root, name))
   assert.equal(glb.toString('ascii', 0, 4), 'glTF', name)
   assert.equal(glb.readUInt32LE(4), 2, name)
