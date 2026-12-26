@@ -149,7 +149,7 @@ vec3 stone(vec3 p,inout vec3 n,float dist,out float cavity){
 vec3 roundStone(float layer,vec3 p,vec4 way,float top,inout vec3 n,float strength,out float cavity){
   vec3 c=vec3(0.),d=vec3(0.),b,q,px=dFdx(p),py=dFdy(p);float h=0.,side=1.-top;
   for(int i=0;i<2;i++){
-    float k=way.x+float(i),w=side*(i==0?1.-way.y:way.y);if(w<.02)continue;
+    float k=mod(way.x+float(i),8.),w=side*(i==0?1.-way.y:way.y);if(w<.02)continue;
     float a=k*.78539816;vec2 t=vec2(-sin(a),cos(a)),u=vec2(dot(p.xz,t)+k*.37,p.y+k*.19);
     // The heading jumps between pixels, so the footprint is given by hand.
     vec2 gx=vec2(dot(px.xz,t),px.y),gy=vec2(dot(py.xz,t),py.y);
@@ -163,7 +163,12 @@ vec3 roundStone(float layer,vec3 p,vec4 way,float top,inout vec3 n,float strengt
 vec3 cliffStone(vec3 p,vec3 wall,inout vec3 n,float dist,out float cavity){
   float q=mod(atan(n.z,n.x)/.78539816,8.);vec4 way=vec4(floor(q),smoothstep(.32,.68,fract(q)),0.,0.);
   float top=smoothstep(.62,.80,abs(n.y));
-  float t=smoothstep(.40,.60,texture2D(drift,vec2(dot(p.xz,vec2(.8,.6)),p.y)/61.).g+.25*(texture2D(drift,vec2(dot(p.xz,vec2(.8,.6)),p.y)/13.).a-.5));
+  // Bend the projected grain with the same large folds that change the
+  // exposed rock type. A fracture cannot repeat in a grid across a cliff.
+  vec2 uv=vec2(dot(p.xz,vec2(.8,.6)),p.y);
+  vec4 fold=texture2D(drift,uv/61.);
+  float t=smoothstep(.40,.60,fold.g+.25*(texture2D(drift,uv/13.).a-.5));
+  p+=(fold.rba-.5)*vec3(3.4,1.6,3.4);
   float a=.5,b=.5;vec3 m=n,k=n,c=vec3(0.);
   if(t<.99)c+=(1.-t)*roundStone(0.,p/12.6+.17,way,top,m,.62,a);
   if(t>.01)c+=t*roundStone(1.,p/9.3+.41,way,top,k,.8,b);
@@ -369,7 +374,7 @@ float shelfAt(vec3 p,float flatness,float lift,float grain,float red,float white
   float up=p.y+.22*p.x+.10*p.z,a=texture2D(drift,vec2(up/83.,.41)+p.xz/1900.).g-.5,b=texture2D(drift,vec2(up/23.,.83)+p.xz/700.).b-.5,c=texture2D(drift,p.xz/61.+p.y/97.).r-.5;
   return mix(shelf,smoothstep(.44,.74,.30+1.5*a+.9*b+1.1*c+grain*.5+flatness*.42+lift*.8),white);
 }
-vec3 shelfTone(float grain,float white){return mix(vec3(.084,.100,.036)*(1.+grain),vec3(.60,.65,.72),white);}
+vec3 shelfTone(float grain,float white){return mix(vec3(.084,.100,.036)*(1.+grain),vec3(.574,.637,.73)*(1.+.16*grain),white);}
 float shelfCover(float red,float white){return mix(mix(.85,.62,red),.96,white);}
 // How much a sheer face shows one photograph at its true size.
 float faceAt(float dist){return 1.-smoothstep(190.,340.,dist);}
@@ -659,9 +664,9 @@ float runAt(vec2 p){
             vec2 blown=wind+face.rg*2.5;
             vec4 furl=texture2D(drift,blown*vec2(1.,.19)/5.4)-.5;
             float roll=face.a+.52*ridge+.34*cup,lip=smoothstep(.04,.23,furl.b+.40*face.g);
-            vec3 glaze=mix(vec3(.83,.90,.99),vec3(1.03,1.026,1.02),smoothstep(-.37,.18,roll));
-            g=mix(g,glaze*(1.+.12*cup+.10*furl.r+.035*lip),white);
-            deep=mix(deep,.37,white);
+            vec3 glaze=mix(vec3(.71,.81,.95),vec3(1.02,1.04,1.09),smoothstep(-.37,.18,roll));
+            g=mix(g,glaze*(1.+.13*cup+.14*furl.r+.045*lip),white);
+            deep=mix(deep,.48,white);
             float off=here?runAt(P.xz):99.,crumb=(texture2D(drift,P.xz/3.1).a-.5)*1.1;
             float rim=abs(off)+crumb,on=white*(1.-smoothstep(13.3,14.1,rim))*(1.-max(fresh,0.));
             // Follow the cut without sampling the run atlas sixteen more times.
@@ -693,7 +698,7 @@ float runAt(vec2 p){
               float seam=fract(track/4.8+.5)-.5,join_=(1.-smoothstep(.004,.022+px*.27,abs(seam)))*.12/(.12+px);
               float wear=smoothstep(-.22,.25,face.b+.55*furl.r+.33*cup);
               float teeth=comb*(.90-.67*wear)*(1.-.46*max(-fresh,0.)),u=track*104.72;
-              vec3 pack=vec3(.98,.99,1.)*(1.+.11*furl.r+.11*face.b+.065*cup);
+              vec3 pack=vec3(.935,.972,1.02)*(1.+.18*furl.r+.115*face.b+.10*cup);
               pack*=1.-vec3(.12,.097,.071)*(teeth*(.5+.5*cos(u))+join_*.78+.30*wear);
               // Old, partly filled cuts cross the grain. Vary both turn radii
               // and spacing, with a slight mound on the outside of each turn.
@@ -707,7 +712,7 @@ float runAt(vec2 p){
                 cut=max(cut,1.-smoothstep(.012,width+px,abs(mark)));
                 pile=max(pile,1.-smoothstep(.01,.07+px,abs(abs(mark)-width-.018)));
               }
-              float trace=(.35+.62*wear)*(.078/(.078+px))*(1.-smoothstep(65.,260.,dist));
+              float trace=(.47+.61*wear)*(.078/(.078+px))*(1.-smoothstep(65.,260.,dist));
               pack*=1.+trace*(.095*pile-vec3(.27,.225,.17)*cut);
               g=mix(g,pack,on);
               deep*=1.-.64*on;
@@ -715,7 +720,7 @@ float runAt(vec2 p){
               n=normalize(n+vec3(way.x,0.,way.y)*edge*on);
             }
             // Suppressing the bump on packed snow must not suppress sky light.
-            b.z+=snow*white*(.29+.21*on);
+            b.z+=snow*white*(.16+.29*on);
           }
           c+=snow*g;b+=snow*deep*(bump(7.,P.xz/9.)*.8+bump(7.,q/31.)*1.1);}
         if(sand>.01){
@@ -822,6 +827,7 @@ float runAt(vec2 p){
         // Broad, blue skylight on the shoulder of a drift and sun through
         // the grains at a shallow angle. Neither is emissive after dark.
         float day=site.x*shadow*cloudShade(P),wash=snow*white;
+        c*=mix(vec3(1.),vec3(.74,.849,.98),wash*(1.-.85*smoothstep(.23,.78,day*max(dot(n,sunDir),0.))));
         c+=wash*lift*(skyColor*site.y*vec3(.31,.44,.63)+sunColor*day*pow(max(dot(-v,sunDir),0.),4.)*.29);
         if(span_<.044&&dist<34.){
           // An immobile patch of facets. Integrate away a glint before its

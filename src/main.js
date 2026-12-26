@@ -2,6 +2,7 @@ import './style.css'
 import './menus.css'
 import './chart.css'
 import { keepScale } from './scale.js'
+import { SnowFollow, GrabControl } from './snowview.js'
 import { Orbit, Pad, chase, canopyFocus } from './view.js'
 import { optics } from './finish.js'
 import { cascades, shade } from './cascades.js'
@@ -54,7 +55,7 @@ import { gunzip } from './world.js'
 import { planPark } from './park.js'
 import { Ride, snowOf } from './board.js'
 import { unpack } from './riders.js'
-import { addKit, poise, posture } from './kit.js'
+import { addKit, poise } from './kit.js'
 
 const $ = (id) => document.getElementById(id)
 const stage = $('stage'),
@@ -193,6 +194,7 @@ const impactEye = new T.Vector3()
 let roomy = [0, 1]
 const startEye = new T.Vector3()
 let mist
+const handControl = new GrabControl(), snowFollow = new SnowFollow()
 let stuntTouch = null,
   // The finger that bends his knees on the board.
   jumpTouch = null
@@ -210,6 +212,7 @@ let last = 0,
   acc = 0,
   zoom = 0,
   controlTime = 0,
+  bannerUntil = 0,
   currentHelp = '',
   overlayOrigin = '',
   frozen = false,
@@ -242,6 +245,7 @@ function resize() {
   camera.updateProjectionMatrix()
 }
 function clear() {
+  handControl.clear()
   keys.clear()
   stuntTouch = jumpTouch = tiltTouch.left = tiltTouch.right = null
   for (const id of ['stunt', 'tiltLeft', 'tiltRight']) $(id).classList.remove('held')
@@ -288,6 +292,7 @@ function place(start = run.start, home = false, quiet = false) {
   kit.reset()
   combo = null
   eyeLevel = run.y
+  bannerUntil = 0
   $('thread').classList.remove('show')
   screen(home ? 'home' : 'play')
   if (!home) sound.start()
@@ -774,7 +779,8 @@ const boardHelp = (stick, sides, up, down, jump, grab, off) => [
   ['Turn across and brake, and backflip in the air', down],
   ['Jump', jump + '. Hold it longer to go higher'],
   ['Spin faster', 'Lean while you hold ' + jump],
-  ['Grabs in the air', grab + ', and any way with ' + stick],
+  ['Grab in the air', grab + ' and a direction with ' + stick],
+  ['Grab while steering a spin', grab === 'Grab' ? 'Drag Grab with your other thumb' : grab === 'LB' ? 'LB + right stick for the grab, left to spin' : 'Shift + arrows for the grab, A / D to spin'],
   ['Turn the board on a rail', sides],
   ['Push, to get going', touch ? 'Tap the picture, or stick up' : 'F, or W'],
   ['Walk, or change to ' + (run.gear === 'ski' ? 'a board' : 'skis'), off],
@@ -1270,7 +1276,7 @@ function pollPad(dt) {
       if (p.pressed(1) || p.pressed(9)) closeReplay()
       return
     }
-    look.drag(dx, dy)
+    if (run.mode !== 'board' || (!p.bumper && !handControl.pad)) look.drag(dx, dy)
     if (p.pressed(11)) look.center()
     if (p.pressed(0)) action()
     if (p.pressed(1)) run.mode === 'board' ? strap() : roll()
@@ -1478,9 +1484,25 @@ function controls() {
     if (e.pointerId === jumpTouch) jumpTouch = null
   }
   const trick = $('stunt')
+  let grabX, grabY
+  trick.onpointermove = (e) => {
+    if (run.mode !== 'board' || e.pointerId !== stuntTouch) return
+    handControl.drag(e.clientX - grabX, grabY - e.clientY)
+    if (handControl.touch) {
+      const [x, y] = handControl.touch
+      trick.style.setProperty('--hand-x', 29 * x + 'px')
+      trick.style.setProperty('--hand-y', -29 * y + 'px')
+    }
+  }
   trick.onpointerdown = (e) => {
     e.preventDefault()
+    if (stuntTouch !== null) return
     stuntTouch = e.pointerId
+    grabX = e.clientX
+    grabY = e.clientY
+    handControl.touch = null
+    trick.style.removeProperty('--hand-x')
+    trick.style.removeProperty('--hand-y')
     trick.setPointerCapture(e.pointerId)
     trick.classList.add('held')
   }
@@ -1489,6 +1511,7 @@ function controls() {
     trick.onpointerup =
       (e) => {
         if (e.pointerId !== stuntTouch) return
+        handControl.touch = null
         stuntTouch = null
         trick.classList.remove('held')
       }
@@ -1638,6 +1661,7 @@ function gatePassed(mark) {
   } else banner(mark.hit ? '+' + mark.points : 'Missed', more)
 }
 function banner(title, note) {
+  bannerUntil = elapsed + 2.4
   const el = $('thread')
   el.lastElementChild.textContent = note
   el.firstElementChild.textContent = title
@@ -1651,7 +1675,10 @@ const press = (...codes) => (codes.some((k) => keys.has(k)) ? 1 : 0)
 let tilted = preference('tilted', '') !== ''
 // On which side he should lie: a finger, a key or a trigger. Both at once is level.
 const tilting = () => clamp((tiltTouch.right !== null) - (tiltTouch.left !== null) + press('KeyE') - press('KeyQ') + padState.tilt, -1, 1)
-const pushing = () => [
+const pushing = (split = false) => split ? [
+  clamp(sx + padState.x + press('KeyD') - press('KeyA'), -1, 1),
+  clamp(sy + padState.y + press('KeyW') - press('KeyS'), -1, 1),
+] : [
   clamp(sx + padState.x + press('KeyD', 'ArrowRight') - press('KeyA', 'ArrowLeft'), -1, 1),
   clamp(sy + padState.y + press('KeyW', 'ArrowUp') - press('KeyS', 'ArrowDown'), -1, 1),
 ]
@@ -1731,8 +1758,11 @@ function tick(dt) {
   }
   // Only a stick has a rim to push to. Keys sprint with Shift.
   const analog = !!(sx || sy || padState.x || padState.y)
-  const [turn, forward] = pushing()
   const modifier = padState.bumper || !!press('ShiftLeft', 'ShiftRight'),
+    stunt = modifier || stuntTouch !== null,
+    snow = run.mode === 'board',
+    grabDirection = snow ? handControl.read(stunt, press('ArrowRight') - press('ArrowLeft'), press('ArrowUp') - press('ArrowDown'), padState) : null,
+    [turn, forward] = pushing(snow && handControl.arrows),
     load = jumpTouch !== null || !!press('Space') || !!(padState.mask & 1)
   // Wherever the camera points when he sets off is the way he goes.
   if (run.onFoot && Math.hypot(turn, forward) > 0.05) run.rig += look.release()
@@ -1740,7 +1770,7 @@ function tick(dt) {
   while (acc >= 1 / 120) {
     const before = run.mode,
       from = [run.x, run.y, run.z]
-    run.step(1 / 120, { turn, forward, analog, run: modifier, stunt: modifier || stuntTouch !== null, load, tilt: tilting() })
+    run.step(1 / 120, { turn, forward, analog, run: modifier, stunt, reach: grabDirection, load, tilt: tilting() })
     if (run.b && run.mode === 'board') {
       if (run.told || run.b.parts.length) tally(run.told)
       kit.ride(run, elapsed, 1 / 120)
@@ -1772,7 +1802,7 @@ function tick(dt) {
     if (run.b) {
       run.b.air ||= 0
       poise(run, pilot.root.quaternion, pilot.root.position)
-      pilot.update({ time: elapsed, airspeed: run.speed, snow: posture(run) })
+      pilot.update({ time: elapsed, airspeed: run.speed, snow: kit.stance(run, pilot) })
       kit.show(pilot, null)
     } else pilot.root.position.set(run.x, run.contactY ?? run.y, run.z)
     if (!run.b) pilot.root.rotation.set(bodyPitch(run.f), -run.yaw, -bodyRoll(run.f), 'YXZ')
@@ -1972,7 +2002,7 @@ const boardStatus = () => {
   if (!b.air) return b.tuck > 0.6 ? 'Tuck' : b.brake > 0.5 && run.speed > 1 ? 'Braking' : b.stroke ? 'Pushing' : b.deep > 0.6 ? 'Powder' : run.gear === 'ski' ? 'Skiing' : 'Snowboarding'
   const half = Math.round(Math.abs(b.spin) / Math.PI) * 180,
     flips = Math.round(Math.abs(b.flip) / (Math.PI * 2) + 0.2)
-  return [flips ? (b.flip > 0 ? 'Backflip' : 'Front flip') : '', half ? half + '°' : '', b.held > 0.15 ? b.grab : ''].filter(Boolean).join(' ') || 'Air'
+  return [flips ? (b.flip > 0 ? 'Backflip' : 'Front flip') : '', half ? half + '°' : '', b.held > 0.04 ? b.grab : ''].filter(Boolean).join(' ') || 'Air'
 }
 // The ride since he put his board on.
 const tour = { name: '', next: '', asked: -9, top: 0, down: 0, last: 0, points: 0 }
@@ -2108,16 +2138,16 @@ function hud(clearance) {
   document.querySelector('.glide').hidden = !boarding && (!air || f.time < 1)
   const hint = $('hint')
   use = air ? null : within()
-  const message = run.mode === 'flop'
+  const message = run.mode === 'flop' || (boarding && (elapsed < bannerUntil || run.b.held || run.b.load))
     ? ''
     : boarding
     ? wings
       ? (touch ? 'Tap Wings' : 'X') + ' to fly'
       : run.b.air > 0.35 && !run.b.held && tour.points < 400
-        ? (touch ? 'Hold Grab' : padState.connected ? 'Hold the bumper' : 'Hold Shift') + ' and push the stick any way'
+        ? padState.connected ? 'LB + right stick to grab · left to spin' : touch ? 'Drag Grab · use the stick to spin' : 'Shift + arrows to grab · A D to spin'
       : run.speed < 1.6 && elapsed - controlTime > 1.5
         ? touch ? 'Tap the picture to push off' : 'W or F to push off'
-      : elapsed - controlTime < 7
+      : elapsed - controlTime < 3.6 && !run.b.air
         ? touch
           ? 'Hold Jump longer to jump higher'
           : 'A D lean · S brake · Hold Space longer to jump higher'
@@ -2257,7 +2287,7 @@ function hud(clearance) {
             ['W A S D', 'Move'],
             ...(riding ? [] : [['Shift', 'Sprint']]),
           ]
-    if (boarding) items.splice(0, 9, ['A D', 'Lean, spin'], ['W', 'Faster'], ['S', 'Brake'], ['Space', 'Jump, hold: higher'], ['Shift', 'Grab'], ['F', 'Push'], ['B', 'Walk'])
+    if (boarding) items.splice(0, 9, ['A D', 'Lean, spin'], ['W', 'Faster'], ['S', 'Brake'], ['Space', 'Jump, hold: higher'], ['Shift + arrows', 'Grab'], ['F', 'Push'], ['B', 'Walk'])
     if (sitting) items.length = 0
     if (stuntsAvailable) items.push(...(open ? [] : [['Q E', 'Tilt']]), ['Shift', 'Stunt'])
     if (!open && !landed && !riding && !boarding && !sitting) items.push(['Space', air ? 'Deploy' : 'Jump'])
@@ -2270,7 +2300,7 @@ function hud(clearance) {
       items.length = 0
       items.push(['L', air ? 'Fly' : 'Move'], ['R', 'Look'], ['Y', 'View'])
       if (stuntsAvailable && !open) items.push(['LT RT', 'Tilt'])
-      if (stuntsAvailable || boarding) items.push(['LB', boarding ? 'Grab' : 'Stunt'])
+      if (stuntsAvailable || boarding) items.push([boarding ? 'LB + right stick' : 'LB', boarding ? 'Grab' : 'Stunt'])
       if (!open && !sitting) items.push(['A', boarding ? 'Jump, hold: higher' : air ? 'Deploy' : 'Jump'])
       if (boarding) items.push(['B', 'Walk'])
       else if (!air) items.push(['RT', sitting ? 'Jump off' : 'Dive'], ...(sitting ? [] : [['B', 'Roll']]))
@@ -2368,9 +2398,8 @@ function beacon() {
   setText(tally.lastElementChild, course.timed ? 'Ring ' + ring : clock(course.time))
 }
 // Camera easing that carries over from one frame to the next.
-let steep = 0,
-  // How much higher than usual it stands to see over a slope behind him.
-  rise = 0
+// How much higher than usual it stands to see over a slope behind him.
+let rise = 0
 const snowline = (x, z) => Math.max(floor(x, z), park.top(x, z))
 function follow(dt) {
   look.update(dt, !!mouse || run.mode === 'ride' || run.mode === 'chair', run.onFoot && run.push > 0.05)
@@ -2380,10 +2409,9 @@ function follow(dt) {
   // picture. In flight it stays with him and only makes up what it is behind.
   if (run.mode === 'ride' || run.mode === 'chair') eyeLevel = run.y
   else if (run.mode === 'board') {
-    // Bumps stay in his knees. A drop is allowed to leave the camera behind for a moment.
-    behind = eyeLevel - run.y + run.b.vy * dt
-    behind = (Math.abs(behind) > 5 ? 0 : behind) * Math.exp(-dt * (run.b.air ? 5 : 13))
-    eyeLevel = run.y + behind
+    snowFollow.update(run.b, run.y, dt)
+    eyeLevel = snowFollow.y - 0.085 * snowFollow.dip
+    behind = eyeLevel - run.y
   }
   else if (run.mode === 'air') {
     behind = (Math.abs(behind) > 3 ? 0 : behind) * Math.exp(-dt * 4)
@@ -2394,10 +2422,6 @@ function follow(dt) {
     else eyeLevel = mix(eyeLevel, level, 1 - Math.exp(-dt * (run.mode === 'hop' ? 6 : 9)))
     behind = eyeLevel - run.y
   }
-  // Down a steep face the camera looks down it with him.
-  const { b } = run,
-    fallen = run.mode === 'board' ? Math.atan2(b.vy, Math.max(3, Math.hypot(b.vx, b.vz))) : 0
-  steep = b && b.time < 0.3 ? fallen : mix(steep, fallen, 1 - Math.exp(-dt * (b?.air ? 1.6 : 4)))
   hurry = mix(hurry, run.mode === 'air' || run.mode === 'ride' || run.mode === 'chair' ? 0 : run.mode === 'board' ? 0.8 * smooth(6, 22, run.speed) : smooth(4.2, 7.4, run.speed), 1 - Math.exp(-dt * 4))
   zoom = mix(zoom, run.mode === 'ride' || run.mode === 'chair' ? 0 : smooth(16, 104, run.speed), 1 - Math.exp(-3.1 * dt))
 }
@@ -2443,7 +2467,7 @@ function render(dt, clearance = aboveLedges(run.x, run.y, run.z)) {
   // Into the wingsuit as soon as he flies, into the jacket as soon as he rides.
   if (run.mode === 'air' && !run.hop) run.snowy = false
   attire(run.snowy)
-  if (boarding || sitting) pilot.update({ time: elapsed, airspeed: run.speed, snow: boarding ? posture(run) : null, chair: sitting ? { time: elapsed, board: run.perch.kit } : null })
+  if (boarding || sitting) pilot.update({ time: elapsed, airspeed: run.speed, snow: boarding ? kit.stance(run, pilot) : null, chair: sitting ? { time: elapsed, board: run.perch.kit } : null })
   else pilot.update({
     time: elapsed,
     dt,
@@ -2482,16 +2506,19 @@ function render(dt, clearance = aboveLedges(run.x, run.y, run.z)) {
   const glad = t && t.glee < 1 ? smooth(0.04, 0.4, t.glee) * (1 - smooth(0.78, 1, t.glee)) : 0,
     aside = mode === 'result' && t ? 2.62 : t ? (t.wait ? 0.45 : 0.62) * smooth(0.5, 1, t.fall) * (1 - smooth(0.45, 1, t.stow)) * (1 - glad) + 2.45 * glad : 0
   // Lying on his side he is seen a little from above it, or he would be a stick.
-  const yaw = run.rig + look.yaw + aside + 0.2 * (f?.tilt || 0) + introSwing - (home ? 0.18 * narrow : 0) - (sitting ? 0.62 : 0)
+  const snowChase = boarding && !head && !home,
+    lead = snowChase ? snowFollow.lead * (0.083 - narrow * 0.026) : 0,
+    steep = boarding ? snowFollow.pitch : 0
+  const yaw = run.rig + lead + look.yaw + aside + 0.2 * (f?.tilt || 0) + introSwing - (home ? 0.18 * narrow : 0) - (sitting ? 0.62 : 0)
   const dy = home
     ? -0.378 - 0.078 * narrow + Math.sin(elapsed * 0.17) * 0.012
     : (head ? -0.16 : -0.39) +
       pitch * (head ? 0.91 : 0.71 + 0.18 * smooth(0.2, 1.15, -pitch)) -
       0.105 * fly +
       look.pitch +
-      (boarding ? 0.06 + 0.62 * steep + 0.5 * Math.min(0, steep + 0.5) : sitting ? 0.3 : 0)
+      (boarding ? (head ? 0.06 : 0.195) + 0.84 * steep + 0.22 * Math.min(0, steep + 0.48) : sitting ? 0.3 : 0)
   if (!home) pos.y = eyeLevel
-  camera.fov = home ? 66 + 9 * narrow : (head ? 79 : tight ? 71 : 63) + zoom * 19 + 14 * narrow + 5 * hurry
+  camera.fov = snowChase && !tight ? 56 + 13 * narrow + 6 * snowFollow.speed + 2 * snowFollow.float : home ? 66 + 9 * narrow : (head ? 79 : tight ? 71 : 63) + zoom * 19 + 14 * narrow + 5 * hurry
   camera.updateProjectionMatrix()
   if (head && !home) {
     camera.position.copy(pos)
@@ -2503,7 +2530,7 @@ function render(dt, clearance = aboveLedges(run.x, run.y, run.z)) {
       ? 3.72 + 1.05 * narrow
       : 4.2 -
         1.08 * fly +
-        (boarding ? 0.7 + 0.055 * Math.min(24, run.speed) : sitting ? 1.6 : 0) +
+        (boarding ? 0.18 + 0.46 * snowFollow.speed + 0.35 * snowFollow.float - 0.35 * narrow : sitting ? 1.6 : 0) +
         chute * 5.55 +
         // Room to watch the canopy come in over the grass.
         (t ? 1.5 * (1 - chute) * (1 - smooth(0.6, 1, t.pull)) : 0) +
@@ -2560,7 +2587,7 @@ function render(dt, clearance = aboveLedges(run.x, run.y, run.z)) {
       if (home) target.x -= dist * 0.225 * camera.aspect * (1 - smooth(0.22, 0.6, narrow))
       camera.lookAt(target)
     }
-    camera.rotateX(home ? 0.128 + 0.014 * narrow : 0.126 * (1 - chute) + 0.024 * fly)
+    camera.rotateX(snowChase ? 0.088 + 0.026 * narrow - 0.052 * snowFollow.float : home ? 0.128 + 0.014 * narrow : 0.126 * (1 - chute) + 0.024 * fly)
     camera.rotateZ(-bank * 0.24 - 0.093 * Math.sin(f?.roll || 0) - 0.05 * (f?.tilt || 0))
   }
   if (f && !home) {
@@ -2569,8 +2596,8 @@ function render(dt, clearance = aboveLedges(run.x, run.y, run.z)) {
     camera.rotateX(force * (Math.sin(elapsed * 32) + 0.57 * Math.sin(elapsed * 65)))
     camera.rotateY(force * (Math.sin(elapsed * 25) + 0.4 * Math.sin(elapsed * 41)))
   }
-  if (boarding && !head) camera.rotateZ(-run.b.edge * 0.05 * smooth(3, 14, run.speed))
-  if (kick > 0.01) camera.rotateX(kick * 0.05 * Math.sin(elapsed * 41))
+  if (snowChase) camera.rotateZ(-snowFollow.bank * 0.026)
+  if (kick > 0.01 && !snowChase) camera.rotateX(kick * 0.05 * Math.sin(elapsed * 41))
   camera.updateMatrixWorld()
   if (mode === 'play') hud(clearance)
   drawWorld(pilot.root.position, elapsed)
@@ -2592,7 +2619,7 @@ function headlamp(indoors_) {
   const { night } = daylight.now,
     on = night > 0.15 && !indoors_ && !impact && ['board', 'walk', 'hop', 'landed'].includes(run.mode),
     way = run.b ? run.b.way : run.yaw,
-    down = run.b ? 0.24 - steep * 0.75 : 0.26
+    down = run.b ? 0.24 - (snowFollow.pitch ?? 0) * 0.75 : 0.26
   air.headAt.value.set(pilot.root.position.x + Math.sin(way) * 0.12, pilot.root.position.y + 0.72, pilot.root.position.z - Math.cos(way) * 0.12, on ? 1.15 * smooth(0.15, 0.7, night) : 0)
   air.headTo.value.set(Math.sin(way) * Math.cos(down), -Math.sin(down), -Math.cos(way) * Math.cos(down))
 }
@@ -2828,7 +2855,7 @@ function testControls() {
     ride: run.car ? { cabin: run.car.i + 1, stop: run.car.stop, door: run.car.door, height: run.y - floor(run.x, run.z) } : null,
     gates: course ? { next: course.i, made: course.made, points: course.points } : null,
     impact: impact ? impact.time : null,
-    board: run.b ? { air: run.b.air, spin: run.b.spin, flip: run.b.flip, rail: run.b.rail?.name ?? '', edge: run.b.edge, deep: run.b.deep, scrape: run.b.scrape, sink: run.b.sink } : null,
+    board: run.b ? { grab: run.b.grab, pressure: run.b.pressure, air: run.b.air, spin: run.b.spin, flip: run.b.flip, rail: run.b.rail?.name ?? '', edge: run.b.edge, deep: run.b.deep, scrape: run.b.scrape, sink: run.b.sink } : null,
     chair: run.perch ? { s: run.perch.at?.s, L: run.perch.lift.L } : null,
     combo: combo ? { names: combo.names, points: combo.points } : null,
     recorded: tape.duration,
@@ -2897,11 +2924,14 @@ function testControls() {
     parkAt: (s, u) => park.park(s, u),
     // Put him on the board somewhere, moving.
     board({ x, z, yaw, speed = 0 }) {
+      kit.reset()
       run.moveTo({ x, z, yaw })
       run.speed = 0
       run.strapIn()
       run.b.vx = Math.sin(yaw) * speed
       run.b.vz = -Math.cos(yaw) * speed
+      run.ride.normal(run.b, x, z)
+      run.b.vy = -(run.b.nx * run.b.vx + run.b.nz * run.b.vz) / run.b.ny
       eyeLevel = run.y
     },
     load(on) {

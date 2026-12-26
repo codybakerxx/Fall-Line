@@ -336,10 +336,10 @@ export class Run {
   get height() {
     return this.b ? this.sole.y - this.ride.ground(this.x, this.z) : 0
   }
-  glide(dt, x, y, jump, grab) {
+  glide(dt, x, y, jump, grab, reach) {
     const { sole, b } = this
     const before = [this.x, this.z]
-    const what = this.ride.step(sole, dt, { x, y, jump, grab })
+    const what = this.ride.step(sole, dt, { x, y, jump, grab, reach })
     this.x = sole.x
     this.z = sole.z
     this.yaw = sole.yaw
@@ -507,10 +507,10 @@ export class Run {
     this.exitStride = this.exitPace = 0
     return true
   }
-  step(dt, { turn = 0, forward = 0, run = false, brake = false, stunt = false, analog = false, load = false, tilt = 0 } = {}) {
+  step(dt, { turn = 0, forward = 0, run = false, brake = false, stunt = false, reach = null, analog = false, load = false, tilt = 0 } = {}) {
     if (this.mode === 'board') {
       // Half the stick is a third of the lean: small corrections stay small.
-      this.glide(dt, turn * (0.5 + 0.5 * Math.abs(turn)), forward, load, stunt)
+      this.glide(dt, turn * (0.5 + 0.5 * Math.abs(turn)), forward, load, stunt, reach)
     } else if (this.mode === 'chair') {
       this.push = 0
     } else if (this.mode === 'walk') {

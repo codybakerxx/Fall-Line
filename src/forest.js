@@ -168,16 +168,26 @@ vec3 foliage(vec3 albedo,vec3 n,vec3 p,float open,float occlusion,float shadow,f
   albedo*=mix(vec3(.80,.97,1.04),vec3(1.16,1.05,.80),a*a)*(.74+.46*b);
   float white=frostAt(p.xz);
   if(white>.01){
-    // Snow lies on whatever faces up and stays off the inside of the crown.
-    // The boughs of a modelled tree look up more than its photograph does.
-    // In pads the size of a cushion on the ends of the boughs, with dark
-    // needles between one storey and the next.
-    float pad=texture2D(drift,p.xz/2.3+p.y/1.9).a*.6+texture2D(drift,vec2(p.x-p.z,p.y*1.6)/1.3).g*.4-.5;
-    float lie=n.y*1.15-(thin>.9?.36:-.13)+(occlusion-.62)*1.25+(dot(albedo,vec3(.3,.6,.1))-.05)*1.8+pad*2.6-.10+(b-.5)*.34;
+    // The cold sky between the boughs turns the shaded needles towards blue.
+    // Snow clings to the tips in bunches. Weight the upturned, exposed pads
+    // more than any one needle, especially on the distant, rotating cards.
+    vec4 pad=texture2D(drift,p.xz/2.3+p.y/1.9)-.5;
+    float spray=texture2D(drift,vec2(p.x-p.z,p.y*1.6)/1.3).g-.5;
+    float near_=1.-smoothstep(140.,350.,distance(p,cameraPosition));
+    float lie=n.y*.86-(thin>.9?.14:-.105)+(occlusion-.60)*.83+(dot(albedo,vec3(.3,.6,.1))-.05)*1.45;
+    lie+=near_*(pad.a*1.25+spray*.88)+.17*(b-.5)+.07*max(fresh,0.);
     // On the bark it sticks to the weather side, in long streaks.
     float bark=smoothstep(.0,.016,albedo.r-albedo.g)*step(abs(n.y),.45);
-    if(bark>0.)lie=mix(lie,dot(n.xz,vec2(-.62,.78))*.75+(texture2D(drift,vec2(dot(p.xz,vec2(.9,.6)),p.y*.16)/1.7).a-.5)*1.5+(texture2D(drift,p.xz/2.3+p.y/9.).g-.5)*.8,bark);
-    float load=white*smoothstep(.30,.56,lie);albedo=mix(albedo*mix(1.,.62,white),vec3(.66,.70,.76),load*.94);thin*=1.-load;
+    if(bark>0.)lie=mix(lie,dot(n.xz,vec2(-.62,.78))*.75+(texture2D(drift,vec2(dot(p.xz,vec2(.9,.6)),p.y*.16)/1.7).a-.5)*1.5+(texture2D(drift,p.xz/2.3+p.y/9.).g-.5)*.8-.25,bark);
+    float load=white*smoothstep(.015,.91,lie);
+    float outer=smoothstep(.34,.96,occlusion+.13*n.y+near_*pad.g*.34);
+    vec3 needles=albedo*vec3(.59,.67,.82)+vec3(.006,.009,.016);
+    vec3 cap=mix(vec3(.101,.144,.208),vec3(.486,.557,.653),outer);
+    albedo=mix(mix(albedo,needles,white),cap,load*.96);
+    thin*=1.-load;
+    // Snow rounds the branch and mutes the black-to-white flash as the
+    // reverse of a needle card turns towards the camera.
+    n=normalize(n+vec3(.07,.34,.03)*load);
   }
   float s=open*shadow*cloudShade(p);
   vec3 v=normalize(cameraPosition-p);

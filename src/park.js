@@ -23,7 +23,6 @@ function table({ lip, run, gap, wide }) {
       const ridge = q < 0 ? lip * clamp((q + run) / run) ** 2 : q < gap ? mix(lip, deck, clamp(q / 0.5)) : deck * (1 - ease(clamp((q - gap) / land)))
       return ridge * clamp((wide / 2 + lip * 0.7 - abs(u)) / (lip * 0.7))
     },
-    lines: [[-0.12, wide], [gap - 0.4, wide]],
   }
 }
 // A heap of snow beside a run that throws him up and back in.
@@ -129,6 +128,35 @@ export function planPark(places, height) {
         q = dx * p.s - dz * p.c,
         u = dx * p.c + dz * p.s
       if (q > p.from && q < p.to && abs(u) < p.half) best = max(best, p.h(q, u))
+    }
+    return best
+  }
+  // Read just the triangles draped over the shaped snow. In the gaps it is
+  // the ground mesh that supports the board. The simulation still uses top.
+  function drawn(x, z) {
+    const nearby = cells.get(floor(x / CELL) * 65536 + floor(z / CELL))
+    let best = -Infinity
+    if (!nearby) return best
+    for (const p of nearby) {
+      const dx = x - p.x,
+        dz = z - p.z,
+        q = dx * p.s - dz * p.c,
+        u = dx * p.c + dz * p.s
+      if (!p.sheet || q < p.from || q > p.to || abs(u) > p.half) continue
+      const { nu, nq, y, used } = p.sheet,
+        col = ((u + p.half) * nu) / (2 * p.half),
+        row = ((q - p.from) * nq) / (p.to - p.from),
+        i = min(floor(col), nu - 1),
+        j = min(floor(row), nq - 1),
+        a = j * (nu + 1) + i,
+        c = a + nu + 1,
+        f = col - i,
+        g = row - j
+      if (!(used[a] || used[a + 1] || used[c] || used[c + 1])) continue
+      const h = f + g < 1
+        ? y[a] + (y[a + 1] - y[a]) * f + (y[c] - y[a]) * g
+        : y[c + 1] + (y[c] - y[c + 1]) * (1 - f) + (y[a + 1] - y[c + 1]) * (1 - g)
+      best = max(best, h)
     }
     return best
   }
@@ -241,5 +269,5 @@ export function planPark(places, height) {
     out.dz = (b[2] - a[2]) / l
     return out
   }
-  return { ...park, loose: () => 0, park: inPark, JUMPS, pieces, rails, over, top, rail, on, from }
+  return { ...park, loose: () => 0, park: inPark, JUMPS, pieces, rails, over, top, drawn, rail, on, from }
 }

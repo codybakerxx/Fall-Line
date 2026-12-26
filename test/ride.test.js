@@ -115,3 +115,35 @@ test('tucking into a grab keeps the spin smooth and finishes the intended 180 or
         assert.equal(b.switch, Math.abs(half) === 1)
       }
 })
+
+test('a transfer releases the first hand before changing targets, then clears both before touchdown', () => {
+  for (const gear of gears) {
+    const { b, step, jump } = start(gear)
+    jump()
+    const seen = new Set()
+    let last = '', strength = 0
+    for (let i = 0; i < 240 && b.air; i++) {
+      const event = step({ grab: true, reach: [0, b.air < 0.6 ? 1 : -1] })
+      if (last !== b.grab) assert.ok(b.compact < 0.05 && strength < 0.05)
+      assert.ok(Math.abs(b.compact - strength) < 0.16)
+      if (b.compact > 0.95) seen.add(b.grab)
+      last = b.grab
+      strength = b.compact
+      if (event) assert.equal(event, 'land')
+    }
+    assert.deepEqual([...seen], ['Nose grab', 'Tail grab'])
+    assert.equal(b.compact, 0)
+    assert.equal(b.air, 0)
+  }
+})
+
+test('a full stop holds even on a 45 degree field of powder', () => {
+  for (const gear of gears) {
+    const { b, r, run } = start(gear, { slope: 1, powder: 1 })
+    run(8, { y: -1 })
+    assert.equal(Math.hypot(b.vx, b.vy, b.vz), 0)
+    const here = r.z
+    run(1)
+    assert.ok(Math.abs(r.z - here) < 0.01)
+  }
+})

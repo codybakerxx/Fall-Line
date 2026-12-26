@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { uniforms as air, glsl as airGLSL } from './air.js'
 import { surfaceGLSL } from './ground.js'
-import { GLASS, PLAIN } from './build.js'
+import { GLASS, PARK_SNOW, PLAIN } from './build.js'
 import { PANE } from './house.js'
 import { DIGIT, paintSigns } from './signs.js'
 import { release } from './thrift.js'
@@ -139,6 +139,28 @@ export async function makeSkins(scene, world, maps, shadows) {
         #else
         c+=mirror(r)*f*(glass?.9:coat?.55:.35)*(coat?.35+.65*site.y:1.);
         #endif
+      }else if(layer==${PARK_SNOW}.) {
+        // S is in metres down and across a jump, C encodes the dye layout.
+        // The course markings are in the snow itself, including on curved lips.
+        vec4 granules=texture2D(drift,P.xz/3.1)-.5;
+        float wall=1.-smoothstep(.62,.91,n.y),u=S.y+.012*granules.g;
+        float comb=(1.-smoothstep(.009,.032,fwidth(u)))*(1.-wall)*(.49+.65*granules.a);
+        float wave=u*104.72;
+        vec3 paint=vec3(.545,.615,.736)*(1.-vec3(.12,.097,.071)*comb*(.5+.5*cos(wave)));
+        paint*=mix(vec3(1.),vec3(.71,.80,.90),wall);
+        vec3 b=bump(7.,P.xz/8.);
+        n=normalize(n+vec3(b.x*.21-sin(wave)*comb*.14,0.,b.y*.21));
+        float mark=0.;
+        if(C.r>0.){
+          float d=min(abs(S.x+.19),abs(S.x-(C.g*32.-.47)));
+          mark=(1.-smoothstep(.03,.103+fwidth(S.x),d+.063*granules.a))*(1.-smoothstep(C.r*8.-.14,C.r*8.,abs(u)));
+          mark*=.16/(.16+fwidth(S.x));
+        }else if(C.b>0.){
+          float rim=abs(abs(u)-C.b*16.-.08);
+          mark=(1.-smoothstep(.03,.119+fwidth(u),rim+.047*granules.a))*smoothstep(11.7,12.,S.x)*.16/(.16+fwidth(u));
+        }
+        paint=mix(paint,vec3(.043,.182,.51),mark*(.85-.25*granules.b));
+        c=shine(paint*(1.+.14*granules.r),n,site,shadow,1.,.40)+vec3(.02,.05,.09)*site.y*skyDim();
       }else if(layer==48.){
         vec2 q=S.xy*2.4;float wear=texture2D(drift,q*.05).g*.5+texture2D(drift,q*.31).a*.3+texture2D(drift,q*1.9).b*.2;
         c=shine(C*(.72+.56*wear),n,site,shadow,.62+.38*smoothstep(-.9,.2,n.y),.85);

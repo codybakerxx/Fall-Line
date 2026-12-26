@@ -1289,3 +1289,17 @@ button:focus-visible {
 #seek {
   touch-action: manipulation;
 }
+
+/* The small dot follows the thumb relative to where it first touched Grab. */
+.boarding #stunt.held::after {
+  content: '';
+  position: absolute;
+  left: calc(50% - 5px);
+  top: calc(50% - 5px);
+  background: white;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px #122c4277;
+  transform: translate(var(--hand-x, 0px), var(--hand-y, 29px));
+}

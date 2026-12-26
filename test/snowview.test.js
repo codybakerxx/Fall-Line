@@ -1,0 +1,60 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { GrabControl, SnowFollow } from '../src/snowview.js'
+import { fresh } from '../src/board.js'
+import { Pad } from '../src/view.js'
+
+test('grab drag has a thumb dead zone, then stays independent through centre', () => {
+  const g = new GrabControl(), pad = new Pad()
+  g.drag(5, 5)
+  assert.equal(g.read(true, 0, 0, pad), null)
+  g.drag(-45, 45)
+  const [x, y] = g.read(true, 0, 0, pad)
+  assert.ok(Math.abs(x + Math.SQRT1_2) < 1e-6 && x === -y)
+  g.drag(0, 0)
+  assert.deepEqual(g.read(true, 0, 0, pad), [0, 0])
+  g.clear()
+  assert.equal(g.read(true, 0, 0, pad), null)
+})
+
+test('releasing the modifier first cannot swing the camera or leak arrows into the spin', () => {
+  const g = new GrabControl(), pad = new Pad()
+  assert.deepEqual(g.read(true, -1, 1, pad), [-1, 1])
+  assert.equal(g.read(false, -1, 0, pad), null)
+  assert.ok(g.arrows)
+  g.read(false, 0, 0, pad)
+  assert.ok(!g.arrows)
+  Object.assign(pad, { rx: 0.63, ry: -0.78, bumper: true })
+  assert.deepEqual(g.read(true, 0, 0, pad), [0.63, 0.78])
+  pad.bumper = false
+  g.read(false, 0, 0, pad)
+  assert.ok(g.pad)
+  pad.read(null)
+  g.read(false, 0, 0, pad)
+  assert.ok(!g.pad)
+})
+
+test('a pop lets the rider rise without pitching the camera up or chasing the spin', () => {
+  for (const hz of [30, 60, 120]) {
+    const view = new SnowFollow(), b = fresh()
+    b.vz = -14
+    b.vy = -7
+    let y = 700
+    for (let i = 0; i < hz; i++) view.update(b, y -= 7 / hz, 1 / hz)
+    const pitch = view.pitch
+    assert.ok(Math.abs(view.y - y) < 0.001)
+    b.vy = 0.9
+    for (let i = 0; i < hz / 2; i++) {
+      b.spin += 9 / hz
+      b.air += 1 / hz
+      view.update(b, y += b.vy / hz, 1 / hz)
+      assert.equal(view.pitch, pitch)
+      assert.equal(view.lead, 0)
+      assert.ok(Math.abs(view.y - y) <= 0.631)
+    }
+    assert.ok(view.y < y && view.float > 0.7)
+    view.update(fresh(), 84, 0)
+    assert.equal(view.y, 84)
+    assert.equal(view.float, 0)
+  }
+})

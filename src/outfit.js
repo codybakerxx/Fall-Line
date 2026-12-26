@@ -136,9 +136,29 @@ export async function snowsuit(maps, sky, reflections, tier) {
       print(fine ? 'snow-s.webp' : 'snow-s-low.webp', { anisotropy: a }),
     ])
   const baked = { map, normalMap, roughnessMap: rough, metalnessMap: rough, aoMap: rough, roughness: 1, metalness: 1, envMap: reflections }
+  // The snow below the rider fills in the shaded side of the jacket. The
+  // falloff follows the fabric normal, including the baked folds, at dusk too.
+  function winter(name, gloss) {
+    const material = new T.MeshStandardMaterial({
+      name, ...baked, color: new T.Color(1.6, 1.65, 1.37).multiplyScalar(tier ? 1.4 : 1.2),
+      envMapIntensity: gloss, aoMapIntensity: 0.8,
+    })
+    material.onBeforeCompile = (shader) => {
+      shader.uniforms.snowSky = air.skyColor
+      shader.fragmentShader = 'uniform vec3 snowSky;\n' + shader.fragmentShader.replace(
+        '#include <lights_fragment_end>',
+        `#include <lights_fragment_end>
+        vec3 ns = inverseTransformDirection(normal, viewMatrix);
+        float rim = pow(1.0 - max(0.0, dot(normal, geometryViewDir)), 3.0);
+        reflectedLight.indirectDiffuse += snowSky * (
+          diffuseColor.rgb * (0.67 - 0.34 * ns.y) + vec3(0.012 + 0.065 * rim));`,
+      )
+    }
+    return material
+  }
   return {
-    suit: new T.MeshStandardMaterial({ name: 'Snow suit', ...baked, color: new T.Color(1.3, 1.22, 1.08).multiplyScalar(tier ? 1.5 : 1), envMapIntensity: 0.32 }),
-    shell: new T.MeshStandardMaterial({ name: 'Snow helmet', ...baked, color: new T.Color(1.28, 1.2, 1.06).multiplyScalar(tier ? 1.5 : 1), envMapIntensity: 0.4 }),
+    suit: winter('Snow suit', 0.42),
+    shell: winter('Snow helmet', 0.58),
     visor: mirror(maps, sky, tier),
   }
 }

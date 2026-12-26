@@ -54,7 +54,7 @@ export const fresh = (yaw = 0, gear = 'board') => ({
   // Travel the camera follows, turning rate, and the ground under the board.
   way: yaw, rate: 0, nx: 0, ny: 1, nz: 0,
   // In the air: time, turned so far, somersault so far, their speeds.
-  air: 0, whole: 0, spin: 0, flip: 0, spinning: 0, flipping: 0, grab: '', compact: 0, held: 0, grabs: [], tweak: 0, tall: 0, from: 0,
+  air: 0, whole: 0, spin: 0, flip: 0, spinning: 0, flipping: 0, grab: '', compact: 0, hand: 0, folded: 0, held: 0, grabs: [], tweak: 0, tall: 0, from: 0,
   // On a bar: which one, how far along, angle of the board to it.
   rail: null, s: 0, turn: 0, aim: 0, slid: 0, missed: 0,
   // Knees giving after a landing, a wobble after a bad one.
@@ -80,7 +80,7 @@ const RIDE = {
 // When he lets go, pick a reachable landing once, looking ahead by some of his
 // momentum. The cubic through today's angle and speed and a square, still
 // landing gives the acceleration, limited by how hard he can check a turn.
-function rotate(b, axis, target, stick, top, remaining, time, dt) {
+function rotate(b, axis, target, stick, top, zero, time, dt) {
   const v = b[axis]
   if (stick) {
     b[target] = null
@@ -89,14 +89,15 @@ function rotate(b, axis, target, stick, top, remaining, time, dt) {
   }
   if (time > 0.68) {
     b[target] = null
-    return v * exp(-dt * mix(1.55, 0.18, b.compact))
+    return v * exp(-dt * mix(1.55, 0.18, b.folded))
   }
-  const cycle = axis === 'spinning' ? PI : TAU
+  const yaw = axis === 'spinning',
+    turned = yaw ? b.spin : b.flip,
+    cycle = yaw ? PI : TAU
   if (b[target] == null) {
-    const coast = (axis === 'spinning' ? b.spin : b.flip) + v * min(0.29, 0.55 * time)
-    b[target] = remaining + cycle * Math.round((coast - remaining) / cycle)
+    const coast = turned + v * min(0.29, 0.55 * time)
+    b[target] = zero + cycle * Math.round((coast - zero) / cycle)
   }
-  const turned = axis === 'spinning' ? b.spin : b.flip
   const t = max(0.11, time),
     accel = (6 * (b[target] - turned) / t - 4 * v) / t
   return clamp(v + dt * clamp(accel, -28, 28), -9, 9)
@@ -176,8 +177,8 @@ export class Ride {
     }
     // In the air: long as he leaves the snow, drawn up at the top, reaching for
     // the ground again before he comes down.
-    const up_ = b.air ? smooth(0.08, 0.34, b.air) * (b.grab && grab ? 1 : smooth(0.06, 0.42, b.left ?? 1)) : 0
-    const low = b.rail ? 0.35 : b.air ? 0.05 + (b.grab && grab ? 0.72 : 0.42) * up_ * min(1, b.air + (b.left ?? 0)) : 0.16 + 0.3 * b.tuck + 0.34 * b.pressure + 0.3 * b.brake
+    const up_ = b.air ? smooth(0.08, 0.34, b.air) * smooth(0.04, 0.33, b.left ?? 1) : 0
+    const low = b.rail ? 0.35 : b.air ? 0.05 + mix(0.42, 0.72, b.folded) * up_ * min(1, b.air + (b.left ?? 0)) : 0.16 + 0.3 * b.tuck + 0.34 * b.pressure + 0.3 * b.brake
     b.reach += ((b.launch ? 1 : 0) - b.reach) * (1 - exp(-dt * (b.launch ? 34 : 6)))
     b.crouch += (b.launch ? -0.05 - b.crouch : min(1, max(low, 0.16 + 0.84 * b.load * (b.air ? 0 : 1)) + b.squash) - b.crouch) * (1 - exp(-dt * (b.launch ? 30 : b.load > 0.02 ? 8 : 13)))
     return out
@@ -251,8 +252,7 @@ export class Ride {
     if (speed > 0.05) {
       // The edge turns the way he goes towards the way the board points, as
       // hard as the snow can hold it. What it cannot hold is scraped away.
-      const flat = hypot(b.vx, b.vz) || 1e-6,
-        go = atan2(b.vx, -b.vz),
+      const go = atan2(b.vx, -b.vz),
         slip = wrap(nose - go)
       b.slip = slip
       const most = (hold * (0.57 + 0.49 * b.pressure) * dt) / max(0.8, speed),
@@ -267,10 +267,13 @@ export class Ride {
       b.vy = -(nx * b.vx + nz * b.vz) / ny
       b.bend += (turn / dt - b.bend) * (1 - exp(-dt * 16))
       const side = abs(sin(slip)) * (1 - 0.25 * b.deep),
-        cut = smooth(0.02, 0.3, side) * side
+        cut = smooth(0.02, 0.3, side) * side,
+        // Digging the edges in stops a full skid even on the steep pitches.
+        // In powder a broadside stop pushes a bank of snow ahead of the base.
+        bite = smooth(0.4, 1, b.brake) * ((b.gear === 'ski' ? 0.41 : 0.34) + 0.16 * b.deep)
       const drag =
         G * ny * mix(0.035, 0.062, b.deep) * this.glide +
-        G * ny * (0.76 + 0.13 * b.brake + 0.14 * b.deep) * cut +
+        G * ny * (0.76 + 0.13 * b.brake + 0.14 * b.deep + bite) * cut +
         speed * speed * (mix(0.0092, 0.0056, b.tuck) + 0.0052 * b.deep + 0.0026 * abs(b.edge) * (1 - 0.5 * b.pressure))
       const kept = max(0, speed - drag * dt)
       b.scrape = clamp(side * smooth(1, 7, speed) + 0.48 * b.pressure + 0.3 * b.squash)
@@ -374,7 +377,7 @@ export class Ride {
     b.from = r.y
     b.popped = popped
     b.start = [r.x, r.y, r.z]
-    b.held = b.compact = b.sure = 0
+    b.held = b.compact = b.hand = b.folded = b.sure = 0
     b.grab = b.wanted = ''
     b.spot = b.upright = b.left = null
     b.grabs = []
@@ -407,20 +410,30 @@ export class Ride {
       const handX = reach ? reach[0] : x,
         handY = reach ? reach[1] : y,
         name = grabAt(b.gear, handX, handY, both)
-      if (name === b.grab) b.wanted = ''
-      if (name !== b.grab && (!b.grab || (b.wanted === name ? (b.sure += dt) : ((b.wanted = name), (b.sure = 0))) > 0.09)) {
+      // A brief crossing of a sector on the stick is not a change of grab.
+      // Release the old hold before reaching down for the new one.
+      if (name !== b.wanted) {
+        b.wanted = name
+        b.sure = 0
+      }
+      b.sure += dt
+      if (name !== b.grab && b.sure > 0.03) b.hand = max(0, b.hand - dt * 12)
+      else b.hand = min(1, b.hand + dt * 7)
+      if (!b.grab || (name !== b.grab && !b.hand && b.sure >= 0.1)) {
         b.grab = name
         b.held = 0
-        b.sure = 0
-        b.wanted = ''
         b.grabs.push({ name, held: 0 })
       }
       b.held += dt
       b.grabs.at(-1).held += dt
       b.tweak += (min(1, hypot(handX, handY)) - b.tweak) * (1 - exp(-dt * 6))
     } else if (b.grab) {
+      b.hand = max(0, b.hand - dt * 8)
       b.held = max(0, min(0.22, b.held) - dt * 1.2)
-      if (!b.held) b.grab = ''
+      if (!b.hand) {
+        b.grab = b.wanted = ''
+        b.held = 0
+      }
     }
     // The stick belongs to the hand from the first frame. After releasing
     // it, a held direction is still a grab direction until centred or reversed.
@@ -451,10 +464,12 @@ export class Ride {
     b.vz *= drag
     // Pulling the knees in reduces the moment of inertia. Changing which
     // hand is on the board never resets a spin or gives it an extra impulse.
-    const before = b.compact
-    b.compact += ((grab && b.grab ? 1 : 0) - b.compact) * (1 - exp(-dt * 13))
-    const quick = (1 + 0.14 * b.compact) / (1 + 0.14 * before),
+    const before = b.folded,
       left = (b.left = this.left(r)),
+      clear = smooth(0.035, 0.27, left)
+    b.compact = smooth(0, 1, b.hand) * clear
+    b.folded += ((grab && b.grab ? clear : 0) - b.folded) * (1 - exp(-dt * 13))
+    const quick = (1 + 0.14 * b.folded) / (1 + 0.14 * before),
       turn = sign(x) * clamp((abs(x) - 0.15) / 0.85),
       // On a short hop, pulling back tweaks the pitch instead of launching
       // a full somersault. Committed flips keep all their authority.
@@ -546,7 +561,7 @@ export class Ride {
     if (!parts.length && air > 0.7) parts.push('Straight air')
     if (air > 0.45) points += 90 * air
     b.grab = ''
-    b.held = b.compact = 0
+    b.held = b.compact = b.hand = b.folded = 0
     if (parts.length && points) {
       b.parts.push({ name: parts.join(' '), points: Math.round((points * (1 - 0.6 * rough)) / 5) * 5 })
       b.sketchy = rough > 0.45
@@ -577,7 +592,7 @@ export class Ride {
     b.aim = abs(b.turn) > 0.6 ? sign(b.turn) * PI * 0.5 : 0
     b.flip = b.flipping = 0
     b.squash = min(0.6, 0.2 + max(0, -b.vy) * 0.05)
-    b.edge = b.brake = b.tuck = b.pressure = b.compact = b.held = 0
+    b.edge = b.brake = b.tuck = b.pressure = b.compact = b.hand = b.folded = b.held = 0
     b.grab = ''
     b.swap = 0
     return true
@@ -651,6 +666,7 @@ export class Ride {
       b.wobble = 1
       b.squash = 0.6
       b.grab = ''
+      b.held = b.compact = b.hand = b.folded = 0
       b.parts = []
       if (solid) return ''
       b.air = 0
