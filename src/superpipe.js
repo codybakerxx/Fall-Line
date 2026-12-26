@@ -1,0 +1,99 @@
+import { smooth, clamp } from './world.js'
+
+// The floor meets a circular transition tangentially. Finish with a short,
+// nearly vertical extension rather than a singular slope right at the lip.
+const radius = 6.1, angle = 1.32
+const sine = Math.sin(angle), cosine = Math.cos(angle)
+const bend = radius * sine, rise = radius * (1 - cosine)
+const tangent = Math.tan(angle)
+export function pipe({ long, tall }) {
+  const rim = 10, deck = 11.8, half = 14.7
+  const flat = rim - bend - (tall - rise) / tangent
+  function wall(u) {
+    const a = Math.abs(u), d = a - flat
+    if (d <= 0) return 0
+    if (d < bend) return radius - Math.sqrt(radius * radius - d * d)
+    if (a < rim) return rise + (d - bend) * tangent
+    return tall * smooth(half, deck, a)
+  }
+  function slope(u) {
+    const d = Math.abs(u) - flat
+    return d <= 0 ? 0 : Math.sign(u) * (d < bend ? d / Math.sqrt(radius * radius - d * d) : tangent)
+  }
+  return {
+    slope, from: 0, to: long, half, fine: 0.35, rim, rims: rim, tall, wall,
+    h(q, u) {
+      return wall(u) * smooth(0, 14, q) * smooth(0, 21, long - q)
+    },
+  }
+}
+
+// Resolve speed in two perpendicular directions on the snow. One follows
+// the fall line, the other the arc of the transition. Horizontal steering
+// alone gives away almost all the cross-pipe speed as the base turns up.
+export function ridePipe(ride, r, p, dt, jump, was) {
+  const b = r.b, u = (r.x - p.x) * p.c + (r.z - p.z) * p.s,
+    q = (r.x - p.x) * p.s - (r.z - p.z) * p.c
+  if (q < 14 || q > p.to - 21 || Math.abs(u) > p.rim || b.revert || b.launch) return
+  const downhill = b.vx * p.s - b.vz * p.c, cross = b.vx * p.c + b.vz * p.s
+  if (downhill < 2) return
+  const side = Math.sign(u), bank = Math.abs(u)
+  const release = !jump && was > 0.02
+  if (release && (bank < 4 || cross * side < 0)) return
+  const grade = -(b.nx * p.s - b.nz * p.c) / b.ny,
+    c = 1 / Math.hypot(1, grade), s = c * grade,
+    k = p.slope(u) * c,
+    a = 1 / Math.hypot(1, k)
+  let along = downhill * c + b.vy * s + 9.81 * -s * dt,
+    round = (cross + k * (b.vy * c - downhill * s)) * a - 9.81 * c * k * a * dt
+  if (release) {
+    // Extend into the curve, saving the shoulder wind for the lip.
+    round += side * (1.6 + 2.3 * was)
+    b.pump = { wind: b.wind * was, at: b.time }
+  }
+  // Roll onto the new edge across the base, then let the radius of the
+  // wall take over. Steering against the line checks the traverse.
+  const drive = smooth(7.7, 3.6, bank), speed = Math.hypot(along, round),
+    bearing = Math.atan2(round, along),
+    steering = clamp((b.edge * 1.12 - bearing) * 5.8, -1.85, 1.85) * drive * Math.abs(b.edge),
+    turn = bearing + steering * dt,
+    drag = 0.20 + 0.006 * speed * speed + 1.4 * Math.max(0, speed - 16) + 8 * b.brake,
+    v = Math.max(0, speed - drag * dt)
+  along = v * Math.cos(turn)
+  round = v * Math.sin(turn)
+  // Walk the arc by its midpoint. Project to world space at the new
+  // tangent, retaining the downhill component separately.
+  const halfStep = u + 0.5 * dt * round * a,
+    next = u + dt * round / Math.hypot(1, p.slope(halfStep) * c),
+    kn = p.slope(next) * c, cn = 1 / Math.hypot(1, kn), sn = kn * cn,
+    dq = dt * (along * c - round * s * (k * a + sn) / 2)
+  const x = r.x + (next - u) * p.c + dq * p.s, z = r.z + (next - u) * p.s - dq * p.c
+  const y = ride.ground(x, z)
+  if (ride.blocked(x, y + 0.9, z)) return ride.fall(r, 'Hit something solid')
+  r.x = x
+  r.y = y
+  r.z = z
+  ride.normal(b, x, z, 0.08)
+  let horizontal = round * cn, forward = along * c - round * sn * s
+  b.vy = along * s + round * sn * c
+  const exit = Math.abs(next) >= p.rim - 0.15 && side * round > 0
+  if (exit) {
+    // Extend off the inside edge. Cross the lip nearly vertically and
+    // touch down just inside the same wall, not on the service deck.
+    horizontal = -side * 0.52
+    b.vy = Math.max(0, b.vy + 0.7)
+  }
+  b.vx = forward * p.s + horizontal * p.c
+  b.vz = horizontal * p.s - forward * p.c
+  const aim = Math.atan2(b.vx, -b.vz) + (b.switch ? Math.PI : 0)
+  r.yaw += Math.atan2(Math.sin(aim - r.yaw), Math.cos(aim - r.yaw)) * (1 - Math.exp(-20 * dt))
+  b.rate = b.slip = b.scrape = 0
+  b.bend = steering
+  b.lean += ((b.switch ? -1 : 1) * steering * 0.33 - b.lean) * (1 - Math.exp(-11 * dt))
+  ride.track(b, r, dt)
+  if (exit) {
+    const pop = b.pump && b.time - b.pump.at < 1.2
+    return ride.leave(r, pop ? b.pump.wind : 0, !!pop)
+  }
+  return ''
+}

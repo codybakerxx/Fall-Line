@@ -54,7 +54,7 @@ import { MAX_BANK, TILT, bodyPitch, bodyRoll, stuntReady, turnsSoFar } from './f
 import { Run } from './run.js'
 import { Sound } from './audio.js'
 import { gunzip } from './world.js'
-import { planPark } from './park.js'
+import { planPark, lines as parkLines } from './park.js'
 import { Ride, snowOf, grabAt } from './board.js'
 import { unpack } from './riders.js'
 import { addKit, poise } from './kit.js'
@@ -184,11 +184,12 @@ function passing(dt) {
 }
 // The ski resort: its lifts and people, the terrain park, his board.
 let slopes, park, kit
-let jumpLine = presetURL.searchParams.get('line') === 'jumps'
+const lineFor = key => parkLines.find(l => l.key === key) ?? parkLines[0]
+let parkLine = lineFor(presetURL.searchParams.get('line'))
 const inPark = start => start?.name === 'Terrain park'
-function changeLine(jumps, home) {
-  jumpLine = jumps
-  if (jumps) presetURL.searchParams.set('line', 'jumps')
+function changeLine(key, home) {
+  parkLine = lineFor(key)
+  if (key !== 'rails') presetURL.searchParams.set('line', parkLine.key)
   else presetURL.searchParams.delete('line')
   place(run.start, home)
 }
@@ -304,8 +305,8 @@ function place(start = run.start, home = false, quiet = false) {
   impact?.dispose()
   impact = null
   mist.visible = false
-  const lane = jumpLine && inPark(typeof start === 'number' ? starts[start] : start) ? park.JUMPS : 0
-  run.reset(start, home, lane)
+  const lane = inPark(typeof start === 'number' ? starts[start] : start) ? parkLine : null
+  run.reset(start, home, lane?.right, lane?.ahead)
   air.clearing.value.set(run.x, run.z, home ? 8 : 0)
   cheered = alarm = chained = 0
   resort.cabins.take(-1)
@@ -471,7 +472,7 @@ function front(l = offer()) {
   const choosingLine = inPark(l.start)
   $('home').classList.toggle('park', choosingLine)
   $('currentNote').textContent = choosingLine
-    ? jumpLine ? 'Five jumps from S to XL' : 'Eleven boxes and rails straight ahead'
+    ? parkLine.note
     : l.note
   const ground = profile(l),
     { far } = wayDown.get(l.course ?? l.start)
@@ -484,9 +485,9 @@ function front(l = offer()) {
   outfit.hidden = l.kind !== 'board'
   if (!outfit.hidden) {
     outfit.innerHTML = segments('gear', [['board', icon('snowboard') + 'Snowboard'], ['ski', icon('ski') + 'Skis']], run.gear)
-    if (inPark(l.start)) outfit.innerHTML += segments('lane', [['rails', 'Rails'], ['jumps', 'Jumps']], jumpLine ? 'jumps' : 'rails')
+    if (inPark(l.start)) outfit.innerHTML += segments('lane', parkLines.map(({ key, label }) => [key, label]), parkLine.key)
     outfit.querySelectorAll('[data-gear]').forEach((b) => (b.onclick = () => (choose.gear(b.dataset.gear), front(l))))
-    outfit.querySelectorAll('[data-lane]').forEach((b) => (b.onclick = () => changeLine(b.dataset.lane === 'jumps', true)))
+    outfit.querySelectorAll('[data-lane]').forEach((b) => (b.onclick = () => changeLine(b.dataset.lane, true)))
   }
   $('sides').innerHTML = tabs(list, l.area)
   $('modes').innerHTML = ways(picked.mode)
@@ -867,7 +868,7 @@ function pause() {
     [
       ['Resume', resume],
       [course ? 'Start over' : 'Restart', () => (course ? race(courses.indexOf(course.def), course.timed) : place()), 'reset'],
-      ...(!course && inPark(run.start) ? [[jumpLine ? 'Start at rails' : 'Start at jumps', () => changeLine(!jumpLine, false), 'flag']] : []),
+      ...(!course && inPark(run.start) ? parkLines.filter(l => l !== parkLine).map(l => ['Start at ' + l.label.toLowerCase(), () => changeLine(l.key, false), 'flag']) : []),
       ['Map', openMap, 'chartIcon'],
       ['Places', () => select(course ? (course.timed ? 'clock' : 'rings') : undefined), 'gridIcon'],
       ...(tape.duration > 0 ? [['Replay', startReplay, 'film']] : []),
@@ -2986,7 +2987,7 @@ function testControls() {
     go: (start) => place(start),
     gate: (k) => [course.gates[k].x, course.gates[k].z],
     lifts: () => slopes.lifts.map(({ x0, z0, x1, z1, ux, uz, L }) => ({ x0, z0, x1, z1, ux, uz, L })),
-    park: () => ({ jumps: park.pieces.filter((p) => p.jump).map((p) => ({ size: p.size, x: p.x, z: p.z })), at: (s, u) => park.park(s, u) }),
+    park: () => ({ jumps: park.pieces.filter((p) => p.jump && !p.big).map((p) => ({ size: p.size, x: p.x, z: p.z })), at: (s, u) => park.park(s, u) }),
     parkAt: (s, u) => park.park(s, u),
     // Put him on the board somewhere, moving.
     board({ x, z, yaw, speed = 0 }) {

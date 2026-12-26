@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { uniforms as air, glsl as airGLSL } from './air.js'
 import { surfaceGLSL } from './ground.js'
-import { GLASS, PARK_SNOW, PLAIN } from './build.js'
+import { GLASS, PARK_NET, PARK_SNOW, PLAIN } from './build.js'
 import { PANE } from './house.js'
 import { DIGIT, paintSigns } from './signs.js'
 import { release } from './thrift.js'
@@ -139,6 +139,16 @@ export async function makeSkins(scene, world, maps, shadows) {
         #else
         c+=mirror(r)*f*(glass?.9:coat?.55:.35)*(coat?.35+.65*site.y:1.);
         #endif
+      }else if(layer==${PARK_NET}.) {
+        // The safety mesh is knotted nylon. A strip of woven tape stays
+        // visible when the individual knots become smaller than a pixel.
+        vec2 uv=S.xy*vec2(8.,9.);
+        vec2 fw=fwidth(uv);
+        vec2 wire=1.-smoothstep(vec2(.013),vec2(.04)+.42*fw,abs(fract(uv+.5)-.5));
+        wire*=1.-smoothstep(vec2(.1),vec2(.59),fw);
+        float edge=min(S.y,1.-S.y);
+        if(max(wire.x,wire.y)<.48&&edge>.042)discard;
+        c=shine(C*mix(.76,1.,smoothstep(.0,.04,edge)),n,site,shadow,1.,.8);
       }else if(layer==${PARK_SNOW}.) {
         // S is in metres down and across a jump, C encodes the dye layout.
         // The course markings are in the snow itself, including on curved lips.
@@ -150,7 +160,8 @@ export async function makeSkins(scene, world, maps, shadows) {
         paint*=mix(vec3(1.),vec3(.71,.80,.90),wall);
         vec3 b=bump(7.,P.xz/8.);
         n=normalize(n+vec3(b.x*.21-sin(wave)*comb*.14,0.,b.y*.21));
-        float mark=0.;
+        float mark=0.,blue=0.;
+        float dq=max(.001,fwidth(S.x)),du=max(.001,fwidth(u));
         if(C.r>0.){
           // Hand-sprayed blue on both shoulders through the takeoff,
           // knuckle and upper landing. Let abrasion break up the edges.
@@ -162,11 +173,34 @@ export async function makeSkins(scene, world, maps, shadows) {
           float shoulder=(1.-smoothstep(.035,.105+fwidth(u),margin+.06*granules.b))*.15/(.15+fwidth(u));
           float faded=smoothstep(-8.,-1.2,S.x)*(1.-smoothstep(gap+13.,gap+29.,S.x));
           mark=max(mark,shoulder*faded*clamp(.81+.45*granules.a-.35*granules.g,.38,1.));
+          if(C.g<.98){
+            // Double stripe at the takeoff, with sight ticks below the
+            // landing for depth in flat light. The launch stays clear.
+            float lip=abs(S.x+.64+.04*granules.a);
+            blue=(1.-smoothstep(.10,.21+.45*dq,lip))*(1.-smoothstep(-.35,-.13,across))*.36/(.36+dq);
+            float tick=abs(mod(S.x-gap+2.5,5.)-2.5);
+            float spot=(1.-smoothstep(.05,.16+dq,tick))*.21/(.21+dq);
+            spot*=smoothstep(-1.37,-1.16,across)*(1.-smoothstep(-.15,.02,across));
+            mark=max(mark,spot*smoothstep(gap+1.,gap+4.,S.x)*(1.-smoothstep(gap+39.,gap+49.,S.x)));
+            float line=abs(across+.36+.03*granules.b);
+            blue=max(blue,(1.-smoothstep(.04,.15+du,line))*.21/(.21+du)*smoothstep(-15.,-7.,S.x)*(1.-smoothstep(-3.,-1.,S.x)));
+          }
         }else if(C.b>0.){
-          float rim=abs(abs(u)-C.b*16.-.08);
-          mark=(1.-smoothstep(.03,.119+fwidth(u),rim+.047*granules.a))*smoothstep(11.7,12.,S.x)*.16/(.16+fwidth(u));
+          // Approximate the width of the spray on the nearly vertical
+          // coping. S.y is horizontal distance, not distance up the wall.
+          float across=abs(u)-C.b*16.;
+          float rim=abs(across+.10+.035*granules.g);
+          float ends=smoothstep(9.,14.,S.x)*(1.-smoothstep(-16.,-10.,S.x-C.g*256.));
+          blue=(1.-smoothstep(.045,.145+du,rim))*.20/(.20+du)*ends;
+          float seam=abs(across-.22+.026*granules.b);
+          mark=(1.-smoothstep(.025,.073+du,seam))*.11/(.11+du);
+          float tick=abs(mod(S.x+6.,12.)-6.);
+          float cuts=(1.-smoothstep(.08,.18+dq,tick+.025*granules.g))*.27/(.27+dq);
+          cuts*=smoothstep(-2.55,-2.25,across)*(1.-smoothstep(-.25,.02,across));
+          mark=max(mark,.72*cuts)*ends;
         }
-        paint=mix(paint,vec3(.043,.182,.51),mark*(.85-.25*granules.b));
+        paint=mix(paint,vec3(.019,.416,.733),blue*(.84-.24*granules.a));
+        paint=mix(paint,vec3(.023,.170,.493),mark*(.88-.22*granules.b));
         c=shine(paint*(1.+.14*granules.r),n,site,shadow,1.,.40)+vec3(.02,.05,.09)*site.y*skyDim();
       }else if(layer==48.){
         vec2 q=S.xy*2.4;float wear=texture2D(drift,q*.05).g*.5+texture2D(drift,q*.31).a*.3+texture2D(drift,q*1.9).b*.2;
@@ -202,7 +236,7 @@ export async function makeSkins(scene, world, maps, shadows) {
       #include <colorspace_fragment>
     }`
   // Sun comes in at the windows of the houses.
-  const cast = `varying vec3 S;void main(){if(S.y<${PANE + 0.5})discard;gl_FragColor=vec4(1.);}`
+  const cast = `varying vec3 S;void main(){if(S.y<${PANE + 0.5}||(S.z>${PARK_NET - 0.5}&&S.y>.042&&S.y<.958))discard;gl_FragColor=vec4(1.);}`
   function skin({ moving = false, indoor = null, clear = false, cut = '' } = {}) {
     const defines = { LEVEL: world.quality }
     if (moving) defines.MOVING = 1
