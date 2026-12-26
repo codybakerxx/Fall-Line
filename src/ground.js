@@ -5,6 +5,7 @@ import { DEEP, SPAN, X0, Z0, CELLS, ROWS, FAR_CELLS, FAR_STEP, MICRO, MICRO_CELL
 import { uniforms as air, glsl as airGLSL } from './air.js'
 import { ICE } from './hollows.js'
 import { MIRRORED } from './mirror.js'
+import { valleyGLSL } from './valley.js'
 
 // How far off the insides of the glacier are drawn.
 export const ICE_REACH = 1500
@@ -484,6 +485,7 @@ vec2 runSlope(vec2 p){vec2 g=vec2(runAt(p+vec2(2.,0.))-runAt(p-vec2(2.,0.)),runA
       surfaceGLSL +
       targetGLSL +
       shadows.glsl +
+      valleyGLSL +
       `
     // Streaks straight down the slope, laid along the two nearest of eight headings:
     // turned with every point they would curl up like the grain of wood.
@@ -530,6 +532,7 @@ vec2 runSlope(vec2 p){vec2 g=vec2(runAt(p+vec2(2.,0.))-runAt(p-vec2(2.,0.)),runA
         float crown=texture2D(drift,P.xz/173.).a-.5,tip=texture2D(drift,P.xz/61.).b-.5,woods=smoothstep(.40,.60,site.z+(texture2D(drift,P.xz/710.).a-.5)*.7+crown*.5+tip*.35);
         base=mix(base,mix(vec3(.030,.043,.021),vec3(.21,.24,.27),white)*(1.+1.5*crown+1.3*tip),woods);
         n=normalize(n+vec3(texture2D(drift,P.xz/97.).a-.5,0.,texture2D(drift,P.zx/97.).b-.5)*1.5*woods);
+        if(high>.5&&P.z>8400.)valley(P.xz,length(fwidth(P.xz))*.7,length(textureLod(slopes,vec3(sf*vec2(1.,${num(FAR_CELLS / ROWS)}),1.),3.).xy),base,n);
         float crag=smoothstep(.80,1.08,length(s)),up=P.y+500.*(texture2D(drift,P.xz/5200.).g-.5);
         base=mix(base,high>.5?highRock(P,n):red>.01?mix(vec3(.115,.112,.108),sandstone(P,normalize(vec3(-s.x,1.,-s.y))),red):vec3(.115,.112,.108)*(1.+.8*(texture2D(drift,P.xz/390.).a-.5)),crag*.85*(1.-woods));
         float cold=dot(normalize(vec3(s.x,0.,s.y)+1e-4),normalize(vec3(sunDir.x,0.,sunDir.z)))*90.;
@@ -701,15 +704,26 @@ vec2 runSlope(vec2 p){vec2 g=vec2(runAt(p+vec2(2.,0.))-runAt(p-vec2(2.,0.)),runA
           vec3 hue=(vec3(.80,.47,.04)*many.x+vec3(.33,.32,.66)*many.y+vec3(.62,.07,.16)*many.z+vec3(.66,.63,.55)*many.w)/max(all_,.01);
           float seen=1.-smoothstep(34.,95.,dist);
           if(seen>.01&&all_>.01){
-            vec2 q=P.xz/.31,i=floor(q);vec4 r=fract(sin(vec4(dot(i,vec2(127.1,311.7)),dot(i,vec2(269.5,183.3)),dot(i,vec2(419.2,371.9)),dot(i,vec2(74.7,248.1))))*43758.5453);
-            float e=fwidth(q.x)+fwidth(q.y),size=.10+.09*fract(r.z*91.),head=(1.-smoothstep(size,size+.05+e*.6,length(fract(q)-.5-(r.xy-.5)*.62)))*step(r.z,min(.36,all_*.30))*(.5+.6*fract(r.z*37.));
-            float k=r.w*all_;vec3 c=k<many.x?vec3(.80,.47,.04):k<many.x+many.y?vec3(.33,.32,.66):k<many.x+many.y+many.z?vec3(.62,.07,.16):vec3(.66,.63,.55);
-            base=mix(base,c,bed*seen*head*.9);
+            // They stand up, so they are not squashed by a low angle. Large heads and small
+            // ones, each kind in its own patches, with the shade of their leaves under them.
+            vec3 to=(cameraPosition-P)/dist;float up_=clamp(dot(n,to),.34,1.);vec2 way_=normalize(to.xz+1e-4);
+            for(int k_=0;k_<2;k_++){
+              float cell_=k_==0?.40:.21;vec2 q=(k_==0?P.xz:mat2(.8,.6,-.6,.8)*P.xz+7.3)/cell_,i=floor(q);
+              vec4 r=fract(sin(vec4(dot(i,vec2(127.1,311.7)),dot(i,vec2(269.5,183.3)),dot(i,vec2(419.2,371.9)),dot(i,vec2(74.7,248.1))))*43758.5453);
+              float patch_=smoothstep(.30,.72,texture2D(drift,P.xz/(k_==0?5.3:3.1)+.17*float(k_)).g*.65+texture2D(drift,P.xz/1.7).a*.35),px=dist*.0011/cell_;
+              vec2 d_=fract(q)-.5-(r.xy-.5)*.42;float along=dot(d_,way_)*up_,size=.085+.10*fract(r.z*91.)*fract(r.z*37.),here_=step(r.z,min(.62,all_*.62)*patch_);
+              float away_=length(vec2(dot(d_,vec2(-way_.y,way_.x)),along)),head=(1.-smoothstep(size,size+.03+px,away_))*here_;
+              float under=(1.-smoothstep(size*1.3,size*2.6+px,length(vec2(dot(d_,vec2(-way_.y,way_.x)),along-size*1.1))))*here_;
+              float k=r.w*all_;vec3 c=k<many.x?vec3(.80,.47,.04):k<many.x+many.y?vec3(.33,.32,.66):k<many.x+many.y+many.z?vec3(.62,.07,.16):vec3(.66,.63,.55);
+              // Darker in the middle or at the rim, and no two of one shade.
+              c*=(.72+.5*fract(r.w*53.))*(1.-.45*smoothstep(size*.55,size*.1,away_)*step(px,.12));
+              base*=1.-.42*bed*seen*under;base=mix(base,c,bed*seen*head*(.95-.25*float(k_))*min(1.,size/(px+.02)));
+            }
           }
           // Farther out they run together in clumps of every size.
           float tuft_=texture2D(drift,P.xz/61.).g*.28+texture2D(drift,mat2(.8,.6,-.6,.8)*P.xz/23.+.2).b*.36+texture2D(drift,mat2(.28,-.96,.96,.28)*P.xz/13.7).a*.36,clump=smoothstep(.52,.68,tuft_)*smoothstep(40.,90.,dist)*(1.-smoothstep(150.,420.,dist));
-          base=mix(base,mix(base*1.25,hue,.6),bed*min(all_,1.)*clump*.36);
-          base=mix(base,hue,bed*min(all_,1.)*.17*(1.-apart*.7));
+          base=mix(base,mix(base*1.2,hue*vec3(.66,.64,.62),.6),bed*min(all_,1.)*clump*.36);
+          base=mix(base,hue*vec3(.72,.68,.66),bed*min(all_,1.)*.17*(1.-apart*.7));
         }
         base=mix(base,min(base,mix(mix(vec3(.60,.63,.68),vec3(.53,.56,.605),high),vec3(.62,.655,.71),white)),snow);
         base=mix(base,vec3(dot(base,vec3(.33)))*vec3(.98,1.,1.03),scree*white*.85);

@@ -12,6 +12,7 @@ import { pilotShadow } from './shadow.js'
 import * as T from 'three'
 import { addAlpine } from './alpine.js'
 import { addBackcountry } from './backcountry.js'
+import { addValley } from './valley.js'
 import { addRailway } from './railway.js'
 import { addAloft, planAloft } from './aloft.js'
 import { addDesert } from './desert.js'
@@ -3065,6 +3066,7 @@ async function start() {
   sights.push(addDesert(scene, world, maps, shadows, red.flat()))
   sights.push(addAlpine(scene, world, maps, shadows, resort.places.high))
   sights.push((wilds = addBackcountry(scene, world, maps, shadows, resort)))
+  sights.push(addValley(scene, world, resort))
   await next()
   sights.push((rail = addRailway(scene, world, shadows, resort, [300, 380, 460, 460][tier])))
   planAloft(resort.built)
