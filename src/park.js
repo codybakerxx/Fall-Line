@@ -87,7 +87,7 @@ const bars = {
   rainbow: (n) => ({ name: 'Rainbow rail', kind: 'rail', wide: 0.12, line: Array.from({ length: 13 }, (_, i) => [(i / 12) * n, 0, 0.5 + 1.45 * sin((i / 12) * Math.PI)]) }),
   curve: (n) => ({ name: 'C-box', kind: 'box', wide: 0.6, line: Array.from({ length: 13 }, (_, i) => [(i / 12) * n, 1.4 * sin(clamp((i - 1) / 10) * Math.PI) ** 2, 0.5]) }),
   ess: (n) => ({ name: 'S-rail', kind: 'rail', wide: 0.12, line: Array.from({ length: 15 }, (_, i) => [(i / 14) * n, 1.2 * sin(i / 14 * 2 * Math.PI) * sin(clamp((i - 1) / 12) * Math.PI) ** 2, 0.6]) }),
-  cannon: (n) => ({ name: 'Cannon', kind: 'tube', wide: 0.66, line: [[0, 0, 0.55], [n, 0, 0.62 + n * 0.3]] }),
+  cannon: (n) => ({ name: 'Cannon', kind: 'tube', wide: 0.66, line: [[0, 0, 0.55], [n, 0, 0.62 + n * 0.16]] }),
   battle: (n) => ({ name: 'Battleship', kind: 'box', wide: 0.6, line: [[0, 0, 0.45], [n * 0.36, 0, 1.35], [n * 0.64, 0, 1.35], [n, 0, 0.5]] }),
   log: (n) => ({ name: 'Log', kind: 'log', wide: 0.44, line: [[0, 0, 0.5], [n, 0, 0.56]] }),
   hand: (n) => ({ name: 'Handrail', kind: 'rail', wide: 0.08, line: [[0, 0, 0.82], [n, 0, 0.84]], posts: true }),
@@ -108,15 +108,15 @@ const layout = {
   // always feeds its next feature. Turn left for shorter, narrower bars
   // before the pipe or right to join the jump line.
   rails: [
-    [160, 0, 'wideBox', 15], [161, -6, 'flat', 11],
-    [205, 0, 'box', 17], [208, -6, 'rainbow', 12],
-    [252, 0, 'double', 20], [256, -6, 'down', 14],
-    [300, 0, 'curve', 21], [304, -6, 'battle', 16],
-    [350, 0, 'ess', 22], [354, -4, 'kink', 17],
-    [402, 0, 'cannon', 8], [452, 0, 'flat', 22],
-    [500, 0, 'box', 22], [548, 0, 'kink', 21],
-    [596, 0, 'rainbow', 18], [610, -6, 'flat', 15],
-    [650, 0, 'battle', 24], [654, -6, 'double', 17],
+    [160, 0, 'wideBox', 30], [161, -6, 'flat', 23],
+    [205, 0, 'box', 32], [208, -6, 'rainbow', 25],
+    [252, 0, 'double', 33], [256, -6, 'down', 26],
+    [300, 0, 'curve', 33], [304, -6, 'battle', 27],
+    [350, 0, 'ess', 34], [354, -4, 'kink', 25],
+    [402, 0, 'cannon', 15], [452, 0, 'flat', 32],
+    [500, 0, 'box', 33], [548, 0, 'kink', 33],
+    [596, 0, 'rainbow', 35], [610, -6, 'flat', 23],
+    [650, 0, 'battle', 42], [654, -6, 'double', 32],
   ],
   pipe: [408, -20, { long: 176, tall: 4.4 }],
 }

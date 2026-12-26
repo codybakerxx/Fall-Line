@@ -473,11 +473,11 @@ test('taps pivot, presses balance over one end and jumping gets off the box earl
       straight = first(() => ({})),
       base = straight.parts[0]
     for (const [turn, forward, name] of [[1, 0, right], [-1, 0, left], [0, 1, 'Nose press'], [0, -1, 'Tail press'], [1, 1, 'Nose slide'], [-1, -1, 'Tail slide']]) {
-      const lap = first(() => ({ turn, forward }))
+      const lap = first(b => ({ turn: b.slid < 3 ? turn : 0, forward }))
       assert.equal(lap.parts[0].name, name)
       assert.ok(lap.parts[0].points > base.points)
     }
-    const combo = first((b) => ({ turn: b.slid < 3 || b.slid > 6 ? 1 : 0 }))
+    const combo = first((b) => ({ turn: b.slid < 3 || (b.slid > 6 && b.slid < 9) ? 1 : 0 }))
     assert.equal(combo.parts[0].name, right + ' to Switch-up')
     const pop = first((b) => ({ load: b.slid < 8 }))
     assert.ok(pop.airs[0] > straight.airs[0] + 0.4, 'no ollie')
@@ -506,5 +506,36 @@ test('holding a separate grab while tucked through every tabletop never starts a
     }, 738)
     assert.equal(lap.airs.length, 5)
     assert.ok(lap.parts.some(p => p.name.includes(gear === 'ski' ? 'Safety' : 'Indy')))
+  }
+})
+
+test('spin on, rotate along the box, pop into a grab and ride away on both sets of gear', () => {
+  for (const gear of ['board', 'ski']) for (const turn of [-1, 1]) {
+    const lap = parkLap(gear, 0, (b, r) => {
+      const q = park.z - r.z
+      if (q >= 148 && q < 153) return { load: true }
+      if (b.air && q < 177) return { turn: b.air < 0.24 ? turn : 0 }
+      if (b.rail) {
+        const left = b.rail.long - b.s
+        return { turn, load: left <= 12 && left > 5 }
+      }
+      if (b.air) return { turn: b.air < 0.28 ? turn : 0, stunt: true, reach: [0, 0] }
+      return {}
+    }, 203)
+    assert.deepEqual(lap.parts.map(p => p.name), ['180° on', 'Rail spin 360°', '180° out ' + (gear === 'board' ? 'Indy' : 'Safety')])
+    assert.ok(lap.parts.every(p => p.points > 0))
+    const tour = parkLap(gear, 0, b => b.rail ? { turn } : {})
+    assert.equal(tour.bars.length, 11)
+    assert.ok(tour.parts.filter(p => p.name.includes('Rail spin')).length >= 8)
+  }
+})
+
+test('longer steel stays above the local snow with room for an approach and a landing', () => {
+  for (const rail of park.rails.filter(r => r.course)) {
+    assert.ok(rail.long > (rail.name === 'Cannon' ? 14 : 23))
+    for (let s = 1; s < rail.long; s += 0.25) {
+      const p = park.on(rail, s)
+      assert.ok(p.y - park.top(p.x, p.z) > 0.25, rail.name)
+    }
   }
 })
