@@ -613,6 +613,9 @@ h4 + .found {
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
 }
+#outfit .segments + .segments {
+  margin-top: 6px;
+}
 #outfit .segments button {
   height: 42px;
   gap: 8px;

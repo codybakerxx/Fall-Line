@@ -170,7 +170,7 @@ const BOARD_GRABS = {
   Crail: { hands: [[1, 0.12, -0.42]], pitch: 0.2, roll: -0.15 },
   'Tail grab': { hands: [[1, 0.02, 0.72]], pitch: -0.42, slide: -0.1 },
   Stalefish: { hands: [[1, -0.13, 0.06]], roll: 0.34, yaw: -0.25, back: 1 },
-  Melon: { hands: [[0, -0.13, -0.09]], roll: 0.24, yaw: 0.1, back: 1, hip: -0.37 },
+  Melon: { hands: [[0, -0.134, -0.145]], roll: 0.43, yaw: -0.19, pitch: 0.24, slide: 0.055, back: 1, hip: -0.34 },
   Method: { hands: [[0, -0.13, -0.1]], roll: 0.85, yaw: 0.55, back: 1.6 },
   'Rocket air': { hands: [[0, -0.05, -0.7], [1, 0.07, -0.68]], pitch: 0.62, slide: 0.16 },
 }
@@ -222,7 +222,7 @@ export function riding(pose, o) {
   const pressure = o.pressure ?? 0,
     sitting = smooth(0.08, 0.78, -lean) * (1 - air),
     lead = clamp(edge - lean, -0.75, 0.75) * smooth(2, 8, speed) * (1 - air),
-    drop = -0.065 * stride - mix(0.08, 0.485, max(0, low)) + 0.042 * reach - 0.053 * pressure + 0.087 * sitting * (1 - load),
+    drop = -0.065 * stride - mix(0.08, 0.485, max(0, low)) + 0.042 * reach - 0.053 * pressure - 0.041 * sitting * (1 - load),
     // On his heels he sits down over them, on his toes the knees go in and the
     // hips stay over the board.
     out = -0.093 - 0.09 * low - 0.036 * heel - 0.035 * toe + 0.035 * lead
@@ -234,7 +234,7 @@ export function riding(pose, o) {
   const bend = 0.23 * stride + 0.1 * press + mix(0.1, 0.66, max(0, low)) + 0.25 * tuck - 0.16 * reach + 0.16 * toe - 0.05 * heel
   pose.pelvis[0] = 0
   pose.pelvis[1] = -PI / 2 + open + 0.28 * wind - 0.1 * lead
-  pose.pelvis[2] = front * (0.072 * (pressure - abs(lead)) - 0.19 * sitting)
+  pose.pelvis[2] = front * (0.072 * (pressure - abs(lead)) - 0.112 * sitting)
   const feet = [-FEET, FEET].map((z) => on(deck, HEEL_X, SOLE + DECK, z))
   // Unclip the trailing foot only. Plant it on the heel side, drive
   // backwards while the board accelerates, then lift it over the binding.
@@ -251,7 +251,7 @@ export function riding(pose, o) {
   for (let i = 0; i < 2; i++) {
     const s = i * 2 - 1,
       yaw = -PI / 2 - s * DUCK + (i === backFoot ? stride * s * 1.61 : 0)
-    step(pose, i, feet[i], deck, yaw, s * (0.16 + 0.09 * low) + 0.38 * open + 0.08 * lead + 0.17 * sitting * front)
+    step(pose, i, feet[i], deck, yaw, s * (0.16 + 0.09 * low + 0.16 * sitting + 0.11 * k) + 0.38 * open + 0.08 * lead + 0.12 * sitting * front)
   }
   const breath = 0.02 * sin(time * 2.1),
     // His back stays nearer to upright than the board does.

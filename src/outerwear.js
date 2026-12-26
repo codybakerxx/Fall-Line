@@ -110,7 +110,7 @@ export function ripple(shader, flow) {
 // in world axes around the moving knot. Turning through 180 degrees leaves
 // its free end moving in the original direction, even riding switch.
 const knot = new T.Vector3(0.084, 0.466, 0.131)
-const count = 13, link = 0.055
+const count = 13, link = 0.055, tick = 1 / 120
 const row = () => Array.from({ length: count + 1 }, vec)
 
 export function neckwear(torso, material, flow = new T.Vector4(), high, head) {
@@ -121,7 +121,7 @@ export function neckwear(torso, material, flow = new T.Vector4(), high, head) {
   const wind = vec(), prior = vec(), push = vec(), gravity = vec(), side = vec(), launch = vec()
   const d = vec(), at = vec(), fluid = vec(), air = vec(), cross = vec()
   const helmet = vec(), cap = vec(), priorCap = vec()
-  let last = NaN, flutter = 0, lastStep = 1 / 120
+  let last = NaN, flutter = 0, carry = 0
 
   // Inflate the helmet, shoulders and rucksack by the half-width of the
   // scarf. All dimensions here are in the moving torso's frame.
@@ -158,7 +158,7 @@ export function neckwear(torso, material, flow = new T.Vector4(), high, head) {
       const p = nodes[i], s = i / count
       const wave = sin(phase - 5 * s) + 0.31 * sin(1.79 * phase - 10 * s)
       at.copy(p)
-      d.subVectors(p, old[i]).multiplyScalar(drag * h / lastStep).clampLength(0, 9 * h)
+      d.subVectors(p, old[i]).multiplyScalar(drag).clampLength(0, 9 * h)
       p.add(d).addScaledVector(fluid, h * h)
       p.addScaledVector(launch, (6 + 0.26 * force) * (1 - s) ** 2 * h * h)
       // Air spilling around the shoulder fans the fabric to one side.
@@ -168,7 +168,6 @@ export function neckwear(torso, material, flow = new T.Vector4(), high, head) {
       p.y += wave * u * s * 52 * h * h
       old[i].copy(at)
     }
-    lastStep = h
     // Projection in both directions transmits tension without stiff springs.
     for (let k = 0; k < 6; ++k) {
       for (let j = 1; j <= count; ++j) {
@@ -185,9 +184,12 @@ export function neckwear(torso, material, flow = new T.Vector4(), high, head) {
       }
       for (let i = 1; i <= count; i++) clear(nodes[i])
     }
-    // Wool gives a little along the bias but the weave limits the stretch.
+    limit(nodes)
+  }
+  // Wool gives a little along the bias but the weave limits the stretch.
+  function limit(line) {
     for (let i = 1; i <= count; ++i) {
-      const node = nodes[i], parent = nodes[i - 1]
+      const node = line[i], parent = line[i - 1]
       d.subVectors(node, parent)
       if (d.lengthSq() > (link * 1.025) ** 2) {
         node.copy(parent).add(d.setLength(link * 1.025))
@@ -212,28 +214,41 @@ export function neckwear(torso, material, flow = new T.Vector4(), high, head) {
         old[i].copy(nodes[i])
       }
       flutter = time * 8.75
+      carry = 0
     }
-    const dt = reset ? 0.46 : gap, steps = Math.ceil(dt * 120 - 1e-6)
+    // The six projections have the same stiffness on every display. Carry
+    // fractional ticks across frames and sample the moving torso at each tick.
+    const dt = reset ? tick * 56 : gap
+    const steps = Math.floor((carry + dt) / tick + 1e-8)
     for (let i = 1; i <= steps; ++i) {
-      const amount = i / steps, h = dt / steps
+      const amount = min(1, (i * tick - carry) / dt)
       facing.copy(previous).slerp(q, amount)
       inverse.copy(facing).invert()
       push.lerpVectors(prior, wind, amount)
       helmet.lerpVectors(priorCap, cap, amount)
-      flutter += h * (10 + min(28, push.length()) * 0.66)
-      step(h, flutter)
+      flutter += tick * (10 + min(28, push.length()) * 0.66)
+      step(tick, flutter)
     }
+    carry = max(0, carry + dt - steps * tick)
     previous.copy(q)
     priorCap.copy(cap)
     prior.copy(wind)
     last = time
+    facing.copy(q)
+    helmet.copy(cap)
     inverse.copy(q).invert()
-    for (let i = 0; i <= count; ++i) local[i].copy(nodes[i]).applyQuaternion(inverse).add(knot)
+    for (let i = 0; i <= count; ++i) {
+      local[i].lerpVectors(old[i], nodes[i], carry / tick)
+      if (i) clear(local[i])
+    }
+    limit(local)
+    for (const point of local) point.applyQuaternion(inverse).add(knot)
     const speed = wind.length()
-    cloth.shape(local, flutter, ease(0.5, 16, speed), dt, reset)
+    const phase = flutter + carry * (10 + min(28, speed) * 0.66)
+    cloth.shape(local, phase, ease(0.5, 16, speed), dt, reset)
     air.copy(wind).applyQuaternion(inverse.copy(root.quaternion).invert())
       .normalize().multiplyScalar(ease(0, 23, speed))
-    flow.set(air.x, air.y, air.z, 1.45 * flutter)
+    flow.set(air.x, air.y, air.z, 1.45 * phase)
   }
   return { mesh: cloth.mesh, update, reset() { last = NaN } }
 }

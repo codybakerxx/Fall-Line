@@ -7,7 +7,7 @@ const { abs, hypot, max, min, round, sin } = Math
 const tones = [0xf25a25, 0x2566a2, 0xeaa12c, 0x278765, 0xa62a4e, 0x164a64].map(hex),
   alloy = hex(0xbfc7c9), ice = hex(0xe8e9df), ink = hex(0x142534)
 plaque('park rails', '← RAILS', '#172f43', '#f4f1ea')
-plaque('park jumps', 'JUMPS →', '#e45a25', '#14191c')
+plaque('park jumps', 'JUMPS →', '#f5a129', '#151e26')
 plaque('park gate', 'BAKER PARK', '#15181c', '#f4f1ea')
 for (const s of ['S', 'M', 'L', 'XL']) plaque('jump ' + s, s === 'XL' ? 'XL JUMP' : s + ' JUMP', { S: '#2a7d4c', M: '#1f5fae', L: '#c02a20', XL: '#17181b' }[s], '#f4f1ea')
 plaque('pipe', 'HALF PIPE', '#17181b', '#f4f1ea')
@@ -72,7 +72,22 @@ function beam(b, r, w, t, side, drop = 0) {
       const edge = (v, d) => v[0].map((q, j) => q + (v[1][j] - q) * (0.5 + d / (2 * w)))
       let prev = -w
       for (const [d, colour, skin] of [[-w + 0.035, alloy, STEEL], [-w + 0.09, side, PAINT], [w - 0.09, ice, MATTE], [w - 0.035, side, PAINT], [w, alloy, STEEL]]) {
-        b.face([edge(a, prev), edge(a, d), edge(c, d), edge(c, prev)], colour, skin)
+        const left = edge(a, prev), right = edge(a, d), endL = edge(c, prev), endR = edge(c, d)
+        if (skin === MATTE) {
+          // Expansion joints between the plastic panels, flush with both
+          // sides so even a long lens never sees an overlaid mesh.
+          const length = r.s[i] - r.s[i - 1], panels = max(1, round(length / 2.3))
+          const at = (start, end, k) => start.map((v, j) => v + (end[j] - v) * k)
+          let l = left, h = right
+          for (let k = 1; k <= panels; k++) {
+            const t = k / panels, seam = t - 0.012 / length
+            const u = at(left, endL, seam), v = at(right, endR, seam)
+            b.face([l, h, v, u], colour, skin)
+            l = at(left, endL, t)
+            h = at(right, endR, t)
+            b.face([u, v, h, l], alloy, MATTE)
+          }
+        } else b.face([left, right, endR, endL], colour, skin)
         prev = d
       }
     } else b.face([a[0], a[1], c[1], c[0]], steel, STEEL)
@@ -99,7 +114,6 @@ function bar(b, r, k, height) {
     if (r.course) beam(b, r, 0.034, 0.125, tone, 0.075)
     rail(0, r.wide / 2, r.course ? steel : alloy)
   } else if (r.kind === 'double') {
-    beam(b, r, 0.165, 0.12, tone, 0.082)
     for (const e of [-1, 1]) rail(e * 0.13, 0.042, steel)
   } else if (r.kind === 'tube') {
     rail(0, 0.33, hex(0x59646a))
@@ -121,11 +135,20 @@ function bar(b, r, k, height) {
       l = hypot(r.p[j][0] - r.p[j - 1][0], r.p[j][2] - r.p[j - 1][2]) || 1,
       sx = -(r.p[j][2] - r.p[j - 1][2]) / l,
       sz = (r.p[j][0] - r.p[j - 1][0]) / l
+    if (r.kind === 'double') {
+      const saddle = (e) => [p[0] + sx * e, p[1] - 0.126, p[2] + sz * e]
+      tube(saddle(-0.16), saddle(0.16), 0.061, tone, PAINT, 8)
+    }
     const legs = r.kind === 'box' ? [-r.wide / 2 + 0.06, r.wide / 2 - 0.06] : r.kind === 'tube' ? [-0.26, 0.26] : [0]
     for (const e of legs) {
       const x = p[0] + sx * e,
         z = p[2] + sz * e
-      tube([x, height(x, z) - 0.6, z], [x, p[1] - deep, z], 0.041, dark, STEEL, 6)
+      const ground = height(x, z)
+      tube([x, ground - 0.6, z], [x, p[1] - deep, z], 0.041, dark, STEEL, 6)
+      if (r.course && p[1] - deep - ground > 0.79 && i > 0) {
+        const rise = (r.p[j][1] - r.p[j - 1][1]) / l
+        tube([x, p[1] - deep - 0.6, z], [x - sz * 0.52, p[1] - deep - rise * 0.52, z + sx * 0.52], 0.027, dark, STEEL, 6)
+      }
       if (r.course) tube([x, p[1] - deep - 0.08, z], [x, p[1] - deep, z], 0.058, steel, STEEL, 6)
     }
   }
@@ -134,17 +157,17 @@ function bar(b, r, k, height) {
 function flag(b, x, y, z, yaw, tone) {
   b.frame(x, y, z, yaw)
   b.tube([0, -0.5, 0], [0, 2.9, 0], 0.022, 0.014, hex(0xd9dcde), STEEL, 6)
-  const rows = 7
+  const rows = 16
   for (let i = 0; i < rows; i++) {
     const at = (k) => {
       const v = k / rows
-      return [0.55 * min(1, (1 - v) * 4 + 0.15) * (0.75 + 0.25 * sin(v * 3)), 0.75 + 2.1 * v, 0.07 * sin(v * 6)]
+      return [0.55 * min(1, (1 - v) * 4 + 0.15) * (0.75 + 0.25 * sin(v * 3)), 0.75 + 2.1 * v, 0.07 * sin(v * 6), 0.21 * sin(v * 3)]
     }
-    const [w0, y0, z0] = at(i),
-      [w1, y1, z1] = at(i + 1)
+    const [w0, y0, z0, d0] = at(i),
+      [w1, y1, z1, d1] = at(i + 1)
     for (const f of [1, -1]) {
-      const q = [[0.02, y0, 0], [w0, y0, z0], [w1, y1, z1], [0.02, y1, 0]]
-      b.face(f > 0 ? q : q.reverse(), tone, CLOTH)
+      const q = [[0.02, y0, 0], [w0, y0 + d0, z0], [w1, y1 + d1, z1], [0.02, y1, 0]]
+      b.face(f > 0 ? q : q.reverse(), i === 6 || i === 8 ? ice : tone, CLOTH)
     }
   }
 }
@@ -172,10 +195,11 @@ function guides(b, p, park, height) {
   }
 }
 function directions(b, park, height) {
-  const [x, z] = park.park(139, 4.3)
-  b.frame(x, height(x, z), z, -park.yaw)
+  const [x, z] = park.park(148, 4.1)
+  b.frame(x, height(x, z), z, -park.yaw - 0.19)
   b.tube([0, -0.7, 0], [0, 3.3, 0], 0.082, 0.062, steel, STEEL, 8)
   b.box(0, -0.18, 0, 0.36, 1.46, 0.36, tones[0], CLOTH)
+  for (const y of [0.23, 1.08]) b.box(0, y, 0, 0.37, 0.065, 0.37, ink, CLOTH)
   for (const [y, label] of [[2.48, 'park rails'], [1.62, 'park jumps']]) {
     const c = cells[label], w = c.wide * 0.39
     b.box(0, y - 0.04, 0.1, 2 * w + 0.08, 0.86, 0.06, ink, STEEL)

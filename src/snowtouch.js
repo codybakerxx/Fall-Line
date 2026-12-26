@@ -16,7 +16,7 @@ export class JumpStroke {
     this.owner = b
     this.id = id
     this.origin = this.low = this.prev = y
-    this.prevAt = this.at = t
+    this.prevAt = t
     this.x = x
     this.active = true
     // In flight the same button is the second hand of a two-handed grab.
@@ -36,8 +36,8 @@ export class JumpStroke {
     const rise = this.low - y
     if (rise < 23 || this.prev - y < 14) return
     const dx = x - this.x
-    if (Math.abs(dx) > Math.max(24, rise * 0.43)) this.spin = Math.sign(dx)
-    this.boost = Math.min(1, Math.max(0.56, this.pull + 0.22, rise / 57))
+    if (Math.abs(dx) > Math.max(15, rise * 0.52)) this.spin = Math.sign(dx)
+    this.boost = Math.min(1, Math.max(this.spin ? 0.70 : 0.56, this.pull + 0.22, rise / 57))
     this.active = false
     this.release = true
   }

@@ -78,7 +78,7 @@ test('the scarf clears the turning helmet and pack in both airborne poses', asyn
   }
 })
 
-function simulate(hz) {
+function simulate(hz, variable = false) {
   const torso = new T.Group()
   const scarf = neckwear(torso, new T.MeshStandardMaterial(), new T.Vector4(), true)
   const xyz = scarf.mesh.geometry.attributes.position
@@ -88,7 +88,7 @@ function simulate(hz) {
     new T.Vector3(0.118, 0.352, 0.215),
   )
   for (let i = 0; i <= hz * 3; ++i) {
-    const t = i / hz
+    const t = (i + (variable && i % 2 ? 0.1 : 0)) / hz
     torso.rotation.set(0.55 * Math.sin(2 * t), t * 4.2, 0.45 * Math.sin(t * 4))
     scarf.update(t, { vx: 0, vy: -3, vz: -18 }, torso)
     for (let j = 1; j <= 13; ++j) assert.ok(row(j).distanceTo(row(j - 1)) < 0.059)
@@ -102,10 +102,12 @@ function simulate(hz) {
   return change
 }
 
-test('the scarf clears head and backpack through turns and follows the same arc at 30 and 120 Hz', () => {
-  const a = simulate(30), b = simulate(120)
-  const largest = Math.max(...a.map((p, i) => p.distanceTo(b[i])))
-  assert.ok(largest < 0.035, 'tail drift ' + largest)
+test('the scarf follows the same arc at 30, 120 and variable refresh rates', () => {
+  const reference = simulate(120)
+  for (const points of [simulate(30), simulate(60, true), simulate(240)]) {
+    const largest = Math.max(...points.map((p, i) => p.distanceTo(reference[i])))
+    assert.ok(largest < 0.005, 'tail drift ' + largest)
+  }
 })
 
 test('a scarf streams behind the moving rider, turns with travel and settles at rest', () => {

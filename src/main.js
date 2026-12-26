@@ -183,6 +183,14 @@ function passing(dt) {
 }
 // The ski resort: its lifts and people, the terrain park, his board.
 let slopes, park, kit
+let jumpLine = presetURL.searchParams.get('line') === 'jumps'
+const inPark = start => start?.name === 'Terrain park'
+function changeLine(jumps, home) {
+  jumpLine = jumps
+  if (jumps) presetURL.searchParams.set('line', 'jumps')
+  else presetURL.searchParams.delete('line')
+  place(run.start, home)
+}
 let run, renderer, camera, scene, pilot, world, ground, dome, sunlight, skylight, hearth, probe
 let impact = null,
   Impact = null,
@@ -290,7 +298,8 @@ function place(start = run.start, home = false, quiet = false) {
   impact?.dispose()
   impact = null
   mist.visible = false
-  run.reset(start, home)
+  const lane = jumpLine && inPark(typeof start === 'number' ? starts[start] : start) ? park.JUMPS : 0
+  run.reset(start, home, lane)
   air.clearing.value.set(run.x, run.z, home ? 8 : 0)
   cheered = alarm = chained = 0
   resort.cabins.take(-1)
@@ -465,7 +474,9 @@ function front(l = offer()) {
   outfit.hidden = l.kind !== 'board'
   if (!outfit.hidden) {
     outfit.innerHTML = segments('gear', [['board', icon('snowboard') + 'Snowboard'], ['ski', icon('ski') + 'Skis']], run.gear)
-    outfit.querySelectorAll('button').forEach((b) => (b.onclick = () => (choose.gear(b.dataset.gear), front(l))))
+    if (inPark(l.start)) outfit.innerHTML += segments('lane', [['rails', 'Rails'], ['jumps', 'Jumps']], jumpLine ? 'jumps' : 'rails')
+    outfit.querySelectorAll('[data-gear]').forEach((b) => (b.onclick = () => (choose.gear(b.dataset.gear), front(l))))
+    outfit.querySelectorAll('[data-lane]').forEach((b) => (b.onclick = () => changeLine(b.dataset.lane === 'jumps', true)))
   }
   $('sides').innerHTML = tabs(list, l.area)
   $('modes').innerHTML = ways(picked.mode)
@@ -844,6 +855,7 @@ function pause() {
     [
       ['Resume', resume],
       [course ? 'Start over' : 'Restart', () => (course ? race(courses.indexOf(course.def), course.timed) : place()), 'reset'],
+      ...(!course && inPark(run.start) ? [[jumpLine ? 'Start at rails' : 'Start at jumps', () => changeLine(!jumpLine, false), 'flag']] : []),
       ['Map', openMap, 'chartIcon'],
       ['Places', () => select(course ? (course.timed ? 'clock' : 'rings') : undefined), 'gridIcon'],
       ...(tape.duration > 0 ? [['Replay', startReplay, 'film']] : []),

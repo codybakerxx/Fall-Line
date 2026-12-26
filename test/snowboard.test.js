@@ -428,3 +428,70 @@ test('a skier who slides off tails first turns round, one who landed a half spin
   go(r, p, 1.6)
   assert.ok(Math.cos(Math.atan2(p.b.vx, -p.b.vz) - p.yaw) < -0.7)
 })
+
+// Play from the menu spawn. No repositioning or artificial speed between
+// features; a sideways departure from one spoils the approach to the next.
+function parkLap(gear, lane = 0, stick = () => ({}), finish = 700) {
+  const r = new Run(world, blocked),
+    start = starts.find((s) => s.name === 'Terrain park'),
+    bars = [], airs = []
+  r.ride = ride
+  r.gear = gear
+  r.reset({ ...start, x: start.x + lane })
+  for (let i = 0; i < 45 / dt && park.z - r.z < finish; i++) {
+    const yaw = r.yaw, rail = r.b.rail, x = r.x
+    r.step(dt, stick(r.b, r))
+    assert.equal(r.mode, 'board', gear + ': ' + r.reason + ' at ' + r.z)
+    if (r.told === 'rail') bars.push(r.b.rail.name)
+    if (r.told === 'land') airs.push(r.b.done.air)
+    if (rail && r.b.rail) {
+      assert.ok(Math.abs(r.yaw - yaw) < 0.13, rail.name + ': snapped through a turn')
+      assert.ok(Math.abs(r.x - x) < 0.15, rail.name + ': slid sideways too fast')
+    }
+  }
+  assert.ok(park.z - r.z >= finish, 'stopped short of the run-out')
+  return { bars, airs, parts: r.b.parts }
+}
+test('the park start feeds the whole rail line, including the two curves and the cannon', () => {
+  const line = ['Box', 'Box', 'Double rail', 'C-box', 'S-rail', 'Cannon', 'Rail', 'Box', 'Kink rail', 'Rainbow rail', 'Battleship']
+  for (const gear of ['board', 'ski']) {
+    for (const offset of [0, -1.85, 1.85]) {
+      const lap = parkLap(gear, offset)
+      assert.deepEqual(lap.bars, line)
+      assert.equal(lap.parts.filter((p) => p.name === '50-50').length, line.length)
+    }
+    assert.deepEqual(parkLap(gear, 2.7, undefined, 190).bars, [], 'pulled off a deliberate bypass')
+  }
+})
+test('taps pivot, presses balance over one end and jumping gets off the box early', () => {
+  for (const gear of ['board', 'ski']) {
+    const first = (sticks) => parkLap(gear, 0, (b) => b.rail ? sticks(b) : {}, 202),
+      right = gear === 'ski' ? 'Right slide' : 'Boardslide',
+      left = gear === 'ski' ? 'Left slide' : 'Lipslide',
+      straight = first(() => ({})),
+      base = straight.parts[0]
+    for (const [turn, forward, name] of [[1, 0, right], [-1, 0, left], [0, 1, 'Nose press'], [0, -1, 'Tail press'], [1, 1, 'Nose slide'], [-1, -1, 'Tail slide']]) {
+      const lap = first(() => ({ turn, forward }))
+      assert.equal(lap.parts[0].name, name)
+      assert.ok(lap.parts[0].points > base.points)
+    }
+    const combo = first((b) => ({ turn: b.slid < 3 || b.slid > 6 ? 1 : 0 }))
+    assert.equal(combo.parts[0].name, right + ' to Switch-up')
+    const pop = first((b) => ({ load: b.slid < 8 }))
+    assert.ok(pop.airs[0] > straight.airs[0] + 0.4, 'no ollie')
+    assert.ok(pop.parts[0].points < base.points, 'counted the full rail after popping out early')
+  }
+})
+test('the five jumps chain from a coast to a full tuck, with room for a loaded pop', () => {
+  for (const gear of ['board', 'ski']) {
+    for (const [forward, preload] of [[0, 0], [0.5, 13], [1, 25]]) {
+      const lap = parkLap(gear, park.JUMPS, (b, r) => ({
+        forward: b.air ? 0 : forward,
+        load: tables.some((j) => r.z - j.z < preload && r.z - j.z > 0.8),
+      }), 718)
+      assert.equal(lap.airs.length, 5)
+      assert.ok(lap.airs.every((t) => t > 1), lap.airs.join())
+      assert.ok(Math.min(...lap.airs.slice(2, 4)) > (preload ? 2.4 : 1.9), lap.airs.join())
+    }
+  }
+})
