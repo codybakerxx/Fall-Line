@@ -1071,7 +1071,7 @@ function boardCabin(car) {
 // Into the bindings and out of them again.
 function strap() {
   if (run.mode === 'board' ? !run.stepOff() : !run.strapIn()) return
-  sound.event('strap')
+  sound.event(run.gear === 'ski' ? 'clip' : 'strap')
   kit.reset()
   freshTour()
   controlTime = elapsed
@@ -1085,7 +1085,7 @@ const choose = {
     // Changed on the spot, if he stands on one of them.
     if (run.mode === 'board' && run.b.gear !== kind) {
       run.b.gear = kind
-      sound.event('strap')
+      sound.event(run.gear === 'ski' ? 'clip' : 'strap')
       kit.reset()
     }
   },
@@ -1107,6 +1107,7 @@ const choose = {
     run.ride.safe = on
   },
 }
+let planted = null
 // A tap anywhere on the picture: one push with the back foot, or with the poles.
 function shove() {
   if (run.mode === 'board' && !impact && run.ride.push(run.b)) sound.event('shove', 0.5)
@@ -1723,6 +1724,9 @@ function tick(dt) {
     if (run.b && run.mode === 'board') {
       if (run.told || run.b.parts.length) tally(run.told)
       kit.ride(run, elapsed, 1 / 120)
+      // The tip of a pole at the start of a turn.
+      if (run.b.plant && run.b.plant !== planted && run.b.gear === 'ski') sound.event('pole', 0.6)
+      planted = run.b.plant
     }
     if (run.mode !== before) changed(before)
     if (run.mode === 'walk' && run.speed > 0.3 && resort.stop(run.x, run.z)) {
@@ -2713,7 +2717,7 @@ function loop(now) {
       indoors: Math.max(indoors, 0.35 * buried),
       ice: buried,
       snow: frostland(run.x, run.z),
-      board: run.mode === 'board' ? { speed: run.b.air ? 0 : run.speed, scrape: run.b.scrape, loose: run.b.deep, rail: !!run.b.rail } : null,
+      board: run.mode === 'board' ? { speed: run.b.air ? 0 : run.speed, scrape: run.b.scrape, loose: run.b.deep, rail: !!run.b.rail, hard: air.fresh.value < 0 } : null,
       ...hearWater?.(run.x, run.y, run.z),
       underwater: !!impact && impact.center.y < impact.sea,
     })

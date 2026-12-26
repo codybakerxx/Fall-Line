@@ -321,3 +321,84 @@ test('the lodge can be walked through, from the terrace to the gallery', async (
     if (y !== null) assert.ok(Math.abs(r.y - 0.96 - H.top - y) < 0.12, what + ': at height ' + (r.y - 0.96 - H.top).toFixed(2))
   }
 })
+
+// --- Skis, pushing off, high jumps, no falls.
+const flat = (soft = 0) => new Ride({ ground: () => 1000, powder: () => soft, park: null, blocked: () => false })
+const onSkis = (o) => ((o.b.gear = 'ski'), o)
+test('a tap is a hop, and Jump held to the end is as high as a room', () => {
+  for (const gear of ['board', 'ski']) {
+    const high = [0.03, 1.3].map((hold) => {
+      const r = flat(),
+        o = rider(r, { v: 9 })
+      o.b.gear = gear
+      let top = 0
+      assert.deepEqual(go(r, o, 4, (_, t) => ({ jump: t < hold }), (q) => void (top = Math.max(top, q.y - 1000))), ['air', 'land'])
+      return top
+    })
+    assert.ok(high[0] > 0.15 && high[0] < 0.7, gear + ' hops ' + high[0])
+    assert.ok(high[1] > 2.2 && high[1] < 3.4, gear + ' jumps ' + high[1])
+  }
+})
+test('on the flat he gets going by pushing, with a foot or with the poles', () => {
+  for (const gear of ['board', 'ski']) {
+    const r = flat(),
+      o = rider(r)
+    o.b.gear = gear
+    go(r, o, 1)
+    assert.ok(speed(o) < 0.05, 'he rolls away by himself')
+    assert.ok(r.push(o.b))
+    go(r, o, 1)
+    const once = speed(o)
+    assert.ok(once > 0.6, gear + ' after one push ' + once)
+    for (let i = 0; i < 5; i++) {
+      r.push(o.b)
+      go(r, o, 1)
+    }
+    assert.ok(speed(o) > once * 1.3 && speed(o) < 9, gear + ' after six pushes ' + speed(o))
+    // Holding the stick forward does it for him.
+    const p = rider(r)
+    p.b.gear = gear
+    go(r, p, 4, { y: 1 })
+    assert.ok(speed(p) > 1.2, gear + ' with the stick up ' + speed(p))
+  }
+})
+test('pulled back, the stick swings board or skis across and stops him', () => {
+  for (const gear of ['board', 'ski']) {
+    const r = roof(0),
+      o = rider(r, { v: 14 })
+    o.b.gear = gear
+    let most = 0
+    go(r, o, 1.4, { y: -1 }, (q) => void (most = Math.max(most, Math.abs(q.b.slip))))
+    assert.ok(most > 1.1, gear + ' stays pointed downhill: ' + most)
+    go(r, o, 6, { y: -1 })
+    assert.ok(speed(o) < 0.05, gear + ' slides on at ' + speed(o))
+  }
+})
+test('every way of the stick is a grab of its own, on skis and on a board', () => {
+  const r = flat()
+  for (const gear of ['board', 'ski']) {
+    const names = new Set()
+    for (let k = 0; k < 8; k++) {
+      const o = rider(r, { v: 9 }),
+        a = (k / 8) * 2 * Math.PI
+      o.b.gear = gear
+      go(r, o, 3, (q, t) => (q.b.air ? { x: Math.sin(a), y: Math.cos(a), grab: q.b.air > 0.05 && q.b.air < 0.9 } : { jump: t < 1.2 }), (q, what) => {
+        if (q.b.grab) names.add(q.b.grab)
+        return what === 'land'
+      })
+    }
+    assert.equal(names.size, 8, gear + ': ' + [...names].join())
+  }
+})
+test('with falls switched off nothing takes him off his feet', () => {
+  const r = roof(0)
+  r.safe = true
+  // Down out of twenty metres, half way round a somersault.
+  const o = onSkis(rider(r, { v: 12 }))
+  Object.assign(o.b, { air: 0.5, flip: Math.PI })
+  o.y += 20
+  o.b.vy = -4
+  const said = go(r, o, 4)
+  assert.ok(said.every((s) => ['air', 'land'].includes(s)), said.join())
+  assert.ok(speed(o) > 1)
+})

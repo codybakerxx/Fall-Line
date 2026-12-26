@@ -195,6 +195,16 @@ export class Ride {
     b.vy += G * (ny * ny - 1) * dt
     b.vz += G * ny * nz * dt
     speed = hypot(b.vx, b.vy, b.vz)
+    // On the level, or uphill, he pushes himself along: when the stick asks for
+    // speed and there is none, or for every tap.
+    if (y > 0.45 && speed < 2.6 && b.brake < 0.1 && !b.stroke) this.push(b)
+    if (b.stroke) {
+      const t = b.stroke.t / way.stride,
+        push = way.shove * smooth(0.22, 0.34, t) * smooth(0.66, 0.5, t) * smooth(way.top, way.top - 2.5, speed)
+      b.vx += sin(r.yaw) * push * dt
+      b.vz -= cos(r.yaw) * push * dt
+      speed = hypot(b.vx, b.vy, b.vz)
+    }
     const nose = r.yaw + (back < 0 ? PI : 0)
     if (speed > 0.05) {
       // The edge turns the way he goes towards the way the board points, as
@@ -216,23 +226,14 @@ export class Ride {
         G * ny * mix(0.035, 0.062, b.deep) * this.glide +
         G * ny * 0.76 * side * smooth(0.02, 0.3, side) +
         speed * speed * (mix(0.0092, 0.0056, b.tuck) + 0.0052 * b.deep + 0.0022 * abs(b.edge))
-      // On the level, or uphill, he pushes himself along: when the stick asks for
-      // speed and there is none, or for every tap.
-      if (y > 0.45 && speed < 2.6 && b.brake < 0.1 && !b.stroke) this.push(b)
-      const t = b.stroke ? b.stroke.t / way.stride : 0,
-        push = b.stroke ? way.shove * smooth(0.22, 0.34, t) * smooth(0.66, 0.5, t) * smooth(way.top, way.top - 2.5, speed) : 0
       const kept = max(0, speed - drag * dt)
       b.scrape = clamp(side * smooth(1, 7, speed) + 0.5 * abs(b.edge) * smooth(4, 14, speed))
       const k = kept / max(1e-6, speed)
       b.vx *= k
       b.vy *= k
       b.vz *= k
-      if (push) {
-        b.vx += sin(r.yaw) * push * dt
-        b.vz -= cos(r.yaw) * push * dt
-      }
       // Standing across the slope holds, even on a steep one.
-      if (kept < 0.7 && (b.brake > 0.4 || (abs(y) < 0.3 && abs(x) < 0.3 && b.stood > 0.1))) {
+      if (kept < 0.7 && !b.stroke && (b.brake > 0.4 || (abs(y) < 0.3 && abs(x) < 0.3 && b.stood > 0.1))) {
         b.vx = b.vy = b.vz = 0
         // Turn the board across the fall line, the short way round.
         const fall = atan2(nx, -nz)
