@@ -172,10 +172,10 @@ export function spray(count) {
       uniforms,
       transparent: true,
       depthWrite: false,
-      vertexShader: `attribute vec4 at,go;uniform float now,tall;varying float see,grain;varying vec3 P;varying vec3 run;
+      vertexShader: `attribute vec4 at,go;uniform float now,tall;varying float see,grain,old;varying vec3 P;varying vec3 run;
         void main(){
           float t=now-at.w,big=go.w,life=.55+1.1*big;if(t<0.||t>life){gl_Position=vec4(2.,2.,2.,1.);gl_PointSize=0.;return;}
-          float u=t/life,drag=2.6-1.2*big;
+          float u=t/life,drag=2.6-1.2*big;old=u;
           vec3 p=at.xyz+go.xyz*(1.-exp(-drag*t))/drag;p.y-=mix(3.4,1.1,big)*t*t;p.xz+=vec2(.8,.35)*t*t*big;
           P=p;vec4 v=viewMatrix*vec4(p,1.);
           // Which way it flies across the picture, and how fast still: a plume is drawn out along that.
@@ -184,10 +184,10 @@ export function spray(count) {
           float px=size*projectionMatrix[1][1]*tall*.5/max(d,.3);gl_PointSize=clamp(px,1.,tall*.22);
           see=smoothstep(0.,.06,u)*pow(1.-u,1.3)*mix(.95,.92,big)*min(1.,px)*smoothstep(.4,1.6,d);grain=big;
         }`,
-      fragmentShader: `varying float see,grain;varying vec3 P,run;${airGLSL}
+      fragmentShader: `varying float see,grain,old;varying vec3 P,run;${airGLSL}
         void main(){vec2 q=gl_PointCoord*2.-1.;float along=dot(q,run.xy),aside=dot(q,vec2(-run.y,run.x)),r=length(vec2(along,aside*(1.+1.9*run.z)));if(r>1.)discard;
           vec2 k=mix(q,vec2(along*.45,aside*1.6),run.z),o=vec2(fract(P.x*.37+P.z*.11),fract(P.z*.29));float n=texture2D(drift,k*.10+o).a*.45+texture2D(drift,k*.27+o.yx).b*.35+texture2D(drift,k*.62-o).g*.30-.05,soft=pow(max(1.-r*r,0.),1.5),up=.5-.5*q.y;
-          float a=see*mix(1.-smoothstep(.5,1.,r),soft*smoothstep(.34,.86,n+soft*.36)*1.25,grain);if(a<.01)discard;
+          float a=see*mix(1.-smoothstep(.5,1.,r),soft*mix(smoothstep(.34,.86,n+soft*.36)*1.25,.42+.5*n,smoothstep(.12,.7,old)),grain);if(a<.01)discard;
           // Lit from above, blue underneath.
           vec3 s=siteLight(P.xz),c=vec3(.95,.98,1.02)*(skyColor*mix(.46,1.15,up)+sunColor*s.x*cloudShade(P)*mix(.16,1.02,up*(.45+1.1*n)));
           if(late.y>.02||headAt.w>.01)c+=.9*lampLight(P,vec3(0.,1.,0.))*(.55+.45*up);

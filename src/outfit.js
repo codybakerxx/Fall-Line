@@ -134,8 +134,8 @@ export async function snowsuit(maps, sky, reflections, tier) {
     [map, normalMap, rough] = await Promise.all([print('snow' + tail, { color: true, anisotropy: a }), print('snow-n' + tail, { anisotropy: a }), print('snow-s' + tail, { anisotropy: a })])
   const baked = { map, normalMap, roughnessMap: rough, metalnessMap: rough, aoMap: rough, roughness: 1, metalness: 1, envMap: reflections }
   return {
-    suit: new T.MeshStandardMaterial({ name: 'Snow suit', ...baked, color: new T.Color(1.3, 1.22, 1.08), envMapIntensity: 0.32 }),
-    shell: new T.MeshStandardMaterial({ name: 'Snow helmet', ...baked, color: new T.Color(1.28, 1.2, 1.06), envMapIntensity: 0.4 }),
+    suit: new T.MeshStandardMaterial({ name: 'Snow suit', ...baked, color: new T.Color(1.3, 1.22, 1.08).multiplyScalar(tier ? 1.5 : 1), envMapIntensity: 0.32 }),
+    shell: new T.MeshStandardMaterial({ name: 'Snow helmet', ...baked, color: new T.Color(1.28, 1.2, 1.06).multiplyScalar(tier ? 1.5 : 1), envMapIntensity: 0.4 }),
     visor: mirror(maps, sky, tier),
   }
 }

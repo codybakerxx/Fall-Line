@@ -2310,6 +2310,8 @@ function hud(clearance) {
     Math.abs(landing.x) > 0.92 ||
     Math.abs(landing.y) > 0.82 ||
     (air && f.time < 1.8) ||
+    // The small map lies there, and shows the same.
+    (!$('corner').hidden && 0.5 + landing.x * 0.5 > 1 - (corner.canvas.clientWidth + 74) / canvas.clientWidth && 0.5 - landing.y * 0.5 < (corner.canvas.clientHeight + 104) / canvas.clientHeight) ||
     (Math.abs(landing.x) < 0.14 && landing.y < 0.01 && landing.y > -0.41)
   if (!label.hidden) {
     label.style.left = 50 + landing.x * 50 + '%'
@@ -2832,6 +2834,7 @@ function testControls() {
   })
   return {
     gear: choose.gear,
+    dressed: () => !run.snowy || pilot.dressed,
     hour(kind) {
       daylight.set(kind)
       adapted = 0
