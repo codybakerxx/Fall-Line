@@ -544,7 +544,7 @@ function openMap() {
   if (mode === 'map') return
   chartFrom = mode === 'select' ? overlayOrigin : mode
   if (!chart) drawChart()
-  setText($('mapHint'), 'Tap anywhere to pick a drop point, or a run by its name')
+  setText($('mapHint'), 'Tap a run, or anywhere to drop in')
   screen('map')
   sound.update(0, 0, false, 0)
   chosen(null)
@@ -558,7 +558,7 @@ function openMap() {
   // The whole mountain first, or the slope he is on: from below, like the board
   // at the foot of a lift.
   if (chartFrom === 'home' && !cold) chart.look(0, -1780, 10700, 0, 0)
-  else if (cold && x > -3800) chart.look(-3290, -2620, 2250, Math.PI * 0.8, LEAN)
+  else if (cold && x > -3800) chart.look(-3330, -2560, 2300, Math.PI * 0.91, LEAN)
   else chart.look(x, z, 3400, 0, LEAN)
 }
 function closeMap() {
