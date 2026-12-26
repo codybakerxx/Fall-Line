@@ -537,7 +537,7 @@ vec2 runSlope(vec2 p){vec2 g=vec2(runAt(p+vec2(2.,0.))-runAt(p-vec2(2.,0.)),runA
       float cavity=.5,rough=1.,ao=1.;
       vec3 tint=vec3(1.);
       // Up close each cover breaks along the grain of the photographed ground.
-      float grain=grainAt(P.xz);
+      float grain=grainAt(P.xz),span_=length(fwidth(P));
       float knit=dist<240.?(tone(4.,P.xz/8.5).g-1.)*.30*(1.-smoothstep(90.,240.,dist)):0.;
       float hard=mix(.14,.05,fine);
       float rock=smoothstep(.5-hard,.5+hard,mask.r+grain*.55*fine+knit);
@@ -621,10 +621,15 @@ vec2 runSlope(vec2 p){vec2 g=vec2(runAt(p+vec2(2.,0.))-runAt(p-vec2(2.,0.)),runA
           if(high>.01){g=mix(g,dot(g,vec3(.33))*vec3(1.05,1.,.93),high*.8);
             // Rubble, stone by stone: each lies its own way, with a dark gap round it.
             float t=high*(1.-smoothstep(90.,300.,dist))*smoothstep(-.02,.03,base.r-base.b);
-            if(t>0.){float e1,e2=1.,coarse=smoothstep(.42,.60,texture2D(drift,P.xz/19.).g),size=1.35;vec3 q=P+.9*(texture2D(drift,P.xz/2.9).rgb-.5),o=blockAt(q/size,e1),l=(o-.5)*vec3(1.,0.,1.)*mix(.45,1.,coarse);float px=dist*.0013/size,sh=1.+mix(.25,.55,coarse)*(o.y-.45);
-              float t2=1.-smoothstep(24.,75.,dist);if(t2>0.){vec3 o2=blockAt(q/(size*.36)+9.,e2);l+=t2*.7*(o2-.5)*vec3(1.,0.,1.);sh*=1.+t2*.45*(o2.y-.5);}
-              float dark_=mix(1.,smoothstep(.0,.10+px,e1),mix(.04,.34,coarse))*mix(1.,smoothstep(0.,.14,e2),.30*t2);
-              g=mix(g,mix(vec3(1.),g,.75)*sh*dark_*1.05,t*.85);n=normalize(n+l*.95*t*scree);}}
+            if(t>0.){float e1,e2=1.,e3=1.,coarse=smoothstep(.42,.60,texture2D(drift,P.xz/19.).g),size=1.35;vec3 bent=texture2D(drift,P.xz/2.9).rgb-.5,o=blockAt((P+.9*bent)/size,e1),l=(o-.5)*vec3(1.,0.,1.)*mix(.45,1.,coarse);float px=dist*.0013/size,dim=1.+mix(.25,.55,coarse)*(o.y-.45);vec3 sh=vec3(dim);
+              // Loose stones, each of its own shade and rounded off, with patches of small chips between them.
+              float t2=1.-smoothstep(24.,75.,dist),t3=0.,chips=smoothstep(.44,.60,texture2D(drift,P.xz/5.3+.3).b);t2*=(1.-.65*chips*(1.-smoothstep(8.,24.,dist)))*(1.-smoothstep(.12,.42,span_));
+              if(t2>0.){vec3 o2=blockAt((P+.30*bent)/.5+9.,e2);l+=t2*1.3*(o2-.5)*vec3(1.,0.,1.);sh*=mix(1.,.58+.80*o2.y,t2)*mix(vec3(1.),mix(vec3(1.07,1.,.90),vec3(.93,1.,1.06),o2.x),t2*.8);}
+              #if LEVEL>0
+              t3=(1.-smoothstep(7.,24.,dist))*(.35+.65*chips)*(1.-smoothstep(.03,.11,span_));if(t3>0.){vec3 o3=blockAt((P+.09*bent)/.15+3.,e3);l+=t3*1.1*(o3-.5)*vec3(1.,0.,1.);sh*=mix(1.,.62+.74*o3.y,t3);}
+              #endif
+              float dark_=mix(1.,smoothstep(.0,.10+px,e1),mix(.04,.34,coarse))*mix(1.,mix(.34,1.08,smoothstep(0.,.34+px*2.,e2)),.9*t2)*mix(1.,mix(.42,1.07,smoothstep(0.,.36+px*6.,e3)),.8*t3);
+              g=mix(g,mix(vec3(1.),g,.75-.45*t2)*sh*dark_*(1.05+.16*t2+.10*t3),t*.88);n=normalize(n+l*.95*t*scree);}}
           c+=scree*g;b+=scree*(u+z*bump(4.,P.zx/2.7));}
         if(snow>.01){vec2 q=mat2(.61,.79,-.79,.61)*P.xz;float cup=texture2D(drift,q/11.).a-.5,ridge=texture2D(drift,q*vec2(1.,.28)/19.).b-.5,dust=texture2D(drift,P.xz/83.).r-.5;
           vec3 g=mix(vec3(1.),tone(7.,P.xz/9.),.8*(1.-.85*high))*(1.+(.30-.21*high)*cup+.24*(1.-.55*high)*ridge);
