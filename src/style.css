@@ -1332,8 +1332,18 @@ button:focus-visible {
 .boarding #dive svg {
   width: 24px;
 }
+/* Leave space below the minimap even with large safe areas. On a wide
+   screen use the open space beside Jump instead. */
+@media (max-height: 520px) and (max-width: 479px) {
+  .boarding #dive {
+    bottom: calc(var(--bottom) + 180px);
+  }
+  /* The labelled button is enough here. The extra tip covers the map icon. */
+  #stage.boarding.touchDevice:has(#dive:not([hidden])) #hint {
+    display: none;
+  }
+}
 @media (max-height: 520px) and (min-width: 480px) {
-  /* Keep clear of the minimap on short screens. */
   .boarding #dive {
     right: calc(var(--side) + 119px);
     bottom: calc(var(--bottom) + 16px);

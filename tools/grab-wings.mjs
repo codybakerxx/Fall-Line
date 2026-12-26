@@ -46,9 +46,10 @@ export default async function grabWings(g) {
     assert.deepEqual(await page.locator('#stunt').boundingBox(), grab)
     const wings = await page.locator('#dive').boundingBox()
     assert.ok(wings, 'Wings unavailable at apex')
-    for (const b of [grab, await page.locator('#jump').boundingBox()]) {
+    for (const id of ['stunt', 'jump', 'corner']) {
+      const b = await page.locator('#' + id).boundingBox()
       assert.ok(b.x + b.width <= wings.x || wings.x + wings.width <= b.x ||
-        b.y + b.height <= wings.y || wings.y + wings.height <= b.y, 'Wings overlaps a trick button')
+        b.y + b.height <= wings.y || wings.y + wings.height <= b.y, 'Wings overlaps #' + id)
     }
     const grip = gear === 'board' ? 'Indy' : 'Safety'
     await send('touchStart', thumb)
