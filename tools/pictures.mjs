@@ -54,6 +54,9 @@ export default async (g) => {
   const { page } = g
   const want = (name) => !only || only.includes(name)
   async function snap(name, [eye, look, fov], state) {
+    // The snow gear is fetched when it is first wanted.
+    await page.evaluate(() => fallLineTest.step())
+    await page.waitForFunction(() => fallLineTest.dressed(), null, { timeout: 60000 })
     const s = state ?? (await g.state()),
       f = [Math.sin(s.yaw), -Math.cos(s.yaw)],
       at = ([a, b, u]) => [s.x + f[0] * a - f[1] * b, s.y + u, s.z + f[1] * a + f[0] * b]
@@ -100,7 +103,8 @@ export default async (g) => {
     } else if (kind === 'sky') await g.run(2)
     else if (kind === 'board') {
       await g.run(s.name === 'The Bowl' ? 3.4 : 2.2)
-      await page.evaluate(() => fallLineTest.stick(-0.9, 0))
+      // In the park his own spray would hide him.
+      if (s.name !== 'Terrain park') await page.evaluate(() => fallLineTest.stick(-0.9, 0))
       await g.run(0.9)
       await page.evaluate(() => fallLineTest.stick(0, 0))
     } else if (s.inside) await g.run(0.2)
