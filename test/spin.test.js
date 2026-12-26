@@ -116,3 +116,20 @@ test('the final push before liftoff can unwind a loaded carve and request the op
       assert.ok(Math.abs(b.spin - dir * Math.PI) < 0.2, [gear, dir, delay, buffered, b.spin].join(' '))
     }
 })
+
+test('a first spin late in a long jump finishes like a hop with the same time left', () => {
+  for (const gear of ['board', 'ski']) for (const dir of [-1, 1]) for (const left of [0.39, 0.44, 0.5, 0.58]) {
+    const r = rider(gear), { b } = r
+    for (let i = 0; i < 120; i++) r.step(dt, { load: true })
+    let pressed = false
+    for (let i = 0; i < 300; i++) {
+      const turn = !pressed && b.left > 0 && b.left <= left ? dir : 0
+      if (turn) pressed = true
+      r.step(dt, { turn })
+      if (r.told === 'land' || r.mode !== 'board') break
+    }
+    assert.equal(r.told, 'land')
+    assert.ok(Math.abs(b.spin - dir * Math.PI) < 0.23, [gear, dir, left, b.spin].join(' '))
+    assert.ok(b.switch)
+  }
+})

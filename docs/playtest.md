@@ -48,6 +48,7 @@ npm run play -- --script tools/carves.mjs --size landscape
 npm run play -- --script tools/edges.mjs --size phone
 npm run play -- --script tools/edges.mjs --size desktop
 npm run play -- --script tools/flick.mjs --size phone
+npm run play -- --script tools/quickspin.mjs --size phone --site 32
 npm run play -- --script tools/parkplay.mjs --size phone --site 31
 npm run play -- --script tools/venue.mjs --size phone --site 31
 npm run play -- --script tools/trickline.mjs --size phone --site 31
@@ -55,6 +56,8 @@ npm run play -- --script tools/glades.mjs --size phone --site 54
 npm run play -- --script tools/slopes.mjs --size phone --site 32
 npm run play -- --script tools/carry.mjs --size desktop --site 32
 ```
+
+`quickspin` sends a tap on Jump and a short press about two thirds of the way out on the stick. It tests both events between frames, then delays steering by 130 and 200 ms. It repeats on keyboard and on both sets of gear. Check the three consecutive frames for movement against the background and the early direction label.
 
 `flick` taps to skate, drags Jump down, then flicks up without lifting. It sends two touches for a right spin through Indy, Melon and Nose grab before a switch landing. Inspect which boot lifts and check knee clearance as each grip changes.
 

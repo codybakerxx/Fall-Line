@@ -69,6 +69,9 @@ function rotate(b, axis, target, stick, top, zero, time, dt) {
     if (stick * b.intent < 0 && abs(stick) > 0.18) b.intent = 0
     else if (!b.intent && abs(stick) > 0.33 && abs(b.spin) < 1.55 && time >= 0.36) {
       b.intent = sign(stick)
+      // A late first turn on a long jump has only a hop's worth of
+      // airtime. Keep its limits steady once the rider commits.
+      b.shortTurn = time < 0.66
       b.spot = null
     }
     // On a tap jump start spotting the landing before the halfway
@@ -104,7 +107,7 @@ function rotate(b, axis, target, stick, top, zero, time, dt) {
     budget = yaw ? min(0.94, v * toGo > 0.001 ? 2.72 * toGo / v : 0.94) : time,
     t = max(0.11, min(time, budget)),
     accel = (6 * (b[target] - turned) / t - 4 * v) / t
-  const hop = yaw && b.air + time < 0.75
+  const hop = yaw && (b.air + time < 0.75 || (b.intent && b.shortTurn))
   const limit = hop ? 56 : 28, maxRate = hop ? 10.5 : 9
   return clamp(v + dt * clamp(accel, -limit, limit), -maxRate, maxRate)
 }
@@ -513,6 +516,7 @@ export class Ride {
     b.spin = b.flip = 0
     b.spinning = spin * SPIN
     b.intent = abs(spin) > 0.22 ? sign(spin) : 0
+    b.shortTurn = false
     b.finishing = 0
     b.flipping = 0
     b.tall = 0
