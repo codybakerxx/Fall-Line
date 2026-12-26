@@ -46,10 +46,10 @@ function ribbonMaterial() {
         // Which way across is, from the ribbon itself.
         vec3 px=dFdx(P),py=dFdy(P);float cx=dFdx(m.x),cy=dFdy(m.x);vec3 a=px*cx+py*cy,side=normalize(a-n*dot(a,n)+1e-6),along=cross(n,side);
         // Metres: half the ribbon, how deep it is cut, and one step for a slope.
-        float W=wide*.5,D=mix(mix(.007,.028,smoothstep(.12,.6,m.z)),.30,powder)*mix(1.,.8,kind),e=max(.03,far*.0022);
+        float W=wide*.5,D=mix(mix(.007,.028,smoothstep(.12,.6,m.z)),.21,powder)*mix(1.,.8,kind),e=max(.03,far*.0022);
         float near_=1.-smoothstep(18.,70.,far),q0=lumps(P.xz),qa=lumps(P.xz+side.xz*e),qb=lumps(P.xz+along.xz*e);
-        float ragged=mix(.16,.85,powder)*near_,c0=m.x+q0*ragged,ca=m.x+e/W+qa*ragged,cb=m.x+qb*ragged;
-        float loose=mix(.5,1.5,powder)*near_;
+        float ragged=mix(.16,.52,powder)*near_,c0=m.x+q0*ragged,ca=m.x+e/W+qa*ragged,cb=m.x+qb*ragged;
+        float loose=mix(.5,.95,powder)*near_;
         float h0=shape(c0,kind)+q0*loose*smoothstep(1.,.6,abs(m.x)),ha=shape(ca,kind)+qa*loose*smoothstep(1.,.6,abs(m.x)),hb=shape(cb,kind)+qb*loose*smoothstep(1.,.6,abs(m.x));
         float soften=1./(1.+e*e*30.);
         vec3 d=normalize(n-(side*(ha-h0)+along*(hb-h0))*D/e*soften);
@@ -57,8 +57,8 @@ function ribbonMaterial() {
         float level=max(dot(n,sunDir),.10),now=max(dot(d,sunDir),0.);
         // The wall towards the sun keeps it off the floor.
         float lean=dot(sunDir,side)/max(dot(sunDir,n),.12),dark=0.;
-        for(int i=1;i<3;i++){float t=.13*float(i)*(.35+wide);dark=max(dark,smoothstep(0.,.06,(shape(c0+sign(lean)*t/W,kind)-shape(c0,kind))*D-t/max(abs(lean),.05)));}
-        now*=1.-dark*mix(.5,.68,powder);
+        for(int i=1;i<3;i++){float t=.13*float(i)*(.35+wide);dark=max(dark,smoothstep(0.,mix(.06,.14,powder),(shape(c0+sign(lean)*t/W,kind)-shape(c0,kind))*D-t/max(abs(lean),.05)));}
+        now*=1.-dark*mix(.5,.55,powder);
         float open=clamp(1.+shape(c0,kind)*mix(.12,.17,powder)+q0*.3*near_,.5,1.2)*(.80+.20*d.y);
         float sunny=.47*s.x,lit=(1.-sunny)*open+sunny*min(now/level,1.75);
         lit=mix(1.,lit,fade*smoothstep(1.,.88,abs(m.x))*min(1.,m.z*3.2));

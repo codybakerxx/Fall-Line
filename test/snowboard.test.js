@@ -402,3 +402,29 @@ test('with falls switched off nothing takes him off his feet', () => {
   assert.ok(said.every((s) => ['air', 'land'].includes(s)), said.join())
   assert.ok(speed(o) > 1)
 })
+test('whichever end goes first, he leans into the turn and never out of it', () => {
+  for (const gear of ['board', 'ski'])
+    for (const back of [false, true]) {
+      const r = flat(),
+        o = rider(r, { v: 13 })
+      o.b.gear = gear
+      if (back) (o.yaw = Math.PI), (o.b.switch = true)
+      go(r, o, 0.7, { x: 1 })
+      // Which way his head goes, over the snow: to the right of the way he rides.
+      const way = Math.atan2(o.b.vx, -o.b.vz),
+        out = Math.sin(o.b.lean) * Math.cos(o.yaw - way)
+      assert.ok(out > 0.3, gear + (back ? ' backwards' : '') + ' leans ' + out)
+    }
+})
+test('a skier who slides off tails first turns round, one who landed a half spin does not', () => {
+  const r = roof(0),
+    o = onSkis(rider(r, { v: 5 }))
+  o.yaw = 3
+  go(r, o, 1.6)
+  assert.ok(Math.cos(Math.atan2(o.b.vx, -o.b.vz) - o.yaw) > 0.7)
+  const p = onSkis(rider(r, { v: 5 }))
+  p.yaw = Math.PI
+  p.b.switch = true
+  go(r, p, 1.6)
+  assert.ok(Math.cos(Math.atan2(p.b.vx, -p.b.vz) - p.yaw) < -0.7)
+})

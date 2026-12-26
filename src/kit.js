@@ -199,7 +199,7 @@ export function posture(run) {
     gear: b.gear,
     crouch: b.crouch,
     give: b.air ? 0 : (b.ripple ?? 0),
-    edge: b.rail ? 0 : b.edge,
+    edge: b.rail ? 0 : b.edge * (back ? -1 : 1),
     lean: b.rail || b.air ? 0 : b.lean,
     rel,
     air,

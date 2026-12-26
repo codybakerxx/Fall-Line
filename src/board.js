@@ -45,7 +45,7 @@ export const fresh = (yaw = 0, gear = 'board') => ({
   // side his last turn went to, and how fast the way he goes is turning.
   lean: 0, last: -1, bend: 0,
   // Straightening his legs for a jump, and pushing himself along with a foot or his poles.
-  launch: null, reach: 0, stroke: null, foot: 1, plant: null,
+  switch: false, launch: null, reach: 0, stroke: null, foot: 1, plant: null,
   // The board against the way it moves, how hard it scrapes, how deep it is in.
   slip: 0, scrape: 0, deep: 0, sink: 0,
   // A direction he was already holding when he left the snow. It turns him only
@@ -174,6 +174,7 @@ export class Ride {
     const heading = speed > 0.4 ? atan2(b.vx, -b.vz) : r.yaw
     // Which end goes first.
     const back = speed > 0.8 && cos(heading - r.yaw) < 0 ? -1 : 1
+    if (back > 0) b.switch = false
     const hold = mix(way.hold, 1.25, b.deep) * G * this.grip
     // As far as the stick says and no further: the board turns as fast as the
     // edge can take him along. A nose that is ahead of the turn waits for him.
@@ -187,6 +188,8 @@ export class Ride {
     // Stick down: the board comes round across the way he goes, as far as he
     // pulls, and scrapes. That is how one stops, on one edge or on four.
     if (b.brake > 0.02) pull = mix(pull, clamp((b.last * 1.42 * b.brake ** 0.7 * (back < 0 ? -1 : 1) - across(b.slip)) * 8, -7.5, 7.5), min(1, b.brake * 1.6) * smooth(0.8, 2.4, speed))
+    // Slid off tails first, a skier steps round until he sees where he is going.
+    if (back < 0 && b.gear === 'ski' && !b.switch) pull = 4.2 * (sign(wrap(heading - r.yaw)) || 1)
     b.rate += (pull - b.rate) * (1 - exp(-dt * 16))
     r.yaw += b.rate * dt
     // Gravity along the slope.
@@ -252,7 +255,8 @@ export class Ride {
     {
       const go = speed > 0.6 ? atan2(b.vx, -b.vz) : r.yaw,
         aside = G * ny * (nx * cos(go) + nz * sin(go)),
-        need = 0.88 * atan2((speed * b.bend - aside) * smooth(0.5, 3, speed), G * ny),
+        // To the right of the way he goes is his left if he rides switch.
+        need = 0.88 * atan2((speed * b.bend - aside) * smooth(0.5, 3, speed), G * ny) * (back < 0 ? -1 : 1),
         stop = sign(across(b.slip) || b.last) * (back < 0 ? -1 : 1) * 0.62 * b.brake * smooth(0.8, 5, speed)
       b.lean += (clamp(mix(need, stop, min(1, b.brake * 1.4)), -0.9, 0.9) - b.lean) * (1 - exp(-dt * 9))
     }
@@ -444,7 +448,9 @@ export class Ride {
     b.whole = Math.round(b.flip / TAU)
     b.flip = b.flipping = 0
     b.scrape = min(1, 0.3 + hit * 0.08)
-    // Down the wrong way round is riding switch: the board has two noses.
+    // Down the wrong way round is riding switch: the board has two noses. On
+    // skis he only stays that way round if he meant it.
+    b.switch = cos(atan2(b.vx, -b.vz) - r.yaw) < 0
     this.score(r, air, rough)
     b.rate = 0
     b.stood = 0

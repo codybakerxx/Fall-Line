@@ -190,7 +190,7 @@
     top: calc(var(--top) + 64px);
   }
   #pace {
-    top: calc(var(--top) + 110px);
+    top: calc(var(--top) + 121px);
   }
   #stage.boarding #hint,
   #stage.boarding #hint.clear,

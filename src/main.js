@@ -43,7 +43,7 @@ import { addTurf } from './turf.js'
 import { createPilot } from './pilot.js'
 import { rings } from './target.js'
 import { Course, LATE, courses, gateLights, hang } from './checkpoints.js'
-import { areas, kinds, levels, medal, modeOf } from './levels.js'
+import { areaOf, areas, kinds, levels, medal, modeOf } from './levels.js'
 import { chips, clock, descent, face, found, headline, hours, icon, lever, runCard, rows, segments, shelf, splits, tabs, tiles, ways } from './menus.js'
 import { festivities } from './cheer.js'
 import { loadOutfit, snowsuit, tailor } from './outfit.js'
@@ -837,9 +837,15 @@ function pause() {
       ['Sky, snow', conditions, 'day'],
       ['Settings', settings, 'gear'],
       ['Controls', () => legend(true), 'keysIcon'],
-      ['Main menu', () => place(run.index < 0 ? 0 : run.start, true), 'house'],
+      ['Main menu', home, 'house'],
     ],
   )
+}
+// From a place of his own choice it is the start on that side of the mountain.
+function home() {
+  if (run.index >= 0) return place(run.start, true)
+  picked.area = areaOf(run)
+  place(offer().start, true)
 }
 function legend(open) {
   $('details').classList.toggle('open', open)
