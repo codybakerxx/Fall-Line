@@ -141,6 +141,10 @@ export function addWater(scene, world, maps, sky, lakes, mirror) {
       // A thin moving line where ripples reach the stones.
       float wash=smoothstep(-.75,-.05,bed+.22*sin(t*.8+a.x*9.+p.x*.05));
       col=mix(col,vec3(.62,.66,.66)*(sunColor*.3*day+skyColor*.6),wash*.34*smoothstep(.35,.7,b.z+c.z*.6)*(1.-smoothstep(300.,1600.,L)));
+      #ifdef LAKE
+      // Stones at the very edge are wet and dark: a waterline, not a soft fade into the grass.
+      float rim=.16+L*.0011;col*=mix(.50,1.,smoothstep(rim*.15,rim,depth+.10*rim*(b.z-.5)));
+      #endif
       col=haze(col,P,cameraPosition);
       gl_FragColor=vec4(col,1.);
       #include <tonemapping_fragment>

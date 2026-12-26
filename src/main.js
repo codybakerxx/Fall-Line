@@ -722,10 +722,14 @@ function pause() {
       ['Places', () => select(course ? (course.timed ? 'clock' : 'rings') : undefined), 'gridIcon'],
       ...(tape.duration > 0 ? [['Replay', startReplay, 'film']] : []),
       ['Settings', settings, 'gear'],
-      ['Controls', () => ($('headline').textContent = $('details').classList.toggle('open') ? 'Controls' : 'Paused'), 'keysIcon'],
+      ['Controls', () => legend(true), 'keysIcon'],
       ['Main menu', () => place(run.index < 0 ? 0 : run.start, true), 'house'],
     ],
   )
+}
+function legend(open) {
+  $('details').classList.toggle('open', open)
+  $('headline').textContent = open ? 'Controls' : 'Paused'
 }
 function resume() {
   sound.start()
@@ -740,7 +744,7 @@ function back() {
       pause()
     } else if (overlayOrigin === 'result') result()
     else screen('home')
-  } else if (mode === 'pause') resume()
+  } else if (mode === 'pause') $('details').classList.contains('open') ? legend(false) : resume()
 }
 // Keeps the higher of a stored number and a new one.
 function record(name, value) {

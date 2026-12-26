@@ -316,7 +316,9 @@ export async function addForest(scene, world, maps, shadows, read) {
       #endif
       n=normalize(turn(n,info.z));
       // A grove shades its own trunks. From afar they are grey, not white sticks.
-      if(aspen>.5){float bark=smoothstep(.34,.16,(max(col.r,col.g)-col.b)/max(col.g,.01));col*=1.-bark*(.30+.36*smoothstep(150.,900.,distance(P,cameraPosition)))*smoothstep(.62,.30,info.w);}
+      if(aspen>.5){float bark=smoothstep(.34,.16,(max(col.r,col.g)-col.b)/max(col.g,.01));col*=1.-bark*(.30+.36*smoothstep(150.,900.,distance(P,cameraPosition)))*smoothstep(.62,.30,info.w);
+        // Across a valley their light green is greyer, and no two clones are quite the same.
+        float off=smoothstep(200.,1600.,distance(P,cameraPosition)),clone=texture2D(drift,P.xz/170.).g-.5;col=mix(col,vec3(dot(col,vec3(.3,.6,.1)))*vec3(1.02,1.02,.72),.34*off)*(1.-.10*off)*(1.+vec3(.55,.18,-.1)*clone);}
       vec3 site=siteLight(P.xz);
       float deep=mix(1.,.56+.44*smoothstep(-.35,.75,info.w),site.z*.8);
       gl_FragColor=vec4(foliage(col,n,P,info.x,ao*deep,1.,fract(floor(info.y)/255.),.8),al);

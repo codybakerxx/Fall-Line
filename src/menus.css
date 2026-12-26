@@ -26,8 +26,10 @@ h2 {
   -webkit-backdrop-filter: blur(18px) saturate(1.3);
   backdrop-filter: blur(18px) saturate(1.3);
 }
-.glass:hover {
-  background: #2a3e4cc7;
+@media (hover: hover) {
+  .glass:hover {
+    background: #2a3e4cc7;
+  }
 }
 
 /* --- Home: the mountain is the picture, everything else sits at the thumb --- */
@@ -432,8 +434,10 @@ h2 {
 .level:not(.main) .hot {
   background: #ffffff21;
 }
-.level:not(.main) .hot:hover {
-  background: var(--accent);
+@media (hover: hover) {
+  .level:not(.main) .hot:hover {
+    background: var(--accent);
+  }
 }
 .level.main {
   grid-column: 1 / -1;
@@ -531,8 +535,10 @@ h2 {
 #buttons .soft {
   background: #ffffff17;
 }
-#buttons .soft:hover {
-  background: #ffffff2e;
+@media (hover: hover) {
+  #buttons .soft:hover {
+    background: #ffffff2e;
+  }
 }
 #buttons svg {
   width: 20px;
@@ -554,6 +560,10 @@ h2 {
   height: 0;
   margin: 9px 0;
   overflow: hidden;
+}
+/* The controls have the panel to themselves: the cross leads back to the tiles. */
+[data-screen='pause'] #details.open + #buttons .soft {
+  display: none;
 }
 [data-screen='pause'] #buttons {
   grid-template-columns: repeat(12, 1fr);
@@ -578,7 +588,7 @@ h2 {
   grid-column: span 4;
 }
 .keys {
-  max-height: 34vh;
+  max-height: 56vh;
   overflow-y: auto;
   touch-action: pan-y;
   border-radius: 18px;

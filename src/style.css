@@ -170,8 +170,10 @@ svg.brand {
     inset 0 1px 1px #ffffff42,
     0 5px 24px #92230026;
 }
-.hot:hover {
-  background: #ff6a3e;
+@media (hover: hover) {
+  .hot:hover {
+    background: #ff6a3e;
+  }
 }
 .blur,
 .tools button,
@@ -194,11 +196,13 @@ svg.brand {
   width: 44px;
   border-radius: 50%;
 }
-.blur:hover,
-.tools button:hover,
-.soft:hover,
-#back:hover {
-  background: #ffffff38;
+@media (hover: hover) {
+  .blur:hover,
+  .tools button:hover,
+  .soft:hover,
+  #back:hover {
+    background: #ffffff38;
+  }
 }
 #overlay {
   display: grid;
@@ -234,7 +238,6 @@ svg.brand {
 #details button > span:last-child {
   white-space: nowrap;
 }
-#details button:hover,
 #details button.selected {
   color: #ff845f;
 }
@@ -612,8 +615,10 @@ kbd {
   min-width: 44px;
   border-radius: 14px;
 }
-.playControls button:hover {
-  background: #ffffff24;
+@media (hover: hover) {
+  .playControls button:hover {
+    background: #ffffff24;
+  }
 }
 #playback {
   background: var(--accent);
