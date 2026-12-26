@@ -416,7 +416,7 @@ def plant():
         if len(c) < 9: continue
         t = np.gradient(c[:, :2], axis=0); t /= np.hypot(*t.T)[:, None] + 1e-9; quick = ss(.2, 1.2, np.r_[c[:-1, 3] - c[1:, 3], 0])
         for r_ in range(3):
-            on = rng.random(len(c)) < (.20 + .34 * quick) * ss(1.0, 5., c[:, 2]) ** .6; u = rng.uniform(-.95, .95, len(c)) * c[:, 2]; w_ = np.clip(np.exp(rng.normal(.62, .48, len(c))) * (.55 + .07 * c[:, 2]), .7, .62 * c[:, 2] + .5); mid.append(np.stack([c[:, 0] - t[:, 1] * u, c[:, 1] + t[:, 0] * u, w_], 1)[on])
+            on = rng.random(len(c)) < (.20 + .34 * quick) * ss(1.0, 5., c[:, 2]) ** .6; u = rng.uniform(-.95, .95, len(c)) * c[:, 2]; u = np.where((c[:, 1] > 7540) & (k == 'creek_monarch'), np.sign(u) * np.maximum(np.abs(u), .62 * c[:, 2]), u); w_ = np.clip(np.exp(rng.normal(.62, .48, len(c))) * (.55 + .07 * c[:, 2]), .7, .62 * c[:, 2] + .5); mid.append(np.stack([c[:, 0] - t[:, 1] * u, c[:, 1] + t[:, 0] * u, w_], 1)[on])
     mid = np.vstack(mid); log('in the water', len(mid)); x, z, size = np.r_[x, mid[:, 0]], np.r_[z, mid[:, 1]], np.r_[size, mid[:, 2]]
     rocks = pack(np.vstack([old, np.stack([x, z, size, rng.integers(0, 6, x.size), whole('sun', x, z)], 1)]), T + 'high_rocks.bin', rng); log('trees', len(trees), 'rocks', len(rocks), 'new', len(x))
 def places():

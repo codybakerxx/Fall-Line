@@ -2512,6 +2512,11 @@ function testControls() {
       rail.move(time)
       return rail.rolling.find((o) => o.kind === 'engine') ?? {}
     },
+    // Balloons, paragliders and rafts at a time.
+    aloft: (time) => {
+      aloft.place(time)
+      return aloft.where()
+    },
     walkers: () => wilds.walkers.map(({ x, y, z, yaw }) => ({ x, y, z, yaw })),
     cabins: () => resort.cabins.all.map(({ i, x, z, floor, door, stop, yaw }) => ({ i, x, z, floor, door, stop, yaw })),
     homes: () => resort.homes.homes.map(({ i, x, z, yaw, top, m, hw, hd, A, B, e, rise, doorZ, theme, side, name, roof }) => ({ i, x, z, yaw, top, m, hw, hd, A, B, e, rise, doorZ, theme, side, name, roof })),
@@ -2723,7 +2728,8 @@ async function start() {
   const red = [resort.places.river, ...resort.places.creeks]
   brooks.push(addStream(scene, world, red, [0.02, 0.105, 0.1]))
   brooks.push(addStream(scene, world, resort.places.melt, [0.03, 0.13, 0.17]))
-  brooks.push(addRivers(scene, world, resort.places.high.creeks, crags.all))
+  const river = addRivers(scene, world, resort.places.high.creeks, crags.all)
+  brooks.push(river)
   const lakes = lakesOf(resort.places)
   mirror = addMirror(renderer, scene, tier, (camera, on) => {
     ground.update(camera)
@@ -2743,7 +2749,7 @@ async function start() {
   await next()
   sights.push((rail = addRailway(scene, world, shadows, resort)))
   planAloft(resort.built)
-  sights.push((aloft = addAloft(scene, resort)))
+  sights.push((aloft = addAloft(scene, resort, river)))
   await next()
   sights.push((forest = await addForest(scene, world, maps, shadows, read)))
   await next()

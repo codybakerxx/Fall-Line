@@ -188,7 +188,7 @@ export function addStream(scene, world, courses, tint = [0.012, 0.044, 0.042], b
     parts.push(water)
   }
   // A brook is a hair's breadth from far away, and the land is painted dark there.
-  const reach = brook ? 2600 : 9000
+  const reach = brook ? 2600 : 6500
   plan.update = (camera) => {
     for (const m of parts) m.visible = m.geometry.boundingSphere.distanceToPoint(camera.position) < reach
   }

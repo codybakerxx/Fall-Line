@@ -326,12 +326,16 @@ function coach(b, body, { open = false, seed = 0 } = {}) {
     b.face(f > 0 ? q.reverse() : q, body, BOARDS, 1.1)
   }
   b.face([[W, base - 0.02, -long], [W, base - 0.02, long], [-W, base - 0.02, long], [-W, base - 0.02, -long]], cream, BOARDS, 1.4)
-  if (open)
-    for (let i = 0; i < 9; i++) {
-      const e = i % 2 ? 1 : -1,
-        z = (i / 8 - 0.5) * (inner - 1.6)
-      person(b, { at: [e * 0.72, floor_, z], turn: (e * PI) / 2 + 0.3 * sin(i * 2.1 + seed), pose: i % 3 ? 'stand' : 'wave', coat: [0xc23b34, 0x3f6fae, 0xe0a63a, 0x3c8f6a, 0xd9d4c8, 0x7a4f8e].map(hex)[(i * 5 + seed) % 6], legs: hex(0x39414c), hat: i % 4 === 1 ? hex(0xe6dcc4) : null, height: 0.9 + 0.03 * (i % 3) })
-    }
+}
+// Who stands in the open coaches. Drawn only when he is near enough to see them.
+function passengers(b, seed = 0) {
+  const floor_ = 0.98,
+    inner = 11
+  for (let i = 0; i < 9; i++) {
+    const e = i % 2 ? 1 : -1,
+      z = (i / 8 - 0.5) * (inner - 1.6)
+    person(b, { at: [e * 0.72, floor_, z], turn: (e * PI) / 2 + 0.3 * sin(i * 2.1 + seed), pose: i % 3 ? 'stand' : 'wave', coat: [0xc23b34, 0x3f6fae, 0xe0a63a, 0x3c8f6a, 0xd9d4c8, 0x7a4f8e].map(hex)[(i * 5 + seed) % 6], legs: hex(0x39414c), hat: i % 4 === 1 ? hex(0xe6dcc4) : null, height: 0.9 + 0.03 * (i % 3), sides: 6 })
+  }
 }
 // The freight: hoppers full of ore, and a red caboose at the end.
 function hopper(b) {
@@ -398,11 +402,11 @@ export function addRailway(scene, world, shadows, resort) {
       shadows.add(mesh, skins.stillShade, 2)
       return mesh
     })
-  const models = { engine, tender, coach: (b) => coach(b, gold), open: (b) => coach(b, gold, { open: true }), hopper, caboose },
+  const models = { engine, tender, coach: (b) => coach(b, gold), open: (b) => coach(b, gold, { open: true }), hopper, caboose, folk: (b) => passengers(b) },
     stock = {}
   for (const kind in models) {
     const b = new Builder(),
-      count = trains.flatMap((t) => t.cars).filter((c) => c.kind === kind).length
+      count = trains.flatMap((t) => t.cars).filter((c) => c.kind === (kind === 'folk' ? 'open' : kind)).length
     models[kind](b)
     stock[kind] = { ...skins.fleet(b, count), n: 0 }
     stock[kind].mesh.name = 'Train ' + kind
@@ -482,6 +486,10 @@ export function addRailway(scene, world, shadows, resort) {
           tilt = -atan2(a.y - b.y, hypot(a.x - b.x, a.z - b.z)),
           lean = 0.006 * sin(time * 2.3 + c.back)
         o.spot.setXYZW(o.n, x, hidden ? y - 400 : y, z, yaw)
+        if (c.kind === 'open') {
+          stock.folk.spot.setXYZW(o.n, x, hidden ? y - 400 : y, z, yaw)
+          stock.folk.tilt.setXYZ(o.n, tilt, lean, 0)
+        }
         o.tilt.setXYZ(o.n++, tilt, lean, 0)
         if (hidden) {
           if (c.kind === 'engine') for (let i = 0; i < axles.length; i++) spin.spot.setXYZW(w++, x, y - 400, z, yaw)
@@ -560,6 +568,7 @@ export function addRailway(scene, world, shadows, resort) {
         here = hypot(eye.x - middle.x, eye.z - middle.z) < 4600 && eye.z > 2600
       for (const m of parts) m.visible = here && m.geometry.boundingSphere.center.distanceTo(eye) < m.userData.range + m.geometry.boundingSphere.radius
       for (const o of [...Object.values(stock), spin, rods, mains]) o.mesh.visible = here
+      stock.folk.mesh.visible = here && rolling.some((o) => o.kind === 'open' && hypot(o.x - eye.x, o.y - eye.y, o.z - eye.z) < 420)
       smoke.visible = here
       if (here) move(time)
     },

@@ -100,7 +100,10 @@ function basket(b, size, { door = false, riders = [], sign = false } = {}) {
     b.tube([e * (s - 0.3), 0, -s + 0.3], [e * (s - 0.3), 0.85, -s + 0.3], 0.17, 0.17, hex(0xb9bdb8), PAINT, 10)
   }
   if (sign) for (const e of [-1, 1]) b.sign(e * (s + 0.075), 0.34, 0, (e * PI) / 2, 0.3, cells.balloon, null, 0)
-  riders.forEach(([x, z, turn, coat, pose], i) => person(b, { at: [x, 0, z], turn, pose, coat: hex(coat), legs: hex(0x2f3a45), hat: i % 2 ? hex(0x39414c) : null, tone: skinTones[i % 4], height: 0.97 }))
+  crew(b, riders)
+}
+function crew(b, riders) {
+  riders.forEach(([x, z, turn, coat, pose], i) => person(b, { at: [x, 0, z], turn, pose, coat: hex(coat), legs: hex(0x2f3a45), hat: i % 2 ? hex(0x39414c) : null, tone: skinTones[i % 4], height: 0.97, sides: 7 }))
 }
 const paint = (...list) => list.map(hex)
 const [sunny, berry, meadow, fjord, checks, brand] = [
@@ -199,10 +202,10 @@ function raft(b, color) {
   b.pipe(Array.from({ length: n + 1 }, (_, k) => hull(k).map((v, i) => (i === 0 ? v * 1.24 : i === 1 ? v + 0.12 : v * 1.11))), 0.018, hex(0xf0ead8), CLOTH, 4)
   const vest = hex(0xd8322b),
     helmet = hex(0xf2c230)
-  const crew = [[-0.86, 1.05, 0], [0.86, 0.95, 1], [-0.86, -0.1, 2], [0.86, -0.15, 3], [0, -1.75, 4]]
-  for (const [x, z, i] of crew) {
+  const seats = [[-0.86, 1.05, 0], [0.86, 0.95, 1], [-0.86, -0.1, 2], [0.86, -0.15, 3], [0, -1.75, 4]]
+  for (const [x, z, i] of seats) {
     const e = x < 0 ? -1 : x > 0 ? 1 : 0
-    person(b, { at: [x * 0.94, 0.02, z - 0.12], turn: -e * 0.25, pose: 'sit', coat: hex([0x2f6fae, 0x3c8f6a, 0x7a4f8e, 0x3f4a57, 0x2b2f36][i]), legs: hex(0x24282e), hat: helmet, vest, tone: skinTones[i % 4], height: 0.95 })
+    person(b, { at: [x * 0.94, 0.02, z - 0.12], turn: -e * 0.25, pose: 'sit', coat: hex([0x2f6fae, 0x3c8f6a, 0x7a4f8e, 0x3f4a57, 0x2b2f36][i]), legs: hex(0x24282e), hat: helmet, vest, tone: skinTones[i % 4], height: 0.95, sides: 7 })
     // Paddles, some in the water and some on their way.
     const s = e || 1,
       dip = [0.0, 0.22, 0.06, 0.3, 0.05][i]
@@ -211,12 +214,15 @@ function raft(b, color) {
   }
 }
 // Where a raft goes: [x, z, level] down the middle of the river.
-export function floatLine(creeks) {
-  const c = creeks.find((q) => abs(q[0][0]) < 700 && q[0][1] > 7300 && q.at(-1)[1] > 7800 && q[0][2] > 5)
+export function floatLine(middles) {
+  const c = middles.find((q) => abs(q[0][0]) < 700 && q[0][1] > 7300 && q.at(-1)[1] > 7800)
   if (!c) return null
-  const p = c.filter((q) => q[1] > 7560).map(([x, z, , y]) => [x, z, y])
+  const p = c.filter((q) => q[1] > 7560).map((q) => [...q]),
+    wet = p.map((q) => q[2])
   // They cut the corners, and a step in the river is a slide to them.
   for (let k = 0; k < 3; k++) for (let i = 1; i < p.length - 1; i++) for (let j = 0; j < 3; j++) p[i][j] = p[i][j] * 0.5 + (p[i - 1][j] + p[i + 1][j]) * 0.25
+  // Never under water.
+  p.forEach((q, i) => (q[2] = max(q[2], wet[i])))
   const along = [0]
   for (let i = 1; i < p.length; i++) along.push(along[i - 1] + hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]))
   const length = along.at(-1)
@@ -249,11 +255,12 @@ export function planAloft(built) {
   }
 }
 
-export function addAloft(scene, resort) {
+export function addAloft(scene, resort, river) {
   const { skins } = resort,
     r = rng(91)
   // Balloons of one pattern are one draw.
   const kinds = {},
+    folk = {},
     grow = (name, build, count) => {
       const b = new Builder()
       build(b)
@@ -264,7 +271,8 @@ export function addAloft(scene, resort) {
     }
   for (const name of Object.keys(crews)) {
     const count = drifters.filter((d) => d[0] === name).length
-    kinds[name] = grow('Balloon', (b) => (envelope(b, sew[name]), basket(b, 1.7, { riders: crews[name] })), count)
+    kinds[name] = grow('Balloon', (b) => (envelope(b, sew[name]), basket(b, 1.7)), count)
+    folk[name] = grow('Balloon crew', (b) => crew(b, crews[name]), count)
   }
   if (perch) kinds.brand = grow('Balloon', (b) => (envelope(b, sew.brand), basket(b, 2.7, { door: true, sign: true, riders: [[-0.85, -0.75, 0.6, 0x2f6b55, 'stand']] })), 1)
   const all = drifters.map(([kind, x, z, y, a, b, long, from], i) => ({ kind, cx: x, cz: z, cy: y, a, b, long, from, turn: r() * 6.28, slot: drifters.slice(0, i).filter((d) => d[0] === kind).length }))
@@ -282,7 +290,7 @@ export function addAloft(scene, resort) {
       grow('Paraglider', (b) => glider(b, hex(0x1f9e8d), hex(0xf6c21c)), soarers.filter((s) => s.kind === 1).length),
     ],
     boats = [0x2766b0, 0xd9a21b].map((c) => grow('Raft', (b) => raft(b, hex(c)), 2)),
-    course = floatLine(resort.places.high.creeks)
+    course = floatLine(river.middles)
   function place(time) {
     all.forEach((o, i) => {
       if (o.still) Object.assign(o, { x: perch.x, y: perch.altitude, z: perch.z, yaw: PI - perch.yaw })
@@ -297,6 +305,10 @@ export function addAloft(scene, resort) {
         sway = o.still ? 0 : 0.012 * sin(time * 0.35 + i)
       k.spot.setXYZW(o.slot, o.x, o.y, o.z, o.yaw)
       k.tilt.setXYZ(o.slot, sway, sway * 0.7, 0)
+      if (folk[o.kind]) {
+        folk[o.kind].spot.setXYZW(o.slot, o.x, o.y, o.z, o.yaw)
+        folk[o.kind].tilt.setXYZ(o.slot, sway, sway * 0.7, 0)
+      }
       // They burn while they sink, a few seconds at a time.
       const beat = (time * 0.071 + i * 0.37) % 1,
         on = beat < 0.17 && (beat * 40) % 1 > 0.08
@@ -327,16 +339,17 @@ export function addAloft(scene, resort) {
           bob = sin(time * 1.7 + i * 2) * 0.05 + sin(time * 2.9 + i) * 0.035,
           side = 0.9 * sin(s * 0.043 + i * 2)
         const yaw = atan2(q[0] - o[0], q[1] - o[1]) + 0.35 * sin(s * 0.037 + i)
-        boat.spot.setXYZW(slot, p[0] + side * cos(yaw), s > course.length - 3 ? -900 : p[2] + 0.04 + bob, p[1] - side * sin(yaw), yaw)
+        boat.spot.setXYZW(slot, p[0] + side * cos(yaw), s > course.length - 3 ? -900 : p[2] + 0.08 + bob, p[1] - side * sin(yaw), yaw)
         boat.tilt.setXYZ(slot, -atan2(q[2] - o[2], 5.2) + 0.06 * sin(time * 1.9 + i), 0.05 * sin(time * 1.3 + i * 3), 0)
       }
-    for (const o of [...Object.values(kinds), ...wings, ...boats, flames]) o.spot.needsUpdate = o.tilt.needsUpdate = true
+    for (const o of [...Object.values(kinds), ...Object.values(folk), ...wings, ...boats, flames]) o.spot.needsUpdate = o.tilt.needsUpdate = true
   }
   place(0)
   return {
     balloons: all,
     soarers,
     place,
+    where: () => ({ balloons: all.map(({ x, y, z, kind }) => ({ x, y, z, kind })), soarers: soarers.map((s) => s.at), boats: boats.flatMap((b) => [0, 1].map((i) => [b.spot.getX(i), b.spot.getY(i), b.spot.getZ(i), b.spot.getW(i)])) }),
     // How near the closest burner is that burns now.
     burner(x, y, z) {
       let d = 1e9
@@ -359,9 +372,14 @@ export function addAloft(scene, resort) {
       const e = camera.position,
         here = e.z > 1200 && abs(e.x) < 5200
       for (const o of [...Object.values(kinds), ...wings, flames]) o.mesh.visible = here
-      const low = here && hypot(e.x - 120, e.z - 7950) < 1100 && e.y < 2500
-      for (const o of boats) o.mesh.visible = low
       if (here) place(time)
+      // Faces and paddles are for whoever is near.
+      const near = (spot, reach) => {
+        for (let i = 0; i < spot.count; i++) if (hypot(spot.getX(i) - e.x, spot.getY(i) - e.y, spot.getZ(i) - e.z) < reach) return true
+        return false
+      }
+      for (const o of boats) o.mesh.visible = here && near(o.spot, 520)
+      for (const o of Object.values(folk)) o.mesh.visible = here && near(o.spot, 300)
     },
   }
 }

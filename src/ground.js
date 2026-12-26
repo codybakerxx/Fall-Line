@@ -208,15 +208,15 @@ vec3 fractured(vec3 p,inout vec3 n,float dist,float plain,out float cavity){
   bent.y+=.24*p.x-.17*p.z;bent.x+=.12*p.y;
   // Edges are chipped, and only some of the joints have opened.
   vec4 chip=allRound(p/8.3,n)-.5,wear=allRound(p/37.+.2,n);float worn=wear.g*.7+wear.r*.3;
-  bent+=vec3(chip.a,.7*chip.b,chip.g)*1.5+5.5*(wear.rgb-.5);float seam=smoothstep(.44,.66,worn);
+  bent+=vec3(chip.a,.7*chip.b,chip.g)*1.5+5.5*(wear.rgb-.5);float seam=smoothstep(.44,.66,worn)*(1.-.62*smoothstep(120.,520.,dist));
   float g1,g2,g3,k,shade=1.,open_=1.;vec3 h,m=n,lean=vec3(0.);
   // One size or the other: so far from the origin a sliding scale would shear it all.
   float wide=plain>.5?1.7:1.,px=dist*.0013;
   // Buttresses, blocks, stones. Each size fades before it is too small to see.
   h=blockAt(bent/(vec3(27.,58.,27.)*wide),g1);lean+=(h-.5)*vec3(1.,.55,1.)*mix(.75,.45,plain);shade*=1.+.30*(h.y-.5);
-  open_*=mix(1.,smoothstep(0.,.03+px*.05,g1),.42*seam*(1.-.6*plain));
+  open_*=mix(1.,smoothstep(0.,.03+px*.05,g1),.34*seam*(1.-.6*plain));
   k=1.-smoothstep(700.,1700.,dist);
-  if(k>0.){h=blockAt(bent/(vec3(6.8,15.5,6.8)*wide)+17.,g2);lean+=k*(h-.5)*vec3(1.,.7,1.)*mix(1.35,.60,plain);shade*=1.+k*.36*(h.z-.5);open_*=mix(1.,smoothstep(0.,.05+px*.18,g2),.55*k*seam*(1.-.55*plain));}
+  if(k>0.){h=blockAt(bent/(vec3(6.8,15.5,6.8)*wide)+17.,g2);lean+=k*(h-.5)*vec3(1.,.7,1.)*mix(1.35,.60,plain);shade*=1.+k*.36*(h.z-.5);open_*=mix(1.,smoothstep(0.,.05+px*.18,g2),.48*k*seam*(1.-.55*plain));}
   k=1.-smoothstep(130.,330.,dist);
   if(k>0.){h=blockAt(bent/(vec3(2.1,3.9,2.1)*wide)+41.,g3);lean+=k*(h-.5)*vec3(1.,.9,1.)*mix(1.15,.5,plain);shade*=1.+k*.26*(h.x-.5);open_*=mix(1.,smoothstep(0.,.06+px*.5,g3),.34*k*smoothstep(.62,.42,worn));}
   // They tilt, but no block turns its back.

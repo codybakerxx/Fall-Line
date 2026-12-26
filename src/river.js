@@ -187,7 +187,7 @@ const fragmentShader = `varying vec4 S,D;varying vec3 P;varying float R;${airGLS
   }`
 
 export function addRivers(scene, world, courses, stones = []) {
-  const plan = { p: [], skin: [], lie: [], run: [], index: [], falls: [], row: ACROSS.length }
+  const plan = { p: [], skin: [], lie: [], run: [], index: [], falls: [], row: ACROSS.length, middles: [] }
   for (const points of courses) {
     const box = [1e9, 1e9, -1e9, -1e9]
     for (const [x, z, half] of points) {
@@ -201,6 +201,8 @@ export function addRivers(scene, world, courses, stones = []) {
       first = plan.p.length / 3
     for (const k of ['p', 'skin', 'lie', 'run', 'falls']) for (const v of one[k]) plan[k].push(v)
     for (const i of one.index) plan.index.push(i + first)
+    // The surface midstream, for whatever floats on it.
+    plan.middles.push(points.map((_, i) => [0, 2, 1].map((j) => one.p[(i * ACROSS.length + (ACROSS.length - 1) / 2) * 3 + j])))
   }
   const shared = {
       position: new T.Float32BufferAttribute(plan.p, 3),
@@ -231,7 +233,7 @@ export function addRivers(scene, world, courses, stones = []) {
     water.renderOrder = 4
     water.matrixAutoUpdate = false
     water.layers.enable(MIRRORED)
-    water.userData.reach = 1400 + 700 * wide
+    water.userData.reach = 1300 + 300 * wide
     scene.add(water)
     parts.push(water)
   }
