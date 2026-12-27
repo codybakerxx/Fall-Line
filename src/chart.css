@@ -627,7 +627,8 @@ h4 + .found {
   width: min(100%, 364px);
 }
 #outfit .segments:has([data-lane]) {
-  grid-template-columns: 0.82fr 0.97fr 1fr 1.27fr;
+  grid-auto-flow: row;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 #outfit .segments button[data-lane] {
   font-size: clamp(12px, 3.5vw, 14px);
@@ -718,3 +719,79 @@ h4 + .found {
     margin-top: 4px;
   }
 }
+
+/* Switch between the printed trail sheets and the frozen scene. */
+#mapModes {
+  display: inline-flex;
+  background: #102536ed;
+  color: #edf6fc;
+  box-shadow: 0 3px 18px #05182938;
+  border: 1px solid #fff4;
+  padding: 3px;
+  border-radius: 15px;
+  margin: 9px 0;
+  pointer-events: auto;
+}
+#mapModes button {
+  height: 36px;
+  min-width: 0;
+  padding: 0 clamp(6px, 2.4vw, 13px);
+  gap: 6px;
+  font-size: 14px;
+  font-weight: 700;
+  background: none;
+  border-radius: 11px;
+}
+#mapModes svg { width: 17px; height: 17px; }
+#mapModes [aria-pressed="true"] { color: #132937; background: #f6fbff; }
+#mapHint { display: block; font-weight: 600; font-size: 13px; max-width: calc(100vw - 100px); }
+#map .mapHead { background: linear-gradient(#061724c9, #0b21359e 55%, #0b1c2800); }
+.mapTools { align-items: flex-end; }
+#findMe {
+  width: auto;
+  font-size: 13px;
+  font-weight: 700;
+  padding: 0 13px;
+  border-radius: 24px;
+  gap: 6px;
+}
+#modelPane { position: absolute; inset: 0; touch-action: none; }
+#modelPane output {
+  position: absolute;
+  left: var(--side);
+  bottom: var(--bottom);
+  padding: 8px 13px;
+  border-radius: 14px;
+  color: #eff9ff;
+  font-weight: 600;
+  font-size: 13px;
+  background: #081a28cf;
+  pointer-events: none;
+}
+#map.model :is(#marks, #lean, #mapLook, #mapFind, #ruler, #mapCard, #mapList, #mapStyle) { display: none; }
+.mark.flight > span { background: #063959; }
+.run.flight i { background: #09bbd8; border-radius: 50%; }
+#map .mark.start.snow > span { background: #195c8a; }
+@media(max-height:520px) {
+  #map .mapHead h2 { display: none; }
+  #mapModes { margin-top: 0; }
+  #findMe { width: 100px; }
+}
+@media(max-width:358px) {
+  #mapModes button { font-size: 13px; gap: 3px; padding: 0 6px; }
+}
+.mark.run > span::before {
+  content: '';
+  position: absolute;
+  height: 1.5px;
+  background: #102638cc;
+  box-shadow: 0 1px 1px #fff8;
+  width: var(--stem);
+  right: 100%;
+  pointer-events: none;
+}
+.mark.run > span.left::before { left: 100%; right: auto; }
+.mark.run.park:not(.chosen) > span { background: #683306f2; }
+.mark.run.lift:not(.chosen) > span { background: #5a1a2de8; }
+.mark.run.park > span, .mark.flight > span { letter-spacing: .015em; }
+#mapCard .segments:has([data-track]) { grid-auto-flow: row; grid-template-columns: 1fr 1fr; }

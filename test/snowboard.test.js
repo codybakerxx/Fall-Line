@@ -118,7 +118,7 @@ test('the longer his knees are wound up the higher he goes, and he comes down on
 })
 
 // Off the lip of a table at the speed the run-in gives him.
-const tables = park.pieces.filter((p) => p.jump && !p.big)
+const tables = park.pieces.filter((p) => p.jump && !p.big && !p.pro)
 function launch(j, hold, air, approach) {
   const o = rider(ride, { x: j.x, z: j.z + 46, v: 14 })
   let best = null
@@ -155,9 +155,14 @@ test('he can spin, somersault and grab, and is told what it was', () => {
   assert.match(swap.best.parts.join(), /Melon to Tail grab/)
   const flip = launch(L, true, (q) => (q.b.air > 0.05 && q.b.flip < 5.2 ? { y: -1 } : {}))
   assert.match(flip.best.parts.join(), /Backflip/)
-  // Still upside down when the snow comes: that hurts.
-  const bad = launch(tables[1], false, (q) => (q.b.air < 0.05 ? {} : { y: -0.5 }))
-  assert.ok(bad.said.at(-1) !== 'land', bad.said.join())
+  const slow = launch(L, true, () => ({ y: -0.5 }))
+  assert.match(slow.best.parts.join(), /Backflip/)
+  // A half pull now requests a slower flip. Test a genuine upside-down
+  // contact separately, with no time left to open up.
+  const bad = launch(tables[1], false, (q) => {
+    if (q.b.left != null && q.b.left < 0.025) q.b.flip = Math.PI
+  })
+  assert.equal(bad.said.at(-1), 'Landed on his head')
 })
 
 test('every bar can be ridden from one end to the other', () => {
@@ -211,7 +216,7 @@ test('the snow is loose everywhere but on the runs and in the park', () => {
 })
 
 const table = JSON.parse(await readFile(new URL('../public/world/riders.json', import.meta.url), 'utf8')),
-  crew = unpack(gunzipSync(await readFile(new URL('../public/world/riders.bin', import.meta.url))), table)
+  crew = unpack(gunzipSync(await readFile(new URL('../public/world/riders.bin', import.meta.url))), table, park)
 test('park traffic follows its own feature and can yield the selected course', () => {
   for (const low of [true, false]) {
     const people = planCrew(crew, low)
@@ -685,7 +690,7 @@ test('a settled slide with a neutral pause is credited before a full rail rotati
 })
 
 test('the 18 park features give a real grind, gradual exits and time to line up', () => {
-  assert.equal(park.rails.filter(r => r.course).length, 18)
+  assert.equal(park.rails.filter(r => r.course && !r.pro).length, 18)
   for (const gear of ['ski', 'board']) for (const lane of [-6, 0, 6]) for (const forward of [0, 1]) {
     let start, end, exited, count = 0
     const lap = parkLap(gear, lane, (b, r) => {
@@ -759,5 +764,48 @@ test('Big Air from the start button clears the deck and lands one air on the pre
     assert.equal(startsSeen, 1)
     assert.ok(air > (release === null ? 3.3 : 3.8), 'airtime ' + air)
     assert.ok(apex > (release === null ? 6 : 9), 'rise ' + apex)
+  }
+})
+
+test('the extended park is cleared and floodlit from its three jib stages through the last cliff', () => {
+  const original = places.park.points
+  assert.ok(park.L >= 2 * (original[0][1] - original.at(-1)[1]))
+  assert.equal(park.rails.filter(r => r.pro).length, 9)
+  assert.equal(park.pieces.filter(p => p.jump && p.x === park.x).length, 4)
+  assert.equal(park.pieces.filter(p => p.jump && p.x === park.x + park.JUMPS).length, 10)
+  const lights = []
+  park.floodlights((x, z, radius, warm, power) => lights.push({ x, z, radius, power }))
+  for (const p of park.pieces.filter(p => p.jump || p.pipe))
+    assert.ok(lights.some(l => Math.hypot(l.x - p.x, l.z - p.z) < l.radius && l.power > 0.5))
+})
+
+test('park lines feed the cliff and snow field target without teleports or forced speed', () => {
+  const start = starts.find(s => s.name === 'Terrain park')
+  for (const [key, rails, jumps] of [['rails', 9, 5], ['jumps', 0, 12], ['pro', 3, 5], ['cliff', 0, 1]]) {
+    const lane = lines.find(l => l.key === key)
+    for (const gear of ['board', 'ski']) for (const tuck of [0, 1]) {
+      const r = new Run(world, blocked)
+      r.ride = new Ride({ ground: park.top, park, powder: loose, blocked })
+      if (gear === 'ski') r.ride.glide = r.ride.grip = .8
+      r.gear = gear
+      r.reset(start, false, lane.right, lane.ahead)
+      let bars = 0, airs = 0, cliffHeight = 0, lastAir = 0
+      for (let i = 0; i < 221 / dt && r.z > -4340; i++) {
+        const load = tuck && park.pieces.some(j => j.jump && Math.abs(r.x - j.x) < 8 && r.z - j.z > 2 && r.z - j.z < 22)
+        r.step(dt, { forward: r.b.air ? 0 : tuck, load })
+        if (r.mode !== 'board') assert.fail([gear, key, r.z, r.reason].join(' '))
+        if (r.told === 'rail') bars++
+        if (r.z < park.cliff.z) cliffHeight = Math.max(cliffHeight, r.y - park.top(r.x, r.z))
+        if (r.told === 'land' && r.b.done.air > 1) {
+          airs++
+          lastAir = r.b.done.air
+          if (r.z < park.cliff.z) assert.ok(park.landing(r.x, r.z) > .9)
+        }
+      }
+      assert.equal(bars, rails, gear + ' ' + key)
+      assert.equal(airs, jumps, gear + ' ' + key)
+      assert.ok(lastAir > 2.8 && cliffHeight > 27)
+      assert.ok(Math.hypot(r.x + 3420, r.z + 4340) < 1, 'missed the snow field target')
+    }
   }
 })

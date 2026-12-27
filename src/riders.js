@@ -1,5 +1,6 @@
 import { clamp } from './world.js'
 import { fresh } from './board.js'
+import { raceClearing } from './park-grade.js'
 
 // Everybody else on the mountain. They ride the very snow he does: each of a
 // dozen lines is ridden once with the same physics while the game loads, and
@@ -126,7 +127,7 @@ export function record(ride, line, how = {}, { seconds = 400, dt = 1 / 120 } = {
 }
 
 // Undo what tools/riders.mjs packed.
-export function unpack(bytes, table) {
+export function unpack(bytes, table, park) {
   const C = FORM.length,
     { n } = table,
     size = n * C,
@@ -139,7 +140,26 @@ export function unpack(bytes, table) {
       data[i * C + c] = v / k + zero
     }
   })
-  return { data, rate: table.rate, lines: table.lines }
+  // Keep the measured line when the snowcats regrade the ground below
+  // it. Carry the same change in elevation between takeoff and touchdown.
+  const crossings = new Set()
+  if (park) for (const line of table.lines) {
+    let last = line.from, change = 0
+    for (let i = line.from; i < line.from + line.n; i++) {
+      const j = i * C, x = data[j], z = data[j + 2]
+      if (!line.course && raceClearing(x, z, 4)) crossings.add(line)
+      if (data[j + 6] < 0.1 && i < line.from + line.n - 1) continue
+      const dy = raceClearing(x, z, 30) ? park.top(x, z) - data[j + 1] : 0
+      if (change || dy) for (let k = last + 1; k < i; k++) {
+        const a = k * C
+        data[a + 1] = max(park.top(data[a], data[a + 2]), data[a + 1] + change + (dy - change) * (k - last) / (i - last))
+      }
+      data[j + 1] += dy
+      last = i
+      change = dy
+    }
+  }
+  return { data, rate: table.rate, lines: table.lines, crossings }
 }
 // Where somebody on line `l` is, `t` seconds after he set out.
 export function follow({ data, rate }, l, t, out = {}) {

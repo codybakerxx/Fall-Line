@@ -1,9 +1,10 @@
+import { centre, cliffAt, trail, widthAt } from './park-grade.js'
 import { CELLS, ROWS, clamp, frostland, mix, smooth } from './world.js'
 
 // The west slopes cover a narrow strip of the map. Three strips fit side by
 // side in the unused alpha channel of the paths texture. The simulation only
 // keeps the first (1.31 MiB) once the texture has gone to the GPU.
-export const GROOM = { x: -3568, z: -4160, width: 448, step: 1.25, feather: 1.6 }
+export const GROOM = { x: -3568, z: -4290, width: 448, step: 1.28, feather: 1.6 }
 const { x: left, z: bottom, width, step, feather } = GROOM
 
 // Positive inside the machine cut. A second coordinate follows individual
@@ -50,7 +51,10 @@ export function groomRuns(places, ways) {
     for (let i = 1; i < points.length; i++) grade(points[i - 1], points[i], half, i === 1, i === points.length - 1)
   // The straight park lane only needs one pass.
   const { points, half } = places.park
-  grade(points[0], points.at(-1), half)
+  const link = trail(1450, cliffAt + 114)
+  grade(points[0], link[0], half)
+  for (let i = 1; i < link.length; i++)
+    grade(link[i - 1], link[i], widthAt(-1338 - link[i][1]), false, i === link.length - 1)
   // Pack the short skate to each terminal, never the whole line under a lift.
   for (const lift of places.lifts ?? []) {
     for (const station of lift) {
@@ -71,7 +75,7 @@ export function groomRuns(places, ways) {
     for (let j = 0; j < ROWS; j++)
       for (let i = 0; i < width; i++) ways[(j * CELLS + i) * 4 + 3] = margin[j * width + i]
   // The park crew reopens the whole lane after a snowfall, landings included.
-  return { margin, park: [points[0][0], points.at(-1)[1], points[0][1], half] }
+  return { margin, park: [points[0][0], link[0][1], points[0][1], half] }
 }
 
 // Linear sampling at the texel centres, as in ground.js. No extra casts,
@@ -92,8 +96,9 @@ export function snowOf(places, world, { margin, park } = groomRuns(places)) {
     return cold * (1 - packed) * (world.onIce?.(x, z) ? 0.25 : 1)
   }
   loose.fresh = (x, z) => {
-    const dx = x - park[0], dz = z - clamp(z, park[1], park[2])
-    const snowfall = smooth(park[3] - 6, park[3], Math.sqrt(dx * dx + dz * dz))
+    const q = clamp(-1338 - z, 0, cliffAt + 114)
+    const dx = x - centre(q), dz = z + 1338 + q, half = widthAt(q)
+    const snowfall = smooth(half - 6, half, Math.sqrt(dx * dx + dz * dz))
     return Math.max(loose(x, z), 0.62 * frostland(x, z) * snowfall)
   }
   return loose

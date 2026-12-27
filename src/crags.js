@@ -1,3 +1,4 @@
+import { raceClearing } from './park-grade.js'
 import * as T from 'three'
 import { X0, Z0, gunzip, highland, rng } from './world.js'
 import { uniforms as air, glsl as airGLSL } from './air.js'
@@ -163,6 +164,7 @@ export function addBoulders(stone, plants, world) {
     const h = shape.half[1] * scale
     const o = { shape, x, z, y: world.height(x, z) - h * (0.18 + 0.25 * random()), yaw, scale: scale * 1.3, lean: 0, flip: 1, cos: Math.cos(yaw), sin: Math.sin(yaw) }
     o.r = Math.hypot(...shape.half) * o.scale
+    if (raceClearing(x, z, o.r)) continue
     out.push(o)
     if (o.r > 0.9) stone.put(o)
   }

@@ -1,3 +1,4 @@
+import { raceClearing } from './park-grade.js'
 import { glades } from './glades.js'
 import { BOARDS, CLOTH, GLASS, LAMP, PAINT, PLAIN, STEEL, Builder, dark, hex, steel, white, wood } from './build.js'
 import { cells, plaque } from './signs.js'
@@ -20,7 +21,7 @@ export function planSigns({ pistes, powder, park }) {
     return { x: x - dz * side * (half + 2.4), z: z + dx * side * (half + 2.4), turn: atan2(-dx, -dz) }
   }
   return [
-    ...pistes.map((p) => ({ ...p, words: p.name.toUpperCase(), ink: '#f4f1e8', ...at(p.points, 3, p.half, 1) })),
+    ...pistes.filter(p => p.name !== 'Park out').map((p) => ({ ...p, words: p.name.toUpperCase(), ink: '#f4f1e8', ...at(p.points, 3, p.half, 1) })),
     ...powder.map((p) => ({ ...p, colour: 'powder', words: p.name.toUpperCase() + '  NOT GROOMED', ink: '#16181b', ...at(p.points, 1, 9, -1) })),
     ...glades.map((p) => ({ name: p.name, colour: 'powder', words: p.name.toUpperCase(), ink: '#16181b', ...at(p.points, 3, 4, -1) })),
     { name: 'park', colour: 'park', words: 'TERRAIN PARK', ink: '#16181b', ...at(park.points, 2, park.half, -1) },
@@ -118,7 +119,7 @@ export function planMasts({ pistes, park }) {
       since += l
       if (since < 62) continue
       const spot = (s, out_) => [x - ((c - z) / l) * s * out_, z + ((a - x) / l) * s * out_],
-        free = ([u, v]) => !ways.some((q) => q.points.some(([m, n]) => hypot(m - u, n - v) < q.half + 2.2)) && !out.some((o) => hypot(o.x - u, o.z - v) < 34)
+        free = ([u, v]) => !raceClearing(u, v, 2) && !ways.some((q) => q.points.some(([m, n]) => hypot(m - u, n - v) < q.half + 2.2)) && !out.some((o) => hypot(o.x - u, o.z - v) < 34)
       side = -side
       const s = [side, -side].find((e) => free(spot(e, p.half + 3.4)))
       if (!s) continue
@@ -159,7 +160,7 @@ export function buildPiste(places, H, built) {
         gx = x - ((c - z) / l) * side * (p.half + 2.2),
         gz = z + ((a - x) / l) * side * (p.half + 2.2)
       // Not on another run.
-      if ([...places.pistes, places.park].some((q) => q !== p && q.points.some(([u, v]) => hypot(u - gx, v - gz) < q.half + 3))) continue
+      if (raceClearing(gx,gz,2) || [...places.pistes, places.park].some((q) => q !== p && q.points.some(([u, v]) => hypot(u - gx, v - gz) < q.half + 3))) continue
       gun(batch(gz), gx, H(gx, gz), gz, atan2(x - gx, z - gz))
     }
   }

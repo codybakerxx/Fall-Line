@@ -1,3 +1,4 @@
+import { cabinSite } from './park-grade.js'
 import * as T from 'three'
 import { uniforms as air, glsl as airGLSL } from './air.js'
 import { Builder } from './build.js'
@@ -26,7 +27,8 @@ export function planHomes(places, land, built, halls, chunks) {
   // The mountain hut is one of them, on its own up the hill.
   if (places.hut) list.push([...places.hut, 0.35, 77])
   // So are the cabins in the snow.
-  for (const [k, [x, z, yaw]] of (places.cabins ?? []).entries()) list.push([x, z, yaw, 901 + k * 37])
+  for (const [k, [x, z, yaw]] of (places.cabins ?? []).entries())
+    list.push([...cabinSite(x, z), yaw, 901 + k * 37])
   let main
   list.forEach(([x, z, yaw, seed], i) => {
     if (i % 9 === 0 || i === list.length - 1) {

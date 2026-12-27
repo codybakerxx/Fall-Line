@@ -206,6 +206,7 @@ export function riding(pose, o) {
     press = o.press ?? 0,
     rail = o.rail ?? 0, side = o.slideSide ?? 0,
     fold = (o.inversion ?? 0) * (1 - k),
+    cork = (o.cork ?? 0) * (1 - k),
     stride = stroke ? bell(0, 0.2, 0.71, 1, stroke.u) : 0,
     drive = stroke ? bell(0.16, 0.57, 0.67, 0.97, stroke.u) : 0
   // Off the snow the tail is stamped down first and the nose comes up. Then he
@@ -262,13 +263,13 @@ export function riding(pose, o) {
     square = clamp(lean, -1, 1)
   pose.torso[0] = mix(-bend + breath + 0.22 * max(0, square) - 0.22 * max(0, -square), g?.back ? 0.33 : -1.06, k)
   pose.torso[1] = 0.66 * open - 0.25 * lead + 0.65 * wind + 0.18 * clamp(spin / 8, -1, 1) + sway + (g?.back ? 0.3 * k : 0) + 0.38 * side
-  pose.torso[2] = -0.1 * -front * max(0, low) + shake + 0.12 * side + 0.21 * press - 0.16 * front * load * -1 * 0.5
+  pose.torso[2] = -0.1 * -front * max(0, low) + shake + 0.12 * side + 0.21 * press - 0.16 * front * load * -1 * 0.5 + 0.32 * cork
   counter(pose, square * (square > 0 ? 0.94 : 0.66))
   if (k) for (const [i, x, z] of g.hands) reachFor(pose, i, on(deck, x, 0.03, z), k)
   // He looks where he is going, over the leading shoulder.
   pose.head[0] = bend * 0.67 + 0.035 - (g?.back ? 0.66 : 0.2) * k - 0.14 * square
   pose.head[1] = -front * mix(0.95, 0.7, air) - 0.5 * wind + 0.35 * clamp(spin / 8, -1, 1) + front * 0.78 * stride
-  pose.head[2] = 0.14 * square - 0.06 * lead
+  pose.head[2] = 0.14 * square - 0.06 * lead - 0.14 * cork
   look(pose, 1.04 * square, -0.19 * edge - 0.13 * lead, 0.74 * (1 - air) * (1 - brake) * smooth(0, -0.85, front))
   // Hands low over nose and tail, wider the less certain it is, thrown up as he jumps.
   const wide = 0.49 + 0.13 * (o.absorb ?? 0) + 0.19 * max(air, wobble) - 0.13 * tuck + 0.16 * pressure + 0.115 * rail + 0.07 * abs(press) - 0.33 * fold,
@@ -278,8 +279,8 @@ export function riding(pose, o) {
       flap = 0.05 * sin(time * 2.3 + i * 2) * smooth(2, 9, speed) + shake * 0.3 * s
     hold(pose, i, [
       0.055 + 0.03 * toe - 0.02 * heel + 0.05 * air + s * (0.14 * lead + 0.13 * wind - front * (0.21 - 0.08 * edge) + 0.23 * side),
-      pose.drop + 0.14 + lift + flap + 0.18 * s * square + 0.15 * s * lead + pressure * 0.13 - 0.072 * sitting + s * (0.23 * press + 0.12 * front * drive),
-      pose.slide + s * wide - 0.2 * wind * s + 0.08 * s * load + (0.31 * drive - 0.16 * stride) * s,
+      pose.drop + 0.14 + lift + flap + 0.18 * s * square + 0.15 * s * lead + pressure * 0.13 - 0.072 * sitting + s * (0.23 * press + 0.12 * front * drive + 0.31 * cork),
+      pose.slide + s * wide - 0.2 * wind * s + 0.08 * s * load + (0.31 * drive - 0.16 * stride) * s + 0.13 * cork,
     ], 1, 0.45)
     pose.hand[i][0] = 0.1 * (1 - k)
     pose.hand[i][1] = s * 0.2
@@ -305,6 +306,7 @@ export function skiing(pose, o) {
     shake = wobble * sin(time * 17) * 0.35,
     g = grab ? SKI_GRABS[grab] : null,
     k = g ? (o.compact ?? smooth(0, 0.2, held)) : 0,
+    cork = (o.cork ?? 0) * (1 - k),
     deep = 0.82 + 0.3 * tweak,
     tilt = tan(clamp(lean, -0.95, 0.95)),
     reverse = (1 - (o.facing ?? (back ? -1 : 1))) / 2,
@@ -324,8 +326,8 @@ export function skiing(pose, o) {
       skis[i],
       s * (half + plough * 0.9) + pusher * s * 0.26 * kick,
       -STAND + s * half * tilt * smooth(0, 0.2, abs(lean)) + (pusher ? 0.09 * bell(0.55, 0.72, 0.8, 0.98, u) : 0) + (g ? 0.1 * k : 0),
-      -0.05 * inside * smooth(0.1, 0.6, abs(lean)) + 0.05 * (1 - inside) * smooth(0.1, 0.6, abs(lean)) + pusher * 0.295 * kick + air * 0.03 * s,
-      0.05 * air * (1 - k) + k * (g?.pitch ?? 0) * deep,
+      -0.05 * inside * smooth(0.1, 0.6, abs(lean)) + 0.05 * (1 - inside) * smooth(0.1, 0.6, abs(lean)) + pusher * 0.295 * kick + air * 0.03 * s + 0.113 * s * cork,
+      0.05 * air * (1 - k) + k * (g?.pitch ?? 0) * deep + 0.12 * s * cork,
       -s * plough * 1.3 + (stroke ? s * (0.1 + 0.32 * (pusher ? bell(0.04, 0.3, 0.75, 1, u) : 0)) * bell(0, 0.15, 0.85, 1, u) : 0) + k * s * -(g?.cross ?? 0) * deep,
       -(s * plough * 0.5) + (pusher ? s * -0.22 * kick : 0) - k * (g?.roll ?? 0) * deep + 0.1 * slide,
     )
@@ -357,7 +359,7 @@ export function skiing(pose, o) {
   // Angulation: legs lie over, shoulders stay level.
   pose.torso[0] = mix(-0.7 * bend + breath, g?.hands[0][3] > 0.1 ? 0.19 : -1.04, k)
   pose.torso[1] = 0.55 * turned + (g && g.hands[0][3] > 0.1 ? 1.03 * (g.hands[0][0] ? 1 : -1) * k : 0) - 0.8 * wind + 0.18 * clamp(spin / 8, -1, 1) + 0.4 * reverse + 0.41 * side
-  pose.torso[2] = (0.52 + 0.12 * pressure) * square * (1 - air) + shake + (stroke ? 0.06 * (glide * 2 - 1) * -kick : 0)
+  pose.torso[2] = (0.52 + 0.12 * pressure) * square * (1 - air) + shake + (stroke ? 0.06 * (glide * 2 - 1) * -kick : 0) + 0.31 * cork
   pose.head[0] = bend * 0.78 + 0.04 - 0.2 * k
   pose.head[1] = -0.4 * wind * -1 - 0.35 * turned + 0.35 * clamp(spin / 8, -1, 1) + 1.05 * reverse
   pose.head[2] = 0.17 * square * (1 - air)
@@ -375,7 +377,7 @@ export function skiing(pose, o) {
     const x = s * (mix(0.34, 0.12, tuck) + 0.12 * air + 0.05 * wobble + 0.05 * touch - 0.06 * thrust + 0.12 * (o.absorb ?? 0)),
       y = pose.drop + 0.025 + 0.03 * tuck + 0.085 * air + 0.12 * reach - 0.1 * load - 0.16 * outer + 0.24 * ready - 0.24 * thrust - 0.14 * (o.absorb ?? 0) + 0.1 * touch + flap + 0.19 * press * s,
       z = pose.slide - (mix(0.47, 0.59, tuck) - 0.105 * outer - 0.18 * lead * s + 0.16 * touch + 0.18 * ready - 0.68 * thrust - 0.3 * load + 0.1 * reach)
-    hold(pose, i, [x + s * (0.275 * rail - 0.24 * fold), y + 0.17 * rail - 0.12 * fold, z + 0.26 * rail - s * 0.27 * side], 1, 0.35 * (1 - tuck))
+    hold(pose, i, [x + s * (0.275 * rail - 0.24 * fold), y + 0.17 * rail - 0.12 * fold + s * 0.39 * cork, z + 0.26 * rail - s * 0.27 * side], 1, 0.35 * (1 - tuck))
     pose.hand[i][0] = 0.25 * (1 - k)
     pose.hand[i][1] = s * 0.15
     pose.hand[i][2] = 0

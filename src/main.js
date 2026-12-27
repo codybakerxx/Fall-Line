@@ -20,6 +20,7 @@ import { addRailway } from './railway.js'
 import { addAloft, planAloft } from './aloft.js'
 import { addDesert } from './desert.js'
 import { lakesOf, thinAir, waterLevels } from './highland.js'
+import { Diorama } from './diorama.js'
 import { CornerMap, LEAN, MountainMap } from './map.js'
 import { colours, rampCSS, runBook, steepColour } from './runs.js'
 import { describe, downhill, fromAbove, onFoot, standing } from './spots.js'
@@ -188,10 +189,13 @@ let slopes, park, kit
 const lineFor = key => parkLines.find(l => l.key === key) ?? parkLines[0]
 let parkLine = lineFor(presetURL.searchParams.get('line'))
 const inPark = start => start?.name === 'Terrain park'
-function changeLine(key, home) {
+function selectLine(key) {
   parkLine = lineFor(key)
   if (key !== 'rails') presetURL.searchParams.set('line', parkLine.key)
   else presetURL.searchParams.delete('line')
+}
+function changeLine(key, home) {
+  selectLine(key)
   place(run.start, home)
 }
 let run, renderer, camera, scene, pilot, world, ground, dome, sunlight, skylight, hearth, probe
@@ -287,6 +291,7 @@ function clear() {
   mouse = pinch = null
 }
 function screen(name) {
+  if (mode === 'map' && name !== 'map') model?.close()
   mode = stage.dataset.screen = name
   if (camera?.view && name !== 'result') camera.clearViewOffset()
   clear()
@@ -585,6 +590,7 @@ function bestOf({ start: s, course: c, name }) {
 const picked = { mode: preference('mode', 'free'), area: preference('area', 'fjord'), sort: 'all' }
 // --- The map: every start on it, and a pin that can go anywhere.
 let chart = null,
+  model = null,
   book = null,
   corner = null,
   chartFrom = 'home',
@@ -594,7 +600,6 @@ function openMap() {
   if (mode === 'map') return
   chartFrom = mode === 'select' ? overlayOrigin : mode
   if (!chart) drawChart()
-  setText($('mapHint'), 'Tap a run, or anywhere to drop in')
   screen('map')
   sound.update(0, 0, false, 0)
   chosen(null)
@@ -605,11 +610,43 @@ function openMap() {
   chart.you.style.setProperty('--turn', run.yaw + 'rad')
   chart.move(chart.here, x, z)
   chart.here.off = chartFrom === 'home'
-  // The whole mountain first, or the slope he is on: from below, like the board
-  // at the foot of a lift.
-  if (chartFrom === 'home' && !cold) chart.look(0, -1780, 10700, 0, 0)
-  else if (cold && x > -3800) chart.look(-3330, -2560, 2300, Math.PI * 0.91, LEAN)
-  else chart.look(x, z, 3400, 0, LEAN)
+  atlasLayer(cold || run.b || run.start?.foot ? 'trails' : 'base', true)
+}
+function atlasLayer(key, opening = false) {
+  const panel = $('map'), base = key === 'base', miniature = key === 'model'
+  if (!opening && panel.dataset.layer === key) return
+  panel.classList.toggle('model', miniature)
+  panel.querySelectorAll('[data-atlas]').forEach(b => b.setAttribute('aria-pressed', b.dataset.atlas === key))
+  panel.dataset.layer = key
+  seekOnMap(false)
+  $('mapStyle').hidden = true
+  setText($('mapHint'), miniature ? 'Drag to orbit · Pinch to zoom · Tap to focus' : base ? 'Pick a flight path or a launch point' : 'Tap a run or choose your own start')
+  if (miniature) {
+    const mid = pinned?.points?.[pinned.points.length >> 1]
+    const [x, z] = mid ? [mid[0], mid[2]] : pinned ? [pinned.x, pinned.z] :
+      chart.explored ? chart.worldOf(innerWidth / 2, innerHeight / 2) : [run.x, run.z]
+    const here = !pinned && !chart.explored
+    model.open(x, z, here ? run.y : null, here ? run.yaw : chart.turn,
+      here ? (run.b ? 145 : 480) : Math.min(1600, chart.span * .56))
+    return
+  }
+  model.close()
+  chosen(null)
+  const snow = frostland(run.x, run.z) > .5 && run.x > -3900
+  if (base) {
+    if (opening && chartFrom !== 'home') chart.look(run.x, run.z, 3600, 0, .62)
+    else chart.look(180, 300, Math.min(14300, Math.max(9950, 8200 * innerWidth / innerHeight)), 0, .35)
+  } else if (snow || !opening) chart.look(-3300, -2600, 2180, Math.PI * .95, LEAN)
+  else chart.look(run.x, run.z, 3400, 0, LEAN)
+  chart.explored = false
+  for (const m of chart.marks) {
+    const cls = m.node.classList
+    if (m.layer) m.off = m.layer !== key
+    else if (cls.contains('arch')) m.off = !base
+    else if (cls.contains('run')) m.off = base
+  }
+  for (const path of chart.flights) path.userData.off = !base
+  paintRuns()
 }
 function closeMap() {
   if (chartFrom === 'play') resume()
@@ -621,6 +658,12 @@ function closeMap() {
 }
 function drawChart() {
   chart = new MountainMap(renderer, atlas, ground.uniforms, $('map'), world.height, { onPick: pin })
+  model = new Diorama($('modelPane'), renderer, scene, camera,
+    (x,z) => Math.max(0, world.height(x,z), park.top(x,z), world.river(x,z)),
+    (point, finish) => drawWorld(point, elapsed, 0, finish))
+  for (const event of ['wheel','pointerdown']) chart.el.addEventListener(event, e => {
+    if (!model.display && !e.target.closest('button,.card,input')) chart.explored = true
+  })
   chart.topo = preference('map', 'topo') === 'topo'
   const node = (cls, html, tag = 'div') => {
     const n = document.createElement(tag)
@@ -632,7 +675,7 @@ function drawChart() {
   const icon = (name) => '<svg><use href="#' + name + '" /></svg>'
   for (const o of sights[0].arches) chart.mark(node('arch', icon('ring')), o.x, o.z, 2100)
   for (const f of fields) chart.mark(node('goal', icon('ring') + '<b>Landing target</b>'), f.x, f.z)
-  for (const [name, x, z] of resort.lift.stations.map((t, i) => [['Top station', '', 'Valley station'][i], t.x, t.z]).filter((q) => q[0])) chart.mark(node('name', name), x, z, 3000)
+  for (const [name, x, z] of resort.lift.stations.map((t, i) => [['Top station', '', 'Valley station'][i], t.x, t.z]).filter((q) => q[0])) chart.mark(node('name', name), x, z, 3000).layer = 'trails'
   for (const [name, x, z] of [['The gorge', 300, -3250], ['Fjord', 700, -5500], ['Bike trails', -150, -2150], ['The Narrows', 3010, -2560], ['Glacier', -3900, -700], ['Frost gorge', -4620, -2050], ['Ski resort', -3060, -1900], ['Spruce Lake', -78, 4322], ['Columbine Basin', 960, 3400], ['Aspens', 480, 6250]]) chart.mark(node('area', name), x, z, 7000)
   // The runs and lifts by name, once he looks close enough to choose one.
   for (const r of [...book.lifts, ...book.runs]) {
@@ -642,9 +685,9 @@ function drawChart() {
     r.mark = chart.mark(b, x, z, r.kind === 'powder' ? 2300 : 4300, y)
   }
   starts.forEach((s) => {
-    const b = node('start ' + (s.air ? 'air' : s.foot ? 'foot' : 'cliff'), icon(s.air ? 'chute' : s.foot ? 'boot' : 'wings') + '<b>' + s.name + '</b>', 'button')
+    const b = node('start ' + (s.air ? 'air' : s.board ? 'snow' : s.foot ? 'foot' : 'cliff'), icon(s.air ? 'chute' : s.board ? 'ski' : s.foot ? 'boot' : 'wings') + '<b>' + s.name + '</b>', 'button')
     b.onclick = () => chosen(s)
-    chart.mark(b, s.x, s.z)
+    chart.mark(b, s.x, s.z, s.air ? 4400 : s.board ? 3600 : 5700).layer = s.board || (s.foot && !s.air) ? 'trails' : 'base'
   })
   chart.you = node('you', '<i></i>')
   chart.here = chart.mark(chart.you, 0, 0)
@@ -657,19 +700,42 @@ function drawChart() {
   chart.line(roads, { color: '#f4e6c4', edge: '#7a6a4a', width: 1.4 })
   chart.line(trails.map((t) => t.points), { color: '#e98a2c', width: 1.8, dash: 5 })
   chart.line([high.rail.filter((r) => !r[4])], { color: '#3b2a20', width: 2.6, dash: 3 })
-  chart.line(book.runs.filter((r) => r.kind === 'powder').map((r) => r.points), { solid: true, color: colours.powder, width: 2.4, dash: 4, from: 5200 })
+  chart.powder = chart.line(book.runs.filter((r) => r.kind === 'powder').map((r) => r.points), { solid: true, color: colours.powder, width: 2.4, dash: 4, from: 5200 })
   const ridden = book.runs.filter((r) => r.kind !== 'powder')
   chart.easy = ['blue', 'red', 'black', 'park'].flatMap((k) => chart.line(ridden.filter((r) => r.kind === k).map((r) => r.points), { solid: true, color: colours[k], width: k === 'park' ? 5 : 3, edge: '#ffffff', over: k === 'black' ? 0.2 : 0 }))
   const slope = new Map(ridden.map((r) => [r.points, r.slope]))
   chart.steep = chart.line([...slope.keys()], { solid: true, width: 4, edge: '#ffffff', paint: (way, i) => new T.Color(...steepColour(slope.get(way)[i]).map((v) => v / 255)).convertSRGBToLinear().toArray() })
-  chart.line(book.lifts.map((l) => l.points), { solid: true, color: colours.lift, width: 2.4, edge: '#ffffff', over: 2 })
+  chart.chairs = chart.line(book.lifts.map((l) => l.points), { solid: true, color: colours.lift, width: 2.4, edge: '#ffffff', over: 2 })
+  // Keep the ink continuous across small rock faces and raised takeoffs.
+  for (const path of [...chart.chairs, ...chart.powder, ...chart.easy, ...chart.steep]) path.material.depthTest = false
+  // Draw the route through the actual gates. Drape it over the survey so
+  // that zooming and tilting preserve the path into the landing field.
+  chart.flights = courses.flatMap((c,i) => {
+    const start = starts[c.start]
+    const gates = c.gates.map(g => Array.isArray(g) ? { x:g[0], z:g[1] } : sights[0].arches[g])
+    const way = [], points = [start, ...gates, fields[c.goal ?? 0]]
+    for (let j=1;j<points.length;j++) {
+      const a = points[j-1], b = points[j], count = Math.ceil(Math.hypot(b.x-a.x,b.z-a.z)/28)
+      for (let k=0;k<count;k++) way.push([mix(a.x,b.x,k/count), mix(a.z,b.z,k/count)])
+    }
+    way.push([points.at(-1).x,points.at(-1).z])
+    const [x,z] = way[Math.floor(way.length * (i % 2 ? .66 : .4))]
+    const btn = node('name run flight', '<i></i>'+c.name, 'button')
+    const marker = chart.mark(btn,x,z)
+    marker.layer = 'base'
+    btn.onclick = () => chosen({ name:c.name, flight:i, mark:marker, x,z })
+    return chart.line([way], { color:i%2 ? '#942377' : '#006685', width:2.7, dash:6, edge:'#fff', over:4 })
+  })
+  for (const path of chart.flights) path.material.depthTest = false
   paintRuns()
 }
 // By how hard they are said to be, or by how steep they really are.
 function paintRuns() {
   const steep = preference('runs', 'sign') === 'steep'
-  for (const l of chart.easy) l.userData.off = steep
-  for (const l of chart.steep) l.userData.off = !steep
+  const base = $('map').dataset.layer === 'base'
+  for (const l of [...chart.chairs, ...chart.powder]) l.userData.off = base
+  for (const l of chart.easy) l.userData.off = steep || base
+  for (const l of chart.steep) l.userData.off = !steep || base
   chart.stale = true
 }
 // Paper or photograph, and the colours of the runs.
@@ -726,6 +792,14 @@ function chosen(place_) {
   chart.marks.forEach((m) => m.node.classList.toggle('chosen', !!p && (m === p.mark || (!p.pin && !p.mark && m.x === p.x && m.z === p.z))))
   chart.stale = true
   if (!p) return
+  if (p.flight != null) {
+    const c = courses[p.flight]
+    chart.go(p.x,p.z,Math.min(chart.span,3600),.16)
+    card.innerHTML = '<strong>'+c.name+'</strong><small>'+c.note+'</small><div class="ways"><button class="hot">Fly '+c.gates.length+' gates</button><button class="soft">Time trial</button></div>'
+    card.querySelector('.hot').onclick = () => race(p.flight)
+    card.querySelector('.soft').onclick = () => race(p.flight,true)
+    return
+  }
   if (p.points) return chosenRun(p, card)
   // Up from under the card.
   if (chart.screenOf(p.x, p.z)[1] > innerHeight * 0.6) chart.go(p.x, p.z, chart.span, 0.14)
@@ -754,8 +828,21 @@ function chosenRun(r, card) {
     lift = r.kind === 'lift'
   chart.go(mid[0], mid[2], Math.max(900, r.length * 0.95), 0.2)
   card.innerHTML = runCard(r, book, run.gear, fmt)
+  if (r.key === 'rails') {
+    // A small overview cannot fit separate labels for the parallel lanes.
+    const action = card.querySelector('[data-go]')
+    const lanes = parkLines.filter(l => !['pro','cliff'].includes(l.key))
+    action.parentElement.insertAdjacentHTML('beforebegin', segments('track', lanes.map(l => [l.key,l.label]), r.key))
+    card.querySelectorAll('[data-track]').forEach(b => b.onclick = () => {
+      card.querySelectorAll('[data-track]').forEach(o => o.setAttribute('aria-pressed', o === b))
+    })
+  }
   card.querySelectorAll('[data-gear]').forEach((b) => (b.onclick = () => (choose.gear(b.dataset.gear), chosenRun(r, card))))
   card.querySelector('[data-go]').onclick = () => {
+    if (r.key) {
+      selectLine(card.querySelector('[data-track][aria-pressed="true"]')?.dataset.track ?? r.key)
+      return begin(starts.find(inPark))
+    }
     const [x, , z] = r.points[lift ? 0 : 1],
       next = r.points[Math.min(5, r.points.length - 1)]
     begin(lift ? { name: r.name, route: 'At the foot of the lift', x: x + 9, z: z + 9, yaw: Math.atan2(-9, 9), foot: true } : { name: r.name, route: 'From the top', x, z, yaw: r.yaw ?? Math.atan2(next[0] - x, z - next[2]), foot: true, board: true })
@@ -824,6 +911,7 @@ const boardHelp = (sides, up, down, jump, grab, off) => [
   ['Turn across and brake, and backflip in the air', down],
   ['Jump', grab === 'Grab' ? 'Pull Jump down and flick up, or hold and release' : jump + '. Hold it longer to go higher'],
   ['Spin 180°', 'Tap left or right as you jump. Hold to keep turning'],
+  ...(grab === 'Shift' ? [] : [['Slow spin or flip', 'Push partway. Move farther to rotate faster'], ['Cork', 'Tilt diagonally to set the rotation axis']]),
   ['Wind up a spin', grab === 'Grab' ? 'Flick up diagonally or lean as you jump' : 'Lean while you hold ' + jump],
   ['Grab in the air', 'Hold ' + grab + ' for ' + (run.gear === 'ski' ? 'Safety' : 'Indy')],
   ['Grab while steering a spin', grab === 'Grab' ? 'Drag Grab with your other thumb' : grab === 'LB' ? 'LB + right stick for the grab, left to spin' : 'Shift + arrows for the grab, A / D to spin'],
@@ -1388,16 +1476,31 @@ function controls() {
   $('stand').onclick = standAgain
   $('chart').onclick = $('homeMap').onclick = $('openMap').onclick = openMap
   $('closeMap').onclick = closeMap
+  $('mapModes').querySelectorAll('button').forEach(b => b.onclick = () => atlasLayer(b.dataset.atlas))
   // Towards the pin, if there is one.
-  const closer = (k) => (pinned?.pin || pinned?.start ? chart.go(pinned.x, pinned.z, chart.span * k, 0.14) : chart.go(...chart.worldOf(chart.el.clientWidth / 2, chart.el.clientHeight / 2), chart.span * k))
+  const closer = (k) => {
+    if (model.display) return model.zoom(k)
+    chart.explored = true
+    if (pinned?.x != null) chart.go(pinned.x, pinned.z, chart.span * k, 0.14)
+    else chart.go(...chart.worldOf(chart.el.clientWidth / 2, chart.el.clientHeight / 2), chart.span * k)
+  }
   $('lean').onclick = () => chart.lean(chart.goal ? chart.goal.tilt < 0.2 : undefined)
   $('mapLook').onclick = () => {
     $('mapStyle').hidden = !$('mapStyle').hidden
     mapStyle()
   }
   $('findMe').onclick = () => {
+    if (model.display) {
+      model.turn = run.yaw
+      model.elevation = .56
+      return model.focus(run.x,run.z,run.y,Math.min(26,model.range))
+    }
+    seekOnMap(false)
+    chosen(null)
+    if (run.b && $('map').dataset.layer === 'base') atlasLayer('trails')
     chart.here.off = false
-    chart.go(run.x, run.z, Math.min(chart.span, 1500))
+    chart.explored = false
+    chart.go(run.x, run.z, Math.min(chart.span, 930))
   }
   $('mapFind').onclick = () => seekOnMap(true)
   $('mapListClose').onclick = () => seekOnMap(false)
@@ -1414,11 +1517,11 @@ function controls() {
     const dx = e.clientX - needle.x,
       dy = e.clientY - needle.y
     needle.far += Math.hypot(dx, dy)
-    if (needle.far > 6) chart.spin(dx, -dy)
+    if (needle.far > 6) model.display ? model.rotate(dx, dy) : chart.spin(dx, -dy)
     Object.assign(needle, { x: e.clientX, y: e.clientY })
   }
   $('compass').onpointerup = $('compass').onpointercancel = () => {
-    if (needle && needle.far <= 6) chart.north()
+    if (needle && needle.far <= 6) model.display ? model.rotate(model.turn / .008, 0) : chart.north()
     needle = null
   }
   $('nearer').onclick = () => closer(0.5)
@@ -2193,6 +2296,7 @@ const boardStatus = () => {
   const half = Math.floor((Math.abs(b.spin) + 0.16) / Math.PI) * 180,
     turn = half ? half + '°' : b.intent < 0 ? 'Spin left' : b.intent > 0 ? 'Spin right' : '',
     flips = Math.round(Math.abs(b.flip) / (Math.PI * 2) + 0.2)
+  if (Math.abs(b.cork) > .28) return ['Cork', half || flips ? (half + flips*360) + '°' : '', b.held > .04 ? b.grab : ''].filter(Boolean).join(' ')
   return [flips ? (b.flip > 0 ? 'Backflip' : 'Front flip') : '', turn, b.held > 0.04 ? b.grab : ''].filter(Boolean).join(' ') || 'Air'
 }
 // The ride since he put his board on.
@@ -2867,7 +2971,7 @@ function attire(snow) {
 }
 let adapted = 0,
   adaptedAt = -9
-function drawWorld(point, time, speed = impact ? 0 : run.speed) {
+function drawWorld(point, time, speed = impact ? 0 : run.speed, finish = null) {
   air.airTime.value = time
   air.alpine.value = thinAir(camera.position.x, camera.position.z)
   // Kilometres of haze and a glove in front of the lens share one depth
@@ -2911,7 +3015,8 @@ function drawWorld(point, time, speed = impact ? 0 : run.speed) {
   shadow.draw()
   shadows.draw(point)
   mirror.draw(camera, held)
-  lens.render(smooth(26, 104, speed))
+  if (finish) finish()
+  else lens.render(smooth(26, 104, speed))
 }
 function showReplay(dt) {
   digIn(pilot.root.position)
@@ -2951,7 +3056,8 @@ function loop(now) {
     return
   }
   if (mode === 'map') {
-    chart.draw(dt)
+    if (model.display) model.draw()
+    else chart.draw(dt)
     return
   }
   let clearance
@@ -3065,7 +3171,7 @@ function testControls() {
     impact: impact ? impact.time : null,
     body: impact ? { x: impact.center.x, y: impact.center.y, z: impact.center.z, speed: impact.speed, settled: impact.finished, water: impact.water,
       height: impact.center.y - Math.max(impact.sea, world.height(impact.center.x, impact.center.z)) } : null,
-    board: run.b ? { switch: run.b.switch, revert: run.b.revert?.t ?? 0, railSpin: run.b.railSpin ?? 0, railLeft: run.b.rail ? run.b.rail.long - run.b.s : 0, grind: run.b.grind, press: run.b.press, load: run.b.load, grab: run.b.grab, pressure: run.b.pressure, air: run.b.air, spin: run.b.spin, flip: run.b.flip, rail: run.b.rail?.name ?? '', edge: run.b.edge, deep: run.b.deep, scrape: run.b.scrape, sink: run.b.sink } : null,
+    board: run.b ? { switch: run.b.switch, revert: run.b.revert?.t ?? 0, railSpin: run.b.railSpin ?? 0, railLeft: run.b.rail ? run.b.rail.long - run.b.s : 0, grind: run.b.grind, press: run.b.press, load: run.b.load, grab: run.b.grab, pressure: run.b.pressure, air: run.b.air, spin: run.b.spin, cork: run.b.cork, axisTilt: run.b.axisTilt, flip: run.b.flip, rail: run.b.rail?.name ?? '', edge: run.b.edge, deep: run.b.deep, scrape: run.b.scrape, sink: run.b.sink } : null,
     chair: run.perch ? { s: run.perch.at?.s, L: run.perch.lift.L } : null,
     combo: combo ? { names: combo.names, points: combo.points } : null,
     recorded: tape.duration,
@@ -3188,7 +3294,7 @@ function testControls() {
     },
     draw() {
       shadows.invalidate()
-      if (mode === 'map') chart.draw(1)
+      if (mode === 'map') model.display ? model.draw(true) : chart.draw(1)
       else if (mode === 'replay') {
         player.redraw()
         showReplay(0)

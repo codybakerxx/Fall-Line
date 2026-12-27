@@ -158,21 +158,40 @@ export async function makeSkins(scene, world, maps, shadows) {
         // The course markings are in the snow itself, including on curved lips.
         vec4 granules=texture2D(drift,P.xz/3.1)-.5;
         float wall=1.-smoothstep(.62,.91,n.y),u=S.y+.012*granules.g;
-        float comb=(1.-smoothstep(.009,.032,fwidth(u)))*(1.-wall)*(.49+.65*granules.a);
-        float wave=u*104.72;
-        vec3 paint=vec3(.545,.615,.736)*(1.-vec3(.12,.097,.071)*comb*(.5+.5*cos(wave)));
-        paint*=mix(vec3(1.),vec3(.71,.80,.90),wall);
+        // Approximate the arc distance along the wall. The snowcat leaves
+        // 6 cm ribs and a raised white line where 4.8 m passes overlap.
+        // Fade each frequency separately before undersampling can flicker.
+        float combAt=u;
+        if(C.b>0.&&C.r==0.)combAt+=sign(u)*.03*pow(max(0.,abs(u)-6.),3.4);
+        float px=max(.001,fwidth(combAt)),wave=combAt*104.72;
+        float comb=(1.-smoothstep(.009,.032,px))*(.79+.4*granules.a);
+        float pass=fract(combAt/4.8+.5)-.5;
+        float crease=(1.-smoothstep(.003,.017+px*.15,abs(pass)))*.15/(.15+px);
+        float ridge=(1.-smoothstep(.002,.01+px*.15,abs(pass+.016)))*.1/(.1+px);
+        float rib=(.28+.54*cos(wave)+.18*cos(2.*wave)*comb)*comb;
+        float rake=cos(combAt*26.18)*(1.-smoothstep(.027,.115,px))*.18;
+        vec3 paint=vec3(.529,.609,.734)*(1.-vec3(.18,.14,.10)*(rib+crease*.73-ridge*.77+rake));
+        paint*=mix(vec3(1.),vec3(.72,.81,.94),wall);
         vec3 b=bump(7.,P.xz/8.);
-        n=normalize(n+vec3(b.x*.21-sin(wave)*comb*.14,0.,b.y*.21));
+        n=normalize(n+vec3(b.x*.24-sin(wave)*comb*.19,0.,b.y*.24));
+        // Faint scars in the corduroy where earlier boards cut across a
+        // sprayed edge. Keep narrow cuts stable as the view moves past.
+        float old=abs(u-.79*sin(.095*S.x+.42)-1.2+.028*granules.g);
+        old=min(old,abs(u+2.5+1.03*sin(.08*S.x-.79)+.018*granules.a));
+        float groove=(1.-smoothstep(.02,.068+px,old))*.12/(.12+px);
+        paint*=1.-groove*vec3(.16,.14,.10)*clamp(.67+.9*granules.r,.15,1.);
         float mark=0.,blue=0.;
         float dq=max(.001,fwidth(S.x)),du=max(.001,fwidth(u));
         if(C.r>0.){
           // Hand-sprayed blue on both shoulders through the takeoff,
           // knuckle and upper landing. Let abrasion break up the edges.
+          // Feather out onto the darker, already tracked piste at the
+          // toes of the jumps. C.b stores the first metre of snow depth.
+          if(C.g<.98)paint*=mix(vec3(.671,.769,.905),vec3(1.),smoothstep(0.,.6,C.b));
           float halfDeck=C.r*8.,gap=C.g*32.,across=abs(u)-halfDeck;
-          float d=min(abs(S.x+.19),abs(S.x-(gap-.47)));
-          mark=(1.-smoothstep(.04,.126+dq,d+.063*granules.a))*(1.-smoothstep(-.14,0.,across));
-          mark*=.21/(.21+dq);
+          float d=min(abs(S.x+.16),abs(S.x-(gap-.47)));
+          mark=(1.-smoothstep(.073,.149+.62*dq,d+.087*granules.a))*(1.-smoothstep(-.14,0.,across));
+          mark*=.35/(.35+dq);
           float margin=abs(across+.19+.057*granules.r+.027*sin(S.x*1.3));
           float shoulder=(1.-smoothstep(.035,.105+du,margin+.06*granules.b))*.15/(.15+du);
           float faded=smoothstep(-8.,-1.2,S.x)*(1.-smoothstep(gap+13.,gap+29.,S.x));
@@ -180,10 +199,10 @@ export async function makeSkins(scene, world, maps, shadows) {
           if(C.g<.98){
             // Double stripe at the takeoff, with sight ticks below the
             // landing for depth in flat light. The launch stays clear.
-            float lip=abs(S.x+.64+.04*granules.a);
-            blue=(1.-smoothstep(.10,.21+.45*dq,lip))*(1.-smoothstep(-.35,-.13,across))*.36/(.36+dq);
+            float lip=abs(S.x+.73+.054*granules.a);
+            blue=(1.-smoothstep(.148,.248+.45*dq,lip))*(1.-smoothstep(-.35,-.13,across))*.36/(.36+dq);
             float tick=abs(mod(S.x-gap+2.5,5.)-2.5);
-            float spot=(1.-smoothstep(.05,.16+dq,tick))*.21/(.21+dq);
+            float spot=(1.-smoothstep(.05,.16+dq,tick))*.35/(.35+dq);
             spot*=smoothstep(-1.37,-1.16,across)*(1.-smoothstep(-.15,.02,across));
             mark=max(mark,spot*smoothstep(gap+1.,gap+4.,S.x)*(1.-smoothstep(gap+39.,gap+49.,S.x)));
             float line=abs(across+.36+.03*granules.b);
@@ -193,18 +212,21 @@ export async function makeSkins(scene, world, maps, shadows) {
           // Approximate the width of the spray on the nearly vertical
           // coping. S.y is horizontal distance, not distance up the wall.
           float across=abs(u)-C.b*16.;
-          float rim=abs(across+.10+.035*granules.g);
-          float ends=smoothstep(9.,14.,S.x)*(1.-smoothstep(-16.,-10.,S.x-C.g*256.));
-          blue=(1.-smoothstep(.045,.145+du,rim))*.20/(.20+du)*ends;
+          float rim=abs(across+.083+.024*granules.g+.006*sin(S.x*1.3));
+          float ends=smoothstep(9.,14.,S.x)*(1.-smoothstep(-16.,-10.,S.x-C.g*512.));
+          blue=(1.-smoothstep(.068,.122+.5*du,rim))*.20/(.20+du)*ends;
           float seam=abs(across-.22+.026*granules.b);
           mark=(1.-smoothstep(.025,.073+du,seam))*.11/(.11+du);
           float tick=abs(mod(S.x+6.,12.)-6.);
           float cuts=(1.-smoothstep(.08,.18+dq,tick+.025*granules.g))*.27/(.27+dq);
           cuts*=smoothstep(-2.55,-2.25,across)*(1.-smoothstep(-.25,.02,across));
-          mark=max(mark,.72*cuts)*ends;
+          float bollard=abs(mod(S.x+12.,24.)-12.);
+          float lipTick=(1.-smoothstep(.14,.26+dq,bollard))*.48/(.48+dq);
+          lipTick*=smoothstep(-.9,-.79,across)*(1.-smoothstep(-.28,-.17,across));
+          mark=max(max(mark,.92*cuts),lipTick)*ends;
         }
-        paint=mix(paint,vec3(.019,.416,.733),blue*(.84-.24*granules.a));
-        paint=mix(paint,vec3(.023,.170,.493),mark*(.88-.22*granules.b));
+        paint=mix(paint,vec3(.006,.194,.734),clamp(blue*(1.10-.27*granules.a),0.,1.));
+        paint=mix(paint,vec3(.009,.088,.477),clamp(mark*(1.05-.28*granules.b),0.,1.));
         c=shine(paint*(1.+.14*granules.r),n,site,shadow,1.,.40)+vec3(.02,.05,.09)*site.y*skyDim();
       }else if(layer==48.){
         vec2 q=S.xy*2.4;float wear=texture2D(drift,q*.05).g*.5+texture2D(drift,q*.31).a*.3+texture2D(drift,q*1.9).b*.2;

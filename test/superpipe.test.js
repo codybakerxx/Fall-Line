@@ -112,9 +112,14 @@ test('the bases follow the wall and the chase view clears the fence on both side
     if (b.air > 0.8 && b.left > 0.8) {
       frames++
       const side = Math.sign(b.pipeSide)
-      assert.ok((camera.position.x - r.x) * side > 0.7, 'sightline crosses the fence')
+      // Both ends of the sightline stay on the channel side of the
+      // safety net. The new chase angle looks down the inside of the pipe.
+      const p = park.superpipe
+      assert.ok((r.x - camera.position.x) * side > 0.7, 'camera drifted out of the channel')
+      assert.ok(Math.abs(camera.position.x - p.x) < p.rim, 'boom crosses a wall')
       camera.updateMatrixWorld()
       const base = deck.set(r.x, r.y, r.z).project(camera)
+      assert.ok(side * base.x > .15, 'camera lost the rider’s side of the wall')
       assert.ok(Math.abs(base.x) < 0.4 && Math.abs(base.y) < 0.6, 'rider is out of frame')
     }
   })

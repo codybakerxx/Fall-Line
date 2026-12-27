@@ -34,6 +34,8 @@ export const fresh = (yaw = 0, gear = 'board') => ({
   pipeAssist: false, pipeTarget: 0, pipeBlend: 0, pipeSide: 0,
   // In the air: time, turned so far, somersault so far, their speeds.
   air: 0, whole: 0, spin: 0, flip: 0, spinning: 0, flipping: 0, grab: '', compact: 0, hand: 0, folded: 0, held: 0, grabs: [], tweak: 0, tall: 0, from: 0,
+  spinEase: 0.94, flipGoal: 0, impulse: 0, cork: 0, corkPeak: 0, axisTilt: 0,
+  spinTilt: 0, flipTilt: 0, wantSpinTilt: 0, wantFlipTilt: 0,
   // On a bar: which one, how far along, angle of the board to it.
   rail: null, railArc: null, rotating: false, s: 0, turn: 0, aim: 0, slid: 0, missed: 0, press: 0, grind: '',
   // Knees giving after a landing, a wobble after a bad one.
@@ -58,16 +60,15 @@ const RIDE = {
 // When he lets go, pick a reachable landing once, looking ahead by some of his
 // momentum. The cubic through today's angle and speed and a square, still
 // landing gives the acceleration, limited by how hard he can check a turn.
-function rotate(b, axis, target, stick, top, zero, time, dt) {
-  const v = b[axis]
-  const yaw = axis === 'spinning'
-  if (yaw && stick) {
+function spinRate(b, stick, zero, time, dt) {
+  const v = b.spinning
+  if (stick) {
     // A definite sideways press asks for at least one half turn. Allow
     // tiny corrections and opposite pressure to trim or cancel it.
     // The edge of the press carries the request, even if it lasts only
     // one frame. A second press in the opposite direction checks the turn.
     if (stick * b.intent < 0 && abs(stick) > 0.18) b.intent = 0
-    else if (!b.intent && abs(stick) > 0.33 && abs(b.spin) < 1.55 && time >= 0.36) {
+    else if (!b.intent && abs(stick) > (time < 0.75 ? 0.32 : 0.16) && abs(b.spin) < 1.55 && time >= 0.36) {
       b.intent = sign(stick)
       // A late first turn on a long jump has only a hop's worth of
       // airtime. Keep its limits steady once the rider commits.
@@ -77,66 +78,87 @@ function rotate(b, axis, target, stick, top, zero, time, dt) {
     // On a tap jump start spotting the landing before the halfway
     // point. Waiting longer leaves a partly deflected stick short of 180.
     const low = time < 0.56 && b.intent * stick > 0 && abs(b.spin) < 1.55
-    if (low || (time < min(0.46, 0.48 * (b.air + time)) && stick * v > 0 && abs(v) > 1.8))
+    if (low || (time < min(b.inPipe ? 0.52 : 0.46, 0.48 * (b.air + time)) && stick * v > 0 && abs(v) > 0.45))
       b.finishing = sign(stick)
     if (stick * b.finishing > 0) stick = 0
     else b.finishing = 0
   }
   if (stick) {
-    b[target] = null
-    const torque = sign(stick) * v < 0 ? 21 : yaw ? mix(32, 13, smooth(0.52, 1.15, time + b.air)) : 13
+    b.spot = null
+    b.spinEase = mix(1.65, 0.94, smooth(0.12, 0.47, abs(stick)))
+    const torque = sign(stick) * v < 0 ? 21 : mix(32, 13, smooth(0.52, 1.15, time + b.air))
+    const top = SPIN * (b.analog ? mix(0.9, 1.04, b.impulse) : 1)
     return v + clamp((stick * top - v) * (1 - exp(-dt * 10)), -torque * dt, torque * dt)
   }
-  if (axis !== 'spinning' && time > 0.68) {
-    b[target] = null
-    return v * exp(-dt * mix(1.55, 0.18, b.folded))
-  }
-  const turned = yaw ? b.spin : b.flip,
-    cycle = yaw ? PI : TAU
-  if (b[target] == null) {
+  const turned = b.spin
+  if (b.spot == null) {
     // Commit to the same half-turn on release, whether the rider grabs
     // now, later, or never. A new steering input always overrides it.
-    const coast = turned + v * min(yaw ? 0.36 : 0.29, 0.55 * time)
-    b[target] = zero + cycle * Math.round((coast - zero) / cycle)
-    if (yaw && b.intent && abs(b[target]) < 1.2 && abs(turned) < 1.6 && time >= 0.17)
-      b[target] += b.intent * PI
+    const coast = turned + v * min(0.36, 0.55 * time)
+    b.spot = zero + PI * Math.round((coast - zero) / PI)
+    if (b.intent && abs(b.spot) < 1.2 && abs(turned) < 1.6 && time >= 0.17)
+      b.spot += b.intent * PI
   }
   // Finish a spin on long jumps without hanging halfway around. Check
   // momentum early enough to avoid unwinding at the end of a grab.
-  const toGo = b[target] - turned,
-    budget = yaw ? min(0.94, v * toGo > 0.001 ? 2.72 * toGo / v : 0.94) : time,
+  const toGo = b.spot - turned,
+    budget = min(b.spinEase, v * toGo > 0.001 ? 2.72 * toGo / v : b.spinEase),
     t = max(0.11, min(time, budget)),
-    accel = (6 * (b[target] - turned) / t - 4 * v) / t
-  const hop = yaw && (b.air + time < 0.75 || (b.intent && b.shortTurn))
+    accel = (6 * (b.spot - turned) / t - 4 * v) / t
+  const hop = b.air + time < 0.75 || (b.intent && b.shortTurn)
   const limit = hop ? 56 : 28, maxRate = hop ? 10.5 : 9
   return clamp(v + dt * clamp(accel, -limit, limit), -maxRate, maxRate)
 }
 
-// A pitch input commits the rider to one inversion when there's enough
-// hang time. Aim to open the body just before contact. Pulling the knees
-// back in can carry the rotation into another flip on a bigger takeoff.
+// Stick direction chooses the axis in the plane across the takeoff.
+// A spin can dip one shoulder towards the snow, a full flip can twist
+// towards the same shoulder. The axis keeps moving with the stick, with
+// a limit on how fast a rider can redirect momentum through their hips.
 function invert(b, x, y, left, dt) {
-  const pitch = abs(y) > max(0.3, abs(x) * 0.85) ? -y : 0
+  const strength = min(1, hypot(x, y))
+  const pitch = abs(y) > max(0.14, 0.94 * abs(x)) ? -y : 0
   const ready = !b.flipGoal || abs(b.flipGoal - b.flip) < 0.88
-  if (abs(pitch) >= 0.54 && ready && left >= 0.9 && pitch * b.flipGoal >= 0) {
-    b.flipGoal += sign(pitch) * TAU
-    b.flipEnd = b.air + min(left - 0.045, mix(1.28, 1.07, b.impulse))
-    // A real thumb 20° off centre is only ~0.28 after the dead zone.
-    // Carry that side through a half turn even on a short flick.
-    if (abs(x) > 0.17 && !b.intent && abs(b.spin) < 1.55) b.intent = sign(x)
-    b.cork = clamp(x * 0.76, -0.43, 0.43)
+  const period = TAU * mix(1.08, 0.96, b.impulse) * (1 + 0.1 * abs(x)) / mix(1.72, 5.75, strength ** 1.25)
+  const enough = left >= max(0.91, period * (b.flipGoal ? 0.98 : 0.61))
+  if (pitch && strength >= 0.21 && pitch * b.flipGoal >= 0) {
+    if (ready && enough) {
+      b.flipGoal += sign(pitch) * TAU
+      b.flipClock = 0
+      b.period = period
+      // Even at full deflection a 20° flick is only ~0.28 across after
+      // the dead zone. Preserve the turn if the thumb lifts immediately.
+      if (abs(x) > 0.17 * strength && !b.intent && abs(b.spin) < 1.55) b.intent = sign(x)
+    }
+    if (b.flipGoal) b.period += (period - b.period) * (1 - exp(-dt * 8))
   }
+
+  if (strength >= 0.18 && left > 0.3) {
+    b.axisTilt = atan2(abs(y), abs(x))
+    if (b.flipGoal) {
+      b.wantSpinTilt = 0
+      if (pitch * b.flipGoal > 0) b.wantFlipTilt = sign(y) * atan2(x, abs(y))
+    } else if (abs(x) > 0.11) {
+      b.wantSpinTilt = sign(x) * clamp(atan2(y, abs(x)), -0.88, 0.88)
+    }
+  }
+  const steer = (to, from) => from + dt * clamp((to - from) * 11, -4.2, 4.2)
+  b.spinTilt = steer(b.wantSpinTilt, b.spinTilt)
+  b.flipTilt = steer(b.wantFlipTilt, b.flipTilt)
+  const tilt = b.flipGoal ? b.flipTilt : b.spinTilt
+  b.cork = sign(tilt) * smooth(0.12, 0.72, abs(tilt))
+  b.corkPeak = max(b.corkPeak, abs(b.cork))
+
   if (!b.flipGoal) {
-    // A deliberately light pull on a long flight still gives manual
-    // pitch control, including the ability to stall the rotation.
-    if (left >= 0.9 && pitch && abs(pitch) < 0.54 && b.air > 0.06) b.manualPitch = true
-    if (b.manualPitch) return rotate(b, 'flipping', 'upright', pitch, 6.6, 0, left, dt)
     // A small hop only has time for a tweak. Never start an inversion
     // just as the landing comes into reach.
+    if (abs(b.flip) > 0.45) return b.flipping * exp(-dt)
     const tweak = pitch * 0.32 * smooth(0.07, 0.4, left)
     return b.flipping + (14 * (tweak - b.flip) - 2 * b.flipping) * 14 * dt
   }
-  const t = max(0.09, min(b.flipEnd - b.air, left - 0.03))
+  // The clock runs faster when tucked; opening up slows it again. The
+  // same cubic landing solve applies at any speed and over changing snow.
+  b.flipClock += dt * (1 + 0.09 * b.folded) / b.period
+  const t = max(0.09, min(b.period * (1 - b.flipClock), left - 0.03))
   const accel = (6 * (b.flipGoal - b.flip) / t - 4 * b.flipping) / t
   return clamp(b.flipping + dt * clamp(accel, -49, 49), -11.1, 11.1)
 }
@@ -592,7 +614,9 @@ export class Ride {
     b.shortTurn = false
     b.finishing = 0
     b.flipping = b.flipGoal = b.cork = 0
-    b.manualPitch = false
+    b.spinTilt = b.flipTilt = b.wantSpinTilt = b.wantFlipTilt = b.axisTilt = b.corkPeak = 0
+    b.spinEase = 0.94
+    b.pipeRise = null
     b.impulse = smooth(6, 22, hypot(b.vx, b.vz) + max(0, b.vy) * 0.55)
     b.tall = 0
     b.from = r.y
@@ -602,7 +626,7 @@ export class Ride {
     b.reserve = null
     b.held = b.compact = b.hand = b.folded = b.sure = 0
     b.grab = b.wanted = ''
-    b.spot = b.upright = b.left = null
+    b.spot = b.left = null
     b.grabs = []
     b.tweak = 0
     b.stale = null
@@ -680,9 +704,9 @@ export class Ride {
     if (b.stale[0] && (x * b.stale[0] < 0.15 || abs(x) > abs(b.departX) + 0.32 && !b.handSteering && !b.handLatch)) b.stale[0] = 0
     if (b.stale[1] && y * b.stale[1] < 0.25) b.stale[1] = 0
     if (!shared && !b.handLatch && !b.offRail) {
-      if (b.pitchUntil > b.time && abs(y) < 0.48) [x, y] = b.pitchTap
+      if (b.pitchUntil > b.time && abs(y) < 0.15) [x, y] = b.pitchTap
       // Tilting off an existing tuck is also a deliberate turning flip.
-      if (abs(x) > 0.17 && abs(y) > max(0.48, abs(x) * 1.35)) {
+      if (abs(x) > 0.14 && abs(y) > max(0.21, abs(x) * 1.35)) {
         b.stale[0] = b.stale[1] = 0
       }
     }
@@ -711,14 +735,15 @@ export class Ride {
       // A very late first nudge can tweak a landing, but there isn't
       // time to throw a fresh 180. Never damp an established rotation.
       late = !b.intent && abs(b.spin) < 0.45 && abs(b.spinning) < 2 && left < 0.36,
-      turn = sign(x) * clamp((abs(x) - 0.15) / 0.57) * (late ? 0.27 * smooth(0.1, 0.36, left) : 1),
+      turn = sign(x) * clamp((abs(x) - 0.10) / 0.70) * (late ? 0.27 * smooth(0.1, 0.36, left) : 1),
       travel = hypot(b.vx, b.vz) > 0.4 ? atan2(b.vx, -b.vz) : b.base
     b.lean *= exp(-dt * 3)
     b.bend *= exp(-dt * 8)
     b.spinning *= quick
     b.flipping *= quick
     b.flipping = invert(b, x, y, left, dt)
-    b.spinning = rotate(b, 'spinning', 'spot', b.flipGoal && left < 0.48 ? 0 : turn, SPIN, travel - b.base, left, dt)
+    const twist = b.flipGoal ? sign(x) * clamp((abs(x) - 0.07 * min(1, hypot(x, y))) / 0.85) : turn
+    b.spinning = spinRate(b, b.flipGoal && left < 0.48 ? 0 : twist, travel - b.base, left, dt)
     b.spin += b.spinning * dt
     b.flip += b.flipping * dt
     r.yaw = b.base + b.spin
@@ -786,7 +811,12 @@ export class Ride {
       flips = abs(b.whole)
     const parts = []
     let points = 0
-    if (flips) {
+    const cork = b.corkPeak > 0.42 && half > 0 && !b.offRail
+    if (cork) {
+      const count = flips >= 3 ? 'Triple ' : flips === 2 ? 'Double ' : ''
+      parts.push(count + 'Cork ' + (flips * 360 + half * 180))
+      points += 320 * flips + 65
+    } else if (flips) {
       parts.push((flips > 1 ? (flips > 2 ? 'Triple ' : 'Double ') : '') + (b.whole > 0 ? 'Backflip' : 'Front flip'))
       points += 320 * flips
     }
@@ -795,7 +825,7 @@ export class Ride {
       parts.push(quarters * 90 + '° out')
       points += quarters * 65
     } else if (half) {
-      parts.push((flips ? '' : b.spin < 0 ? 'Frontside ' : 'Backside ') + half * 180)
+      if (!cork) parts.push((flips ? '' : b.spin < 0 ? 'Frontside ' : 'Backside ') + half * 180)
       points += 90 * half * (1 + 0.12 * half)
     }
     const held = b.grabs.filter((g) => g.held > 0.16)

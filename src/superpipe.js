@@ -95,11 +95,12 @@ export function ridePipe(ride, r, p, dt, jump, was) {
   r.z = z
   ride.normal(b, x, z, 0.08)
   const forward = along * c - round * sn * s
-  let horizontal = round * cn, reserve
+  let horizontal = round * cn, reserve, riseAtLip
   b.vy = along * s + round * sn * c
   const exit = Math.abs(next) >= p.rim - 0.15 && side * round > 0
   if (exit) {
     b.pipeTarget = -side
+    riseAtLip = b.vy / Math.hypot(forward, horizontal)
     // Extend off the inside edge. Cross the lip nearly vertically and
     // touch down just inside the same wall, not on the service deck.
     horizontal = -side * 0.52
@@ -124,6 +125,7 @@ export function ridePipe(ride, r, p, dt, jump, was) {
     b.jumped = pop ? b.pump.load : 0
     b.pump = null
     b.reserve = reserve
+    b.pipeRise = riseAtLip
     return out
   }
   return ''

@@ -77,7 +77,7 @@ export function brushwood(forest, cards) {
         (x0 * s + z0 * c) / width, reach / wide, height)
       if (!hit) return
       const strength = (0.4 + 0.6 * hit.depth) * (0.34 + 0.85 * smooth(0, 37, speed))
-      const move = Math.min(1, size * 0.08) * strength / distance
+      const move = (forest.buried?.has(o) ? 0.88 : Math.min(1, size * 0.08)) * strength / distance
       const stroke = { o, start: time, x: (hit.x * c + hit.z * s) * width, y: hit.y * size,
         z: (hit.z * c - hit.x * s) * width, dx: dx * move, dy: dy * move - 0.14 * strength, dz: dz * move }
       recent.set(o, stroke)

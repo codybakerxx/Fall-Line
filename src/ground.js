@@ -678,8 +678,10 @@ vec2 runAt(vec2 p){
             vec2 lane=here?runAt(P.xz):vec2(0.,-6.);
             float off=lane.x,crumb=(texture2D(drift,P.xz/3.1).a-.5)*1.1;
             float rim=-lane.y+.52*crumb;
-            vec2 terminal=vec2(parkBounds.x,clamp(P.z,parkBounds.y,parkBounds.z));
-            float blanket=max(fresh,0.)*smoothstep(parkBounds.w-6.,parkBounds.w,length(P.xz-terminal));
+            float parkQ=clamp(parkBounds.z-P.z,0.,2928.);
+            vec2 terminal=vec2(parkBounds.x-270.*smoothstep(1630.,2665.,parkQ),parkBounds.z-parkQ);
+            float span=parkBounds.w-22.*smoothstep(1450.,1610.,parkQ)+2.*smoothstep(2640.,2710.,parkQ);
+            float blanket=max(fresh,0.)*smoothstep(span-6.,span,length(P.xz-terminal));
             float on=white*min(smoothstep(-feather,feather,lane.y),1.-.62*blanket);
             // Follow the cut without sampling the run atlas sixteen more times.
             // The footprint in world metres also filters subpixel corduroy.
@@ -724,7 +726,8 @@ vec2 runAt(vec2 p){
               float fluff=1.-smoothstep(4.,36.,dist);
               float teeth=comb*(1.1-.59*wear)*(1.-.46*max(-fresh,0.)),u=track*104.72;
               vec3 pack=vec3(.968,.991,1.02)*(1.+.12*furl.r+.101*face.b+.08*cup+.021*pass);
-              pack*=1.-vec3(.12,.097,.071)*(teeth*(.36+.50*cos(u)+.14*cos(2.*u)*comb)+join_*.96+.30*wear);
+              float pin=(1.-smoothstep(.002,.011+px*.2,abs(seam+.018)))*.12/(.12+px)*steady;
+              pack*=1.-vec3(.154,.123,.099)*(teeth*(.29+.55*cos(u)+.16*cos(2.*u)*comb)+join_*.86-pin*.67+.26*wear);
               // Old, partly filled cuts cross the grain. Vary both turn radii
               // and spacing, with a slight mound on the outside of each turn.
               float cut=0.,pile=0.,shave=0.;

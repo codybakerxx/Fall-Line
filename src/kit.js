@@ -181,6 +181,7 @@ const up = new T.Vector3(),
   side = new T.Vector3(),
   frame = new T.Matrix4(),
   turn = new T.Quaternion(),
+  axis = new T.Vector3(),
   Y = new T.Vector3(0, 1, 0),
   X = new T.Vector3(1, 0, 0),
   Z = new T.Vector3(0, 0, 1)
@@ -230,16 +231,17 @@ export function poise(run, q, at) {
       ny = b.tilt[1] * (1 - k) + mix(k, o.ny, w),
       nz = b.tilt[2] * (1 - k) + o.nz * w
     const way = Math.atan2(b.vx, -b.vz)
-    lie(q, way, nx, ny, nz, rise)
+    const pitch = b.pipeRise == null ? rise : mix(b.pipeRise, rise, smooth(0, 0.2, b.air))
+    lie(q, way, nx, ny, nz, pitch)
     up.set(0, 1, 0).applyQuaternion(q)
     const pivot = 0.85 * smooth(0, 0.18, b.air)
     at.set(sole.x, sole.y, sole.z).addScaledVector(up, pivot)
-    // A diagonal takeoff tilts the flip axis towards the leading
-    // shoulder. Conjugate the pitch so a complete turn still lands flat.
-    const cork = b.cork ?? 0
-    q.multiply(turn.setFromAxisAngle(Y, -cork))
-      .multiply(turn.setFromAxisAngle(X, b.flip))
-      .multiply(turn.setFromAxisAngle(Y, cork - (sole.yaw - way)))
+    // Rotate on axes fixed to the takeoff frame. A cork drops the lead
+    // shoulder below the other one as the board sweeps up behind the
+    // rider. Open the spin axis before landing an odd half-turn.
+    const flip = b.flipTilt ?? 0, spin = (b.spinTilt ?? 0) * smooth(0.05, 0.54, b.left ?? 1)
+    q.multiply(turn.setFromAxisAngle(axis.set(cos(flip), sin(flip), 0), b.flip))
+      .multiply(turn.setFromAxisAngle(axis.set(sin(spin), cos(spin), 0), -(sole.yaw - way)))
     q.multiply(turn.setFromAxisAngle(Z, -lean * (1 - smooth(0, 0.28, b.air))))
     up.set(0, HIPS - pivot, 0).applyQuaternion(q)
     return at.add(up)
@@ -298,6 +300,7 @@ export function posture(run) {
     rail: follow('rail', b.rail ? 1 : 0, 18),
     slideSide: follow('slideSide', b.rail ? sin(b.turn) : 0, 18),
     inversion: follow('inversion', b.air ? air * smooth(1.8, 7.1, abs(b.flipping)) : 0, 20),
+    cork: follow('cork', b.air ? (b.cork ?? 0) * smooth(0.03, 0.20, b.air) * smooth(0.09, 0.45, b.left ?? 1) : 0, 20),
     edge: b.rail ? 0 : b.edge * (back ? -1 : 1),
     lean: b.rail ? 0 : b.lean * (1 - smooth(0, 0.28, b.air)),
     rel,

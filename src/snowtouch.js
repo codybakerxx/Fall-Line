@@ -124,7 +124,7 @@ export class GrabSwipe {
 // A key or a touch can go down and up between display frames. Start
 // counting when it first crosses the threshold, not when it ends.
 export function bufferTurn(b, x, y, releasing = false) {
-  if (!b.rail && !b.revert && !b.handLatch && Math.abs(y) >= Math.max(0.48, Math.abs(x) * 0.85)) {
+  if (!b.rail && !b.revert && !b.handLatch && Math.abs(y) >= Math.max(0.21, Math.abs(x) * 0.94)) {
     if (b.air || b.load || b.launch || releasing) {
       b.pitchTap = [x, y]
       b.pitchUntil = b.time + (b.air ? 0.09 : 0.19)

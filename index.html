@@ -189,8 +189,14 @@
       </div>
       <section id="map" hidden aria-label="Map of the mountain">
         <div id="marks"></div>
+        <div id="modelPane" hidden aria-label="3D terrain"><output></output></div>
         <div class="mapHead">
           <h2>Langeggen</h2>
+          <div id="mapModes" role="group" aria-label="Map view">
+            <button data-atlas="trails"><svg><use href="#chartIcon" /></svg>Trails</button>
+            <button data-atlas="base"><svg><use href="#wings" /></svg>BASE</button>
+            <button data-atlas="model"><svg viewBox="0 0 24 24"><path d="M2 7l10-5 10 5v10l-10 5-10-5zM2 7l10 5 10-5M12 12v10"/></svg>Diorama</button>
+          </div>
           <small id="mapHint">Tap anywhere to pick a drop point</small>
         </div>
         <div class="mapTools">
@@ -198,7 +204,7 @@
           <button class="blur" id="lean" aria-label="Tilt the map">3D</button>
           <button class="blur" id="compass" aria-label="Turn north up, or drag to turn"><svg viewBox="0 0 24 24"><path fill="#ff5427" stroke="none" d="M12 1.5 16 12H8z" /><path fill="#fff" stroke="none" d="M12 22.5 8 12h8z" /></svg></button>
           <button class="blur" id="mapLook" aria-label="Look of the map" aria-expanded="false"><svg><use href="#layers" /></svg></button>
-          <button class="blur" id="findMe" aria-label="Find me"><svg><use href="#locate" /></svg></button>
+          <button class="blur" id="findMe" aria-label="Find me"><svg><use href="#locate" /></svg><span>Find me</span></button>
           <button class="blur" id="nearer" aria-label="Zoom in">+</button>
           <button class="blur" id="farther" aria-label="Zoom out">−</button>
         </div>
