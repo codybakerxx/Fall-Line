@@ -6,7 +6,7 @@ Where the game stands, for whoever carries on: Claude, Codex or Cody. The rules 
 
 ## Right now
 
-- Production at https://fall-line.bomberbot.workers.dev was verified on #30 (`65f98fc`). Offline play and freestyle are live. All 152 hosted files matched the build.
+- Production at https://fall-line.bomberbot.workers.dev was verified on #31 (`1c0846d`). The new touch controls are live. All 152 hosted files matched the build. Older saved copies can still serve the old layout.
 - The installer at `/?download=1` runs without WebGL. Test in a real build with `npm run build` and `node tools/offline-check.mjs`.
 - In the live game, the return arrow calls the same restart as R. Hold Grind and drag on touch, G and arrows on keyboard, or X and the right stick on a controller. Resolve riding mode before sampling grind input. The extended park, banked link to the cliff, assisted pipe, varied skier traffic, patrol, buried firs, stick pressure and corks are integrated. Keep the joystick reference box fixed during a drag. The Trails and BASE maps use the survey. Diorama temporarily uses the same camera and terrain as the game. Close it and release its render targets before resuming. Playtest with tools/freestyle.mjs, contest.mjs, arena.mjs, atlas.mjs and visitors.mjs. See the open PR for test status.
 - The Low memory check in Chromium with the first animated audience measured 357 MB opening and 312 MB open, down from 372 MB and 326–327 MB. Limits are 380 and 330 MB. Keep the park mesh in chunks and repeat the check on its own after changing assets. Confirm the actual result on Safari.
@@ -26,6 +26,10 @@ One mountain, 10 by 15 km, that opens in a browser. Cody plays it on an iPhone i
 56 places to start, eight checkpoint runs, and six ways to play: Free play, Checkpoints, Time trial, Ski or board, Target landing, On foot.
 
 ## Latest changes
+
+### Free rotation and saved controls on `codex/free-rotation`
+
+- Grind, Grab and Jump share one vertical layout on snow. The left stick sends rail sweeps even when the other thumb is holding a grind. A centered Grind no longer copies the steering direction.
 
 ### Pull request 31, touch controls on `codex/controls`
 

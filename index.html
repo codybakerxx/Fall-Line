@@ -170,8 +170,13 @@
         <div class="touch">
           <div id="stick"><b>Speed</b><i></i><b>Brake</b></div>
           <span id="grabName" hidden></span>
-          <button id="grind" hidden class="blur" aria-label="Hold and drag to grind">Grind</button>
-          <button id="stunt" hidden class="blur" aria-label="Hold for stunts">Stunt</button>
+          <div class="snowActions">
+            <button id="grind" hidden class="blur" aria-label="Hold and drag to grind">Grind</button>
+            <button id="stunt" hidden class="blur" aria-label="Hold for stunts">Stunt</button>
+            <button id="jump" class="hot">
+              <svg><use href="#hop" /></svg><strong>Jump</strong>
+            </button>
+          </div>
           <button id="tiltLeft" hidden class="blur tilt" aria-label="Left tilt">
             <svg><use href="#tiltIcon" /></svg>Left tilt
           </button>
@@ -184,9 +189,6 @@
           </button>
           <button id="roll" hidden class="blur round">
             <svg><use href="#tumble" /></svg>Roll
-          </button>
-          <button id="jump" class="hot">
-            <svg><use href="#hop" /></svg><strong>Jump</strong>
           </button>
         </div>
         <div id="help"></div>

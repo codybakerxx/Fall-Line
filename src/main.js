@@ -957,7 +957,7 @@ const boardHelp = (sides, up, down, jump, grab, off) => [
   ['Hold and steer a grind', grab === 'Grab' ? 'Drag Grind toward the nose, tail or either side' : grab === 'LB' ? 'Hold X and move the right stick' : 'G + arrows for presses and slides'],
   ['Revert 180°', grab === 'Shift' ? 'Z, or circle the direction keys' : 'Circle the left stick while riding on snow'],
   ['Rail slide or spin', sides + (grab === 'Shift' ? '. Tap to slide, hold to spin' : '. Push farther for a faster turn')],
-  ...(grab === 'Shift' ? [] : [['Turn on a rail', 'Sweep the stick either way. Release to hold the angle']]),
+  ['Turn during a grind', grab === 'Shift' ? 'Hold A or D while G and the arrows set the grind' : 'Hold the left stick sideways or sweep it. Center to hold the angle.'],
   ['Spin on or off', jump + ' before the rail or near its end, then steer'],
   ['Nose or tail press', up + ' / ' + down],
   ['Push, to get going', touch ? 'Tap the picture, or stick up' : 'F, or W'],
@@ -1676,7 +1676,7 @@ function controls() {
       if (b.air || b.rail || b.launch || b.revert) touchCircle.reset()
       else b.revertRequest ||= touchCircle.sample(sx, sy, e.timeStamp / 1000)
       bufferTurn(b, sx, sy, jumpStroke.release || jumpStroke.active)
-      if (b.rail && !grindTouch && !b.grindInput) railSweep(b, sx, sy)
+      if (b.rail) railSweep(b, sx, sy)
     } else {
       sx = rest(x / len, 0.08)
       sy = -rest(y / len, 0.07)
@@ -2102,7 +2102,8 @@ function tick(dt) {
       if (grindTouch || grindKey || grindPad) {
         const dir = grindTouch?.dir ?? (grindPad ? [padState.rx, -padState.ry] :
           [press('ArrowRight') - press('ArrowLeft'), press('ArrowUp') - press('ArrowDown')])
-        b.grindInput = Math.hypot(...dir) > 0.23 ? dir : [turn, forward]
+        // A centered Grind holds a 50-50. Only the left stick steers the pivot.
+        b.grindInput = Math.hypot(...dir) > 0.23 ? dir : [0, 0]
       }
     }
     const steer = b ? readTurn(b, turn, forward) : turn
