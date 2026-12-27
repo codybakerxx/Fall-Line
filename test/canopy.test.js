@@ -30,6 +30,13 @@ for (const tier of [0, 2]) {
       ['GloveL', 'GloveR'].map((n) => pilot.joints[n].getWorldPosition(new Vector3()).y)
     update()
     const level = heights()
+    for (const tilt of [-0.35, 0.35]) {
+      update({ tilt })
+      assert.ok(pilot.joints.Pelvis.rotation.z * tilt < 0)
+      assert.ok(pilot.joints.Helmet.rotation.z * tilt > 0)
+      assert.equal(wing.morphTargetInfluences[0], 0)
+      assert.equal(wing.morphTargetInfluences[1], 0)
+    }
     for (const bank of [-0.78, 0.78]) {
       update({ bank })
       const hands = heights()
@@ -49,7 +56,7 @@ for (const tier of [0, 2]) {
     const flare = wing.rotation.x
     update({ trim: -1 })
     assert.ok(wing.rotation.x < flare - 0.17)
-    const pose = { bank: -0.53, trim: 0.37, stuntRate: -3.3 }
+    const pose = { bank: -0.53, trim: 0.37, stuntRate: -3.3, tilt: 0.35 }
     update(pose)
     const saved = lines.array.slice()
     const webbing = straps.instanceMatrix.array.slice()

@@ -442,19 +442,23 @@ export async function createPilot(tier = 0) {
     // Lying over on one side by hand: he looks where he is going, not at the
     // ground, and holds the wings a little wider to stay there.
     const lean = tilt * flight
+    // Under the canopy, settle into the low side of the harness. Keep the
+    // head closer to level and leave both brake toggles free for steering.
+    const weight = tilt * chute
     const breath = sin(time * 2.1)
     o.drop = o.sway = 0
     o.pelvis[0] = -flight * PI * 0.5 + 0.058 * chute
-    o.pelvis[1] = o.pelvis[2] = 0
+    o.pelvis[1] = 0
+    o.pelvis[2] = -0.2 * weight
     o.torso[0] = 0.106 * flight + 0.095 * pull - 0.066 * dive + 0.008 * breath
     o.torso[1] = 0.054 * bank * flight + 0.086 * twist - 0.07 * lean
-    o.torso[2] = 0.038 * bank * flight + 0.075 * lean
+    o.torso[2] = 0.038 * bank * flight + 0.075 * lean + 0.32 * weight
     o.head[0] = 0.842 * flight + 0.115 * pull - 0.12 * dive + 0.02 * breath
     o.head[1] = -0.255 * bank + 0.2 * lean
-    o.head[2] = 0.043 * bank - 0.34 * lean
+    o.head[2] = 0.043 * bank - 0.34 * lean + 0.46 * weight
     for (let i = 0; i < 2; i++) {
       const s = i * 2 - 1
-      const steer = (bank + twist * 0.75) * s
+      const steer = (bank + twist * 0.75 + 0.83 * weight) * s
       const fold = flight * (1 - spread)
       // Sweep the elbows back before bringing the gloves close to the
       // hip. Keep some asymmetric control surface when turning in a dive.

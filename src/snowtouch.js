@@ -19,6 +19,10 @@ export class JumpStroke {
     this.down = this.pull = this.spin = this.boost = 0
     this.active = this.release = false
   }
+  // On foot there is no board. A deliberate pull runs until release, and
+  // the same upswing jumps. A tap without a pull is still a normal jump.
+  get onFoot() { return this.id !== null && !this.owner }
+  get sprinting() { return this.onFoot && this.active && this.pull >= 0.4 }
   start(b, id, x, y, t) {
     if (this.id !== null) return
     this.clear()
@@ -30,7 +34,7 @@ export class JumpStroke {
     this.active = true
     // Leave the same late-pop window as the physical buttons. After
     // that the same thumb is the second hand of a two-handed grab.
-    this.trick = !!b.air && (b.popped || b.air >= 0.17)
+    this.trick = !!b?.air && (b.popped || b.air >= 0.17)
   }
   move(id, x, y, t) {
     if (id !== this.id || !this.active || this.trick) return
@@ -54,8 +58,19 @@ export class JumpStroke {
     this.active = false
     this.release = true
   }
+  // Consume a walking jump once, even if the flick and lift arrive together.
+  takeJump() {
+    if (!this.onFoot || !this.release) return false
+    this.clear()
+    return true
+  }
   end(id, cancelled = false) {
     if (id !== this.id) return
+    if (this.onFoot) {
+      const jump = !cancelled && (!this.sprinting || this.release)
+      this.clear()
+      return jump
+    }
     this.id = null
     if (cancelled && this.active) {
       this.owner.load = this.owner.wind = 0
