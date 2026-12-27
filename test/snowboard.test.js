@@ -661,6 +661,18 @@ test('spin on, rotate along the box, pop into a grab and ride away on both sets 
   }
 })
 
+test('a held nose slide can spin either way through the end of every feature and ride out', () => {
+  for (const gear of ['board', 'ski']) for (const turn of [-1, 1]) {
+    const lap = parkLap(gear, 0, b => {
+      b.grindInput = b.rail ? [1, 1] : null
+      if (b.rail && b.rail.long - b.s < 1) assert.ok(b.pivot * turn > 5, 'automatic exit checked the pivot')
+      return { turn: b.rail && b.slid > 6 ? turn : 0, analog: true }
+    })
+    assert.equal(lap.bars.length, 6)
+    assert.equal(lap.parts.filter(p => p.name.startsWith('Nose slide to Rail spin')).length, 6)
+  }
+})
+
 test('longer steel stays above the local snow with room for an approach and a landing', () => {
   for (const rail of park.rails.filter(r => r.course)) {
     assert.ok(rail.long >= 35)

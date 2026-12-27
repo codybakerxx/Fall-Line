@@ -764,17 +764,22 @@ kbd {
 .boarding #dive { flex-direction: row; gap: 6px }
 .boarding #dive svg { width: 24px }
 
-/* Anchor both circles to the centre of Jump. Wings and lift prompts
-   come and go beside them without moving any of the three targets. */
-.boarding .touch {
-  --grab-bottom: calc(var(--bottom) + var(--column) + var(--gap));
+/* One column on snow. Keep Wings outside it so a high jump can't
+   rearrange the controls under either thumb. */
+.snowActions { display: contents }
+.boarding .snowActions {
+  position: absolute;
+  right: var(--edge);
+  bottom: var(--bottom);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--gap);
 }
-.boarding #stunt, .boarding #grind {
-  right: calc(var(--edge) + (var(--primary) - var(--secondary)) / 2);
-  bottom: var(--grab-bottom);
-}
-.boarding #grind {
-  bottom: calc(var(--grab-bottom) + var(--secondary) + var(--gap));
+.boarding .snowActions :is(#jump, #stunt, #grind) {
+  position: relative;
+  inset: auto;
+  flex: none;
 }
 .boarding #ride, .boarding #dive {
   right: var(--inner);
@@ -1432,7 +1437,7 @@ button:focus-visible {
 #grabName {
   position: absolute;
   right: var(--inner);
-  bottom: var(--grab-bottom);
+  bottom: calc(var(--bottom) + var(--column) + var(--gap));
   padding: 7px 12px;
   border-radius: 20px;
   background: #10202cd9;

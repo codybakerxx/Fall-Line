@@ -143,21 +143,28 @@ export const removePack = () => lock(async () => {
   await prune([])
 })
 
-export function download(catalog, signal, report) {
+export function download(catalog, signal, report, background = false) {
   return lock(async () => {
-    await register()
+    if (!background) await register()
     signal.throwIfAborted()
-    const { ready } = await saved()
-    const state = await caches.open(stateName)
+    const { ready, pending } = await saved()
     const { version, bytes, files } = catalog
+    const old = new Map(ready?.files.map(f => [f.path, f.sha256]))
+    if (background) {
+      // Only refresh an existing, complete download. Respect a pause and
+      // leave large updates or repairs to the progress screen.
+      if (!ready || pending || version === ready.version) return false
+      const changed = files.filter(f => old.get(f.path) !== f.sha256)
+      if (sizeOf(changed) > 8 * 1024 ** 2 || await inventory(ready) !== ready.bytes) return false
+    }
+    const state = await caches.open(stateName)
     const receipt = () => new Response(JSON.stringify(catalog), {
       headers: { 'Content-Type': 'application/json', 'X-Fall-Line-Version': version },
     })
-    await state.put(pendingURL, receipt())
+    if (!background) await state.put(pendingURL, receipt())
     await prune([version, ready?.version])
     const dest = await caches.open(prefix + version)
     const previous = ready && ready.version !== version ? await caches.open(prefix + ready.version) : null
-    const old = new Map(ready?.files.map(f => [f.path, f.sha256]))
     // Count finished files while they are rechecked so Resume doesn't
     // appear to start over. Only verified bytes can complete the install.
     const cached = await present(dest, files)
@@ -188,6 +195,7 @@ export function download(catalog, signal, report) {
       }
       if (cached.has(f)) remaining -= f.bytes
       if (!stored) {
+        if (background && old.get(f.path) === f.sha256) throw Error('Needs repair')
         stop.signal.throwIfAborted()
         const [data, headers] = await transfer(url, f, stop.signal, n => progress(f, n))
         if (data.byteLength !== f.bytes || await digest(data) !== f.sha256) {
@@ -218,11 +226,23 @@ export function download(catalog, signal, report) {
       for (const f of files) if (f.bytes > 512 * 1024) await save(f)
       if (verified !== bytes || await inventory(catalog) !== bytes) throw Error('Some files could not be saved.')
       signal.throwIfAborted()
-      if (!navigator.serviceWorker.controller) throw Error('Offline mode is unavailable in this browser.')
+      if (!background && !navigator.serviceWorker.controller) throw Error('Offline mode is unavailable in this browser.')
+      if (background) {
+        // A tab already riding can still import the previous build's lazy
+        // chunks after the switch. Keep one generation of those hashes.
+        const current = new Set(files.map(f => f.path))
+        for (const { path } of ready.files) {
+          if (!path.startsWith('assets/') || current.has(path)) continue
+          const url = urlFor(path), prior = await previous.match(url)
+          if (prior) await dest.put(url, prior)
+        }
+        signal.throwIfAborted()
+      }
       await state.put(catalogURL, receipt())
       // An interruption during cleanup must not mark the committed copy as failed.
       await state.delete(pendingURL).catch(() => {})
       await prune([version]).catch(() => {})
+      return true
     } finally {
       signal.removeEventListener('abort', cancel)
     }

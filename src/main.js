@@ -950,6 +950,7 @@ const boardHelp = (sides, up, down, jump, grab, off) => [
   ['Turn across and brake, and backflip in the air', down],
   ['Jump', grab === 'Grab' ? 'Pull Jump down and flick up, or hold and release' : jump + '. Hold it longer to go higher'],
   ['Spin 180°', 'Tap left or right as you jump. Hold to keep turning'],
+  ['Line up a landing', 'Release your turn early. The rider needs time to straighten out.'],
   ...(grab === 'Shift' ? [] : [['Slow spin or flip', 'Push partway. Move farther to rotate faster'], ['Cork', 'Tilt diagonally to set the rotation axis']]),
   ['Wind up a spin', grab === 'Grab' ? 'Flick up diagonally or lean as you jump' : 'Lean while you hold ' + jump],
   ['Grab in the air', 'Hold ' + grab + ' for ' + (run.gear === 'ski' ? 'Safety' : 'Indy')],
@@ -957,7 +958,7 @@ const boardHelp = (sides, up, down, jump, grab, off) => [
   ['Hold and steer a grind', grab === 'Grab' ? 'Drag Grind toward the nose, tail or either side' : grab === 'LB' ? 'Hold X and move the right stick' : 'G + arrows for presses and slides'],
   ['Revert 180°', grab === 'Shift' ? 'Z, or circle the direction keys' : 'Circle the left stick while riding on snow'],
   ['Rail slide or spin', sides + (grab === 'Shift' ? '. Tap to slide, hold to spin' : '. Push farther for a faster turn')],
-  ...(grab === 'Shift' ? [] : [['Turn on a rail', 'Sweep the stick either way. Release to hold the angle']]),
+  ['Turn during a grind', grab === 'Shift' ? 'Hold A or D while G and the arrows set the grind' : 'Hold the left stick sideways or sweep it. Center to hold the angle.'],
   ['Spin on or off', jump + ' before the rail or near its end, then steer'],
   ['Nose or tail press', up + ' / ' + down],
   ['Push, to get going', touch ? 'Tap the picture, or stick up' : 'F, or W'],
@@ -1676,7 +1677,7 @@ function controls() {
       if (b.air || b.rail || b.launch || b.revert) touchCircle.reset()
       else b.revertRequest ||= touchCircle.sample(sx, sy, e.timeStamp / 1000)
       bufferTurn(b, sx, sy, jumpStroke.release || jumpStroke.active)
-      if (b.rail && !grindTouch && !b.grindInput) railSweep(b, sx, sy)
+      if (b.rail) railSweep(b, sx, sy)
     } else {
       sx = rest(x / len, 0.08)
       sy = -rest(y / len, 0.07)
@@ -2102,7 +2103,8 @@ function tick(dt) {
       if (grindTouch || grindKey || grindPad) {
         const dir = grindTouch?.dir ?? (grindPad ? [padState.rx, -padState.ry] :
           [press('ArrowRight') - press('ArrowLeft'), press('ArrowUp') - press('ArrowDown')])
-        b.grindInput = Math.hypot(...dir) > 0.23 ? dir : [turn, forward]
+        // A centered Grind holds a 50-50. Only the left stick steers the pivot.
+        b.grindInput = Math.hypot(...dir) > 0.23 ? dir : [0, 0]
       }
     }
     const steer = b ? readTurn(b, turn, forward) : turn
@@ -2403,6 +2405,24 @@ function drawCorner() {
   for (const [, x, z] of [...buildings, ...cabins.map((c) => ['cabin', ...c])]) corner.dot(x, z, '#8a5a33')
   corner.dot(lodge[0], lodge[1], '#c0561f')
 }
+function railHint(b) {
+  if (b.rotating || b.grind.startsWith('Rail spin'))
+    return (padState.connected ? 'Press A' : touch ? 'Tap Jump' : 'Tap Space') + ' to pop off'
+  if (b.grindInput && !b.railTurned)
+    return touch || padState.connected ? 'Turn with the left stick' : 'A/D to turn during a grind'
+  if (b.grindInput || b.grind !== '50-50' || b.moves.length) return ''
+  return touch ? 'Drag Grind to press or slide' : padState.connected ? 'X + right stick to grind' : 'G + arrows to press or slide'
+}
+
+function trickHint(b) {
+  if (b.air > 0.3 && (b.flipPeriod || Math.abs(b.spin) > 0.5)) {
+    const steering = (b.flipPeriod && b.flipGoal == null) || b.spot == null
+    if (!steering) return ''
+    return touch || padState.connected ? 'Release the stick to line up' : 'Release to line up'
+  }
+  return padState.connected ? 'Left stick to spin · LB to grab' : touch ? 'Steer to spin · swipe Grab for tricks' : 'A/D to spin · Shift + arrows to grab'
+}
+
 function hud(clearance) {
   const f = run.mode === 'air' ? run.f : null,
     air = !!f,
@@ -2515,12 +2535,9 @@ function hud(clearance) {
     ? wings
       ? (touch ? 'Tap Wings' : 'X') + ' to fly'
       : run.b.rail
-        ? run.b.rotating || run.b.grind.startsWith('Rail spin')
-          ? (padState.connected ? 'Press A' : touch ? 'Tap Jump' : 'Tap Space') + ' to pop off'
-          : run.b.grindInput || run.b.grind !== '50-50' || run.b.moves.length ? ''
-          : touch ? 'Drag Grind to press or slide' : padState.connected ? 'X + right stick to grind' : 'G + arrows to press or slide'
+        ? railHint(run.b)
       : (run.b.launch || (run.b.air && run.b.popped) || run.b.air > 0.08) && tour.points < 400
-        ? padState.connected ? 'Left stick to spin · LB to grab' : touch ? 'Steer to spin · swipe Grab for tricks' : 'A/D to spin · Shift + arrows to grab'
+        ? trickHint(run.b)
       : run.speed < 1.6 && elapsed - controlTime > 1.5
         ? touch ? 'Tap the picture to push off' : 'W or F to push off'
       : !run.b.air && !run.b.revert && run.speed > 4 && elapsed - controlTime >= 3.6 && elapsed - controlTime < 6
