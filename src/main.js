@@ -2496,6 +2496,7 @@ function hud(clearance) {
       : run.b.rail
         ? run.b.rotating || run.b.grind.startsWith('Rail spin')
           ? (padState.connected ? 'Press A' : touch ? 'Tap Jump' : 'Tap Space') + ' to pop off'
+          : run.b.grindInput || run.b.grind !== '50-50' || run.b.moves.length ? ''
           : touch ? 'Drag Grind to press or slide' : padState.connected ? 'X + right stick to grind' : 'G + arrows to press or slide'
       : (run.b.launch || (run.b.air && run.b.popped) || run.b.air > 0.08) && tour.points < 400
         ? padState.connected ? 'Left stick to spin · LB to grab' : touch ? 'Steer to spin · swipe Grab for tricks' : 'A/D to spin · Shift + arrows to grab'
@@ -2584,8 +2585,8 @@ function hud(clearance) {
       button.style.setProperty('--preload', Math.round(360 * run.b.load) + 'deg')
       button.style.setProperty('--pull', Math.min(15, 0.45 * jumpStroke.down) + 'px')
     }
-    name.hidden = !boarding || !(grabSwipe.active || grindTouch)
-    if (!name.hidden) setText(name, grindTouch ? run.b.grind || 'Hold to grind' : grabAt(run.b.gear, ...grabSwipe.choice, jumpStroke.active))
+    name.hidden = !boarding || !(grabSwipe.active || (grindTouch && !run.b.rail))
+    if (!name.hidden) setText(name, grindTouch ? 'Hold to grind' : grabAt(run.b.gear, ...grabSwipe.choice, jumpStroke.active))
   }
   const gamepad = padState.connected
   const controlsHint =

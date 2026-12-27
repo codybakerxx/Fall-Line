@@ -60,3 +60,24 @@ test('a pop lets the rider rise without pitching the camera up or chasing the sp
     assert.equal(view.float, 0)
   }
 })
+
+test('the camera reveals a press from the side and leaves sweeps and slides alone', () => {
+  for (const hz of [30, 60, 120]) for (const direction of [-1, 1]) {
+    const view = new SnowFollow(), b = fresh()
+    Object.assign(b, { rail: {}, vz: -13, press: direction, turn: 0 })
+    const step = () => view.update(b, 50, 1 / hz)
+    step()
+    assert.ok(view.pressView > 0 && view.pressView < .16)
+    for (let i = 1; i < hz; i++) step()
+    assert.ok(view.pressView > .98)
+    b.turn = Math.PI / 2
+    for (let i = 0; i < hz; i++) step()
+    assert.ok(view.pressView < .002)
+    b.rotating = true
+    b.turn = Math.PI
+    for (let i = 0; i < hz; i++) step()
+    assert.ok(view.pressView < .002)
+    view.update(fresh(), 10, 0)
+    assert.equal(view.pressView, 0)
+  }
+})

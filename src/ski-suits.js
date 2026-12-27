@@ -28,8 +28,8 @@ export function outfit(p) {
 
 // Joint-space Y runs from one hinge to the next. The paint attribute names
 // the joint and swatch. The last value shades folds without extra textures.
-export function tailor(detail) {
-  const b = new Builder(), side = detail ? 14 : 6
+export function tailor(detail, fan = false) {
+  const b = new Builder(), side = detail ? 14 : fan ? 9 : 6
   let bone = 0
   const c = (slot, gain = 1) => [bone, slot, gain]
   const jacket = (x, z, rows, colors, material = CLOTH, n = side) => {
@@ -53,11 +53,27 @@ export function tailor(detail) {
     b.box(0.078, 0.295, 0.144, 0.064, 0.02, 0.01, c(8), CLOTH)
     b.ball(0, 0.4, -0.09, 0.172, 0.119, 0.119, c(0, 0.93), CLOTH, 10)
     b.ball(0, 0.449, -0.046, 0.149, 0.074, 0.141, c(0), CLOTH, 10)
+  } else if (fan) {
+    // A flared hem covers the top of the bib even when the torso twists.
+    jacket(0, 0, [[-.132, .207, .169, -.01], [-.126, .228, .188, -.01], [-.103, .227, .188, -.01],
+      [.025, .219, .176], [.238, .204, .158], [.273, .205, .156], [.381, .213, .149], [.45, .122, .101]],
+      [[4], [0, .51], [0], [0], [12], [2], [2]], CLOTH, 12)
+    b.pipe([[0, -.12, .18], [0, .03, .178], [0, .248, .161], [0, .38, .152], [0, .432, .12]], .006, c(4), CLOTH, 5)
+    b.box(.077, .294, .14, .047, .016, .012, c(3), CLOTH)
   } else jacket(0, 0, [[-0.08, 0.199, 0.147], [0.26, 0.20, 0.15], [0.4, 0.214, 0.14], [0.457, 0.11, 0.1]], [[0], [2], [2]])
   b.tube([0, 0.398, 0], [0, 0.56, 0], 0.138, 0.097, c(4), CLOTH, side)
   // Vented helmet, ear covers, gaiter, strap and a curved mirrored lens.
   bone = 1
-  if (detail) {
+  if (fan) {
+    // Knit cap with a turned cuff. The high neck warmer covers the chin.
+    b.ball(0, -0.04, 0.012, 0.107, 0.111, 0.117, c(7), PLAIN, 8)
+    b.ball(0, -0.105, 0.014, 0.122, 0.074, 0.121, c(4), CLOTH, 8)
+    jacket(0, 0, [[0.015, 0.125, 0.14], [0.057, 0.127, 0.142], [0.059, 0.118, 0.134],
+      [0.102, 0.109, 0.125], [0.155, 0.072, 0.078], [0.174, 0.001, 0.001]],
+      [[3], [4], [5], [5], [5]], CLOTH, 10)
+    b.ball(0, -0.013, 0.079, 0.122, 0.057, 0.069, c(4), PLAIN, 9)
+    b.tube([0, -0.074, 0.126], [0, -0.033, 0.124], 0.015, 0.019, c(7), PLAIN, 6)
+  } else if (detail) {
     b.ball(0, -0.038, 0.019, 0.103, 0.123, 0.117, c(7), PLAIN, 12)
     b.tube([0, -0.077, 0.124], [0, -0.035, 0.119], 0.018, 0.016, c(7), PLAIN, 9)
     b.ball(0, -0.118, 0.029, 0.104, 0.061, 0.106, c(4), CLOTH, 10)
@@ -114,16 +130,25 @@ export function tailor(detail) {
     bone++
     b.ball(0, 0, 0, 0.077, 0.078, 0.075, c(0, 0.86), CLOTH, detail ? 8 : 6)
     b.tube([0, 0, 0], [0, 0.244, 0], 0.075, 0.062, c(0), CLOTH, detail ? 9 : 6)
-    if (detail) {
+    if (detail || fan) {
       b.tube([0, 0.19, 0], [0, 0.274, 0], 0.068, 0.061, c(4), CLOTH, 8)
       b.tube([0, 0.211, 0], [0, 0.226, 0], 0.07, 0.066, c(3), CLOTH, 8)
       b.ball(e * 0.052, 0.279, 0.02, 0.026, 0.048, 0.033, c(4), CLOTH, 6)
     }
     b.ball(0, 0.299, 0, 0.058, 0.089, 0.062, c(4), CLOTH, detail ? 8 : 6)
     bone++
-    b.tube([0, -0.09, 0], [0, 1.064, 0], 0.01, 0.007, c(11), STEEL, 5)
-    b.tube([0, -0.093, 0], [0, 0.097, 0], 0.02, 0.019, c(4), PAINT, 6)
-    b.tube([0, 0.98, 0], [0, 0.992, 0], 0.044, 0.043, c(4), PAINT, 6)
+    if (fan) {
+      // Reuse the two ski pole joints for a camera phone and a hat pom.
+      if (e < 0) {
+        b.box(0, 0, 0, 0.087, 0.166, 0.015, c(4), PAINT)
+        b.box(0, 0, -0.009, 0.079, 0.157, 0.003, c(6), STEEL)
+        for (const y of [0.045, 0.066]) b.tube([-0.026, y, 0.008], [-0.026, y, 0.012], 0.011, 0.009, c(11), STEEL, 6)
+      } else b.ball(0, 0.187, 0, 0.047, 0.046, 0.047, c(3), CLOTH, 7)
+    } else {
+      b.tube([0, -0.09, 0], [0, 1.064, 0], 0.01, 0.007, c(11), STEEL, 5)
+      b.tube([0, -0.093, 0], [0, 0.097, 0], 0.02, 0.019, c(4), PAINT, 6)
+      b.tube([0, 0.98, 0], [0, 0.992, 0], 0.044, 0.043, c(4), PAINT, 6)
+    }
     bone++
     b.ball(0, -0.085, 0.041, 0.064, 0.065, 0.157, c(4), PLAIN, 8)
     b.tube([0, -0.092, -0.032], [0, 0.065, 0.014], 0.067, 0.08, c(4), PLAIN, 8)
@@ -147,7 +172,7 @@ function joint(a, b, length, reach, forward) {
   return forward.multiplyScalar(sqrt(Math.max(0.0004, length * length - along * along))).addScaledVector(axis, along).add(a)
 }
 
-export function pose(buffer, index, p, s, edge, time) {
+export function pose(buffer, index, p, s, edge, time, point) {
   const { colors, size: k, girth, stance, pack } = p.suit
   const base = STRIDE * 4 * index
   const ground = rotation(s.pitch, PI - s.yaw, edge)
@@ -173,6 +198,54 @@ export function pose(buffer, index, p, s, edge, time) {
     buffer[at + 3] = i !== 8 || p.patrol ? 1 : 0
   }
   const phase = time * (1.56 + stance * 0.25) + p.seed * 1.53
+  if (p.kind === 'fan') {
+    // Follow the nearest pass without turning through the fence. At rest,
+    // people glance up-course and shift weight over planted boots.
+    const dx = point.x - p.x, dz = point.z - p.z, distance = Math.hypot(dx, dz)
+    const a = PI - p.yaw, side = dx * cos(a) - dz * sin(a), front = dx * sin(a) + dz * cos(a)
+    const attention = smooth(50, 14, distance) * smooth(-9, 0, front)
+    const glance = clamp(Math.atan2(side, Math.max(front, 1)), -1.17, 1.17)
+    const yaw = mix(0.21 * sin(phase * 0.73), glance, attention)
+    const pitch = mix(0.04 * sin(phase), clamp(Math.atan2(p.y + 0.78 - point.y, distance), -0.62, 0.4), attention)
+    const beat = phase * (5.8 + 0.75 * stance), cheer = smooth(-0.72, 0.68, sin(phase * .82) + .76 * attention)
+    const wave = p.gesture === 'wave', phone = p.gesture === 'phone', clap = p.gesture === 'clap'
+    const hip = vec(0.027 * sin(phase), k * (0.92 + 0.009 * sin(phase + 1)), -0.025 * k)
+    const torso = rotation(0.045 + pitch * 0.18, yaw * (phone ? .71 : .39), 0.03 * cos(phase))
+    const facing = rotation(pitch, yaw, 0.028 * sin(phase)), pelvis = rotation(0, 0, 0)
+    const neck = place(hip, torso, 0, 0.424 * k, 0)
+    const head = place(neck, facing, 0, 0.151 * k, 0.032 * k)
+    frame(0, hip, torso, k, k * girth)
+    frame(1, head, facing)
+    if (pack) frame(2, hip, torso, k, k * girth)
+    else hide(2)
+    frame(3, hip, pelvis, k, k * girth)
+    const lens = place(head, facing, 0, -0.04 * k, 0.414 * k)
+    if (phone) frame(8, lens, facing)
+    else hide(8)
+    if (p.pom) frame(14, head, facing)
+    else hide(14)
+    const across = vec(1, 0, 0), span = across.clone().applyQuaternion(torso)
+    for (const e of [-1, 1]) {
+      const id = e < 0 ? 4 : 10
+      const ankle = vec(e * .144 * k, .145 * k + e * (p.step || 0), .054 * e * stance)
+      const socket = place(hip, pelvis, .093 * k * e, -.01, 0)
+      const knee = joint(ankle, socket, .382 * k, .427 * k, vec(.07 * e, 0, 1))
+      limb(id, ankle, knee, .37, across)
+      limb(id + 1, knee, socket, .42, across)
+      frame(id + 5, ankle, rotation(0, .13 * e, 0))
+      const shoulder = place(hip, torso, e * .195 * girth * k, .352 * k, 0)
+      const hand = (x, y, z) => place(hip, torso, x * k, y * k, z * k)
+      let wrist
+      if (phone) wrist = place(lens, facing, e * .086 * k, -.052 * k, -.01)
+      else if (clap) wrist = hand(e * (.06 + (.074 - .074 * cos(beat)) * cheer), .31 + .082 * cheer, .418)
+      else if (wave && e === p.hand) wrist = hand(e * (.268 + .105 * sin(beat * .72)), .51 + .34 * cheer, .288 - .145 * cheer)
+      else wrist = hand(e * .245, -.065 + .03 * sin(phase + e), .18)
+      const elbow = joint(shoulder, wrist, .29 * k, .30 * k, vec(e * .52, -.84, -.58).applyQuaternion(torso))
+      limb(id + 2, shoulder, elbow, .29, span)
+      limb(id + 3, elbow, wrist, .299, span)
+    }
+    return
+  }
   const patient = p.role === 'patient', medic = p.role === 'medic', lookout = p.role === 'lookout'
   const skier = p.kind === 'ski'
   const idle = s.brake, fall = patient ? 1 : s.drop
@@ -223,16 +296,19 @@ export function pose(buffer, index, p, s, edge, time) {
     if (medic) wrist.set(e * 0.165, 0.42 + 0.04 * sin(phase + e), 0.59)
     if (patient || fall) wrist.lerp(vec(0.338 * e, 0.073, 0.07), fall)
     const reachVec = wrist.sub(shoulder)
-    reachVec.clampLength(0.17, 0.589 * k)
+    const trail = !skier && e > 0 && !medic && !patient
+    reachVec.clampLength(0.17, (trail ? .517 + .035 * pressured : .589) * k)
     wrist.add(shoulder)
     const elbow = joint(shoulder, wrist, 0.292 * k, 0.309 * k,
       vec(e * 0.53, -0.5, -0.84).applyQuaternion(torso))
     limb(id + 2, shoulder, elbow, 0.29, side)
     limb(id + 3, elbow, wrist, 0.299, side)
     if (skier && !medic && !patient) {
-      const swing = e * cos(phase * 1.6) * (1 - idle)
-      const spread = 0.18 + swing * 0.115
-      const rise = clamp(wrist.y - (0.19 + 0.181 * swing) * (1 - idle), 0.04, 1.02)
+      // One hand leads downhill. Keep the baskets separated in profile
+      // and close to the snow again when the skier comes to a stop.
+      const swing = e * (.73 * cos(phase * 1.6) - .54 * turn + .32 * beat)
+      const spread = .21 + .073 * swing * (1 - idle)
+      const rise = clamp(wrist.y - clamp(.19 + .206 * swing, .04, .46) * (1 - idle), .04, 1.01)
       const tip = wrist.clone().add(vec(e * spread, -rise, -sqrt(1.065 ** 2 - rise ** 2 - spread ** 2)))
       limb(id + 4, wrist, tip, 1.064, side)
     } else hide(id + 4)
@@ -260,18 +336,20 @@ const suitGLSL = `
     tint=cloth.rgb*tint.z;
   }`
 
-export function visitors(skins, people) {
-  const data = new Float32Array(people.length * STRIDE * 4)
-  const texture = new T.DataTexture(data, STRIDE, people.length, T.RGBAFormat, T.FloatType)
+export function visitors(skins, people, fans = []) {
+  const all = people.concat(fans)
+  const data = new Float32Array(all.length * STRIDE * 4)
+  const texture = new T.DataTexture(data, STRIDE, all.length, T.RGBAFormat, T.FloatType)
   const motion = skins.flex(suitGLSL, { visitorPoses: { value: texture } })
-  const rows = [false, true].map(detail => {
-    const batch = skins.fleet(tailor(detail), people.length, { motion })
-    const index = new T.InstancedBufferAttribute(new Float32Array(people.length), 1)
+  const rows = (fans.length ? [false, true, false] : [false, true]).map((detail, k) => {
+    const count = k === 2 ? fans.length : people.length
+    const batch = skins.fleet(tailor(detail, k === 2), count, { motion })
+    const index = new T.InstancedBufferAttribute(new Float32Array(count), 1)
     batch.mesh.geometry.setAttribute('visitor', index.setUsage(T.DynamicDrawUsage))
-    batch.mesh.name = detail ? 'Skiers · close' : 'Skiers · distant'
+    batch.mesh.name = k === 2 ? 'Spectators' : detail ? 'Skiers · close' : 'Skiers · distant'
     return { ...batch, index }
   })
-  people.forEach((p, i) => {
+  all.forEach((p, i) => {
     p.slot = i
     p.suit = outfit(p)
   })
@@ -279,6 +357,23 @@ export function visitors(skins, people) {
     rows,
     begin() {
       for (const row of rows) row.mesh.geometry.instanceCount = 0
+    },
+    watch(time, eye, point, shade) {
+      const row = rows[2]
+      for (const p of fans) {
+        const dist = Math.hypot(p.x - eye.x, p.z - eye.z)
+        if (dist >= 225) continue
+        const i = row.mesh.geometry.instanceCount++
+        // A spectator only occupies a few pixels on the far side of the
+        // stadium. Keep the last pose between distant updates.
+        if (dist < 75 || !(Math.abs(time - p.last) < .11)) {
+          pose(data, p.slot, p, p, 0, time, point)
+          p.last = time
+        }
+        row.spot.setXYZW(i, p.x, p.y - 1.5 * smooth(185, 225, dist), p.z, 0)
+        row.index.setX(i, p.slot)
+        if (dist < 42) shade.audience(p, dist)
+      }
     },
     add(p, s, edge, time, far) {
       const f = rows[far < 53 ? 1 : 0]

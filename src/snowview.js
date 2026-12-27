@@ -20,6 +20,7 @@ export class SnowFollow {
       this.horizon = this.pitch
       this.offset = 0
       this.lift = 0
+      this.pressView = this.pressTarget = 0
       this.lastFrame = null
       this.room = Infinity
       this.bank = this.lead = this.speed = this.float = this.dip = 0
@@ -52,6 +53,11 @@ export class SnowFollow {
     // Ease from one shoulder to the other. Steering already moves the
     // velocity heading. Never chase a spin or swing round a switch landing.
     const steer = b.air || b.rail || b.inPipe ? 0 : b.edge * Math.min(1, speed / 9)
+    // On a sustained nose or tail press, ease out to see the gap below
+    // the raised end. Stay on one side even when the rider switches feet.
+    const press = b.rail && !b.rotating ? smooth(.32, .93, Math.abs(b.press || 0)) * Math.cos(b.turn || 0) ** 2 : 0
+    this.pressTarget += (press - this.pressTarget) * ease(9.6, dt)
+    this.pressView += (this.pressTarget - this.pressView) * ease(9.6, dt)
     this.bank += (steer - this.bank) * ease(5, dt)
     this.lead += (this.bank - this.lead) * ease(8, dt)
     this.dip += (Math.min(1, b.squash) - this.dip) * ease(13, dt)
@@ -80,7 +86,7 @@ export class SnowFollow {
         smooth(0.6, 1, Math.cos(yaw - b.way) * Math.cos(tilt))
       pitch -= reveal * Math.max(0, pitch - tilt + 0.59)
     }
-    yaw += 0.095 * side
+    yaw += 0.095 * side + 0.33 * this.pressView * follow
     pitch += 0.11 * pipe
     if (!roof) {
       const dx = -Math.sin(yaw), dz = Math.cos(yaw)

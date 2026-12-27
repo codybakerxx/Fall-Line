@@ -327,33 +327,21 @@ function kicker(b, p, park, e) {
   banner(b, p, park, e, wide + 0.49, -length - 0.6, -0.65, rise, big ? 'jump BIG' : 'park gate')
 }
 
-// Spectators line the back of the hoarding. Stagger their shoulders,
-// hats and raised mittens along the slope.
-function spectators(b, p, park, side, start, count) {
+// Place people relative to the same safety barrier as the banners. Their
+// clothing and joint motion are instanced with the moving resort visitors.
+function spectators(fans, p, park, side, start, count) {
   const rand = seed => abs(sin(seed * 31.713) * 25423.12) % 1
-  const skin = [hex(0x8f573e), hex(0xc18059), hex(0xf0b08b)]
-  const coats = [ink, cyan, ice, ...tones, hex(0x63548f)]
   for (let i = 0; i < count; i++) {
     const k = start + i + side * 20
-    const setback = .64 + .32 * (i % 2) + .21 * rand(k)
+    const setback = p.pipe ? .67 + .115 * (i % 2) + .07 * rand(k) : .73 + .26 * (i % 2) + .2 * rand(k)
     const [x, z] = park.from(p, start + i * .86 + .13 * rand(k + 11), side + Math.sign(side) * setback)
-    const h = 1.36 + rand(k + 3) * .26, c = coats[Math.floor(coats.length * rand(k + 4))]
-    const hat = rand(k + 9) > .43 ? ink : coats[Math.floor(coats.length * rand(k + 7))]
-    b.frame(x, park.top(x, z), z, -Math.sign(side) * (Math.PI / 2 - .44) + .5 * rand(k + 1) - .25)
-    b.tube([0, .02, 0], [0, .91, 0], .18, .19, ink, CLOTH, 5)
-    b.tube([0, .78, 0], [0, h, 0], .19, .25, c, CLOTH, 6)
-    b.tube([0, h - .07, 0], [0, h + .02, .015], .25, .15, c, CLOTH, 6)
-    b.tube([0, h, .012], [0, h + .25, .034], .109, .135, skin[i % 3], MATTE, 6)
-    b.tube([0, h + .16, .02], [0, h + .30, .034], .155, .114, hat, CLOTH, 7)
-    b.tube([0, h + .30, .034], [0, h + .35, .034], .114, 0, hat, CLOTH, 7)
-    for (const e of [-1, 1]) {
-      const up = rand(k + 10 * e) < .19
-      const a = [e * .2, h - .06, 0], d = [e * .33, h - (up ? -.14 : .31), .08]
-      const end = [e * .37, h + (up ? .44 : -.22), up ? .19 : .29]
-      b.tube(a, d, .104, .089, c, CLOTH, 5)
-      b.tube(d, end, .091, .077, c, CLOTH, 5)
-      b.tube(end, [end[0], end[1] + .11, end[2] + .05], .081, .057, ink, CLOTH, 4)
-    }
+    const facing = -p.yaw - Math.sign(side) * (Math.PI / 2 - .36) + .38 * rand(k + 1) - .19
+    const action = rand(k + 10)
+    fans.push({
+      x, z, yaw: Math.PI - facing, pitch: 0, seed: 400 + fans.length, kind: 'fan',
+      gesture: action < .20 ? 'phone' : action < .52 ? 'clap' : action < .84 ? 'wave' : 'watch',
+      hand: rand(k + 3) < .5 ? -1 : 1, pom: rand(k + 4) < .48,
+    })
   }
 }
 
@@ -386,15 +374,20 @@ function arch(b, p, park, q, wide, label) {
   }
 }
 
-function stadium(b, p, park) {
+function stadium(b, p, park, fans) {
   for (let q = 17; q < p.to; q += 76) lights(b, p, park, q, -.45)
   arch(b, p, park, p.to + 15, 10.8, 'finish')
   for (const e of [-1, 1]) {
     const rail = p.rim + 1.7
     banner(b, p, park, e, 11.2, p.to-3, p.to+14, 1.1, 'pipe')
-    spectators(b, p, park, e * 11.2, p.to+1, 14)
+    spectators(fans, p, park, e * 11.2, p.to+1, 14)
     for (let q = 19; q < p.to - 34; q += 38) {
-      banner(b, p, park, e, rail, q, q + 10.8, 1.08, q % 76 < 38 ? 'park gate' : 'pipe')
+      // The deck drops steeply after 11.8 m. Bring the padded panels
+      // slightly inward wherever people stand behind them.
+      const occupied = q > 19 && (q % 76 > 38) === (e < 0)
+      const barrier = occupied ? p.rim + 1 : rail
+      banner(b, p, park, e, barrier, q, q + 10.8, 1.08, q % 76 < 38 ? 'park gate' : 'pipe')
+      if (occupied) spectators(fans, p, park, e * barrier, q + 1.4, 8)
       const [x, z] = park.from(p, q + 11.5, e * rail)
       flag(b, x, park.top(x, z), z, -p.yaw + (e > 0 ? 0 : Math.PI), e > 0 ? cyan : ink)
       net(b, p, park, e * rail, q + 12, min(p.to - 21, q + 37.5), cyan)
@@ -440,7 +433,7 @@ function lights(b, p, park, q, swivel, side = -16) {
     }
 }
 
-export function buildPark(park, height, low = false) {
+export function buildPark(park, height, low = false, fans = []) {
   // Pack completed snow sections as we go so a phone needn't hold
   // over 100,000 vertices in growing lists. Keep the world coordinates
   // precise until meshOf does the conversion for the graphics card.
@@ -490,7 +483,7 @@ export function buildPark(park, height, low = false) {
           banner(b, p, park, e, 8.4, -p.run - 25, -p.run - 14, 1.24, 'jump BIG')
           banner(b, p, park, e, 8.4, -p.run - 13, -p.run - 2, 1.24, 'park gate')
           banner(b, p, park, e, 10.4, -p.run - 50, -p.run - 26, 1.1, 'park gate')
-          spectators(b, p, park, e * 10.4, -p.run - 48, 16)
+          spectators(fans, p, park, e * 10.4, -p.run - 48, 16)
         }
       } else {
         const side = p.x === park.x ? -1 : 1
@@ -498,13 +491,13 @@ export function buildPark(park, height, low = false) {
         banner(b, p, park, side, 10, -p.run - 15, -p.run - 3, 1.03, p.pro ? 'pro' : 'park gate')
         if (p.pro && side < 0) {
           banner(b, p, park, -1, 10, p.gap + 2, p.gap + 18, 1.06, 'park gate')
-          spectators(b, p, park, -10, p.gap + 4, 12)
+          spectators(fans, p, park, -10, p.gap + 4, 12)
         }
       }
     } else if (p.pipe) {
       const [x, z] = park.from(p, -9, p.rim + 1)
       board(b, x, height(x, z), z, -p.yaw, 'pipe', 0.83)
-      stadium(b, p, park)
+      stadium(b, p, park, fans)
     }
   }
   if (snow.i.length) pack()
@@ -550,8 +543,8 @@ export function buildPark(park, height, low = false) {
     const distance = side < 0 ? 19 : 16
     banner(b, finish, park, side, 10.9, -distance, -1.2, 1.16, 'pro')
     banner(b, finish, park, side, 10.9, 1.2, 7, 1.08, 'park gate')
-    spectators(b, finish, park, side * 10.9, -distance + 1, side < 0 ? 14 : 11)
-    spectators(b, finish, park, side * 10.9, 2, side < 0 ? 3 : 5)
+    spectators(fans, finish, park, side * 10.9, -distance + 1, side < 0 ? 14 : 11)
+    spectators(fans, finish, park, side * 10.9, 2, side < 0 ? 3 : 5)
   }
   for (let q = 146; q < 1090; q += 96) lights(b, park, park, q, -.6, 9.7)
   for (let q = parkEnd; q < cliffAt - 30; q += 56) {

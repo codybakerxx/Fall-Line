@@ -343,6 +343,7 @@ function aidStations(b, groups, snow) {
 // (bank, pitch, then heading). Leave the body free to lean above the boots.
 function fitRider(r, ski, far, snow, stationary) {
   const weight = clamp((78 - far) / 23) * clamp(r.deep / 0.24)
+  r.cross = 0
   if (!weight) return r.roll
   const s = sin(r.yaw),
     c = cos(r.yaw),
@@ -412,12 +413,19 @@ function contactShade(limit) {
   })
   const mesh = new T.InstancedMesh(new T.PlaneGeometry(1.58, 2.38).rotateX(-PI / 2), mat, limit)
   const matrix = new T.Matrix4(), turn = new T.Matrix4().makeRotationY(PI / 2), tilt = new T.Euler(), tint = new T.Color()
+  const boots = new T.Vector3(1, 1, .42)
   mesh.setColorAt(0, tint)
   mesh.count = 0
   mesh.renderOrder = 3
   mesh.frustumCulled = false
   return {
     mesh,
+    audience(p, far) {
+      matrix.makeRotationFromEuler(tilt.set(p.slope, PI - p.yaw, p.bank, 'YXZ'))
+      matrix.scale(boots).setPosition(p.x, p.y + .011, p.z)
+      mesh.setMatrixAt(mesh.count, matrix)
+      mesh.setColorAt(mesh.count++, tint.setRGB(1, 0, .8 * clamp((42 - far) / 15)))
+    },
     gear(group, eye, snow) {
       const { crew: [p], pack, yaw } = group, s = sin(yaw), c = cos(yaw)
       const far = hypot(eye.x - p.x, eye.z - p.z)
@@ -457,7 +465,8 @@ export function addSlopes(scene, world, { skins, places, size, built }, shadows,
   const house = new Builder(), groups = treatment(places)
   aidStations(house, groups, snow)
   for (const lift of lifts) for (const m of [lift.masts[0], lift.masts.at(-1)]) built.add(terminal(house, m, lift.yaw, H))
-  const parts = [house, ...buildPark(park, H, low), ...buildPiste(places, H, built)].map((b) => {
+  const fans = []
+  const parts = [house, ...buildPark(park, H, low, fans), ...buildPiste(places, H, built)].map((b) => {
     const mesh = new T.Mesh(release(meshOf(b)), skins.still)
     mesh.matrixAutoUpdate = false
     scene.add(mesh)
@@ -504,14 +513,25 @@ export function addSlopes(scene, world, { skins, places, size, built }, shadows,
     crowd = [0, 1, 2, 3].map((k) => fleet(riders(k), seats)),
     people = planCrew(crew, low),
     hill = traffic(people, crew, park, groups),
-    bodies = visitors(skins, hill.all),
-    shade = contactShade(hill.all.length + 2 * groups.length),
+    bodies = visitors(skins, hill.all, fans),
+    shade = contactShade(hill.all.length + fans.length + 2 * groups.length),
     gearRows = {
       ski: fleet(equipment(true), hill.all.length),
       board: fleet(equipment(false), hill.all.length),
     },
     rows = Object.values(gearRows),
     middle = new T.Vector3(-3300, 0, -2250)
+  // Both feet should touch the deck, including on a steep runout.
+  for (const p of fans) {
+    const a = PI - p.yaw, c = cos(a), s = sin(a)
+    const at = (x, z) => snow(p.x + c * x + s * z, p.z - s * x + c * z)
+    const dx = .144 * p.suit.size, dz = .054 * p.suit.stance
+    const left = at(-dx, -dz), right = at(dx, dz)
+    p.y = (left + right) * .5
+    p.step = clamp((right - left) * .5, -.109, .109)
+    p.slope = atan2(at(0, -.2) - at(0, .2), .4)
+    p.bank = atan2((at(.2, 0) - at(-.2, 0)) * cos(p.slope), .4)
+  }
   // --- Tracks, one for everybody, laid when the camera first comes near.
   const ink = ribbonMaterial(),
     dust = spray(low ? 900 : 1500)
@@ -565,7 +585,7 @@ export function addSlopes(scene, world, { skins, places, size, built }, shadows,
     eye = middle,
     taken = null,
     clock = null
-  function move(time) {
+  function move(time, point) {
     if (!shown) return
     const dt = clock === null ? 0 : clamp(time - clock, 0, 0.1)
     clock = time
@@ -575,6 +595,7 @@ export function addSlopes(scene, world, { skins, places, size, built }, shadows,
     for (const row of rows) row.mesh.geometry.instanceCount = 0
     bodies.begin()
     shade.mesh.count = 0
+    if (point) bodies.watch(time, eye, point, shade)
     for (const group of groups) shade.gear(group, eye, snow)
     for (const p of hill.all) {
       if (!hill.enabled(p)) continue
@@ -592,13 +613,20 @@ export function addSlopes(scene, world, { skins, places, size, built }, shadows,
       bodies.add(p, c, edge, time, far)
       shade.add(p, c, far, snow)
       // Snow comes off the loaded edge and the final braking skid.
-      if (dt && far < 110 && c.speed > 1.2 && c.deep > 0.24 && Math.random() < dt * (low ? 9 : 26) * (Math.max(c.brake, c.deep - 0.31))) {
-        const side = Math.sign(c.roll) || 1,
-          soft = park.loose(c.x, c.z),
-          s = sin(c.yaw),
-          q = cos(c.yaw),
-          out = -side * (1 + 2.2 * Math.random())
-        dust.puff(time, c.x - s * 0.5, c.y + 0.12, c.z + q * 0.5, s * 3 + q * out, 1.2 + 2 * Math.random(), -q * 3 + s * out, mix(0.35, 1, soft) * (0.5 + 0.5 * Math.random()))
+      if (dt && far < 110 && c.speed > 1.2 && c.deep > 0.24) {
+        const load = max(c.brake, clamp(abs(c.roll - c.cross) * 1.6))
+        const near = clamp((60 - far) / 34), pace = clamp(c.speed / 11)
+        const rate = (low ? 8 : 17) * (.37 + load * (1 + 2.5 * near)) * pace
+        p.spray = (p.spray || 0) + dt * rate
+        while (p.spray >= 1) {
+          p.spray--
+          const side = Math.sign(c.roll - c.cross) || 1, soft = park.loose(c.x, c.z)
+          const s = sin(c.yaw), q = cos(c.yaw), out = -side * (.65 + 2.7 * load * Math.random())
+          const loose = Math.random() < .25 + .43 * soft
+          const size = loose ? .455 + .28 * soft + .09 * load : .12 + .12 * Math.random()
+          const slip = .58 + .21 * Math.random(), up = .77 + (1.6 * load + .6 * soft) * Math.random()
+          dust.puff(time, c.x - s * slip, c.y + .14, c.z + q * slip, s * 2 + q * out, up, -q * 2 + s * out, size)
+        }
       }
     }
     bodies.flush()
@@ -630,7 +658,7 @@ export function addSlopes(scene, world, { skins, places, size, built }, shadows,
       for (const f of [row, wheels, chairs, ...bodies.rows, ...rows, ...crowd]) f.mesh.visible = shown
       for (const m of parts) m.visible = m.geometry.boundingSphere.center.distanceTo(eye) < (low ? 1100 : 2600) + m.geometry.boundingSphere.radius
       if (shown) {
-        move(time)
+        move(time, point)
         const n = [0, 0, 0, 0]
         let i = 0
         for (const lift of lifts)
