@@ -478,15 +478,19 @@ function settings() {
   // The dialog is drawn again and again, but he came from one place only.
   draw()
 }
-// Keep the sound controls mounted. A channel change should never scroll
-// the other switches out from under the player's thumb.
+// Keep the sound controls mounted so a drag never loses focus or scroll position.
 function mixer() {
   return '<div id="mixControls" hidden>' + lever('sound', 'All sound', sound.enabled) +
-    '<label for="mixVolume">Volume <output id="mixLevel" for="mixVolume"></output></label>' +
-    '<input id="mixVolume" type="range" min="0" max="100" step="1" aria-label="Volume"></div>' +
+    '<label for="mixVolume">Master <output id="mixLevel" for="mixVolume"></output></label>' +
+    '<input class="fader" id="mixVolume" type="range" min="0" max="100" step="1" aria-label="Master volume"></div>' +
     '<div id="mixChannels" role="group" aria-label="Individual sounds" hidden>' +
     channels.map(([key, label]) =>
-      '<button class="lever" role="switch" data-channel="' + key + '"><span>' + label + '</span><i></i></button>'
+      '<div class="channel">' +
+        '<button role="switch" data-channel="' + key + '" aria-label="' + label + '">' + icon('volume') + '</button>' +
+        '<label for="level-' + key + '">' + label + '</label>' +
+        '<input class="fader" id="level-' + key + '" type="range" min="0" max="100" step="1" data-level-key="' + key + '">' +
+        '<output for="level-' + key + '" aria-hidden="true"></output>' +
+      '</div>'
     ).join('') + '</div>'
 }
 function bindMixer() {
@@ -507,9 +511,58 @@ function bindMixer() {
     const key = event.target.closest('[data-channel]')?.dataset.channel
     if (key) sound.setChannel(key, !sound.mix[key])
   }
+  for (const slider of $('mixChannels').querySelectorAll('input')) bindChannel(slider)
   syncSound()
 }
-function syncSound() {
+function bindChannel(slider) {
+  const key = slider.dataset.levelKey
+  // Some browsers seek as soon as a finger lands on the track, even
+  // when the next event is a scroll. Wait for a tap or horizontal drag.
+  let touch
+  slider.onpointerdown = e => {
+    if (e.pointerType === 'touch') touch = { x: e.clientX, y: e.clientY, id: e.pointerId }
+  }
+  slider.onpointermove = e => {
+    if (touch?.id !== e.pointerId || touch.scroll) return
+    const dx = Math.abs(e.clientX - touch.x), dy = Math.abs(e.clientY - touch.y)
+    if (Math.max(dx, dy) < 5) return
+    if (dy > dx) touch.scroll = true
+    else touch = null
+  }
+  slider.onpointerup = e => {
+    if (touch?.id !== e.pointerId) return
+    if (!touch.scroll && touch.level != null) sound.setLevel(key, touch.level)
+    touch = null
+  }
+  slider.onpointercancel = slider.onlostpointercapture = () => { touch = null }
+  slider.oninput = () => {
+    const level = slider.valueAsNumber / 100
+    if (!touch) return sound.setLevel(key, level)
+    touch.level = level
+    slider.value = Math.round(sound.level(key) * 100)
+  }
+}
+function showLevel(slider, output, volume) {
+  const percent = Math.round(volume * 100)
+  if (slider.valueAsNumber !== percent) slider.value = percent
+  const label = percent + '%'
+  if (output.value === label) return
+  slider.style.setProperty('--level', label)
+  slider.setAttribute('aria-valuetext', label)
+  output.value = label
+}
+function syncChannel(key) {
+  const slider = $('level-' + key)
+  if (!slider) return
+  const button = slider.parentElement.querySelector('button')
+  const on = sound.mix[key]
+  button.setAttribute('aria-checked', on)
+  button.title = (on ? 'Mute ' : 'Unmute ') + button.getAttribute('aria-label')
+  button.querySelector('use').setAttribute('href', on ? '#volume' : '#quiet')
+  showLevel(slider, slider.nextElementSibling, sound.level(key))
+}
+function syncSound(key) {
+  if (key) return syncChannel(key)
   const button = $('mute')
   const on = sound.enabled && sound.volume > 0
   const playing = on && sound.ctx?.state === 'running'
@@ -521,12 +574,8 @@ function syncSound() {
   button.classList.toggle('muted', !on)
   if (!$('mixControls')) return
   $('sound').setAttribute('aria-checked', on)
-  const percent = Math.round(sound.volume * 100)
-  if ($('mixVolume').valueAsNumber !== percent) $('mixVolume').value = percent
-  $('mixVolume').style.setProperty('--level', percent + '%')
-  $('mixLevel').value = percent + '%'
-  for (const item of $('mixChannels').children)
-    item.setAttribute('aria-checked', sound.mix[item.dataset.channel])
+  showLevel($('mixVolume'), $('mixLevel'), sound.volume)
+  for (const [id] of channels) syncChannel(id)
 }
 function hush(unlock = false) {
   // A fresh browser window needs a gesture before it can play anything.
@@ -709,7 +758,10 @@ function atlasLayer(key, opening = false) {
   seekOnMap(false)
   $('mapStyle').hidden = true
   $('mapFind').lastElementChild.textContent = base ? 'Find a flight, launch or place' : 'Find a run, lift or place'
-  setText($('mapHint'), miniature ? 'Drag to orbit · Pinch to zoom · Tap to focus' : base ? 'Pick a flight path or a launch point' : 'Tap a run or choose your own start')
+  const gestures = touch
+    ? 'Drag to pan · Pinch to zoom · Two fingers to rotate or tilt'
+    : 'Drag to pan · Scroll to zoom · Right-drag to rotate or tilt'
+  setText($('mapHint'), miniature ? gestures : base ? 'Pick a flight path or a launch point' : 'Tap a run or choose your own start')
   if (miniature) {
     const mid = pinned?.points?.[pinned.points.length >> 1]
     const [x, z] = mid ? [mid[0], mid[2]] : pinned ? [pinned.x, pinned.z] :
@@ -1552,12 +1604,12 @@ function pollPad(dt) {
   } else {
     if (!p.down) return
     const buttons = Array.from(
-      document.querySelectorAll(mode === 'home' ? '#home button,.tools button' : mode === 'map' ? '#map button' : mode === 'select' ? '#levels button' : '#overlay button, #mixVolume'),
+      document.querySelectorAll(mode === 'home' ? '#home button,.tools button' : mode === 'map' ? '#map button' : mode === 'select' ? '#levels button' : '#overlay button, #overlay .fader'),
     ).filter((b) => !b.hidden && b.offsetHeight)
-    const volume = $('mixVolume')
-    if (volume === document.activeElement && (p.pressed(14) || p.pressed(15))) {
+    const volume = document.activeElement
+    if (volume?.matches('.fader') && (p.pressed(14) || p.pressed(15))) {
       volume.stepUp(p.pressed(14) ? -5 : 5)
-      volume.oninput()
+      volume.dispatchEvent(new Event('input', { bubbles: true }))
       return
     }
     if (p.pressed(12) || p.pressed(13) || p.pressed(14) || p.pressed(15)) {
@@ -1679,7 +1731,7 @@ function controls() {
       hush(true)
       return
     }
-    if (e.target === $('mixVolume') && k !== 'Escape' && k !== 'KeyP') return
+    if (e.target.matches?.('.fader') && k !== 'Escape' && k !== 'KeyP') return
     if (k === 'F3') {
       e.preventDefault()
       togglePerf()
@@ -3403,6 +3455,10 @@ function testControls() {
     scene,
     cycle: () => run.cycle,
     sound,
+    diorama: () => model?.display ? {
+      pivot: model.pivot.toArray(), turn: model.turn, elevation: model.elevation,
+      range: model.range, fingers: model.fingers.size,
+    } : null,
     listen(dt = 1 / 60) {
       if (mode === 'home') sound.update(0, 0, true, dt, { menu: true })
       if (mode === 'play') playSound(dt, run, aboveLedges(run.x, run.y, run.z))

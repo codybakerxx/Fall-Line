@@ -1,0 +1,155 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { PerspectiveCamera, Vector3 } from 'three'
+import { Diorama } from '../src/diorama.js'
+
+function map() {
+  const el = {
+    clientWidth: 400, clientHeight: 800,
+    addEventListener() {}, setPointerCapture() {}, querySelector: () => ({}),
+    parentElement: { style: { setProperty() {} } },
+  }
+  const camera = new PerspectiveCamera(44, 0.5)
+  const model = new Diorama(el, null, null, camera, (x, z) => 100 + .1 * x - .2 * z, () => {})
+  model.display = { hit: () => new Vector3(20, 107, -20), release() {} }
+  model.saved = camera.clone()
+  model.focus(0, 0, 104, 80)
+  model.turn = 0
+  model.elevation = .71
+  model.draw()
+  const event = name => (pointerId, clientX, clientY, props) =>
+    el['onpointer' + name]({ pointerId, clientX, clientY, ...props })
+  return { model, down: event('down'), move: event('move'), up: event('up'), cancel: event('cancel') }
+}
+const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-8, 'Expected ' + b + ' but got ' + a)
+
+test('one finger or a primary drag pans along the current heading and follows terrain height', () => {
+  const { model, down, move, up } = map()
+  model.turn = Math.PI / 2
+  down(1, 100, 400)
+  move(1, 147, 428)
+  up(1, 147, 428)
+  const { x, y, z } = model.pivot
+  assert.ok(z < 0 && x > 0)
+  near(y, model.surface(x, z) + 4)
+  near(model.turn, Math.PI / 2)
+  near(model.elevation, .71)
+  near(model.range, 80)
+})
+
+test('a paired swipe orbits the same point without zoom drift, including a release before draw', () => {
+  const { model, down, move, up } = map()
+  const focus = model.pivot.clone()
+  down(1, 120, 400)
+  down(2, 280, 400)
+  move(1, 170, 400)
+  model.draw()
+  move(2, 330, 400)
+  model.draw()
+  near(model.turn, -.4)
+  near(model.elevation, .71)
+  near(model.range, 80)
+  assert.deepEqual(model.pivot, focus)
+  move(1, 170, 455)
+  move(2, 330, 455)
+  up(2, 330, 455)
+  near(model.turn, -.4)
+  near(model.elevation, 1.04)
+  near(model.range, 80)
+  assert.deepEqual(model.pivot, focus)
+  move(1, 200, 455)
+  up(1, 200, 455)
+  assert.ok(model.pivot.distanceTo(focus) > 1)
+  near(model.turn, -.4)
+  near(model.range, 80)
+})
+
+test('a pinch zooms around the picked point and reverses without shifting the original focus', () => {
+  const { model, down, move, up } = map()
+  const focus = model.pivot.clone()
+  down(1, 150, 410)
+  down(2, 250, 410)
+  move(1, 100, 410)
+  move(2, 300, 410)
+  model.draw()
+  near(model.range, 40)
+  near(model.turn, 0)
+  near(model.elevation, .71)
+  near(model.pivot.x, 10)
+  move(1, 150, 410)
+  move(2, 250, 410)
+  up(1, 150, 410)
+  up(2, 250, 410)
+  near(model.range, 80)
+  assert.deepEqual(model.pivot, focus)
+})
+
+test('a stationary thumb can pinch then join an orbit without an angle jump', () => {
+  const { model, down, move, up } = map()
+  down(1, 120, 400)
+  down(2, 220, 400)
+  move(2, 250, 400)
+  model.draw()
+  move(2, 280, 400)
+  model.draw()
+  near(model.range, 50)
+  near(model.turn, 0)
+  near(model.elevation, .71)
+  const focus = model.pivot.clone()
+  move(1, 140, 415)
+  move(2, 300, 415)
+  up(2, 300, 415)
+  up(1, 140, 415)
+  near(model.turn, -.16)
+  near(model.elevation, .8)
+  near(model.range, 50)
+  assert.deepEqual(model.pivot, focus)
+})
+
+test('twisting across the angle wrap takes the short way around', () => {
+  const { model, down, move, up } = map()
+  down(1, 250, 395)
+  down(2, 150, 405)
+  move(1, 250, 405)
+  move(2, 150, 395)
+  up(2, 150, 395)
+  up(1, 250, 405)
+  near(model.turn, -2 * Math.atan(.1))
+  near(model.range, 80)
+  near(model.elevation, .71)
+})
+
+test('jitter, cancellation, capture loss and third fingers cannot turn into a focus tap', () => {
+  const { model, down, move, up, cancel } = map()
+  down(1, 100, 400)
+  down(2, 200, 400)
+  down(3, 230, 400)
+  move(3, 300, 330)
+  move(1, 101, 399)
+  move(2, 199, 399)
+  cancel(1)
+  model.el.onlostpointercapture({ pointerId: 1 })
+  up(2, 199, 399)
+  up(3, 300, 330)
+  near(model.turn, 0)
+  near(model.elevation, .71)
+  near(model.range, 80)
+  assert.equal(model.fingers.size, 0)
+  down(4, 200, 400)
+  up(4, 201, 402)
+  near(model.range, 80 * .74)
+  near(model.pivot.x, 20)
+})
+
+test('Shift and secondary mouse drags still orbit and never focus', () => {
+  for (const modifier of [{ shiftKey: true }, { button: 2 }]) {
+    const { model, down, move, up } = map()
+    down(1, 80, 420, modifier)
+    move(1, 120, 405, modifier)
+    up(1, 120, 405)
+    near(model.turn, -.32)
+    near(model.elevation, .62)
+    near(model.range, 80)
+    near(model.pivot.x, 0)
+  }
+})

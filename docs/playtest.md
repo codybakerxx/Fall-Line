@@ -19,7 +19,7 @@ npm run play -- --script tools/sound-controls.mjs --site 31 --size phone
 npm run play -- --script tools/listen.mjs --site 19 --size phone
 ```
 
-The first pass checks the first tap, 18 switches, volume, screen rotation, mute, keyboard shortcut and pause settings. The second checks the real decoders and sound sources at Blue Fork, in the lodge and by the railway. The offline test above measures output before and after mute for the menu and Superpipe.
+The first pass checks the first tap, all 18 channel mutes, slider drags, scrolling from a slider, audio gain, keyboard adjustments, screen rotation, the master, pause settings and a full reload. The second checks the real decoders and sound sources at Blue Fork, in the lodge and by the railway. The offline test above measures output before and after mute for the menu and Superpipe.
 
 On a phone, tap the speaker first on the title screen. Leave the score playing while browsing Places, then start a run. Listen for a smooth fade to the local environment. Compare the speaker and headphones, return from the lock screen and try a cold start in airplane mode. Check that the game remembers your choices. Compare a fast close pass by a conifer with a direct brush. In flight, roll left and right, deploy and glide low over trees in daylight. At Old mill listen for the double whistle. Turn off only Steam whistle and check the wheels still sound.
 
@@ -94,6 +94,7 @@ npm run play -- --script tools/hold-turn.mjs --site 31 --size landscape
 npm run play -- --script tools/contest.mjs --site 31 --size phone
 npm run play -- --script tools/arena.mjs --site 31 --size desktop --detail high
 npm run play -- --script tools/atlas.mjs --site 31 --size phone
+npm run play -- --script tools/diorama-touch.mjs --site 31 --size phone
 npm run play -- --script tools/atlas-links.mjs --site 31 --size landscape
 npm run play -- --script tools/visitors.mjs --site 30 --size landscape
 npm run play -- --script tools/spectators.mjs --site 31 --size landscape
@@ -117,7 +118,9 @@ npm run play -- --script tools/carry.mjs --size desktop --site 32
 
 `contest` follows Pro Line over the finish and through the banked turn to the cliff and the target. `arena` looks at the course from outside including after dark. Inspect the markings at the lip, the height of the lights and the view of the landing over the rider.
 
-`atlas` orbits, pinches, finds the rider and restarts. `atlas-links` types into search, starts on skis, releases a loaded jump over the map, resumes on the snow and switches to a checkpoint flight. Repeat in helmet view and check the rider is visible in Diorama. Try a custom start and restart there with the circular arrow.
+`diorama-touch` pans around the rider with one finger, adds a second for rotation, tilt, pinch and twist, then goes back to one finger. Check for a steady center during rotation and make sure that lifting a finger never acts like a tap. Tap the rider to focus.
+
+`atlas` pans, pinches, finds the rider and restarts. `atlas-links` types into search, starts on skis, releases a loaded jump over the map, resumes on the snow and switches to a checkpoint flight. Repeat in helmet view and check the rider is visible in Diorama. Try a custom start and restart there with the circular arrow.
 
 `visitors` checks the moving riders and ski patrol. Pass a stopped skier and ride into a moving one to compare both reactions. Wait on a groomer ahead of a skier. They should check their speed and resume when the way is clear. A late crossing still knocks a rider down.
 
