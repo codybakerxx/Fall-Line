@@ -26,9 +26,9 @@ export default async function grabWings(g) {
     }
     await page.evaluate(() => fallLineTest.stick(0, 1))
     await ride(16, s => s.z < -1525)
-    await g.hold('Space')
+    await send('touchStart', centre(await page.locator('#jump').boundingBox()))
     await ride(3, s => s.z < -1556)
-    await g.release('Space')
+    await send('touchEnd')
     await ride(1, s => s.board.air > 0.12)
     await page.evaluate(() => fallLineTest.stick(0, 0))
     await page.evaluate(() => fallLineTest.step())
@@ -37,7 +37,12 @@ export default async function grabWings(g) {
     assert.equal(await page.locator('#dive').isVisible(), false)
     if (gear === 'ski') await send('touchStart', thumb)
     await ride(1.3)
-    await g.shot(gear + ' above threshold')
+    const apex = await g.shot(gear + ' above threshold')
+    // The shaped snow lies on top of the base terrain at Big Air.
+    // Showing elevation here would make a grab look like a 1,000 m drop.
+    const metres = Number((await page.textContent('#alt')).replaceAll(',', ''))
+    assert.equal(await page.textContent('#heightUnit'), 'm to ground')
+    assert.ok(metres >= 14 && metres <= Math.ceil(apex.clearance), 'incorrect Wings height: ' + metres)
     if (gear === 'ski') {
       assert.equal((await ride(0.05)).grab, 'Safety')
       await send('touchEnd')
@@ -69,6 +74,7 @@ export default async function grabWings(g) {
       assert.equal((await ride(5, s => !s.board.air)).air, 0)
       await g.shot('ride out')
       assert.equal(await page.locator('#dive').isVisible(), false)
+      assert.equal(await page.textContent('#heightUnit'), 'm down')
     } else {
       const flight = centre(wings)
       await page.touchscreen.tap(flight.x, flight.y)

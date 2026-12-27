@@ -2121,8 +2121,9 @@ function hud(clearance) {
     landed = run.touch,
     boarding = run.mode === 'board',
     sitting = run.mode === 'chair',
-    wings = boarding && run.b.air > 0 && run.height > 14
-  const h = air ? clearance : run.y - 0.96
+    snowHeight = boarding && run.b.air > 0 ? run.height : 0,
+    wings = snowHeight > 14
+  const h = air ? clearance : wings ? snowHeight : run.y - 0.96
   const danger = air && !open && f.time > 3.2 && outOfSlope()
   setText(
     $('status'),
