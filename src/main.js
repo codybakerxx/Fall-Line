@@ -1,5 +1,3 @@
-import './style.css'
-import './menus.css'
 import './chart.css'
 import { keepScale } from './scale.js'
 import { StickCircle } from './revert.js'
@@ -315,7 +313,7 @@ function screen(name) {
   $('map').hidden = name !== 'map'
   $('restart').hidden = name !== 'play' || !!impact
   $('chart').hidden = name !== 'play' || !!impact
-  $('settings').hidden = $('sky').hidden = name !== 'home'
+  $('settings').hidden = $('sky').hidden = $('offline').hidden = name !== 'home'
   $('menu').hidden = name !== 'play'
   $('cam').hidden = name !== 'play' || !!impact
   $('loading').hidden = !lost
@@ -3571,9 +3569,10 @@ start().catch((err) => {
   $('home').hidden = true
   document.querySelector('.tools').hidden = true
   $('loading').hidden = false
-  $('progress').textContent = err.message.includes('WebGL')
+  const message = err?.message || 'Check your connection or your offline download.'
+  $('progress').textContent = message.includes('WebGL')
     ? 'WebGL 2 is required. Enable hardware acceleration or open in Safari or Chrome.'
-    : 'Unable to load the game. ' + err.message
+    : 'Unable to load the game. ' + message
   $('loading').querySelector('i')?.remove()
   $('recover').hidden = false
 })

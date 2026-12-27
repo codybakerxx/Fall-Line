@@ -7,6 +7,9 @@
       content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover,user-scalable=no"
     />
     <meta name="theme-color" content="#122536" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="apple-touch-icon" sizes="180x180" href="./icon-180.png" />
+    <meta name="apple-mobile-web-app-title" content="Fall Line" />
     <title>Fall Line • Wingsuit</title>
     <link rel="icon" href="./mark.svg" />
   </head>
@@ -17,6 +20,12 @@
           fill="currentColor"
           d="M0 2h20l7 8 7-8h20l-5 5H36l-9 10-9-10H5zm8 8h9l10 11 10-11h9l-5 5h-3L27 26 16 15h-3z"
         />
+      </symbol>
+      <symbol id="download" viewBox="0 0 24 24">
+        <path d="M12 3v12m-5-5 5 5 5-5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/>
+      </symbol>
+      <symbol id="saved" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="9.5"/><path d="m7.5 12 3 3 6-6"/>
       </symbol>
       <symbol id="play" viewBox="0 0 24 24"><path d="M7 4 20 12 7 20Z" fill="currentColor" /></symbol>
       <symbol id="volume" viewBox="0 0 24 24">
@@ -83,6 +92,7 @@
       <div id="loading">
         <svg class="brand"><use href="#wings" /></svg><span id="progress">Loading the fjord</span
         ><i></i>
+        <button class="soft" id="loadOffline" hidden><svg><use href="#download"/></svg>Offline play</button>
         <button class="soft" id="recover" hidden>Reload on Low</button>
       </div>
       <section id="home" hidden aria-label="Fall Line">
@@ -116,6 +126,9 @@
       </section>
       <output id="counter" hidden></output>
       <div class="tools" hidden>
+        <button id="offline" hidden title="Offline play" aria-label="Offline play">
+          <svg><use href="#download"/></svg><span>Offline</span>
+        </button>
         <button title="Time and snow" aria-label="Time of day and snow" id="sky">
           <svg><use href="#day" /></svg>
         </button>
@@ -259,7 +272,34 @@
           <div id="buttons"></div>
         </div>
       </section>
+      <section id="downloads" hidden data-state="checking" aria-labelledby="packTitle">
+        <div class="packPanel">
+          <div class="packPhoto">
+            <div class="wordmark"><svg class="brand"><use href="#wings"/></svg>Fall Line</div>
+            <button id="packClose" class="glass" aria-label="Back to game"><svg><use href="#close"/></svg></button>
+            <h1 id="packTitle">Offline play</h1>
+          </div>
+          <div class="packBody">
+            <div class="packSummary">
+              <div><h2>Full mountain</h2><p>All 56 starts · Every game mode</p></div>
+              <strong id="packSize"></strong>
+            </div>
+            <div class="packTrack">
+              <div class="packReadout"><span id="packStatus" role="status">Checking downloads…</span><b id="packPct"></b></div>
+              <progress id="packProgress" aria-label="Game download" max="100" value="0"></progress>
+              <div class="packReadout sub"><span id="packFile"></span><span id="packBytes"></span></div>
+            </div>
+            <p id="packHelp"></p>
+            <div class="packButtons">
+              <button id="packAction" class="hot" hidden><svg><use href="#download"/></svg><span>Download game</span></button>
+              <button id="packPlay" class="soft" hidden><svg><use href="#play"/></svg>Play now</button>
+            </div>
+            <p id="packTip"></p>
+            <button id="packRemove" hidden>Remove download</button>
+          </div>
+        </div>
+      </section>
     </main>
-    <script type="module" src="./src/main.js"></script>
+    <script type="module" src="./src/boot.js"></script>
   </body>
 </html>

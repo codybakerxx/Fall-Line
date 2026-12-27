@@ -4,6 +4,15 @@
 
 [Set up Cloudflare hosting](docs/cloudflare.md) · [Collaborate on the game](AGENTS.md)
 
+## Play offline
+
+1. On Wi-Fi, open **Offline** on the title screen or **Offline play** while the mountain loads. For a direct link, add `?download=1` to the site address.
+2. For an iPhone Home Screen icon, first use **Share → Add to Home Screen** in Safari. Open the icon, then choose **Offline** there. The icon and Safari can have separate storage.
+3. Tap **Download game** and leave the page open until **Ready offline** appears. The full mountain takes about 77 MB. Pause and resume as needed.
+4. Before a trip, close the game, turn off Wi-Fi and cellular data and reopen it from the same icon or the same address in the same browser. Try a run.
+
+A preview and the live site keep separate copies. When online, use **Offline** to update or repair your download. You can still play the previous version during an interrupted update. **Remove download** clears only the game files and keeps your scores. Clearing site data or running low on device storage may remove the offline copy.
+
 ## First flight
 
 Press **Quick start**, or choose **Free play** and press **Start here** under Storegg. Run forward until the jump prompt appears, then jump. Hold forward for a few seconds to tuck and build speed, then let go and glide. The mountain keeps falling away in front of you, so steer for whatever looks fun: arches, dips, the trees along the gully, the gondola. Watch the clearance readout and open the parachute when the game suggests it, or earlier if you want to steer in to the rings by the village.
