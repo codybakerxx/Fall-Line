@@ -1,0 +1,214 @@
+// This module runs on the lightweight download screen, without starting
+// WebGL. Only a verified, complete cache is visible to the service worker.
+const stateName = 'fall-line:state', prefix = 'fall-line:pack:'
+const root = new URL('./', location.href)
+const catalogURL = new URL('offline.json', root).href
+const pendingURL = catalogURL + '?pending'
+const urlFor = path => path === 'index.html' ? root.href : new URL(path, root).href
+const digest = async bytes => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)),
+  b => b.toString(16).padStart(2, '0')).join('')
+
+export function supported() {
+  try {
+    return !!(window.isSecureContext && navigator.serviceWorker && window.caches && crypto.subtle)
+  } catch {
+    return false
+  }
+}
+
+async function register() {
+  const service = navigator.serviceWorker
+  if (service.controller?.scriptURL === new URL('sw.js', root).href) return
+  let timeout, changed
+  try {
+    await Promise.race([
+      (async () => {
+        await service.register('./sw.js', { scope: './', updateViaCache: 'none' })
+        await service.ready
+        if (!service.controller) await new Promise(resolve => {
+          changed = resolve
+          service.addEventListener('controllerchange', changed, { once: true })
+        })
+      })(),
+      new Promise((_, reject) => {
+        timeout = setTimeout(() => reject(Error('Could not enable offline play. Try again in Safari or Chrome.')), 20000)
+      }),
+    ])
+  } finally {
+    clearTimeout(timeout)
+    if (changed) service.removeEventListener('controllerchange', changed)
+  }
+}
+
+// End a stalled transfer even if the connection still claims to be online.
+// Reset the timer on every chunk so a slow but working connection can finish.
+async function transfer(url, file, signal, progress) {
+  const request = new AbortController()
+  const stop = () => request.abort()
+  signal?.addEventListener('abort', stop, { once: true })
+  let timeout
+  function watch() {
+    clearTimeout(timeout)
+    timeout = setTimeout(stop, file ? 30000 : 10000)
+  }
+  try {
+    watch()
+    const response = await fetch(url, {
+      cache: 'no-store', redirect: 'error', signal: request.signal, headers: { 'X-Fall-Line-Download': '1' },
+    })
+    if (response.status !== 200) throw Error('Download unavailable')
+    if (!file) return await response.json()
+    const bytes = new Uint8Array(file.bytes)
+    const reader = response.body?.getReader()
+    if (!reader) return [await response.arrayBuffer(), response.headers]
+    let at = 0
+    for (;;) {
+      const { done, value } = await reader.read()
+      if (done) break
+      watch()
+      if (at + value.length > file.bytes) {
+        await reader.cancel()
+        throw Error('Unexpected file size')
+      }
+      bytes.set(value, at)
+      at += value.length
+      progress(at)
+    }
+    if (at !== file.bytes) throw Error('Incomplete file')
+    return [bytes, response.headers]
+  } finally {
+    clearTimeout(timeout)
+    signal?.removeEventListener('abort', stop)
+  }
+}
+
+export async function latest(signal) {
+  const catalog = await transfer(catalogURL, null, signal)
+  const { files, bytes, version } = catalog
+  const paths = new Set()
+  let total = 0
+  for (const file of files) {
+    if (!/^[\w./-]+$/.test(file.path) || file.path.startsWith('/') || file.path.includes('..') ||
+        paths.has(file.path) || !Number.isInteger(file.bytes) || file.bytes < 1 || file.bytes > 25 * 1024 ** 2 ||
+        !/^[a-f0-9]{64}$/.test(file.sha256)) throw Error('Invalid game file')
+    paths.add(file.path)
+    total += file.bytes
+  }
+  if (!paths.has('index.html') || !paths.has('world/places.json') || total !== bytes ||
+      version !== await digest(new TextEncoder().encode(JSON.stringify(files)))) throw Error('Incomplete release')
+  return catalog
+}
+
+export async function saved() {
+  const [ready, pending] = await Promise.all([catalogURL, pendingURL].map(async key => {
+    const record = await caches.match(key, { cacheName: stateName })
+    return record ? record.json() : null
+  }))
+  return { ready, pending }
+}
+
+export async function inventory(catalog) {
+  if (!catalog || !(await caches.has(prefix + catalog.version))) return 0
+  const cache = await caches.open(prefix + catalog.version)
+  const keys = new Set((await cache.keys()).map(req => req.url))
+  return catalog.files.reduce((n, f) => n + (keys.has(urlFor(f.path)) ? f.bytes : 0), 0)
+}
+
+const lock = async task => navigator.locks
+  ? navigator.locks.request('fall-line:download', { ifAvailable: true }, held => {
+    if (!held) throw Error('A download is running in another tab.')
+    return task()
+  })
+  : task()
+
+async function prune(keep) {
+  for (const name of await caches.keys()) {
+    if (name.startsWith(prefix) && !keep.includes(name.slice(prefix.length))) await caches.delete(name)
+  }
+}
+
+export const removePack = () => lock(async () => {
+  await caches.delete(stateName)
+  await prune([])
+})
+
+export function download(catalog, signal, report) {
+  return lock(async () => {
+    await register()
+    signal.throwIfAborted()
+    const { ready } = await saved()
+    const state = await caches.open(stateName)
+    const { version, bytes, files } = catalog
+    const receipt = () => new Response(JSON.stringify(catalog), {
+      headers: { 'Content-Type': 'application/json', 'X-Fall-Line-Version': version },
+    })
+    await state.put(pendingURL, receipt())
+    await prune([version, ready?.version])
+    const dest = await caches.open(prefix + version)
+    const previous = ready && ready.version !== version ? await caches.open(prefix + ready.version) : null
+    const old = new Map(ready?.files.map(f => [f.path, f.sha256]))
+    let verified = 0
+    // One large terrain tile at a time. Parallelize the many small photos.
+    const live = new Map()
+    const progress = (f, n) => {
+      live.set(f, n)
+      report(verified + Array.from(live.values()).reduce((a, b) => a + b, 0), bytes, f.path)
+    }
+    const stop = new AbortController()
+    const cancel = () => stop.abort()
+    signal.addEventListener('abort', cancel, { once: true })
+    const save = async f => {
+      signal.throwIfAborted()
+      stop.signal.throwIfAborted()
+      const url = urlFor(f.path)
+      const prior = await dest.match(url)
+      const copy = prior || (previous && old.get(f.path) === f.sha256 && await previous.match(url))
+      let stored = false
+      if (copy) {
+        const data = await copy.arrayBuffer()
+        if (data.byteLength === f.bytes && await digest(data) === f.sha256) {
+          if (!prior) await dest.put(url, new Response(data, { headers: copy.headers }))
+          stored = true
+        } else if (prior) await dest.delete(url)
+      }
+      if (!stored) {
+        stop.signal.throwIfAborted()
+        const [data, headers] = await transfer(url, f, stop.signal, n => progress(f, n))
+        if (data.byteLength !== f.bytes || await digest(data) !== f.sha256) {
+          throw Error('A file changed during download. Retry to get the latest game.')
+        }
+        stop.signal.throwIfAborted()
+        // The fetch stream is already decoded. Carrying Content-Encoding
+        // into a new response would decode a second time in some browsers.
+        await dest.put(url, new Response(data, {
+          headers: { 'Content-Type': headers.get('content-type') || 'application/octet-stream' },
+        }))
+      }
+      live.delete(f)
+      verified += f.bytes
+      report(verified, bytes, f.path)
+    }
+    try {
+      const small = files.filter(f => f.bytes <= 512 * 1024)
+      const next = async () => {
+        while (small.length) await save(small.shift())
+      }
+      const jobs = [next(), next(), next()]
+      try { await Promise.all(jobs) }
+      catch (e) {
+        cancel()
+        await Promise.allSettled(jobs)
+        throw e
+      }
+      for (const f of files) if (f.bytes > 512 * 1024) await save(f)
+      if (verified !== bytes || await inventory(catalog) !== bytes) throw Error('Some files could not be saved.')
+      signal.throwIfAborted()
+      if (!navigator.serviceWorker.controller) throw Error('Offline mode is unavailable in this browser.')
+      await state.put(catalogURL, receipt())
+      await state.delete(pendingURL)
+      await prune([version])
+    } finally {
+      signal.removeEventListener('abort', cancel)
+    }
+  })
+}

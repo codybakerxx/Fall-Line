@@ -1,0 +1,16 @@
+{
+  "name": "Fall Line",
+  "short_name": "Fall Line",
+  "description": "Ski, snowboard and fly from the summit to the fjord.",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#122536",
+  "theme_color": "#122536",
+  "icons": [
+    { "src": "./icon-192.png", "type": "image/png", "sizes": "192x192", "purpose": "any" },
+    { "src": "./icon-512.png", "type": "image/png", "sizes": "512x512", "purpose": "any maskable" }
+  ]
+}

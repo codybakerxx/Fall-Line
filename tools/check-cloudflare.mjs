@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import { readFile, readdir, stat } from 'node:fs/promises'
 import { join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { offlineCatalog } from './offline-catalog.mjs'
 
 const root = fileURLToPath(new URL('../dist/', import.meta.url))
 const files = new Set()
@@ -21,7 +22,10 @@ for (const item of await readdir(root, { recursive: true, withFileTypes: true })
   total += size
 }
 assert.ok(files.size <= 20000, 'Too many static assets for Workers Free')
-const required = ['index.html', '404.html', '_headers', 'mark.svg']
+const required = [
+  'index.html', '404.html', '_headers', 'mark.svg', 'sw.js', 'manifest.webmanifest',
+  'icon-180.png', 'icon-192.png', 'icon-512.png', 'offline.json',
+]
 // Every file src/ asks for by name, on every graphics preset.
 for (const source of ['assets', 'world', 'crags', 'forest', 'resort']) {
   const code = await readFile(fileURLToPath(new URL('../src/' + source + '.js', import.meta.url)), 'utf8')
@@ -31,6 +35,8 @@ const outfit = await readFile(fileURLToPath(new URL('../src/outfit.js', import.m
 for (const [, name] of outfit.matchAll(/'([\w-]+\.webp)'/g)) required.push('pilot/' + name)
 assert.ok(required.length > 35, 'The list of world files looks too short')
 for (const name of required) assert.ok(files.has(name), 'Missing production file: ' + name)
+const catalog = JSON.parse(await readFile(join(root, 'offline.json'), 'utf8'))
+assert.deepEqual(catalog, await offlineCatalog(root), 'Offline download does not match the built game')
 for (const name of ['pilot.glb', 'pilot-hi.glb', 'rider.glb', 'rider-hi.glb']) {
   const glb = await readFile(join(root, name))
   assert.equal(glb.toString('ascii', 0, 4), 'glTF', name)
