@@ -7,21 +7,32 @@ export const channels = [
   ['lifts', 'Lifts & balloons'], ['impact', 'Impacts & splashes'], ['cues', 'Trick & race cues'],
 ]
 const key = 'fall-line.audio'
+const volume = value => Number.isFinite(value) ? Math.max(0, Math.min(1, value)) : 1
+// Use the same response curve for channel and master faders.
+const gainFor = level => level ** 1.65
 
 export class Mixer {
   constructor() {
     let saved
     try { saved = JSON.parse(localStorage.getItem(key)) } catch { /* Private browsing */ }
-    this.mix = Object.fromEntries(channels.map(([id]) => [id, saved?.mix?.[id] !== false]))
+    // Old saves only have switches. Keep them and remember each channel's
+    // last audible level independently, so mute can be undone with one tap.
+    this.mix = {}
+    this.levels = {}
+    for (const [id] of channels) {
+      const level = volume(saved?.levels?.[id])
+      this.mix[id] = saved?.mix?.[id] !== false && level > 0
+      this.levels[id] = level || 1
+    }
     this._enabled = saved?.enabled !== false
-    this._volume = Number.isFinite(saved?.volume) ? Math.max(0, Math.min(1, saved.volume)) : 1
+    this._volume = volume(saved?.volume)
     this.group = 'cues'
   }
 
-  persist() {
-    const { enabled, volume, mix } = this
-    try { localStorage.setItem(key, JSON.stringify({ enabled, volume, mix })) } catch { /* Keep it for this session */ }
-    this.onStateChange?.()
+  persist(id) {
+    const { enabled, volume, mix, levels } = this
+    try { localStorage.setItem(key, JSON.stringify({ enabled, volume, mix, levels })) } catch { /* Keep it for this session */ }
+    this.onStateChange?.(id)
   }
 
   get enabled() { return this._enabled }
@@ -41,12 +52,24 @@ export class Mixer {
 
   setChannel(id, value) {
     if (!Object.hasOwn(this.mix, id)) return
-    this.mix[id] = !!value
+    this.setLevel(id, value ? this.levels[id] : 0)
+  }
+
+  level(id) {
+    return this.mix[id] ? this.levels[id] : 0
+  }
+
+  setLevel(id, value) {
+    if (!Object.hasOwn(this.mix, id) || !Number.isFinite(value)) return
+    const level = volume(value)
+    if (level === this.level(id)) return
+    this.mix[id] = level > 0
+    if (level) this.levels[id] = level
     if (this.ctx) {
-      this.bus[id].gain.setTargetAtTime(value ? 1 : 0, this.ctx.currentTime, 0.016)
-      if (!value) this.stopHits(id)
+      this.bus[id].gain.setTargetAtTime(gainFor(level), this.ctx.currentTime, 0.016)
+      if (!level) this.stopHits(id)
     }
-    this.persist()
+    this.persist(id)
   }
 
   connectChannels(c, master) {
@@ -54,7 +77,7 @@ export class Mixer {
     this.groupOf = new WeakMap()
     for (const [id] of channels) {
       const gain = this.bus[id] = c.createGain()
-      gain.gain.value = this.mix[id] ? 1 : 0
+      gain.gain.value = gainFor(this.level(id))
       if (id === 'whistle' && c.createStereoPanner) {
         this.whistlePan = c.createStereoPanner()
         gain.connect(this.whistlePan).connect(master)
@@ -73,7 +96,7 @@ export class Mixer {
   output() {
     if (!this.ctx) return
     const on = this.active && this.enabled && this.volume > 0
-    this.master.gain.setTargetAtTime(on ? this.volume ** 1.65 : 0, this.ctx.currentTime, on ? 0.037 : 0.012)
+    this.master.gain.setTargetAtTime(on ? gainFor(this.volume) : 0, this.ctx.currentTime, on ? 0.037 : 0.012)
     if (!on) {
       this.step = null
       this.stopHits()

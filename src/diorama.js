@@ -113,6 +113,7 @@ export class Diorama {
     this.display.release()
     this.display = null
     this.fingers.clear()
+    this.pair = null
     this.el.hidden = true
     const aspect = this.camera.aspect
     this.camera.copy(this.saved)
@@ -131,7 +132,8 @@ export class Diorama {
     this.dirty = 2
   }
   pan(dx, dy) {
-    const p = this.pivot, k = this.scale, clearance = Math.max(1, p.y - this.surface(p.x, p.z))
+    const p = this.pivot, clearance = Math.max(0, p.y - this.surface(p.x, p.z))
+    const k = 2 * this.range * Math.tan(this.camera.fov * Math.PI / 360) / this.el.clientHeight
     const a = Math.cos(this.turn), b = Math.sin(this.turn)
     const side = -dx * k, fwd = dy * k / Math.max(.4, Math.sin(this.elevation))
     p.x = clamp(p.x + side * a + fwd * b, X0 + 2, X0 + SPAN - 2)
@@ -148,47 +150,104 @@ export class Diorama {
   hit(x, y) {
     return this.display?.hit(x / this.el.clientWidth, 1 - y / this.el.clientHeight)
   }
+  pairPose() {
+    const [a, b] = this.fingers.values()
+    const dx = b.x - a.x, dy = b.y - a.y
+    return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, span: Math.hypot(dx, dy), angle: Math.atan2(dy, dx) }
+  }
+  beginPair() {
+    const pose = this.pairPose()
+    this.pair = {
+      ...pose, turn: this.turn, elevation: this.elevation, range: this.range,
+      pivot: this.pivot.clone(), twist: 0,
+    }
+  }
+  // Browsers send a separate pointermove for each finger. Sample the pair
+  // together once per frame, or on release if it was a very quick gesture.
+  // Derive zoom from the original span so a temporary stretch during a
+  // parallel swipe cannot walk the focus across the mountain.
+  applyPair() {
+    const p = this.pair
+    if (!p?.pending) return
+    p.pending = false
+    const pose = this.pairPose()
+    const { x, y, span, angle } = pose
+    if (p.span < 10 || span < 10) {
+      this.beginPair()
+      return
+    }
+    const delta = angle - p.angle
+    p.angle = angle
+    p.twist += Math.atan2(Math.sin(delta), Math.cos(delta))
+    // A stationary thumb during a pinch shifts the midpoint by half the
+    // change in span. Start a subsequent sweep from that new midpoint.
+    // Return to the original reference if the fingers move in parallel.
+    if (!p.sweep && Math.abs(span - p.span) <= 4) p.rest = null
+    const base = p.rest || p
+    const dx = x - base.x, dy = y - base.y
+    const travel = Math.hypot(dx, dy), stretch = Math.abs(span - base.span)
+    if (!p.sweep && stretch > 4 && travel <= stretch / 2 + 2) p.rest = pose
+    else p.sweep ||= travel > 3
+    p.twisting ||= Math.abs(p.twist) * p.span > 5
+    if (!p.pinch && Math.abs(span - p.span) > 4) {
+      p.pinch = true
+      p.anchor = this.hit(x, y)
+    }
+    if (p.sweep || p.twisting) {
+      this.turn = p.turn - (p.twisting ? p.twist : 0)
+      this.elevation = p.elevation
+      this.rotate(p.sweep ? dx : 0, p.sweep ? dy : 0)
+    }
+    if (p.pinch) {
+      this.range = p.range
+      this.pivot.copy(p.pivot)
+      this.zoom(p.span / span, p.anchor)
+    }
+  }
   bind() {
     const { el, fingers } = this
     el.oncontextmenu = e => e.preventDefault()
     el.onpointerdown = e => {
+      if (fingers.size >= 2) return
       el.setPointerCapture(e.pointerId)
-      fingers.set(e.pointerId, [e.clientX, e.clientY])
-      this.travel = fingers.size === 1 ? 0 : Infinity
-      if (fingers.size === 2) {
-        const [a, b] = [...fingers.values()]
-        this.anchor = this.hit((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)
-      }
+      const point = { x: e.clientX, y: e.clientY, orbit: e.shiftKey || e.button === 2 }
+      fingers.set(e.pointerId, point)
+      this.tap = fingers.size === 1 && !point.orbit
+      if (fingers.size === 2) this.beginPair()
     }
     el.onpointermove = e => {
-      const old = fingers.get(e.pointerId)
-      if (!old) return
-      const x = e.clientX, y = e.clientY, dx = x - old[0], dy = y - old[1]
-      this.travel += Math.hypot(dx, dy)
-      if (fingers.size === 1) {
-        if (e.shiftKey || e.buttons & 2) this.pan(dx,dy)
-        else if (this.travel > 3) this.rotate(dx,dy)
-      } else if (fingers.size === 2) {
-        const [u,v] = [...fingers.entries()].find(([id]) => id !== e.pointerId)[1]
-        const a = Math.hypot(old[0]-u,old[1]-v), b = Math.hypot(x-u,y-v)
-        if (Math.min(a,b) > 10) {
-          const change = Math.atan2(y-v,x-u) - Math.atan2(old[1]-v,old[0]-u)
-          this.turn -= Math.atan2(Math.sin(change),Math.cos(change))
-          this.zoom(a / b, this.anchor)
-        }
-        this.pan(dx * .5, dy * .5)
+      const point = fingers.get(e.pointerId)
+      if (!point) return
+      const x = e.clientX, y = e.clientY
+      if (this.pair) this.pair.pending = true
+      else {
+        const dx = x - point.x, dy = y - point.y
+        if (!point.dragging && Math.hypot(dx, dy) <= 4) return
+        point.dragging = true
+        this.tap = false
+        if (point.orbit) this.rotate(dx, dy)
+        else this.pan(dx, dy)
       }
-      fingers.set(e.pointerId,[x,y])
+      point.x = x
+      point.y = y
     }
-    el.onpointerup = e => {
-      if (!fingers.delete(e.pointerId) || this.travel > 5) return
+    const end = (e, allowTap) => {
+      const point = fingers.get(e.pointerId)
+      if (!point) return
+      this.applyPair()
+      this.pair = null
+      fingers.delete(e.pointerId)
+      // Dropping a finger leaves a fresh one-finger drag, never a tap.
+      for (const other of fingers.values()) other.dragging = false
+      if (!allowTap || !this.tap || Math.hypot(e.clientX - point.x, e.clientY - point.y) > 4) return
       const hit = this.hit(e.clientX, e.clientY)
       if (hit) {
         this.pivot.copy(hit)
         this.zoom(.74)
       }
     }
-    el.onlostpointercapture = el.onpointercancel = e => fingers.delete(e.pointerId)
+    el.onpointerup = e => end(e, true)
+    el.onlostpointercapture = el.onpointercancel = e => end(e, false)
     el.addEventListener('wheel', e => {
       e.preventDefault()
       this.zoom(Math.exp(clamp(e.deltaY,-170,170)*.0028), this.hit(e.clientX, e.clientY))
@@ -197,6 +256,7 @@ export class Diorama {
       el.addEventListener(event, e => e.stopPropagation())
   }
   draw(force = false) {
+    this.applyPair()
     const { camera, pivot, el, range } = this
     const size = el.clientWidth + '/' + el.clientHeight
     if (!force && this.size === size && !this.dirty) return
@@ -219,7 +279,6 @@ export class Diorama {
     camera.fov = 36 + 14 * clamp(1 - camera.aspect)
     camera.updateProjectionMatrix()
     camera.updateMatrixWorld()
-    this.scale = 2 * range * Math.tan(camera.fov * Math.PI / 360) / el.clientHeight
     this.show(pivot, () => this.display.draw(range))
     el.parentElement.style.setProperty('--north', -this.turn + 'rad')
     el.querySelector('output').textContent = Math.round(pivot.y).toLocaleString('en-US') + ' m  ·  ' + (range < 1000 ? Math.round(range) + ' m' : (range / 1000).toFixed(1) + ' km') + ' view'

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { Sound } from '../src/audio.js'
+import { Sound, channels } from '../src/audio.js'
 
 // Record calls to the real mixer, including scheduled gain changes and source
 // lifetimes. No speakers, Web Audio polyfill or timing-sensitive waits in CI.
@@ -232,8 +232,62 @@ test('sound choices persist independently and a mute silences scheduled events b
   assert.equal(next.enabled, false)
   assert.equal(next.mix.canopy, false)
   assert.equal(next.mix.doors, true)
+  // This is the previous release's switch-only format.
+  data.set('fall-line.audio', JSON.stringify({ volume: 0.85, mix: { music: false, trees: true } }))
+  const upgraded = new Sound()
+  assert.equal(upgraded.level('music'), 0)
+  assert.equal(upgraded.level('trees'), 1)
+  assert.equal(upgraded.level('wind'), 1)
+  upgraded.setLevel('music', 0.37)
+  upgraded.setLevel('wind', 0.18)
+  upgraded.setChannel('music', false)
+  upgraded.enabled = false
+  const restored = record().sound
+  assert.equal(restored.volume, 0.85)
+  assert.equal(restored.enabled, false)
+  assert.equal(restored.bus.music.gain.value, 0)
+  assert.equal(restored.bus.wind.gain.value, 0.18 ** 1.65)
+  restored.setChannel('music', true)
+  assert.equal(restored.level('music'), 0.37)
+  assert.equal(restored.bus.music.gain.value, 0.37 ** 1.65)
+  assert.equal(restored.master.gain.value, 0)
+  data.set('fall-line.audio', JSON.stringify({ levels: { music: 2, wind: -0.1, trees: 'bad' } }))
+  const damaged = new Sound()
+  assert.equal(damaged.level('music'), 1)
+  assert.equal(damaged.level('wind'), 0)
+  assert.equal(damaged.level('trees'), 1)
   data.set('fall-line.audio', 'broken')
   assert.equal(new Sound().volume, 1)
+})
+
+test('channel changes affect only their own gain and mute independently of the master', () => {
+  const { sound } = record()
+  sound.update(14, 0, true, 1 / 60)
+  sound.volume = 0.77
+  for (const [i, [id]] of channels.entries()) {
+    const value = (i + 1) / 25
+    sound.setLevel(id, value)
+    assert.equal(sound.bus[id].gain.value, value ** 1.65)
+    sound.setLevel(id, 0)
+    assert.equal(sound.bus[id].gain.value, 0)
+    assert.equal(sound.mix[id], false)
+    sound.setChannel(id, true)
+    assert.equal(sound.level(id), value)
+  }
+  sound.setLevel('missing', 0.5)
+  sound.setLevel('music', NaN)
+  assert.equal(sound.master.gain.value, 0.77 ** 1.65)
+  assert.equal(Object.keys(sound.levels).length, channels.length)
+  for (const [i, [id]] of channels.entries()) assert.equal(sound.bus[id].gain.value, ((i + 1) / 25) ** 1.65)
+
+  sound.event('deploy')
+  sound.event('shut')
+  const playing = sound.hits.size
+  sound.setLevel('doors', 0.12)
+  assert.equal(sound.hits.size, playing)
+  sound.setLevel('doors', 0)
+  assert.ok(sound.hits.size > 0 && sound.hits.size < playing)
+  assert.ok([...sound.hits].every(hit => sound.groupOf.get(hit) === 'canopy'))
 })
 
 test('train wheel clatter and whistle are independent, with minutes between calls and no remote calls', () => {

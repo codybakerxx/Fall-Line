@@ -761,6 +761,7 @@ h4 + .found {
 #mapModes svg { width: 17px; height: 17px; }
 #mapModes [aria-pressed="true"] { color: #132937; background: #f6fbff; }
 #mapHint { display: block; font-weight: 600; font-size: 13px; max-width: calc(100vw - 100px); }
+#map.model #mapHint { text-wrap: balance; }
 #map .mapHead { background: linear-gradient(#061724c9, #0b21359e 55%, #0b1c2800); }
 .mapTools { align-items: flex-end; }
 #findMe {
