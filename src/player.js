@@ -7,7 +7,7 @@ function stamp(t) {
   return Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0')
 }
 
-export function playback(tape, sound, onClose) {
+export function playback(tape, sound, onClose, surroundings) {
   const seek = $('seek')
   let start = 0,
     time = 0,
@@ -117,6 +117,8 @@ export function playback(tape, sound, onClose) {
     if (crossed(tape.splash?.t)) sound.event('splash')
     sound.update(s.speed, 0, playing, dt, {
       ...s,
+      ...surroundings?.(s),
+      replay: true,
       near: aboveLedges(s.x, s.y, s.z),
       underwater: s.y < sea,
     })

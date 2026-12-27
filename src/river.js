@@ -135,7 +135,7 @@ export function planRiver(points, world, rocks = []) {
       }
   }
   if (open && open.top - open.to > 4) falls.push(open)
-  return { p, skin, lie, run, index, falls }
+  return { p, skin, lie, run, index, falls, row }
 }
 
 const vertexShader = `attribute vec4 skin,lie;attribute float run;varying vec4 S,D;varying vec3 P;varying float R;uniform sampler2D drift;uniform float airTime;
@@ -235,7 +235,7 @@ function riverSurface(p, index) {
   }
 }
 export function addRivers(scene, world, courses, stones = []) {
-  const plan = { p: [], skin: [], lie: [], run: [], index: [], falls: [], row: ACROSS.length, middles: [] }
+  const plan = { p: [], skin: [], lie: [], run: [], index: [], falls: [], row: ACROSS.length, middles: [], ends: [] }
   for (const course of courses) {
     const points = course.some((q) => q[2] > 4) ? finer(course) : course
     const box = [1e9, 1e9, -1e9, -1e9]
@@ -249,6 +249,7 @@ export function addRivers(scene, world, courses, stones = []) {
       one = planRiver(points, world, near),
       first = plan.p.length / 3
     for (const k of ['p', 'skin', 'lie', 'run', 'falls']) for (const v of one[k]) plan[k].push(v)
+    plan.ends.push(plan.p.length / (3 * plan.row))
     for (const i of one.index) plan.index.push(i + first)
     // The surface midstream, for whatever floats on it.
     plan.middles.push(points.map((_, i) => [0, 2, 1].map((j) => one.p[(i * ACROSS.length + (ACROSS.length - 1) / 2) * 3 + j])))

@@ -5,6 +5,7 @@ import { readFile, readdir, stat } from 'node:fs/promises'
 import { join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { offlineCatalog } from './offline-catalog.mjs'
+import { clips } from '../src/recordings.js'
 
 const root = fileURLToPath(new URL('../dist/', import.meta.url))
 const files = new Set()
@@ -23,6 +24,7 @@ for (const item of await readdir(root, { recursive: true, withFileTypes: true })
 }
 assert.ok(files.size <= 20000, 'Too many static assets for Workers Free')
 const required = [
+  ...Object.keys(clips).map(id => 'audio/' + id + '.mp3'),
   'index.html', '404.html', '_headers', 'mark.svg', 'sw.js', 'manifest.webmanifest',
   'icon-180.png', 'icon-192.png', 'icon-512.png', 'offline.json',
 ]

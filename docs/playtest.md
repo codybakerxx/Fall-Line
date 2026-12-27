@@ -12,6 +12,17 @@ The first command photographs the title button, installer and ready screen. The 
 
 On iPhone, add the icon first, launch it and download there. Pause, rotate and resume. Check the percentage in portrait and landscape. At **Ready offline**, quit the app, enable airplane mode with Wi-Fi off and launch from the icon. Try a BASE start and a park run. Repeat in Safari if testing the browser copy too. Check that **Remove download** takes two taps and preserves records.
 
+## Listen on the mountain
+
+```sh
+npm run play -- --script tools/sound-controls.mjs --site 31 --size phone
+npm run play -- --script tools/listen.mjs --site 19 --size phone
+```
+
+The first pass checks the first tap, 18 switches, volume, screen rotation, mute, keyboard shortcut and pause settings. The second checks the real decoders and sound sources at Blue Fork, in the lodge and by the railway. The offline test above measures output before and after mute for the menu and Superpipe.
+
+On a phone, tap the speaker first on the title screen. Leave the score playing while browsing Places, then start a run. Listen for a smooth fade to the local environment. Compare the speaker and headphones, return from the lock screen and try a cold start in airplane mode. Check that the game remembers your choices. Compare a fast close pass by a conifer with a direct brush. In flight, roll left and right, deploy and glide low over trees in daylight. At Old mill listen for the double whistle. Turn off only Steam whistle and check the wheels still sound.
+
 ## Play it automatically
 
 `npm run play` builds a private copy of the game with test controls, plays it in a headless browser and saves pictures to `shots/`. Open `shots/sheet.png` for all of them on one page and `shots/shots.json` for the speed, height and flight state behind each picture. It needs no graphics card. Flights are simulated without drawing, so all the scenes take a few minutes on two CPU cores on Low and longer on High. The command fails if the page logs an error or a scene does not end as expected.

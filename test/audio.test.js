@@ -33,7 +33,7 @@ function record({ stereo = true } = {}) {
     frequency: new Param(),
     gain: new Param(),
     Q: {},
-    pan: {},
+    pan: new Param(),
     connect(to) {
       this.to = to
       return to
@@ -199,4 +199,90 @@ test('balloon cloth gives a speed-dependent flap and the basket gives a hard thu
   assert.ok(hard[0][0] > soft[0][0] && hard[1][0] > soft[1][0])
   assert.ok(hard[0][1] > bursts[0][1])
   assert.ok(bursts.some(b => b[6]) && !hard.some(b => b[6]))
+})
+
+test('sound choices persist independently and a mute silences scheduled events between frames', t => {
+  const data = new Map()
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
+    getItem: k => data.get(k), setItem: (k, v) => data.set(k, v),
+  } })
+  t.after(() => {
+    if (original) Object.defineProperty(globalThis, 'localStorage', original)
+    else delete globalThis.localStorage
+  })
+  const { sound, sources } = record()
+  sound.update(19, 0, true, 1 / 60)
+  sound.event('deploy')
+  sound.event('shut')
+  const count = sources.length
+  assert.deepEqual(new Set([...sound.hits].map(s => sound.groupOf.get(s))), new Set(['doors', 'canopy']))
+  sound.setChannel('canopy', false)
+  assert.equal(sound.bus.canopy.gain.value, 0)
+  assert.ok([...sound.hits].every(s => sound.groupOf.get(s) === 'doors'))
+  sound.event('deploy')
+  assert.equal(sources.length, count)
+  sound.volume = 0.4
+  assert.ok(sound.master.gain.value > 0 && sound.master.gain.value < 0.4)
+  sound.enabled = false
+  assert.equal(sound.master.gain.value, 0)
+  assert.equal(sound.hits.size, 0)
+  const next = new Sound()
+  assert.equal(next.volume, 0.4)
+  assert.equal(next.enabled, false)
+  assert.equal(next.mix.canopy, false)
+  assert.equal(next.mix.doors, true)
+  data.set('fall-line.audio', 'broken')
+  assert.equal(new Sound().volume, 1)
+})
+
+test('train wheel clatter and whistle are independent, with minutes between calls and no remote calls', () => {
+  const { sound } = record()
+  const train = { beat: 0, off: 32, wheelOff: 22, pan: -0.6, wheelPan: 0.8, speed: 8.6, approach: 5 }
+  const whistles = [], chuffs = []
+  let now = 0
+  sound.event = (name, level, pan, pitch) => {
+    if (name === 'whistle') whistles.push({ now, pan, pitch })
+    if (name === 'chuff') chuffs.push(pan)
+  }
+  function run(seconds, train) {
+    const end = now + seconds
+    for (; now < end; now += 0.125) {
+      if (train) train.beat += 0.55
+      sound.update(0, 0, true, 0.125, { train })
+    }
+  }
+  run(200, null)
+  assert.deepEqual(whistles, [])
+  run(405, train)
+  assert.equal(whistles.length, 3)
+  assert.ok(whistles[0].now > 208 && whistles[0].pitch > 1)
+  assert.ok(whistles.slice(1).every((w, i) => w.now - whistles[i].now >= 135))
+  assert.ok(chuffs.length > 1000 && chuffs.every(p => p < 0))
+  assert.ok(sound.railBed.position.pan.value > 0)
+  assert.ok(sound.whistlePan.pan.value < 0)
+  run(0.5, { ...train, pan: 0.92, approach: -5 })
+  assert.ok(sound.whistlePan.pan.value > 0)
+  run(2, null)
+  assert.equal(sound.railBed.gain.gain.value, 0)
+})
+
+test('woodland near misses, snow, water and cloth use their own faders', () => {
+  const { sound, sources } = record()
+  sound.update(46, 0, true, 1 / 60, { brook: 0.51, brookPan: -1, roar: 0.43, roarPan: 1, chute: 1 })
+  assert.ok(sound.water[0].position.pan.value > 0 && sound.water[1].position.pan.value < 0)
+  assert.equal(sound.sleeve.gain.value, 0)
+  assert.equal(sound.sail.gain.value, 1)
+  assert.equal(sound.sail.to, sound.bus.canopy)
+  assert.equal(sound.board[0].gain.to, sound.bus.snow)
+  assert.equal(sound.board[2].gain.to, sound.bus.grind)
+  const before = sources.length
+  sound.wake(56, 0.9, 1)
+  assert.ok(sources.length > before)
+  assert.ok([...sound.hits].every(s => sound.groupOf.get(s) === 'trees'))
+  const after = sources.length
+  sound.setChannel('trees', false)
+  sound.wake(50, 0.9, 1)
+  sound.brush(52, 0.2, -1)
+  assert.equal(sources.length, after)
 })

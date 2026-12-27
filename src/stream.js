@@ -88,12 +88,13 @@ export function planStream(points, world) {
 // `tint` is the colour of deep water: the red country's is full of lime.
 // `courses` is one path, or a list of them that share a mesh.
 export function addStream(scene, world, courses, tint = [0.012, 0.044, 0.042]) {
-  const plan = { p: [], skin: [], lie: [], index: [], falls: [] },
+  const plan = { p: [], skin: [], lie: [], index: [], falls: [], ends: [] },
     g = new T.BufferGeometry()
   for (const points of courses[0]?.[0]?.length ? courses : [courses]) {
     const one = planStream(points, world),
       first = plan.p.length / 3
     for (const k of ['p', 'skin', 'lie', 'falls']) for (const v of one[k]) plan[k].push(v)
+    plan.ends.push(plan.p.length / 21)
     for (const i of one.index) plan.index.push(i + first)
   }
   g.setAttribute('position', new T.Float32BufferAttribute(plan.p, 3))
@@ -213,32 +214,64 @@ export function addSpray(scene, falls, tall = 110) {
     scene.add(spray)
   }
 }
-// How loud the water is at a point: the roar of falls and the rush of the
-// streams, 0 to 1 each. Looked up by 80 m squares.
+// Listen along short stretches of channel so the rush doesn't pulse as
+// we move between samples. A wide river carries right up to its banks.
 export function waterside(plans) {
-  const G = 80,
-    squares = new Map(),
-    put = (x, z, reach, item) => {
-      for (let i = Math.floor((x - reach) / G); i <= Math.floor((x + reach) / G); i++)
-        for (let j = Math.floor((z - reach) / G); j <= Math.floor((z + reach) / G); j++) {
-          const k = i * 4096 + j
-          if (!squares.has(k)) squares.set(k, [])
-          squares.get(k).push(item)
-        }
-    }
-  for (const { p, skin, falls, row = 7 } of plans) {
-    // Midstream, every third row.
-    for (let i = (row - 1) / 2; i < p.length / 3; i += 3 * row) put(p[i * 3], p[i * 3 + 2], 45, [p[i * 3], p[i * 3 + 1], p[i * 3 + 1], p[i * 3 + 2], 0.35 + 0.12 * Math.min(5, skin[i * 4 + 3]), 11, 1])
-    for (const f of falls) put(f.x, f.z, 160, [f.x, f.to, f.top, f.z, Math.min(1, (0.35 + (f.top - f.to) / 110) * (0.6 + f.half / 9)), 46, 0])
+  const G = 80, squares = new Map()
+  function put(x, y, z, endX, endY, endZ, half, fall = false) {
+    const dx = endX - x, dz = endZ - z, dy = endY - y
+    const fade = fall ? 46 : 10 + Math.min(10, half)
+    const loud = fall ? Math.min(1, (0.35 - dy / 110) * (0.6 + half / 9)) : 0.35 + 0.12 * Math.min(5, half)
+    const reach = 4 * fade + half
+    const item = { x, y, z, dx, dy, dz, inv: 1 / (dx * dx + dz * dz || 1), half, fall, fade, loud }
+    for (let i = Math.floor((Math.min(x, endX) - reach) / G); i <= Math.floor((Math.max(x, endX) + reach) / G); i++)
+      for (let j = Math.floor((Math.min(z, endZ) - reach) / G); j <= Math.floor((Math.max(z, endZ) + reach) / G); j++) {
+        const key = i * 4096 + j
+        if (!squares.has(key)) squares.set(key, [])
+        squares.get(key).push(item)
+      }
   }
-  return (x, y, z) => {
-    let roar = 0,
-      brook = 0
-    for (const [a, low, high, b, loud, fade, small] of squares.get(Math.floor(x / G) * 4096 + Math.floor(z / G)) ?? []) {
-      const v = loud * Math.exp(-Math.hypot(x - a, Math.max(low - y, y - high, 0), z - b) / fade)
-      if (small) brook = Math.max(brook, v)
-      else roar = Math.hypot(roar, v)
+  for (const { p, skin, falls, row = 7, ends = [p.length / (3 * row)] } of plans) {
+    // Each combined mesh holds disconnected courses. Never connect the
+    // last point on one to the spring of the next.
+    let start = 0
+    for (const end of ends) {
+      for (let i = start; i < end - 1; i += 3) {
+        const a = i * row + (row - 1) / 2, b = a + row * Math.min(3, end - 1 - i)
+        const half = (skin[a * 4 + 3] + skin[b * 4 + 3]) / 2
+        put(p[a * 3], p[a * 3 + 1], p[a * 3 + 2], p[b * 3], p[b * 3 + 1], p[b * 3 + 2], half)
+      }
+      start = end
     }
-    return { roar: Math.min(1, roar), brook: Math.min(1, brook) }
+    for (const f of falls) put(f.x, f.top, f.z, ...f.foot, f.half, true)
+  }
+  return (x, y, z, yaw) => {
+    let roar = 0, brook = 0, roarPan = 0, brookPan = 0, wash = 0, wet = false
+    const rightX = Math.cos(yaw ?? 0), rightZ = Math.sin(yaw ?? 0)
+    for (const s of squares.get(Math.floor(x / G) * 4096 + Math.floor(z / G)) ?? []) {
+      const t = Math.min(1, Math.max(0, ((x - s.x) * s.dx + (z - s.z) * s.dz) * s.inv))
+      const dx = s.x + t * s.dx - x, dz = s.z + t * s.dz - z, dy = s.y + t * s.dy - y
+      const lateral = Math.sqrt(dx * dx + dz * dz)
+      // Spray and reflected sound fill the drop from lip to foot.
+      const vertical = s.fall ? Math.max(s.y + s.dy - y, y - s.y, 0) : dy
+      const d = Math.sqrt(Math.max(0, lateral - s.half) ** 2 + vertical * vertical) / s.fade
+      if (d >= 4) continue
+      const v = s.loud * Math.exp(-d) * Math.min(1, 4 - d)
+      const pan = (dx * rightX + dz * rightZ) / Math.max(3, s.half, lateral)
+      // Weight direction by power. A stream that wraps around us can
+      // be heard on both sides without snapping left and right.
+      if (s.fall) {
+        roar += v * v
+        roarPan += pan * v * v
+      } else {
+        brook = Math.max(brook, v)
+        wash += v * v
+        brookPan += pan * v * v
+        if (lateral < s.half * 0.8 && dy + 0.96 >= -0.05 && dy + 0.96 <= 0.75) wet = true
+      }
+    }
+    const levels = { roar: Math.min(1, Math.sqrt(roar)), brook }
+    if (yaw === undefined) return levels
+    return { ...levels, roarPan: roar ? roarPan / roar : 0, brookPan: wash ? brookPan / wash : 0, wet }
   }
 }

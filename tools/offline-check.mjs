@@ -155,6 +155,23 @@ try {
   ctx = await openBrowser()
   await ctx.setOffline(true)
   const page = ctx.pages()[0] ?? await ctx.newPage()
+  // Meter the signal that actually reaches the device. UI state alone
+  // cannot tell us whether a saved copy can decode or silence its audio.
+  await page.addInitScript(() => {
+    const connect = AudioNode.prototype.connect
+    AudioNode.prototype.connect = function (destination, ...args) {
+      if (destination === this.context.destination) {
+        const meter = this.context.createAnalyser()
+        connect.call(this, meter)
+        const samples = new Float32Array(meter.fftSize)
+        window.outputPeak = () => {
+          meter.getFloatTimeDomainData(samples)
+          return Math.max(...samples) - Math.min(...samples)
+        }
+      }
+      return connect.call(this, destination, ...args)
+    }
+  })
   const cdp = await ctx.newCDPSession(page)
   await cdp.send('Network.enable')
   await cdp.send('Network.clearBrowserCache')
@@ -199,6 +216,17 @@ try {
   await page.waitForFunction(() => !document.querySelector('#home').hidden || !document.querySelector('#recover').hidden)
   assert.ok(await page.locator('#home').isVisible(), await page.textContent('#progress'))
   assert.equal(await page.getAttribute('[data-lane="pipe"]', 'aria-pressed'), 'true')
+  const music = page.waitForResponse(r => r.url().endsWith('/audio/first-light.mp3'))
+  await page.locator('#mute').tap()
+  assert.ok((await music).fromServiceWorker())
+  const audible = () => page.waitForFunction(() => window.outputPeak?.() > 0.005)
+  const silent = () => page.waitForFunction(() => window.outputPeak?.() < 0.00001)
+  await audible()
+  await page.locator('#mute').tap()
+  await silent()
+  await page.locator('#mute').tap()
+  await audible()
+  console.log('Offline title audio, speaker mute and unmute passed.')
   await page.locator('#places').tap()
   await page.locator('#shelf img').first().waitFor()
   await page.locator('#shelf img').evaluateAll(images => Promise.all(images.map(i => {
@@ -209,6 +237,11 @@ try {
   await page.locator('#enter').tap()
   await page.locator('#stage.boarding #hud').waitFor()
   await page.waitForFunction(() => Number(document.querySelector('#spd').textContent) > 0)
+  await audible()
+  await page.keyboard.press('u')
+  await silent()
+  await page.keyboard.press('u')
+  await audible()
   const controls = await page.locator('.snowActions button').evaluateAll(buttons =>
     buttons.map(b => {
       const { x, width, top, bottom } = b.getBoundingClientRect()

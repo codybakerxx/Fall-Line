@@ -177,6 +177,27 @@ export function plantForest(world, bytes, quality) {
       return d2 < r * r
     })
   }
+  // Calls carry from the crowns, including to a pilot gliding just over
+  // them. A single tree can host a bird. Denser woods give more cover.
+  function habitat(x, y, z, yaw = 0) {
+    const range = 82
+    let best = range * range, total = 0, east = 0, south = 0
+    around(x, z, range, o => {
+      const size = data[o + 3]
+      if (size < 3 || buried.has(o)) return
+      const dx = data[o] - x, dz = data[o + 2] - z, dy = data[o + 1] + size * 0.68 - y
+      const d2 = dx * dx + dy * dy + dz * dz
+      if (d2 >= range * range) return
+      total += (1 - d2 / (range * range)) ** 3
+      if (d2 >= best) return
+      best = d2
+      east = dx
+      south = dz
+    })
+    const woods = (1 - Math.sqrt(best) / range) * (0.52 + 0.48 * Math.min(1, total / 7))
+    const birdPan = (east * Math.cos(yaw) + south * Math.sin(yaw)) / Math.sqrt(4 + best)
+    return { woods, birdPan }
+  }
   // A map pin can be safe to stand on but face straight into a fir.
   // Check the nearest crowns at eye level without making them solid.
   function clearView(x, y, z, yaw) {
@@ -208,7 +229,7 @@ export function plantForest(world, bytes, quality) {
     })
     return out
   }
-  return { data, count: planted, ranges, buried, around, collide, clearView, getColliders }
+  return { data, count: planted, ranges, buried, around, collide, habitat, clearView, getColliders }
 }
 
 const look = /* glsl */ `

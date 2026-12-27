@@ -2,6 +2,7 @@ import * as T from 'three'
 import { horizonRing } from './sky.js'
 import { CELLS, ROWS } from './world.js'
 import { groomRuns } from './groom.js'
+import { bedProbe } from './footing.js'
 import { putAway } from './thrift.js'
 
 const at = (name) => './world/' + name
@@ -132,6 +133,7 @@ export async function loadMaps(quality, give = (t) => t) {
 // One channel of a map at a point on the ground, for things decided on the CPU.
 const probed = (channel) => (t) => {
   t.probe = lightProbe(t, channel)
+  if (channel === 3) t.probe.bed = bedProbe(t.image)
   return t
 }
 function lightProbe({ image: { data, width: n, height: rows } }, channel) {
