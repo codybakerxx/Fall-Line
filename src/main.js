@@ -846,7 +846,7 @@ function chosen(place_) {
     }
   })
   card.querySelectorAll('[data-go]').forEach((b) => {
-    b.onclick = () => begin(b.dataset.go === 'start' ? p : b.dataset.go === 'foot' ? onFoot(world, p.spot) : fromAbove(world, p.x, p.z, drop))
+    b.onclick = () => begin(b.dataset.go === 'start' ? p : b.dataset.go === 'foot' ? onFoot(world, p.spot, forest.clearView) : fromAbove(world, p.x, p.z, drop))
   })
 }
 // A run or a lift: how long, how steep, and on skis or on a board from the top.

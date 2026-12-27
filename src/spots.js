@@ -31,7 +31,21 @@ export function standing(world, blocked, level, x, z, far = 40) {
     }
   return null
 }
-export const onFoot = (world, { x, z }) => ({ name: 'Drop point', x, z, yaw: downhill(world, x, z), foot: true })
+export function onFoot(world, { x, z }, clearView) {
+  const yaw = downhill(world, x, z)
+  const start = { name: 'Drop point', x, z, yaw, foot: true }
+  if (!clearView) return start
+  const eye = world.height(x, z) + 1.64
+  // Keep the pin and the downhill direction whenever possible. If a tree
+  // fills the middle of the view, look through the nearest downhill gap.
+  for (const offset of [0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5]) {
+    const a = yaw + offset * PI / 12
+    if (world.height(x + 8 * sin(a), z - 8 * cos(a)) >= eye || !clearView(x, eye, z, a)) continue
+    start.yaw = a
+    break
+  }
+  return start
+}
 export const fromAbove = (world, x, z, height) => ({ name: 'Drop point', x, z, yaw: downhill(world, x, z, 200), air: height })
 // "1,240 m · steep · 310 m from Ridge hut"
 export function describe(world, x, z) {

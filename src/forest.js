@@ -177,6 +177,21 @@ export function plantForest(world, bytes, quality) {
       return d2 < r * r
     })
   }
+  // A map pin can be safe to stand on but face straight into a fir.
+  // Check the nearest crowns at eye level without making them solid.
+  function clearView(x, y, z, yaw) {
+    const dx = Math.sin(yaw), dz = -Math.cos(yaw)
+    return !around(x, z, 10, o => {
+      const u = data[o] - x, v = data[o + 2] - z, d = u * dx + v * dz
+      if (d <= 0 || d > 7) return false
+      const s = data[o + 3], t = (y - data[o + 1]) / s
+      if (t < 0 || t > 1) return false
+      const k = kinds[data[o + 5] & 15]
+      // The outer sprays are sparse. They can frame a view of the slope.
+      const width = t < k.base ? k.trunk : k.r * Math.min(0.7, (1 - t) * 1.6)
+      return Math.abs(v * dx - u * dz) < 0.36 + s * width
+    })
+  }
   function getColliders(x, y, z, radius = 20) {
     const out = []
     around(x, z, radius + 5, (o) => {
@@ -193,7 +208,7 @@ export function plantForest(world, bytes, quality) {
     })
     return out
   }
-  return { data, count: planted, ranges, buried, around, collide, getColliders }
+  return { data, count: planted, ranges, buried, around, collide, clearView, getColliders }
 }
 
 const look = /* glsl */ `
