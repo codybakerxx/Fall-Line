@@ -8,12 +8,20 @@
 
 1. On Wi-Fi, open **Offline** on the title screen or **Offline play** while the mountain loads. For a direct link, add `?download=1` to the site address.
 2. For an iPhone Home Screen icon, first use **Share → Add to Home Screen** in Safari. Open the icon, then choose **Offline** there. The icon and Safari can have separate storage.
-3. Tap **Download game** and leave the page open until **Ready offline** appears. The full mountain takes about 77 MB. Pause and resume as needed.
+3. Tap **Download game** and leave the page open until **Ready offline** appears. The full mountain takes about 78 MB. Pause and resume as needed.
 4. Before a trip, close the game, turn off Wi-Fi and cellular data and reopen it from the same icon or the same address in the same browser. Try a run.
 
 A preview and the live site keep separate copies. Opening the game online checks your saved copy. Small updates (up to 8 MiB of changed files) can download in the background. Choose **Reload** on the title screen or reopen the game to use them. An older installation can still show its previous layout on the first connected launch.
 
 Automatic downloads skip connections marked cellular or data saver. Some browsers can't identify the connection and may use mobile data. For larger changes, repairs or a manual check, open **Offline** and choose **Update game** or **Repair download**. An interrupted update leaves the previous copy playable. **Remove download** clears only the game files and keeps your scores. Clearing site data or running low on device storage may remove the offline copy.
+
+## Sound
+
+Tap **Sound** on the title screen to hear *First Light* with birds, trees and a stream. Music fades out when you start playing. Browsers may wait for your first tap before playing anything.
+
+Tap the speaker during play or press **U** to mute or restore sound without pausing. Open **Settings → Sound** from the title or pause menu to set the volume and choose which sounds to hear. The game remembers the 18 switches, mute and volume on this device. You can turn off the steam whistle while keeping the train, or leave nature on without music.
+
+Try **Blue Fork** for the creek crossing and waterfall, **Ski lodge** for the fire and doors, or **Old mill** for the railway. In flight, listen for the difference between a fast dive and an open canopy. All the audio travels with the offline download.
 
 ## First flight
 
@@ -86,6 +94,7 @@ Use a mouse, a standard-layout gamepad or the touch controls. When using a contr
 | Canopy dive or flare | W/S | Left stick up/down | Stick up/down |
 | Switch perspective | C | Y | Camera button |
 | Pause | P or Esc | Start | Pause button |
+| Mute or restore sound | U | Pause → Settings → Sound | Speaker |
 | Restart | R | Pause, then Restart | Pause, then Restart |
 
 Look around whenever you like. On foot, forward is wherever the camera looks. In the air it does not change your course, and a moment after you let go the view drifts back behind the pilot. Jumping where there is no drop ends in a belly flop. He gets up again. On the ground the camera retracts near solid terrain. Turning the view leaves steering under your control. Use the D-pad, A and B to navigate menus.
@@ -102,7 +111,7 @@ A hard landing or collision switches the pilot to a 15-part ragdoll. The camera 
 
 Brush a branch on skis, a board or in flight and the needles bend away. Listen for a short rustle on the side you touched. A trunk still stops you. A balloon gives under your weight and springs back. A direct hit on the basket sets it swinging. The camera follows the fall to the ground or water.
 
-The game remembers your best landed distance for each launch in local browser storage. Audio is synthesized locally. Use the sound button to mute it. A full-screen button appears when the browser supports the Fullscreen API.
+The game remembers your best landed distance for each launch in local browser storage. A full-screen button appears when the browser supports the Fullscreen API.
 
 ## Watch a replay
 
@@ -182,7 +191,7 @@ Serve the contents of `dist/` over HTTP or HTTPS. The production build uses rela
 
 - [Where things stand and what is left](docs/handoff.md)
 - [Test each feature and compare detail levels](docs/playtest.md)
-- [Sound design and measured mix levels](docs/audio.md)
+- [Mountain sound and mixer checks](docs/audio.md)
 - [World, assets, controls and verification](docs/development.md)
 - [Flight equations, assumptions and measured trajectories](docs/flight.md)
 - [Motion study of 40 public videos](docs/motion-study.md)

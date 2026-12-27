@@ -2,11 +2,11 @@
 
 Where the game stands, for whoever carries on: Claude, Codex or Cody. The rules for working together are in [AGENTS.md](../AGENTS.md). **Update this page at the end of every change**, so that it always describes `main`.
 
-*Last updated 27 December 2026 for pull request 32.*
+*Last updated 27 December 2026 for the controls and mountain audio release in #32 and #33.*
 
 ## Right now
 
-- Production at https://fall-line.bomberbot.workers.dev was verified on #31 (`1c0846d`). The new touch controls are live. All 152 hosted files matched the build. Older saved copies can still serve the old layout.
+- The production URL is https://fall-line.bomberbot.workers.dev. This release combines the free rotation and offline update fixes in #32 with mountain audio in #33. Check the deployed version in `/offline.json` against the local build. The version for this release starts with `30af89a67ec1`. An older saved copy may need a second launch.
 - The installer at `/?download=1` runs without WebGL. Test in a real build with `npm run build` and `node tools/offline-check.mjs`.
 - In the live game, the return arrow calls the same restart as R. Hold Grind and drag on touch, G and arrows on keyboard, or X and the right stick on a controller. Resolve riding mode before sampling grind input. The extended park, banked link to the cliff, assisted pipe, varied skier traffic, patrol, buried firs, stick pressure and corks are integrated. Keep the joystick reference box fixed during a drag. The Trails and BASE maps use the survey. Diorama temporarily uses the same camera and terrain as the game. Close it and release its render targets before resuming. Playtest with tools/freestyle.mjs, contest.mjs, arena.mjs, atlas.mjs and visitors.mjs. See the open PR for test status.
 - The Low memory check in Chromium with the first animated audience measured 357 MB opening and 312 MB open, down from 372 MB and 326–327 MB. Limits are 380 and 330 MB. Keep the park mesh in chunks and repeat the check on its own after changing assets. Confirm the actual result on Safari.
@@ -26,6 +26,14 @@ One mountain, 10 by 15 km, that opens in a browser. Cody plays it on an iPhone i
 56 places to start, eight checkpoint runs, and six ways to play: Free play, Checkpoints, Time trial, Ski or board, Target landing, On foot.
 
 ## Latest changes
+
+### Mountain sound on `codex/mountain-audio`
+
+- #33 builds on #32 (`018fc89`). The last production baseline before this release was #31 (`1c0846d`). The earlier mixer-only commit on #33 is missing the sound assets, controls and gameplay integration. Use the complete release for testing.
+- Tap Sound for the original title score, or tap the speaker or press U in play. Settings → Sound remembers 18 channels and volume. The title has a separate gesture unlock state. Keep the sound buttons out of the general unlock handler or the first tap may immediately mute again. Keep the speaker in the normal play HUD.
+- See [mountain sound](audio.md) for the mix, moving water, wake and contact sounds, bird habitat, landing surfaces, doors, hearth and train. Include all 11 local MP3 files in offline builds. The sound check in `tools/offline-check.mjs` meters the output after an offline restart. Preserve teardown on mute, pause and page hide.
+- All 359 tests and the Cloudflare dry run passed. Phone-sized runs covered Settings and the Terrain park, grass to shallow water at Blue Fork, doors and the fireplace at Ski lodge, rail sounds at Old mill and Storegg flight through canopy opening. The Low startup check measured 356 MB opening and 313 MB open in Chromium. This check does not include later native audio buffers.
+- An installed copy of #31 automatically fetched 18 changed files (5,083,441 bytes) in a local upgrade test. The full offline catalog is 78,406,756 bytes, including 1,115,188 bytes of audio. All 161 files matched on a cold offline restart. The separate game test verified offline title output, mute, Superpipe and the Home Screen launch. Check iPhone audio focus, quality, memory and frame rate on the real device. A short landscape can show a lift marker over a jump hint.
 
 ### Free rotation and saved controls on `codex/free-rotation`
 

@@ -32,6 +32,99 @@ h2 {
   }
 }
 
+/* Leave room for the speaker beside the existing shortcuts. */
+#mute span { display: none }
+#mute.muted {
+  background: #112534b5;
+  border-color: #ffb29c;
+  color: #ffb29c;
+}
+@media (min-width: 540px) {
+  [data-screen='home'] #mute {
+    width: 126px;
+    border-radius: 22px;
+    font-size: .86rem;
+    gap: 7px;
+  }
+  #mute svg { width: 19px }
+  [data-screen='home'] #mute span { display: inline }
+}
+@media (max-width: 505px) {
+  .tools #offline { width: 44px; padding: 0 }
+  .tools #offline span { display: none }
+  #home .wordmark { font-size: 1.24rem; gap: 5px }
+  #home .wordmark .brand { width: 28px }
+}
+@media (min-width: 378px) and (max-width: 539px) {
+  [data-screen='home'] #mute { width: 85px; border-radius: 22px; font-size: .81rem; gap: 5px }
+  [data-screen='home'] #mute::after { content: 'Sound' }
+  #mute svg { width: 17px }
+}
+@media (max-width: 342px) {
+  #home .wordmark .brand { display: none }
+}
+#hud .hudHead {
+  max-width: calc(100% - 2 * var(--side) - 264px);
+  overflow: hidden;
+  white-space: nowrap;
+}
+#status { overflow: hidden; text-overflow: ellipsis }
+.compact #hud .hudHead { max-width: calc(100% - 2 * var(--side) - 245px) }
+@media (max-width: 460px) {
+  #stage.compact #runName { top: calc(var(--top) + 46px); font-size: 1.7rem; max-width: calc(100% - 2 * var(--side) - 125px) }
+  #stage.compact.boarding #stats { top: calc(var(--top) + 78px) }
+  #stage.compact.boarding #pace { top: calc(var(--top) + 130px) }
+  .compact #hud .hudHead { font-size: .67rem; letter-spacing: .02em }
+}
+@media (max-width: 378px) {
+  /* Keep full status words below the brand on the smallest devices. */
+  .compact #hud .hudHead { overflow: visible }
+  .compact #hud .hudHead .brand { display: block; width: 31px }
+  #status {
+    position: absolute;
+    top: 47px;
+    max-width: calc(100vw - 2 * var(--side) - 125px);
+    line-height: 14px;
+  }
+  #stage.compact #runName { top: calc(var(--top) + 63px) }
+  #stage.compact.boarding #stats { top: calc(var(--top) + 95px) }
+  #stage.compact #stats { top: calc(var(--top) + 66px) }
+  #stage.compact.boarding #pace { top: calc(var(--top) + 147px) }
+}
+@media (max-width: 479px) and (max-height: 630px) {
+  #stage.compact.boarding #swap { right: var(--side) }
+  #stage.compact.boarding #pace { max-width: calc(100% - 2 * var(--side) - 145px) }
+  #stage.compact.boarding #hud #hint:not(:empty) {
+    left: var(--side);
+    top: calc(var(--top) + 161px);
+    transform: none;
+    max-width: calc(100% - 2 * var(--side) - 145px);
+    font-size: .75rem;
+    padding: 7px 10px;
+  }
+}
+@media (min-width: 480px) and (max-width: 860px) and (max-height: 520px) {
+  /* Reserve a lane for the short tip between status and the tool row. */
+  #stage.boarding { --name: clamp(80px, 100vw - 2 * var(--side) - 435px, 158px) }
+  #stage.boarding #hud .hudHead { font-size: .69rem; letter-spacing: .025em; max-width: var(--name) }
+  #stage.boarding .hudHead .brand { display: none }
+  #stage.boarding.touchDevice #hud #hint:not(:empty) {
+    top: calc(var(--top) + 2px);
+    left: calc(50% + (var(--name) - 258px) / 2);
+    max-width: calc(100% - 2 * var(--side) - var(--name) - 270px);
+    padding: 4px 7px;
+    text-wrap: balance;
+    font-size: .75rem;
+    line-height: 1.2;
+  }
+  #stage.boarding #runName { top: calc(var(--top) + 44px); font-size: 1.45rem }
+  #stage.boarding #stats { top: calc(var(--top) + 70px) }
+  #stage.boarding #pace { top: calc(var(--top) + 123px) }
+}
+@media (min-width: 480px) and (max-width: 530px) and (max-height: 520px) {
+  #stage.boarding.touchDevice #hud #hint:not(:empty) { font-size: .65rem; padding: 3px 4px }
+}
+
 /* --- Home: the mountain is the picture, everything else sits at the thumb --- */
 #home {
   background: linear-gradient(#06142159, transparent 20%, transparent 38%, #06121d8c 62%, #06121deb);
@@ -675,6 +768,116 @@ h2 {
 }
 .lever[aria-checked='true'] i::before {
   transform: translateX(21px);
+}
+
+/* Settings. Only the switch list scrolls so the master and Done stay
+   in reach even at the end of a long list. */
+.dialog:has(#settingsTabs), #details:has(#settingsTabs) {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+#details:has(#settingsTabs) { gap: 10px }
+#settingsTabs, #mixControls { flex: none }
+#details #settingsTabs button { height: 44px; gap: 7px }
+#settingsTabs svg { width: 18px; height: 18px }
+#deviceSettings, #mixChannels {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-color: #ffffff50 transparent;
+  scrollbar-width: thin;
+}
+#deviceSettings :focus-visible, #mixChannels :focus-visible { outline-offset: -2px }
+#details #sound { height: 48px; border: 0; font-size: 1.05rem }
+#mixControls label {
+  display: flex;
+  justify-content: space-between;
+  margin: 7px 2px 0;
+  font-size: .91rem;
+  font-weight: 700;
+  color: var(--haze);
+}
+#mixLevel { color: white; font-variant-numeric: tabular-nums }
+#mixVolume {
+  appearance: none;
+  -webkit-appearance: none;
+  margin: 0;
+  width: 100%;
+  height: 44px;
+  display: block;
+  touch-action: none;
+  cursor: pointer;
+  background: linear-gradient(to right, var(--accent) var(--level), #ffffff42 var(--level)) center / 100% 5px no-repeat;
+}
+#mixVolume::-webkit-slider-thumb {
+  appearance: none;
+  width: 25px;
+  height: 25px;
+  border-radius: 50%;
+  background: white;
+  box-shadow: 0 1px 8px #02142570;
+}
+#mixVolume::-moz-range-thumb { width: 25px; height: 25px; border-radius: 50%; background: white; border: 0 }
+#mixChannels {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+  column-gap: 18px;
+  align-content: start;
+  grid-auto-rows: min-content;
+}
+#mixChannels .lever {
+  min-height: 48px;
+  height: 100%;
+  gap: 5px;
+  padding: 5px 2px;
+  font-size: .84rem;
+  line-height: 1.28;
+}
+#mixChannels i { width: 38px; height: 23px }
+#mixChannels i::before { width: 17px; height: 17px }
+#mixChannels [aria-checked='true'] i::before { transform: translateX(15px) }
+#mixControls:has(#sound[aria-checked='false']) ~ #mixChannels { color: var(--haze) }
+@media (min-height: 521px), (max-width: 479px) {
+  #mixControls {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    align-items: center;
+    column-gap: 20px;
+  }
+  #mixControls #sound { grid-row: 1 / 3; gap: 12px; font-size: .91rem }
+  #mixControls label { font-size: .83rem }
+  #mixVolume { height: 44px }
+  #mixChannels .lever { min-height: 46px }
+  #details:has(#settingsTabs) { margin: 18px 0 14px }
+}
+@media (min-width: 480px) and (max-height: 520px) {
+  /* Landscape phones. Let the list use the full height on the right. */
+  [data-screen='settings'] #overlay:has(#settingsTabs) {
+    padding: var(--top) var(--side) var(--bottom);
+  }
+  .dialog:has(#settingsTabs) {
+    --rail: min(42%, 211px);
+    display: grid;
+    grid-template-columns: var(--rail) minmax(0, 1fr);
+    grid-template-rows: 44px auto minmax(0, 1fr) auto;
+    column-gap: 20px;
+    height: 100%;
+    width: min(100%, 770px);
+    padding: 10px 18px 14px;
+  }
+  .dialog:has(#settingsTabs) #back { top: 8px; right: auto; left: calc(var(--rail) - 40px) }
+  .dialog:has(#settingsTabs) h2 { align-self: center; justify-self: start; grid-area: 1 / 1 }
+  #details:has(#settingsTabs) { display: contents }
+  #settingsTabs { grid-area: 2 / 1; margin: 5px 0 }
+  #details #settingsTabs button { font-size: .81rem; gap: 4px }
+  #mixControls { grid-area: 3 / 1; align-self: center }
+  #mixControls label { margin-top: 0 }
+  #details #sound { height: 44px; font-size: .94rem }
+  #deviceSettings, #mixChannels { grid-area: 1 / 2 / -1 }
+  #mixChannels { grid-template-columns: repeat(auto-fit, minmax(134px, 1fr)); column-gap: 12px }
+  .dialog:has(#settingsTabs) #buttons { grid-area: 4 / 1 }
+  .dialog:has(#settingsTabs) #buttons .hot { padding: 0 6px; font-size: .92rem }
 }
 [data-screen='result'] #overlay {
   background: linear-gradient(#07142200 30%, #071422b8);

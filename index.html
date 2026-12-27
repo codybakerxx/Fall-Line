@@ -28,6 +28,9 @@
         <circle cx="12" cy="12" r="9.5"/><path d="m7.5 12 3 3 6-6"/>
       </symbol>
       <symbol id="play" viewBox="0 0 24 24"><path d="M7 4 20 12 7 20Z" fill="currentColor" /></symbol>
+      <symbol id="playSound" viewBox="0 0 24 24">
+        <path d="M3 9h4l5-5v16l-5-5H3Z" /><path d="M16 7.5 22 12l-6 4.5Z" fill="currentColor"/>
+      </symbol>
       <symbol id="volume" viewBox="0 0 24 24">
         <path d="M11 4 5.5 9H2v6h3.5l5.5 5zM15 8q4 4 0 8M18 4q8 8 0 16" />
       </symbol>
@@ -126,6 +129,9 @@
       </section>
       <output id="counter" hidden></output>
       <div class="tools" hidden>
+        <button id="mute" title="Play sound (U)" aria-label="Play sound" aria-keyshortcuts="U">
+          <svg aria-hidden="true"><use href="#playSound" /></svg><span>Play sound</span>
+        </button>
         <button id="offline" hidden title="Offline play" aria-label="Offline play">
           <svg><use href="#download"/></svg><span>Offline</span>
         </button>

@@ -287,12 +287,19 @@ export function addHomes(scene, { homes, doors }, skins, built) {
       d.want = d.want ? 0 : 1
       return d.want ? 1 : -1
     },
-    // How near the closest burning fire is, 0 to 1, for the ears.
-    warmth(x, y, z) {
+    // Project the actual flame position into the listener's stereo field.
+    // A floor between the listener and the hearth absorbs high frequencies.
+    hearthAt(x, y, z, yaw) {
       const H = inside(x, y, z)
-      if (!H) return 0
-      const [u, v] = H.site.local(x, z)
-      return max(0.12, 1 - hypot(u, H.stack ? v - H.stack[0] - 1 : v + H.B - 0.4, y - 0.96 - H.top) / (H.stack ? 14 : 9))
+      if (!H) return null
+      const flame = rooms.find(r => r.i === H.i)?.fire.position
+      if (!flame) return null
+      const dx = flame.x - x, dz = flame.z - z, up = y - flame.y - 0.8
+      const d = hypot(dx, dz, up)
+      return {
+        warmth: (0.09 + 0.91 / (1 + (d / 3.7) ** 2)) * (up > 2.4 ? 0.45 : 1),
+        firePan: (dx * cos(yaw) + dz * sin(yaw)) / max(1.4, d),
+      }
     },
   }
 }

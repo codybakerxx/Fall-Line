@@ -55,7 +55,10 @@ export class Mixer {
     for (const [id] of channels) {
       const gain = this.bus[id] = c.createGain()
       gain.gain.value = this.mix[id] ? 1 : 0
-      gain.connect(master)
+      if (id === 'whistle' && c.createStereoPanner) {
+        this.whistlePan = c.createStereoPanner()
+        gain.connect(this.whistlePan).connect(master)
+      } else gain.connect(master)
     }
   }
 
@@ -74,6 +77,7 @@ export class Mixer {
     if (!on) {
       this.step = null
       this.stopHits()
+      this.recordings?.silence()
     }
     this.on = !!on
   }

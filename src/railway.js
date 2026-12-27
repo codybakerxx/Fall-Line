@@ -384,7 +384,33 @@ function caboose(b) {
 
 // How each train is made up: what, how long it is, how far its middle lies
 // behind the front of the engine.
-const PACE = 8.6
+const PACE = 8.6, R = 0.56
+// The stack passes first. Keep the rolling sound beside the listener
+// while the coaches go by, even after the engine has entered a tunnel.
+export function trainSound(rolling, clock, x, y, z, yaw = 0) {
+  const rightX = cos(yaw), rightZ = sin(yaw)
+  let off = 1e9, pan = 0, approach = 0, wheelOff = 1e9, wheelPan = 0
+  for (const o of rolling) {
+    const dx = o.x - x, dz = o.z - z, along = dx * o.sin + dz * o.cos
+    if (o.kind === 'engine') {
+      const d = hypot(dx, o.y + 2 - y, dz)
+      if (d < off) {
+        off = d
+        pan = (dx * rightX + dz * rightZ) / max(3, d)
+        approach = -PACE * along / max(3, d)
+      }
+    }
+    const at = min(o.half, max(-o.half, along))
+    const u = dx - at * o.sin, v = dz - at * o.cos
+    const d = hypot(u, o.y + R - y, v)
+    if (d < wheelOff) {
+      wheelOff = d
+      wheelPan = (u * rightX + v * rightZ) / max(3, d)
+    }
+  }
+  const beat = clock * PACE / (PI * R)
+  return { off, beat, pan, approach, speed: rolling.length ? PACE : 0, wheelOff, wheelPan }
+}
 const make = (list) => {
   let back = 0
   return list.map(([kind, long]) => {
@@ -458,7 +484,6 @@ export function addRailway(scene, world, shadows, resort, far = 460) {
   }
   // Driving wheels turn, and the rods go round with them.
   const axles = [-0.05, 1.2, 2.45],
-    R = 0.56,
     drivers = new Builder(),
     rod = new Builder()
   for (const e of [-1, 1]) wheel(drivers, e * HALF, 0, 0, R, 0.12, hex(0x6a655e))
@@ -505,8 +530,7 @@ export function addRailway(scene, world, shadows, resort, far = 460) {
   smoke.frustumCulled = false
   smoke.renderOrder = 8
   scene.add(smoke)
-  const rolling = [],
-    state = { near: 1e9, s: 0, whistle: 0 }
+  const rolling = []
   let clock = 0
   function move(time) {
     clock = time
@@ -600,12 +624,7 @@ export function addRailway(scene, world, shadows, resort, far = 460) {
     line,
     move,
     rolling,
-    // How far off the nearest engine is, and how fast its wheels go: for the sound.
-    near(x, y, z) {
-      let d = 1e9
-      for (const o of rolling) if (o.kind === 'engine') d = min(d, hypot(o.x - x, o.y - y, o.z - z))
-      return { off: d, beat: ((clock * PACE) / (2 * PI * R)) * 2 }
-    },
+    near: (x, y, z, yaw) => trainSound(rolling, clock, x, y, z, yaw),
     collide: (x, y, z) => abs(x - middle.x) < 1500 && abs(z - middle.z) < 1300 && !!hit(x, y, z),
     update(camera, time) {
       const eye = camera.position,

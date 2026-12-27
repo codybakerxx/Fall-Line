@@ -1,30 +1,18 @@
-# Flight audio
+# Mountain sound
 
-All sounds are synthesized locally with Web Audio. The game ships without sampled audio, does not use the microphone and needs no external audio service.
+Tap **Sound** to start the title score or use any normal first interaction. Tap the speaker again or press **U** for instant mute. **Settings → Sound** saves a master volume and 18 individual switches in `fall-line.audio`. Both menus and gameplay share one audio context. A paused run stays quiet while adjusting settings. Settings reached from the title keep playing so you can hear your changes.
+
+The original instrumental *First Light* and the ten short environmental and mechanical recordings were generated with OpenAI Sound and edited for Fall Line. They ship in `public/audio` and play locally alongside synthesized effects. No microphone, streaming service or audio server is involved. Loops decode on demand. On leaving the title the score fades and releases its long stereo buffer. The game can still synthesize time-critical effects if an MP3 is late.
 
 ## How it responds
 
-- A boot sounds each time an animated boot lands, at any speed. A soft heel contact, outsole flex and scattered grit vary in pitch, weight and timing. The jump adds the last push and the sound of the sleeves taking air.
-- A low central wind layer and two independent side streams rise with airspeed. Bank and proximity to the ground affect the streams. Two high shelves soften the sustained hiss. The fabric edges flutter at different rates. Pulling the suit fully in reduces the flutter gain by 62% while the wind continues to rise.
-- The stunt sweep uses the sine of the unwrapped roll and loop angles for stereo position and angular speed for intensity. It moves to the opposite ear on a mirrored roll. The sweep dies away when the pilot holds an inverted glide. The sweep also follows an open canopy through each flip. Replay uses the recorded pose.
-- A landing is two boots and the sail sighing down. Each armful of canopy rustles to one side, then the bundle and the flap of the container.
-- Falls and streams can be heard from where he is. `waterside` in `src/stream.js` gives two loudness values: a low roar that carries over a hundred metres from a high fall, and a brighter rush close to a bank. Both sink under the wind at speed and behind a closed door.
-- On snow a boot crumps and creaks instead of scuffing. In the ice the wind drops by a quarter, two narrow hollow notes rise with airspeed, and now and then a drop falls and echoes.
-- The parachute opens in stages. A splash muffles the mix while the pilot is submerged. A compressor and a soft output ceiling protect headroom when several impacts overlap. Mute and pause fade down the master and cancel pending effects.
+- The wind picks up speed, altitude, descent, bank, tilt, tuck, ground clearance and rotation. The central low rush, two streams near the ears and fluttering sleeve edges move independently. Handle, pin, taut lines, cloth and a low inflation thump follow deployment. The wind softens and fabric slows as the canopy fills.
+- A pass close to the tree crown stirs the nearest boughs. The softer pressure sound is separate from needles brushing the pilot. Calls follow nearby tree crowns, recede at night and stand out when gliding slowly. There are no simulated individual birds.
+- Every foot contact uses animation timing. Running compresses the heel-to-toe interval and increases the weight. Terrain masks distinguish rock, gravel, grass, sand, snow and ice, with separate checks for trails, shallow water and floors. The base material map samples roughly 10 m patches, so small decorative details can differ from the sound. A board or skis change tone with edge pressure and snow conditions. Grinds have their own switch.
+- Stream direction combines nearby sections of the actual water mesh. The high rush gives way to lower waterfall noise as you approach a drop. Ice, water and shelter soften the outside mix. A house door unlatches at the start of its swing and catches near the end of closing. Fire crackle sharpens near the hearth.
+- The wheel sound tracks the closest car. Steam exhaust follows the driving wheels. The first double call sounds after about nine seconds in earshot, then every 135–190 seconds spent near the railway during play. Switch off **Steam whistle** to keep only the engine and wheels. The whistle timer pauses during replay.
+- The listener follows the rider, with left and right based on the camera. A compressor and soft ceiling protect headroom when sources overlap. Pause or mute fades the master and cancels pending effects. Channels change independently.
 
 ## Checks
 
-Run `node --test test/audio.test.js` to check the automation, fallbacks and source lifetimes. These tests record Web Audio calls and do not require an audio device.
-
-During development, 24-second stereo renders used the actual graph in a separate offline Web Audio harness with `node-web-audio-api` 2.3.0. The stress sequence included walking, a jump, a bank, spins, 85 m/s wind, deployment, repeated impacts, submersion, pause, mute and resume. Each run used a fixed random seed.
-
-| Render | Maximum sample peak |
-| --- | ---: |
-| Previous mixer at 48 kHz, 60 updates/s | +2.69 dBFS |
-| Revised mixer at 48 kHz, 60 updates/s | −2.25 dBFS |
-| Revised mixer at 44.1 kHz, 30 updates/s with mirrored spins | −2.32 dBFS |
-| Revised mixer driven by the 120 Hz flight simulation, 48 kHz audio and 60 updates/s | −3.21 dBFS |
-
-The simulation check included opposite barrel rolls, two half-turns, a sustained tornado dive and canopy deployment. The figures describe the tested runs and are sample peaks before device processing. They do not measure speaker quality or perceived loudness.
-
-For an in-game check, start with the sound enabled, walk to the edge and jump. Compare a neutral glide and a dive, then roll in either direction and pause mid-roll. Resume, deploy and replay the run at half speed. Listen for the sweep following the pilot, the softer airflow as the canopy slows the descent, and silence while paused or muted.
+Run `node --test test/audio.test.js test/footing.test.js test/wild-sound.test.js`. For real Web Audio decoding, layout and offline output checks see [the listening route](playtest.md#listen-on-the-mountain). Device speakers, headphones and frame rate still need a hardware check.

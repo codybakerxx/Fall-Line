@@ -51,7 +51,8 @@ import { festivities } from './cheer.js'
 import { loadOutfit, snowsuit, tailor } from './outfit.js'
 import { MAX_BANK, TILT, bodyPitch, bodyRoll, stuntReady, turnsSoFar } from './flight.js'
 import { Run } from './run.js'
-import { Sound } from './audio.js'
+import { Sound, channels } from './audio.js'
+import { footing as groundMaterial } from './footing.js'
 import { gunzip } from './world.js'
 import { planPark, lines as parkLines } from './park.js'
 import { Ride, snowOf, grabAt, railSweep } from './board.js'
@@ -115,12 +116,32 @@ function togglePerf() {
   save('perf', +statsVisible)
 }
 const sound = new Sound()
+sound.onStateChange = syncSound
+// Browsers may withhold audio until a gesture. Accept touch release on
+// Safari as well as pointer and keyboard input. The speaker handles its
+// own first tap, so unlocking cannot turn it straight back off.
+function unlockSound(event) {
+  if (sound.ctx?.state === 'running' || !sound.enabled || !sound.volume) return
+  if (event.code === 'KeyU' || event.target.closest?.('#mute, #sound')) return
+  if (mode !== 'loading') sound.start()
+}
+for (const name of ['pointerdown', 'pointerup', 'touchend', 'keydown'])
+  addEventListener(name, unlockSound, { capture: true, passive: true })
+function silenceGame() { sound.update(0, 0, false, 0) }
+function titleAudio() {
+  return mode === 'home' || (overlayOrigin === 'home' && (mode === 'settings' || mode === 'select'))
+}
+addEventListener('pagehide', silenceGame)
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) silenceGame()
+  else if (sound.ctx) sound.start()
+})
 const tape = new FlightTape()
 let replayFrom,
   shadow,
   debris,
   lost = false
-const player = playback(tape, sound, closeReplay)
+const player = playback(tape, sound, closeReplay, surroundings)
 // Under the ice there are two grounds, one over the other. It is the one he is on
 // that counts, in a replay as well.
 const floor = (x, z, y = mode === 'replay' ? pilot.root.position.y : run.y) => run.floor(x, z, y)
@@ -160,26 +181,25 @@ let atlas,
   course = null,
   lights = null
 let hearWater
-// The train and the balloons can be heard as he comes near them.
-const heard = { beat: 0, whistle: 12, burn: 0 }
-function passing(dt, { x, y, z }) {
-  if (!rail?.near || z < 2800) return
-  const { off, beat } = rail.near(x, y, z),
-    loud = Math.min(1, 60 / Math.max(off, 24)) ** 1.35
-  if (Math.floor(beat) !== heard.beat) {
-    heard.beat = Math.floor(beat)
-    if (off < 700) sound.event('chuff', 1.3 * loud)
-  }
-  heard.whistle -= dt
-  if (heard.whistle < 0 && off < 1300) {
-    heard.whistle = 26 + 22 * Math.random()
-    sound.event('whistle', 1.1 * Math.min(1, 160 / Math.max(off, 60)))
-  }
-  heard.burn -= dt
-  const fire = aloft?.burner(x, y, z) ?? 1e9
-  if (heard.burn < 0 && fire < 160) {
-    heard.burn = 0.5
-    sound.event('burner', Math.min(1, 14 / Math.max(fire, 6)))
+// Direction follows the camera's right vector, even when looking back.
+// Sample at the rider's ears, never at the chase camera behind a wall.
+function earYaw() {
+  const m = camera.matrixWorld.elements
+  return Math.atan2(m[2], m[0])
+}
+function surroundings({ x, y, z }) {
+  if (!sound.ctx || !sound.enabled || !sound.volume) return {}
+  const yaw = earYaw(), buried = ice.shade(x, y, z)
+  const house = indoors > 0.01 ? resort.homes.hearthAt(x, y, z, yaw) : null
+  return {
+    ...hearWater(x, y, z, yaw),
+    ...forest.habitat(x, y, z, yaw),
+    ...house,
+    train: z > 2600 ? rail.near(x, y, z, yaw) : null,
+    burner: z > 2600 ? aloft.burner(x, y, z) : Infinity,
+    night: daylight.now.night,
+    indoors: Math.max(indoors, 0.35 * buried),
+    ice: buried,
   }
 }
 // The ski resort: its lifts and people, the terrain park, his board.
@@ -327,7 +347,8 @@ function screen(name) {
 function place(start = run.start, home = false, quiet = false) {
   if (home) course = null
   course?.reset()
-  sound.update(0, 0, false, 0)
+  // The first gameplay mix will fade the score into the local ambience.
+  if (!titleAudio()) silenceGame()
   tape.reset()
   acc = 0
   impact?.dispose()
@@ -382,7 +403,7 @@ function dialog(name, kicker, title, html, actions) {
     b.onclick = () => cb()
     $('buttons').append(b)
   })
-  sound.update(0, 0, false, 0)
+  if (!(name === 'settings' && overlayOrigin === 'home')) silenceGame()
 }
 // Quality, sound and what else he can set. A new quality loads the mountain anew.
 // The hour, the snow and what he wears on his feet.
@@ -419,16 +440,19 @@ function settings() {
       'settings',
       '',
       'Settings',
-      '<h4>Picture</h4><div class="segments" role="group" aria-label="Picture quality">' +
+      '<div id="settingsTabs" class="segments" role="group" aria-label="Settings section">' +
+        '<button id="gameSettings" aria-pressed="true">' + icon('gear') + 'Game</button>' +
+        '<button id="soundSettings" aria-pressed="false">' + icon('volume') + 'Sound</button></div>' +
+        '<div id="deviceSettings"><h4>Picture</h4><div class="segments" role="group" aria-label="Picture quality">' +
         profiles.map(([name], i) => '<button data-tier="' + i + '" aria-pressed="' + (i === pending) + '">' + name + '</button>').join('') +
         '</div><p class="aside">' + profiles[pending][1] + '.' +
         (pending === tier ? '' : overlayOrigin === 'home' ? ' Reloads the level.' : ' This flight ends, and the level reloads.') +
         '</p>' +
         '<h4>Camera</h4>' + segments('view', [['chase', 'Behind him'], ['eyes', 'Through his eyes']], preference('view', 'chase')) +
-        lever('sound', 'Sound', sound.enabled) +
         lever('cornerMap', 'Map in the corner', cornerOn) +
         (document.fullscreenEnabled ? lever('full', 'Full screen', document.fullscreenElement) : '') +
-        lever('perf', 'Show frame rate', statsVisible),
+        lever('perf', 'Show frame rate', statsVisible) +
+        '</div>' + mixer(),
       [
         pending === tier
           ? ['Done', back]
@@ -445,7 +469,7 @@ function settings() {
     )
     document.querySelectorAll('[data-tier]').forEach((b) => (b.onclick = () => ((pending = +b.dataset.tier), draw())))
     $('perf').onclick = () => (togglePerf(), draw())
-    $('sound').onclick = () => (hush(), draw())
+    bindMixer()
     $('cornerMap').onclick = () => (save('corner', (cornerOn = !cornerOn) ? 1 : 0), draw())
     document.querySelectorAll('[data-view]').forEach((b) => (b.onclick = () => (save('view', b.dataset.view), (head = b.dataset.view === 'eyes'), draw())))
     if ($('full'))
@@ -454,9 +478,63 @@ function settings() {
   // The dialog is drawn again and again, but he came from one place only.
   draw()
 }
-function hush() {
-  sound.enabled = !sound.enabled
+// Keep the sound controls mounted. A channel change should never scroll
+// the other switches out from under the player's thumb.
+function mixer() {
+  return '<div id="mixControls" hidden>' + lever('sound', 'All sound', sound.enabled) +
+    '<label for="mixVolume">Volume <output id="mixLevel" for="mixVolume"></output></label>' +
+    '<input id="mixVolume" type="range" min="0" max="100" step="1" aria-label="Volume"></div>' +
+    '<div id="mixChannels" role="group" aria-label="Individual sounds" hidden>' +
+    channels.map(([key, label]) =>
+      '<button class="lever" role="switch" data-channel="' + key + '"><span>' + label + '</span><i></i></button>'
+    ).join('') + '</div>'
+}
+function bindMixer() {
+  const tab = (mixing) => {
+    $('gameSettings').setAttribute('aria-pressed', !mixing)
+    $('soundSettings').setAttribute('aria-pressed', mixing)
+    $('deviceSettings').hidden = mixing
+    $('mixControls').hidden = $('mixChannels').hidden = !mixing
+  }
+  $('gameSettings').onclick = () => tab(false)
+  $('soundSettings').onclick = () => tab(true)
+  $('sound').onclick = () => hush()
+  $('mixVolume').oninput = () => {
+    sound.volume = $('mixVolume').valueAsNumber / 100
+    if (sound.enabled && sound.volume && sound.ctx?.state !== 'running') sound.start()
+  }
+  $('mixChannels').onclick = (event) => {
+    const key = event.target.closest('[data-channel]')?.dataset.channel
+    if (key) sound.setChannel(key, !sound.mix[key])
+  }
+  syncSound()
+}
+function syncSound() {
+  const button = $('mute')
+  const on = sound.enabled && sound.volume > 0
+  const playing = on && sound.ctx?.state === 'running'
+  const name = playing ? 'Mute sound' : on ? 'Play sound' : 'Unmute sound'
+  button.setAttribute('aria-label', name)
+  button.title = name + ' (U)'
+  button.querySelector('use').setAttribute('href', playing ? '#volume' : on ? '#playSound' : '#quiet')
+  button.querySelector('span').textContent = playing ? 'Sound on' : on ? 'Play sound' : 'Sound off'
+  button.classList.toggle('muted', !on)
+  if (!$('mixControls')) return
+  $('sound').setAttribute('aria-checked', on)
+  const percent = Math.round(sound.volume * 100)
+  if ($('mixVolume').valueAsNumber !== percent) $('mixVolume').value = percent
+  $('mixVolume').style.setProperty('--level', percent + '%')
+  $('mixLevel').value = percent + '%'
+  for (const item of $('mixChannels').children)
+    item.setAttribute('aria-checked', sound.mix[item.dataset.channel])
+}
+function hush(unlock = false) {
+  // A fresh browser window needs a gesture before it can play anything.
+  // Its first tap on the speaker should unlock the mix instead of muting.
+  sound.enabled = !sound.enabled || !sound.volume || (unlock && sound.ctx?.state !== 'running')
+  if (!sound.volume) sound.volume = 0.8
   if (sound.enabled) sound.start()
+  syncSound()
 }
 // --- The home screen: the mountain itself, at the place where he would start.
 let shown = null
@@ -572,7 +650,7 @@ function select(way) {
   save('mode', picked.mode)
   save('area', picked.area)
   screen('select')
-  sound.update(0, 0, false, 0)
+  if (overlayOrigin !== 'home') silenceGame()
   const mine = list.filter((l) => l.area === picked.area),
     sorts = Object.keys(kinds).filter((k) => mine.some((l) => l.kind === k))
   if (!sorts.includes(picked.sort) || sorts.length < 2) picked.sort = 'all'
@@ -1399,7 +1477,11 @@ function within() {
 }
 function swing(door) {
   const way = resort.homes.use(door, run.x, run.z)
-  if (way) sound.event(way > 0 ? 'open' : 'shut')
+  if (way) {
+    const yaw = earYaw(), dx = door.at[0] - run.x, dz = door.at[1] - run.z
+    const pan = (dx * Math.cos(yaw) + dz * Math.sin(yaw)) / Math.max(1, Math.hypot(dx, dz))
+    sound.event(way > 0 ? 'open' : 'shut', 1, pan * 0.72)
+  }
 }
 // A short tap on the picture opens the door under the finger.
 function tapDoor(e) {
@@ -1470,8 +1552,14 @@ function pollPad(dt) {
   } else {
     if (!p.down) return
     const buttons = Array.from(
-      document.querySelectorAll(mode === 'home' ? '#home button,.tools button' : mode === 'map' ? '#map button' : mode === 'select' ? '#levels button' : '#overlay button'),
+      document.querySelectorAll(mode === 'home' ? '#home button,.tools button' : mode === 'map' ? '#map button' : mode === 'select' ? '#levels button' : '#overlay button, #mixVolume'),
     ).filter((b) => !b.hidden && b.offsetHeight)
+    const volume = $('mixVolume')
+    if (volume === document.activeElement && (p.pressed(14) || p.pressed(15))) {
+      volume.stepUp(p.pressed(14) ? -5 : 5)
+      volume.oninput()
+      return
+    }
     if (p.pressed(12) || p.pressed(13) || p.pressed(14) || p.pressed(15)) {
       const delta = p.pressed(12) || p.pressed(14) ? -1 : 1
       const i = buttons.indexOf(document.activeElement)
@@ -1569,6 +1657,8 @@ function controls() {
   $('nearer').onclick = () => closer(0.5)
   $('farther').onclick = () => closer(2)
   $('settings').onclick = settings
+  $('mute').onclick = () => hush(true)
+  syncSound()
   $('sky').onclick = conditions
   $('back').onclick = back
   $('menu').onclick = pause
@@ -1585,6 +1675,11 @@ function controls() {
       }
       return
     }
+    if (k === 'KeyU') {
+      hush(true)
+      return
+    }
+    if (e.target === $('mixVolume') && k !== 'Escape' && k !== 'KeyP') return
     if (k === 'F3') {
       e.preventDefault()
       togglePerf()
@@ -2237,6 +2332,12 @@ function packingSounds({ pull, stow }) {
 }
 // A hop that ends on the chest is no flight: nothing to replay or score.
 function changed(from) {
+  // These events can precede the first grounded render frame. Use the
+  // surface at touchdown even when the leap began on a different material.
+  if (sound.on && (run.mode === 'landed' || (from === 'hop' && run.mode === 'walk'))) {
+    const { wet } = hearWater(run.x, run.y, run.z, earYaw())
+    sound.material = groundMaterial(run, resort, indoors, wet)
+  }
   if (run.mode === 'landed') {
     const { sink, points } = run.landing
     hauled = 0
@@ -3142,6 +3243,29 @@ function simulate(dt) {
     if (mode === 'play') tick(dt)
   }
 }
+function playSound(dt, listener, clearance) {
+  if (!sound.ctx || !sound.enabled || !sound.volume) return
+  const flight = run.mode === 'air' && !impact ? run.f : null
+  const walking = !impact && (run.mode === 'walk' || run.mode === 'landed')
+  const area = surroundings(listener)
+  const b = run.mode === 'board' && !impact ? run.b : null
+  sound.update(impact?.speed ?? run.speed, walking ? run.walk : 0, true, dt, {
+    ...area,
+    y: listener.y,
+    material: walking ? groundMaterial(run, resort, indoors, area.wet) : undefined,
+    cycle: walking ? run.cycle : null,
+    roll: flight?.roll ?? b?.spin ?? 0,
+    loop: flight?.loop ?? b?.flip ?? 0,
+    tuck: flight?.tuck, stuntRate: flight?.stuntRate,
+    bank: flight?.bank ?? b?.lean ?? 0,
+    bankRate: flight?.bankRate, tiltRate: flight?.tiltRate,
+    tilt: flight?.tilt, vy: flight?.vy, chute: flight?.chute, spread: flight?.spread,
+    near: clearance,
+    board: b && !b.air ? { speed: run.speed, scrape: b.scrape, loose: b.deep, rail: !!b.rail,
+      ski: b.gear === 'ski', pressure: b.press, hard: air.fresh.value < 0 } : null,
+    underwater: !!impact && impact.center.y < impact.sea,
+  })
+}
 function loop(now) {
   requestAnimationFrame(loop)
   if (document.hidden || lost || held) return
@@ -3149,6 +3273,9 @@ function loop(now) {
     dt = clamp(raw, 0, 0.15)
   last = now
   pollPad(dt)
+  // Keep the title score playing when browsing places and sound settings.
+  if (titleAudio())
+    sound.update(0, 0, true, dt, { menu: true })
   if (mode === 'replay') {
     showReplay(dt)
     return
@@ -3165,30 +3292,7 @@ function loop(now) {
     const listener = impact?.center ?? run
     const { x, y, z } = listener
     clearance = aboveLedges(x, y, z)
-    // Not "air": that is the light and weather, and the snow is asked for below.
-    const flight = run.mode === 'air' ? run.f : null,
-      buried = ice.shade(x, y, z)
-    sound.update(impact?.speed ?? run.speed, flight || impact ? 0 : run.walk, mode === 'play', dt, {
-      cycle: run.mode === 'walk' || run.mode === 'landed' ? run.cycle : null,
-      roll: flight?.roll || 0,
-      loop: flight?.loop || 0,
-      tuck: flight?.tuck || 0,
-      stuntRate: flight?.stuntRate || 0,
-      bank: flight?.bank || 0,
-      chute: flight?.chute || 0,
-      spread: flight?.spread || 0,
-      near: clearance,
-      indoors: Math.max(indoors, 0.35 * buried),
-      ice: buried,
-      snow: frostland(x, z),
-      board: run.mode === 'board' ? { speed: run.b.air ? 0 : run.speed, scrape: run.b.scrape, loose: run.b.deep, rail: !!run.b.rail, hard: air.fresh.value < 0 } : null,
-      ...hearWater?.(x, y, z),
-      underwater: !!impact && impact.center.y < impact.sea,
-    })
-    if (buried > 0.4 && Math.random() < dt * 0.8) sound.event('drip')
-    if (mode === 'play') passing(dt, listener)
-    // Logs crackle as often as he is close to them.
-    if (indoors > 0.5 && !impact && Math.random() < dt * 9 * resort.homes.warmth(run.x, run.y, run.z)) sound.event('crack', 0.35 + resort.homes.warmth(run.x, run.y, run.z))
+    if (mode === 'play') playSound(dt, listener, clearance)
     if (raw < 10) {
       fps += raw
       frames++
@@ -3298,6 +3402,11 @@ function testControls() {
     },
     scene,
     cycle: () => run.cycle,
+    sound,
+    listen(dt = 1 / 60) {
+      if (mode === 'home') sound.update(0, 0, true, dt, { menu: true })
+      if (mode === 'play') playSound(dt, run, aboveLedges(run.x, run.y, run.z))
+    },
     // The engine of the first train in sight at a time.
     train: (time) => {
       rail.move(time)
@@ -3426,6 +3535,7 @@ async function start() {
   canvas.addEventListener('webglcontextlost', (e) => {
     e.preventDefault()
     lost = true
+    silenceGame()
     pause()
     $('loading').hidden = false
     $('progress').textContent = 'Restoring graphics'
@@ -3538,6 +3648,7 @@ async function start() {
   addWater(scene, world, maps, maps.sky, lakes, mirror)
   // Only what hides the far stretches: the plans themselves can go.
   for (const { update } of brooks) sights.push({ update })
+  world.cover = maps.cover.probe
   world.water = waterLevels(resort.places)
   world.river = river.surface
   hearWater = waterside(brooks)

@@ -1456,6 +1456,4 @@ button:focus-visible {
     --in: 8px;
     --stick: clamp(114px, 50vw - var(--side) - 24px, 141px);
   }
-  #hud .hudHead {max-width: calc(100% - 2 * var(--side) - 201px); overflow: hidden; white-space: nowrap;}
-  #status {text-overflow: ellipsis; overflow: hidden;}
 }

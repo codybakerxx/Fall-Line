@@ -1,5 +1,18 @@
 import { Mixer, channels } from './mix.js'
+import { airflow } from './airflow.js'
+import { footstep } from './footing.js'
+import { Recordings } from './recordings.js'
+import { Ambience } from './ambience.js'
 export { channels }
+
+const groups = {
+  jump: 'suit', flip: 'suit', roll: 'suit', hop: 'boots', step: 'boots', land: 'boots',
+  deploy: 'canopy', touchdown: 'canopy', haul: 'canopy', bundle: 'canopy', flap: 'canopy',
+  strap: 'snow', clip: 'snow', pole: 'snow', shove: 'snow', stomp: 'snow', pop: 'snow', clank: 'grind',
+  open: 'doors', shut: 'doors', crack: 'fire', drip: 'cave', chuff: 'train', whistle: 'whistle',
+  burner: 'lifts', doors: 'lifts', rollers: 'lifts', splash: 'impact', impact: 'impact', flop: 'impact',
+  gate: 'cues',
+}
 
 // A small stereo wind tunnel. Continuous layers sample the same noise at
 // unrelated offsets and rates. Only discrete contacts spawn new sources.
@@ -28,7 +41,9 @@ export class Sound extends Mixer {
   }
 
   build(c) {
-    this.on = false
+    this.on = this.active = false
+    this.recordings = new Recordings(this)
+    this.ambience = new Ambience()
     this.hits = new Set()
     const noise = (this.noise = c.createBuffer(1, Math.floor(c.sampleRate * 5.29), c.sampleRate))
     const samples = noise.getChannelData(0)
@@ -75,8 +90,8 @@ export class Sound extends Mixer {
     veil.type = 'highshelf'
     veil.frequency.value = 1390
     veil.gain.value = -7.5
-    wind.connect(veil).connect(master)
-    const layer = (pan, rate, resonance = 0, destination = wind) => {
+    wind.connect(veil).connect(this.bus.wind)
+    const layer = (pan, rate, resonance = 0, destination = wind, moving = false) => {
       const s = c.createBufferSource()
       s.buffer = noise
       s.loop = true
@@ -87,28 +102,38 @@ export class Sound extends Mixer {
       const gain = c.createGain()
       gain.gain.value = 0
       s.connect(filter).connect(gain)
-      this.route(c, gain, pan, destination)
+      const position = moving && c.createStereoPanner?.()
+      if (position) gain.connect(position).connect(destination)
+      else this.route(c, gain, pan, destination)
       s.start(0, Math.random() * noise.duration)
-      return { filter, gain }
+      return { filter, gain, position }
     }
     this.air = [layer(-0.88, 0.73), layer(0.88, 0.85)]
     this.wash = layer(0, 0.64)
     this.spin = [layer(-0.96, 0.94, 0.81), layer(0.96, 0.79, 0.81)]
 
     // Running water, high and close, and the low roar of a fall.
-    this.water = [layer(-0.45, 0.52, 0, master), layer(0.45, 0.94, 0.7, master)]
+    this.water = [layer(0, 0.52, 0, this.bus.water, true), layer(0, 0.94, 0.7, this.bus.water, true)]
+    this.fire = layer(0, 0.57, 0, this.bus.fire, true)
+    this.railBed = layer(0, 0.78, 0, this.bus.train, true)
 
     // The hollow note of moving air in a tunnel of ice.
-    this.cave = [layer(-0.3, 0.41, 5.5, master), layer(0.3, 0.63, 7, master)]
+    this.cave = [layer(-0.3, 0.41, 5.5, this.bus.cave), layer(0.3, 0.63, 7, this.bus.cave)]
 
     // A board on snow: the soft rush under it, the bite of its edge, steel on steel.
-    this.board = [layer(0, 0.8, 0, master), layer(0, 1.15, 0.6, master), layer(0, 1.4, 3.2, master)]
+    this.board = [layer(0, 0.8, 0, this.bus.snow), layer(0, 1.15, 0.6, this.bus.snow), layer(0, 1.4, 3.2, this.bus.grind)]
 
     // Two loose edges beat at different rates. Offset their slower motions
     // too, so the suit doesn't sound like a motor held at one speed.
+    this.sleeve = c.createGain()
+    this.sail = c.createGain()
+    this.sleeve.connect(this.bus.suit)
+    this.sail.connect(this.bus.canopy)
+    this.sail.gain.value = 0
     this.fabric = [-1, 1].map((side) => {
       const out = c.createGain()
-      out.connect(master)
+      out.connect(this.sleeve)
+      out.connect(this.sail)
       const cloth = layer(side * 0.59, 1 + side * 0.065, 1.18, out)
       const flutter = c.createOscillator()
       const tremolo = c.createGain()
@@ -131,7 +156,7 @@ export class Sound extends Mixer {
   // A short, filtered noise burst or a low resonant body tone.
   burst(volume, length, from, to, delay = 0, pan = 0, tone = false, attack = 0.008) {
     const c = this.ctx
-    if (!c || !this.enabled || volume <= 0) return
+    if (!c || !this.enabled || !this.volume || !this.mix[this.group] || volume <= 0) return
     const t = c.currentTime + delay
     const gain = c.createGain()
     const src = tone ? c.createOscillator() : c.createBufferSource()
@@ -154,13 +179,17 @@ export class Sound extends Mixer {
     gain.gain.exponentialRampToValueAtTime(0.0001, t + length)
     gain.gain.linearRampToValueAtTime(0, t + length + 0.008)
     this.route(c, gain, pan, this.bus[this.group])
-    const hits = this.hits
-    this.groupOf.set(src, this.group)
-    hits.add(src)
-    src.onended = () => hits.delete(src)
+    this.track(src, this.group)
     if (tone) src.start(t)
     else src.start(t, Math.random() * this.noise.duration)
     src.stop(t + length + 0.01)
+  }
+
+  track(src, group) {
+    const hits = this.hits
+    this.groupOf.set(src, group)
+    hits.add(src)
+    src.onended = () => hits.delete(src)
   }
 
   pulse(vol = 1, len = 0.17, freq = 340) {
@@ -170,54 +199,57 @@ export class Sound extends Mixer {
   balloonHit({ kind, speed }) {
     if (kind === 'fabric') {
       const force = 0.42 + 0.65 * unit(speed / 57)
-      this.pulse(force, 0.47, 215)
-      this.event('flap', force)
+      this.withChannel('impact', () => {
+        this.pulse(force, 0.47, 215)
+        this.cue('flap', force)
+      })
     } else this.event('impact', 0.78)
   }
 
   boot(weight) {
-    const side = (this.foot *= -1) * vary()
-    const force = weight * vary(0.14)
-    const pitch = vary(0.15)
-    if (this.snow > 0.5) {
-      // Cold snow packs down under the sole: a low crump, then it creaks.
-      this.burst(0.34 * force, 0.2 * vary(), 520 * pitch, 130, 0, side * 0.29)
-      for (let i = 0; i < 6; i++) this.burst(0.085 * force * vary(0.4), 0.045 * vary(), 1500 * vary(0.3), 620, 0.012 + i * 0.024 * vary(0.3), side * 0.4, false, 0.003)
-      this.burst(0.02 * force, 0.12, 640 * pitch, 890 * pitch, 0.05, side * 0.3, true, 0.03)
-      return
-    }
-    // Rubber heel, outsole flex and two quiet pieces of grit sliding clear.
-    this.burst(0.46 * force, 0.23 * vary(), 420 * pitch, 104, 0, side * 0.29)
-    this.burst(0.047 * force, 0.17, 118 * pitch, 57, 0, side * 0.17, true, 0.014)
-    this.burst(0.098 * force, 0.22 * vary(), 2080 * vary(), 490, 0.032 * vary(), side * 0.41)
-    for (const delay of [0.063, 0.094]) {
-      this.burst(
-        0.05 * force * vary(0.5),
-        0.076 * vary(),
-        3180 * vary(0.26),
-        740,
-        delay * vary(0.28),
-        side * 0.5,
-      )
-    }
+    this.withChannel('boots', () => {
+      this.foot *= -1
+      footstep(this, this.material, weight, this.foot, this.speed)
+    })
+  }
+
+  // A pressure wash peaks just behind the pilot. It is deliberately
+  // softer and broader than a direct contact with a twig.
+  wake(speed, depth, side) {
+    if (this.ctx?.state !== 'running') return
+    this.withChannel('trees', () => {
+      const v = unit(speed / 65), level = (0.19 + v * 0.46) * Math.sqrt(depth)
+      const span = 0.64 - 0.28 * v, pan = 0.82 * side
+      this.recordings.hit('fir', level * 1.35, pan, 0.82 + v * 0.41, 0, 1 + Math.random() * 5, span)
+      this.burst(0.71 * level, span, 920 + 1480 * v, 145, 0.01, pan, false, span * 0.28)
+      this.burst(0.28 * level, span * 0.88, 3900, 580, span * 0.18, pan * 0.52, false, 0.06)
+    })
   }
 
   // Needles sliding over fabric, with a few separate twigs flicking free.
   // A fast pass is brighter, louder and shorter, on the side that touched.
   brush(speed, depth, side) {
+    this.withChannel('trees', () => this.rustle(speed, depth, side))
+  }
+
+  rustle(speed, depth, side) {
     if (!this.enabled || !this.ctx || this.ctx.state !== 'running') return
     const v = unit(speed / 54) ** 0.65, pan = 0.79 * side
     const strength = (0.15 + 0.47 * v) * (0.69 + 0.31 * depth)
     const length = 0.44 - 0.25 * v
-    this.burst(strength, length, 1450 + 5100 * v, 390, 0, pan, false, length * 0.12)
+    this.recordings.hit('fir', strength, pan, 1 + v * 0.35, 0, Math.random() * 5, length + 0.13)
+    this.burst(strength * 0.79, length, 1450 + 4660 * v, 390, 0, pan, false, length * 0.15)
     for (let i = 0; i < 4; i++) {
-      this.burst(strength * 0.53 * vary(0.36), length * 0.29, (3700 + 4500 * v) * vary(0.22),
+      this.burst(strength * 0.41 * vary(0.36), length * 0.29, (3700 + 4140 * v) * vary(0.22),
         880 * vary(), length * (0.08 + 0.14 * i) * vary(), pan * vary(), false, 0.002)
     }
   }
 
-  event(kind, strength = 1) {
-    if (!this.ctx || !this.enabled) return
+  event(kind, strength = 1, pan = 0, rate = 1) {
+    this.withChannel(groups[kind], () => this.cue(kind, strength, pan, rate))
+  }
+
+  cue(kind, strength, pan = 0, rate = 1) {
     const s = Math.min(1.5, strength) * vary(0.06)
     const pitch = vary()
     if (kind === 'jump') {
@@ -262,26 +294,34 @@ export class Sound extends Mixer {
       this.burst(0.09 * s, 0.4, 660, 658, 0.2, 0, true, 0.01)
       this.burst(0.2 * s, 0.9, 700 * pitch, 240, 0.35, -0.2, false, 0.2)
     } else if (kind === 'open' || kind === 'shut') {
-      // Latch, a hinge that wants oil, and the leaf in its frame.
-      const shut = kind === 'shut'
-      this.burst(0.3 * s, 0.07, 2300 * pitch, 900, shut ? 0.52 : 0, 0.15, false, 0.003)
-      this.burst(0.16 * s, 0.06, 1500 * pitch, 700, shut ? 0.56 : 0.07, 0.15, false, 0.003)
-      for (let i = 0; i < 5; i++) this.burst(0.028 * s, 0.13, (510 + 60 * i) * vary(0.05), 470 + 55 * i, 0.12 + i * 0.075, 0.1, true, 0.03)
-      this.burst(0.42 * s, 0.2, 300 * pitch, 80, shut ? 0.5 : 0.62, 0, false, 0.006)
+      const closing = kind === 'shut', at = closing ? 0.45 : 0
+      const latch = this.recordings.hit('latch', 0.83 * s, pan, pitch, closing ? 0.53 : 0)
+      const strike = closing && this.recordings.hit('door', 0.79 * s, pan, pitch, 0.41)
+      // The leaf takes roughly half a second to swing to its stop.
+      if (!latch) this.burst(0.26 * s, 0.074, 2600 * pitch, 780, at, pan, false, 0.002)
+      this.burst(0.17 * s, 0.45, 680 * pitch, 180, 0.06, pan, false, 0.13)
+      for (const harmonic of [1, 2.04, 3.09]) {
+        const hinge = 145 * pitch * harmonic
+        this.burst(0.017 * s / harmonic, 0.39, hinge, hinge * (closing ? 0.71 : 1.37), 0.075, pan, true, 0.12)
+      }
+      this.burst((closing && !strike ? 0.51 : 0.22) * s, 0.24, 320 * pitch, 72, closing ? 0.48 : 0.51, pan)
+      if (closing) this.burst(0.049 * s, 0.24, 94 * pitch, 52, 0.48, pan, true)
     } else if (kind === 'crack') {
-      // A log settling, or just resin.
-      this.burst(0.11 * s, 0.03 + 0.05 * Math.random(), 1700 + 2600 * Math.random(), 700, 0, Math.random() - 0.5, false, 0.0015)
-      if (Math.random() < 0.12) this.burst(0.16 * s, 0.2, 420 * pitch, 130, 0.01, Math.random() - 0.5, false, 0.01)
+      const side = pan + Math.random() * 0.46 - 0.23
+      this.burst(0.138 * s, 0.032 + 0.065 * Math.random(), 1800 + 3200 * Math.random(), 680, 0, side, false, 0.0015)
+      if (Math.random() < 0.18) this.burst(0.19 * s, 0.23, 485 * pitch, 122, 0.012, side, false, 0.01)
     } else if (kind === 'chuff') {
-      // One stroke of the engine: steam thrown up the stack, and the weight of it on the rails.
-      this.burst(0.5 * s, 0.24, 780 * pitch, 190, 0, 0, false, 0.02)
-      this.burst(0.16 * s, 0.16, 2300 * pitch, 700, 0.01, 0, false, 0.02)
-      this.burst(0.2 * s, 0.2, 74, 48, 0, 0, true, 0.02)
+      this.burst(0.57 * s, 0.31, 680 * pitch, 160, 0, pan, false, 0.021)
+      this.burst(0.21 * s, 0.22, 2200 * pitch, 600, 0.01, pan, false, 0.036)
+      this.burst(0.063 * s, 0.19, 82 * pitch, 48, 0, pan, true, 0.018)
+      this.burst(0.1 * s, 0.096, 1670, 630, 0.126, pan * 0.9, false, 0.003)
     } else if (kind === 'whistle') {
-      // Three pipes that slide up to their notes, breath over them, and the mountain answering.
-      for (const [at, k, long] of [[0, 1, 1.5], [1.75, 1, 0.5], [1.12, 0.2, 1.5]])
-        for (const f of [311, 392, 466]) this.burst(0.052 * s * k, long, f * 0.955, f, at, 0, true, 0.12)
-      for (const [at, long] of [[0, 1.5], [1.75, 0.5]]) this.burst(0.06 * s, long, 2600, 1900, at, 0, false, 0.1)
+      if (this.recordings.hit('whistle', 0.54 * s, pan, rate, 0, 0, undefined, 1250 + 6500 * s)) return
+      // A breathy three-chime steam whistle if the recording isn't ready.
+      for (const [at, length] of [[0, 1.7], [2.03, 1.05]]) {
+        for (const f of [311, 392, 466]) this.burst(0.044 * s, length, f * 0.94, f * rate, at, pan, true, 0.16)
+        this.burst(0.085 * s, length, 2850, 1400, at, pan, false, 0.12)
+      }
     } else if (kind === 'burner') {
       this.burst(0.42 * s, 0.75, 460 * pitch, 300, 0, 0, false, 0.12)
       this.burst(0.12 * s, 0.7, 1900 * pitch, 1300, 0, 0, false, 0.12)
@@ -330,11 +370,18 @@ export class Sound extends Mixer {
       this.boot(1.25 * s)
       this.burst(0.34 * s, 0.17, 430 * pitch, 90, 0.045, 0.14, false, 0.008)
     } else if (kind === 'deploy') {
-      // Bridle, line stretch, then the broader pressure wave from inflation.
-      this.burst(0.17 * s, 0.33, 3500 * pitch, 710, 0, -0.35, false, 0.018)
-      this.burst(0.36 * s, 0.38, 1800 * vary(), 310, 0.15, 0.38, false, 0.028)
-      this.burst(0.79 * s, 1.14, 960 * pitch, 170, 0.36, 0, false, 0.12)
-      this.burst(0.11 * s, 0.51, 98 * pitch, 42, 0.41, 0, true, 0.026)
+      // Handle, pin, pilot chute and taut lines, followed by the main
+      // canopy filling over the same 1.8 seconds as the flight model.
+      this.burst(0.24 * s, 0.094, 4280, 880, 0, 0.43, false, 0.002)
+      this.burst(0.036 * s, 0.105, 2150 * pitch, 1900, 0.026, 0.48, true, 0.002)
+      this.burst(0.44 * s, 0.38, 1480, 4890, 0.043, 0.36, false, 0.09)
+      this.recordings.hit('lines', 0.81 * s, 0.03, 0.92 * pitch, 0.27)
+      for (const side of [-1, 1]) {
+        this.burst(0.27 * s, 0.46, 3520 * pitch, 990, 0.27 + side * 0.031, side * 0.67, false, 0.086)
+        this.burst(0.52 * s, 1.2, 1120 * pitch, 166, 0.47, side * 0.64, false, 0.29)
+        this.burst(0.18 * s, 0.88, 1450, 310, 1.04 + side * 0.09, side * 0.88, false, 0.115)
+      }
+      this.burst(0.12 * s, 0.56, 101 * pitch, 42, 0.68, 0, true, 0.064)
     } else if (kind === 'impact') {
       this.burst(0.73 * s, 0.32, 665 * pitch, 135)
       this.burst(0.105 * s, 0.23, 125 * pitch, 46, 0, 0, true)
@@ -371,105 +418,45 @@ export class Sound extends Mixer {
     }
   }
 
-  update(
-    speed,
-    walk,
-    active,
-    dt,
-    {
-      bank = 0,
-      chute = 0,
-      spread = 0,
-      near = Infinity,
-      underwater = false,
-      indoors = 0,
-      stuntRate = 0,
-      roll = 0,
-      loop = 0,
-      tuck = 0,
-      cycle = null,
-      // How loud a fall and a stream are from here, 0 to 1.
-      roar = 0,
-      brook = 0,
-      // Under the ice, and on snow.
-      ice = 0,
-      snow = 0,
-      // On a snowboard: { speed, scrape, loose, rail, hard }.
-      board = null,
-    } = {},
-  ) {
+  update(speed, walk, active, dt, params = {}) {
     const c = this.ctx
     if (!c) return
-    const t = c.currentTime
     if (this.active !== active) {
       this.active = active
       this.output()
     }
     if (!this.on || c.state !== 'running') return
-    const air = unit(Math.abs(speed) / 91) ** 0.78
-    const carve = unit(Math.abs(bank))
-    const proximity = unit(1 - Math.max(0, near) / 45) * air
-    const spin = unit(Math.abs(stuntRate) / 6.8) * (spread + 0.88 * chute)
-    const sway = Math.sin(roll + loop)
-    const lean = bank * 0.21 * (1 - 0.65 * spin) + sway * spin * 0.29
-    const gust =
-      Math.sin(1.47 * t) * 0.064 + Math.sin(2.31 * t + 0.6) * 0.043 + Math.sin(0.43 * t) * 0.096
-    const mod = (param, value, lag = 0.096) => param.setTargetAtTime(value, t, lag)
+    const { material, snow = 0, cycle = null, board, underwater, chute = 0 } = params
+    this.speed = speed
+    this.material = material ?? (snow > 0.5 ? 'snow' : 'rock')
+    const t = c.currentTime
+    const mod = (param, value, lag = 0.07) => param.setTargetAtTime(value, t, lag)
     mod(this.depth.frequency, underwater ? 395 : Math.min(c.sampleRate * 0.45, 17000), 0.045)
-    mod(this.wash.filter.frequency, 155 + 112 * air + 68 * gust)
-    mod(this.wash.gain.gain, (0.083 + 0.92 * air + 0.12 * proximity) * (1 + gust) * (1 - 0.72 * indoors))
-    this.snow = snow
-    this.cave.forEach((tone, i) => {
-      mod(tone.filter.frequency, (i ? 318 : 187) * (1 + 0.35 * air + 0.3 * gust), 0.2)
-      mod(tone.gain.gain, ice * (0.1 + 0.62 * air) * (1 + gust), 0.18)
-    })
-    {
-      const [hiss, edge, bar] = this.board,
-        v = board ? unit(board.speed / 22) : 0,
-        bite = board ? board.scrape * unit(board.speed / 9) : 0,
-        loose = board?.loose ?? 0
-      mod(hiss.filter.frequency, 420 + 900 * v - 180 * loose, 0.06)
-      mod(hiss.gain.gain, board && !board.rail ? (0.05 + 0.5 * v) * (0.7 + 0.5 * loose) * (1 + gust) : 0, 0.05)
-      mod(edge.filter.frequency, 900 + 1500 * v - 700 * loose + (board?.hard ? 700 : 0), 0.05)
-      mod(edge.gain.gain, board && !board.rail ? bite * (0.62 - 0.3 * loose) * (board.hard ? 1.4 : 1) : 0, 0.04)
-      mod(bar.filter.frequency, 1500 + 900 * v, 0.04)
-      mod(bar.gain.gain, board?.rail ? 0.16 + 0.3 * v : 0, 0.02)
-    }
-    const [fall, run] = this.water,
-      hush = (1 - 0.8 * indoors) * (1 - 0.5 * air)
-    mod(fall.filter.frequency, 210 + 520 * roar + 60 * gust, 0.25)
-    mod(fall.gain.gain, 0.62 * roar * hush * (1 + 0.5 * gust), 0.25)
-    mod(run.filter.frequency, 1150 + 420 * gust + 240 * Math.sin(t * 1.9), 0.2)
-    mod(run.gain.gain, (0.34 * brook + 0.1 * roar) * hush * (1 + gust), 0.25)
-    for (let i = 0; i < 2; i++) {
-      const side = i * 2 - 1
-      const stream = this.air[i]
-      const rush = air * (1 - chute * 0.4)
-      const eddy = Math.sin(t * (2.7 + 0.8 * side)) * 0.074
-      mod(stream.filter.frequency, 485 + rush * 2150 + 650 * proximity + 310 * gust)
-      mod(
-        stream.gain.gain,
-        (0.034 + rush * 0.56 + 0.064 * proximity) * (1 + gust + eddy + side * lean) * (1 - 0.85 * indoors),
-        0.096 - 0.052 * spin,
-      )
-      // Each face of the wing catches the flow in turn. Continuous gain and
-      // filter sweeps follow the recorded angle, including slow-motion replays.
-      const pressure = 0.5 + 0.5 * sway * side
-      const sweep = this.spin[i]
-      mod(sweep.filter.frequency, 190 + 275 * air + 685 * pressure + 195 * eddy, 0.042)
-      mod(sweep.gain.gain, (0.15 + 0.47 * air) * spin * (0.16 + 0.84 * pressure), 0.047)
-      const flap = this.fabric[i]
-      const flutter = 1 + 0.23 * Math.sin(t * (6.3 + side)) + gust
-      mod(flap.flutter.frequency, (8 + air * 13 + carve * 4 + spin * 5 + side * 1.73) * flutter)
-      mod(flap.filter.frequency, 365 + 425 * air + 194 * carve + 105 * eddy)
-      mod(
-        flap.gain.gain,
-        (spread * (1 - 0.62 * tuck) * air * (0.064 + 0.039 * carve + spin * 0.038) + chute * 0.048) *
-          flutter,
-      )
-    }
+    mod(this.sleeve.gain, 1 - chute)
+    mod(this.sail.gain, chute)
+    airflow(this, speed, params)
+    this.ambience.update(this, speed, dt, params)
 
-    // A boot lands every half stride, exactly when the animated foot does.
+    // Steel chatter follows the rail. On snow the two skis scrape more
+    // brightly, with a soft varying swish as loose powder covers the edges.
+    const [hiss, edge, bar] = this.board
+    const v = board ? unit(board.speed / 22) : 0
+    const bite = board ? board.scrape * unit(board.speed / 9) : 0
+    const loose = board?.loose ?? 0
+    const grains = 1 + 0.075 * Math.sin(t * 8.9) + 0.055 * Math.sin(t * 14.6 + Math.sin(t * 5))
+    mod(hiss.filter.frequency, 410 + 940 * v - 240 * loose + (board?.ski ? 230 : 0))
+    mod(hiss.gain.gain, board && !board.rail ? v * 0.47 * (0.76 + 0.48 * loose) * grains : 0)
+    mod(edge.filter.frequency, 900 + 1500 * v - 700 * loose + (board?.hard ? 700 : 0), 0.05)
+    mod(edge.gain.gain, board && !board.rail ? bite * (0.5 - 0.24 * loose) * (board.hard ? 1.21 : 1) : 0, 0.04)
+    mod(bar.filter.frequency, (1380 + 870 * v + 170 * Math.abs(board?.pressure ?? 0)) * grains, 0.034)
+    mod(bar.gain.gain, board?.rail ? (0.14 + 0.26 * v) * grains : 0, 0.025)
+
+    // Preload only short, latency-sensitive one-shots for this mode.
+    if (params.spread || params.replay) this.recordings.load('lines')
+    if (cycle != null) {
+      this.recordings.load('latch')
+      this.recordings.load('door')
+    }
     const step = cycle === null ? null : Math.floor(cycle * 2)
     if (step !== null && this.step !== null && step !== this.step && walk > 0.05)
       this.boot(walk * (0.72 + 0.5 * unit(Math.abs(speed) / 7.6)))

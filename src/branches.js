@@ -48,37 +48,52 @@ export function brushwood(forest, cards) {
   const crowns = kinds.map(k => branches(cards, k))
   const { data, around } = forest
   const strokes = [], recent = new Map(), active = new Map()
-  let heard = -Infinity
+  let heard = -Infinity, lastWake = -Infinity
   function clear() {
     strokes.length = 0
     recent.clear()
     active.clear()
-    heard = -Infinity
+    heard = lastWake = -Infinity
   }
   function pass(from, run, time, sound) {
     const { x, y, z, speed } = run
-    if (speed < 0.65) return
+    if (speed < 0.65 || (run.mode !== 'air' && run.mode !== 'board')) return
     const dx = x - from[0], dy = y - from[1], dz = z - from[2]
     const distance = Math.hypot(dx, dy, dz)
     if (distance < 0.001 || distance > 2) return
     const flying = run.mode === 'air', wing = flying ? run.f.spread : 0
     const reach = flying ? 0.42 + 0.48 * wing : 0.51, height = flying ? 0.46 : 0.84
+    const draft = smooth(7, 38, speed), margin = draft ? 0.95 + draft + 0.42 * wing : 0
     around(x, z, 14, o => {
       const last = recent.get(o)
-      if (last && time - last.start < 0.11) return
+      if (last && !last.wake && time - last.start < 0.11) return
       const size = data[o + 3], kind = data[o + 5] & 15, crown = crowns[kind]
       const y0 = y - data[o + 1]
-      if (y0 < crown.low * size - height || y0 > crown.high * size + height) return
+      const above = y0 - clamp(y0, crown.low * size, crown.high * size)
+      if (Math.abs(above) > height + margin) return
       const x0 = x - data[o], z0 = z - data[o + 2]
       const wide = kind === 11 ? 0.8 + 0.55 * ((Math.floor(data[o + 7]) * 0.381) % 1) : 1
-      if (x0 * x0 + z0 * z0 > (crown.reach * size * wide + reach) ** 2) return
+      const d2 = x0 * x0 + z0 * z0, edge = crown.reach * size * wide + reach
+      if (d2 > (edge + margin) ** 2) return
+      // The pressure pulse reaches each tree as the rider passes it.
+      // Test the larger envelope only at closest approach. It must never
+      // consume the cooldown for a real brush on the next physics step.
+      const along = x0 * dx + z0 * dz + above * dy
+      const passing = margin && along >= 0 && along < distance * distance &&
+        (!last || time - last.start > 0.45)
+      const touching = d2 <= edge * edge && Math.abs(above) <= height
+      if (!touching && !passing) return
       const c = Math.cos(data[o + 4]), s = Math.sin(data[o + 4]), width = size * wide
-      const hit = contact(crown, size, (x0 * c - z0 * s) / width, y0 / size,
-        (x0 * s + z0 * c) / width, reach / wide, height)
+      const u = (x0 * c - z0 * s) / width, v = y0 / size, w = (x0 * s + z0 * c) / width
+      let hit = touching && contact(crown, size, u, v, w, reach / wide, height)
+      const wake = !hit
+      if (wake && passing) hit = contact(crown, size, u, v, w, (reach + margin) / wide, height + margin)
       if (!hit) return
-      const strength = (0.4 + 0.6 * hit.depth) * (0.34 + 0.85 * smooth(0, 37, speed))
+      const pressure = draft * smooth(0, 0.65, hit.depth)
+      if (wake && pressure < 0.025) return
+      const strength = wake ? 0.26 * pressure : (0.4 + 0.6 * hit.depth) * (0.34 + 0.85 * smooth(0, 37, speed))
       const move = (forest.buried?.has(o) ? 0.88 : Math.min(1, size * 0.08)) * strength / distance
-      const stroke = { o, start: time, x: (hit.x * c + hit.z * s) * width, y: hit.y * size,
+      const stroke = { o, start: time, wake, x: (hit.x * c + hit.z * s) * width, y: hit.y * size,
         z: (hit.z * c - hit.x * s) * width, dx: dx * move, dy: dy * move - 0.14 * strength, dz: dz * move }
       recent.set(o, stroke)
       strokes.push(stroke)
@@ -87,8 +102,12 @@ export function brushwood(forest, cards) {
         if (recent.get(old.o) === old) recent.delete(old.o)
       }
       // One rustle per pass. Do not retrigger it on every simulation step.
-      if ((!last || time - last.start > 0.34) && time - heard > 0.065) {
-        const pan = (x0 * dz - z0 * dx) / Math.max(0.01, Math.hypot(dx, dz) * Math.hypot(x0, z0))
+      const pan = (x0 * dz - z0 * dx) / Math.max(0.01, distance * Math.hypot(x0, z0, above))
+      if (wake) {
+        if (time - lastWake < 0.1 || time - heard < 0.065) return
+        sound.wake?.(speed, pressure, pan)
+        lastWake = time
+      } else if ((!last || last.wake || time - last.start > 0.34) && time - heard > 0.065) {
         sound.brush(speed, hit.depth, pan)
         heard = time
       }
