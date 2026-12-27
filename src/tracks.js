@@ -85,9 +85,11 @@ export class Track {
     g.setAttribute('lie', this.lie)
     g.setAttribute('mark', this.mark)
     const index = []
-    for (let i = 0; i < size; i++) {
+    // Repeat only the indices so a single open strip can cross the end of
+    // the vertex buffer. Never draw from the live tip back to the oldest row.
+    for (let i = 0; i < 2 * size - 2; i++) {
       const j = (i + 1) % size,
-        a = i * CROSS,
+        a = (i % size) * CROSS,
         b = j * CROSS
       index.push(a, b, a + 1, a + 1, b, b + 1)
     }
@@ -106,22 +108,18 @@ export class Track {
     this.section(this.n, x, y, z, dx, dz, nx, ny, nz, wide, deep, kind, this.run)
     this.n = (this.n + 1) % this.size
     this.total++
-    this.close(x, y, z, dx, dz, nx, ny, nz, wide)
+    if (this.total >= this.size) {
+      const oldest = (this.n + 1) % this.size
+      for (let k = 0; k < CROSS; k++) this.mark.setZ(oldest * CROSS + k, 0)
+    }
+    this.ahead = false
+    this.dirty = true
   }
   // Where the board is now. The next one to be added takes its place.
   tip(x, y, z, dx, dz, nx, ny, nz, wide, deep, kind = 0) {
     if (!this.last) return
     this.section(this.n, x, y, z, dx, dz, nx, ny, nz, wide, deep, kind, this.run + hypot(x - this.last[0], z - this.last[2]))
     this.dirty = this.ahead = true
-  }
-  // Nothing may join the newest piece to the oldest: a piece of no length, and
-  // then one without depth.
-  close(x, y, z, dx, dz, nx, ny, nz, wide) {
-    this.section(this.n, x, y, z, dx, dz, nx, ny, nz, wide, 0, 0, this.run)
-    const j = (this.n + 1) % this.size
-    for (let k = 0; k < CROSS; k++) this.mark.setZ(j * CROSS + k, 0)
-    this.ahead = false
-    this.dirty = true
   }
   section(i, x, y, z, dx, dz, nx, ny, nz, wide, deep, kind, run) {
     // Across, in the plane of the snow.
@@ -140,12 +138,14 @@ export class Track {
   flush() {
     if (!this.dirty) return
     for (const a of [this.at, this.lie, this.mark]) a.needsUpdate = true
-    // Only as far as it has got.
-    this.geometry.setDrawRange(0, this.total >= this.size - 2 ? this.size * 6 : max(0, this.total - (this.ahead ? 0 : 1)) * 6)
+    const rows = Math.min(this.total, this.size - 1)
+    const start = (this.n + this.size - rows) % this.size
+    this.geometry.setDrawRange(start * 6, max(0, rows - (this.ahead ? 0 : 1)) * 6)
     this.dirty = false
   }
   clear() {
     this.n = this.total = this.run = 0
+    this.ahead = false
     this.last = null
     this.mark.array.fill(0)
     this.dirty = true
