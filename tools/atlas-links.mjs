@@ -1,0 +1,45 @@
+// npm run play -- --site 31 --size landscape --script tools/atlas-links.mjs
+import assert from 'node:assert/strict'
+export default async function links(g) {
+  const {page} = g
+  const choose = async name => {
+    await g.click('#mapFind')
+    const field = page.locator('#mapSearch')
+    await field.pressSequentially(name)
+    assert.equal(await field.inputValue(), name)
+    assert.equal((await g.state()).screen,'map')
+    await page.locator('#mapFound .found').first().click()
+  }
+  await g.shot('gate selection')
+  await g.click('#homeMap')
+  await g.shot('overview')
+  await choose('Terrain park')
+  await g.click('[data-track=pipe]')
+  await g.click('#mapCard [data-gear=ski]')
+  await g.shot('pipe start')
+  await g.click('#mapCard [data-go=run]')
+  await page.waitForSelector('#restart')
+  const s = await g.state()
+  assert.equal(s.phase,'board')
+  assert.ok(Math.abs(s.x + 3173)<1 && Math.abs(s.z + 1707)<1)
+  // Release a charged jump over the map. Returning should leave both skis on snow.
+  await page.keyboard.down('Space')
+  assert.ok((await g.run(.5)).board.load > .4)
+  await g.click('#chart')
+  await page.keyboard.up('Space')
+  await page.keyboard.press('Escape')
+  assert.equal((await g.state()).screen, 'play')
+  assert.equal((await g.state()).board.load, 0)
+  assert.equal((await g.run(.35)).board.air, 0)
+  await g.run(10, s => s.board.air > .5)
+  await g.shot('skis')
+  await g.click('#chart')
+  await g.click('[data-atlas=base]')
+  await g.shot('base')
+  await choose('The Narrows')
+  await g.shot('checkpoints')
+  await g.click('#mapCard .hot')
+  await page.waitForSelector('#restart')
+  assert.ok((await g.state()).gates)
+  await g.shot('flight')
+}

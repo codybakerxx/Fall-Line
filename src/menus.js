@@ -66,7 +66,7 @@ export function found(book, list, words, fmt) {
     }
   return (
     (words ? '' : tiles([['Vertical', fmt(book.vertical) + ' m'], ['Top', fmt(book.top) + ' m'], ['Runs', book.runs.length], ['Lifts', book.lifts.length]])) +
-      part('Runs', (p) => p.points && p.kind !== 'lift') + part('Lifts', (p) => p.kind === 'lift') + part('Places to start', (p) => p.kind === 'place') || '<p class="aside">Nothing here has that name.</p>'
+      part('BASE flights', (p) => p.kind === 'flight') + part('Runs', (p) => p.points && p.kind !== 'lift') + part('Lifts', (p) => p.kind === 'lift') + part('Places to start', (p) => p.kind === 'place') || '<p class="aside">Nothing here has that name.</p>'
   )
 }
 export function runCard(r, book, gear, fmt) {

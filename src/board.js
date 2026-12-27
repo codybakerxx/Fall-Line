@@ -284,8 +284,8 @@ export class Ride {
       // natural bump. An input sampled on the lip is still a new press.
       if (abs(x) < 0.2 || x * b.edgeTime < 0) b.edgeTime = 0
       if (abs(x) >= 0.2) b.edgeTime += sign(x) * dt
-      if (abs(y) < 0.43 || y * b.pitchTime < 0) b.pitchTime = 0
-      if (abs(y) >= 0.43) b.pitchTime += sign(y) * dt
+      if (abs(y) < 0.17 || y * b.pitchTime < 0) b.pitchTime = 0
+      if (abs(y) >= 0.17) b.pitchTime += sign(y) * dt
     }
     // The first sampled button-down is a hop even on a fast display.
     const was = !jump && b.load ? max(0.035, b.load) : b.load
@@ -699,10 +699,10 @@ export class Ride {
     // Off a pop he has wound up for, the lean goes on into the spin.
     if (!b.stale) {
       const steer = b.departX, tuck = b.departY
-      b.stale = [b.popped ? 0 : abs(steer) > 0.15 ? sign(steer) : 0, abs(tuck) > 0.3 ? sign(tuck) : 0]
+      b.stale = [b.popped ? 0 : abs(steer) > 0.15 ? sign(steer) : 0, abs(tuck) > 0.16 ? sign(tuck) : 0]
     }
     if (b.stale[0] && (x * b.stale[0] < 0.15 || abs(x) > abs(b.departX) + 0.32 && !b.handSteering && !b.handLatch)) b.stale[0] = 0
-    if (b.stale[1] && y * b.stale[1] < 0.25) b.stale[1] = 0
+    if (b.stale[1] && y * b.stale[1] < 0.13) b.stale[1] = 0
     if (!shared && !b.handLatch && !b.offRail) {
       if (b.pitchUntil > b.time && abs(y) < 0.15) [x, y] = b.pitchTap
       // Tilting off an existing tuck is also a deliberate turning flip.
@@ -811,7 +811,7 @@ export class Ride {
       flips = abs(b.whole)
     const parts = []
     let points = 0
-    const cork = b.corkPeak > 0.42 && half > 0 && !b.offRail
+    const cork = b.corkPeak > 0.28 && half > 0 && !b.offRail
     if (cork) {
       const count = flips >= 3 ? 'Triple ' : flips === 2 ? 'Double ' : ''
       parts.push(count + 'Cork ' + (flips * 360 + half * 180))

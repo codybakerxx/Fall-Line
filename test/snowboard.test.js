@@ -91,7 +91,7 @@ test('a turn ends when he lets go of the stick, at any speed and on any snow', (
 
 test('a stick held over a bump is no trick, one pushed in the air is', () => {
   const j = tables[1]
-  for (const held of [{ x: 0.9 }, { y: 1 }, { x: -0.8, y: 0.9 }]) {
+  for (const held of [{ x: 0.9 }, { y: 1 }, { y: 0.25 }, { x: -0.8, y: 0.9 }]) {
     // Start the carve on snow. Applying the very first input one frame
     // *after* takeoff is a deliberate spin, even on a natural lip.
     const a = launch(j, false, () => held, held)

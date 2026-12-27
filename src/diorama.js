@@ -54,7 +54,7 @@ function miniature(renderer, scene, camera) {
   const picker = quad(`
     uniform sampler2D depth; uniform vec2 tap;
     void main(){
-      float z=floor(texture2D(depth,tap).r*16777215.+.5);
+      float z=min(16777215.,floor(texture2D(depth,tap).r*16777215.+.5));
       gl_FragColor=vec4(floor(z/65536.),mod(floor(z/256.),256.),mod(z,256.),255.)/255.;
     }`)
   const bytes = new Uint8Array(4)

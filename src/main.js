@@ -282,7 +282,12 @@ function clear() {
   jumpStroke.clear()
   grabSwipe.clear()
   centerStick()
-  if (run?.b) run.b.revertRequest = run.b.tapTime = 0
+  if (run?.b) {
+    const b = run.b
+    b.revertRequest = b.tapTime = b.pitchUntil = 0
+    // Losing focus cancels a held jump. Keep a launch already in progress.
+    b.load = b.wind = 0
+  }
   $('jump').classList.remove('loading')
   $('grabName').hidden = true
   keys.clear()
@@ -297,6 +302,8 @@ function screen(name) {
   clear()
   $('home').hidden = name !== 'home'
   $('replay').hidden = name !== 'replay'
+  // Size the pad before the first touch, even if the HUD has yet to draw.
+  if (name === 'play') stage.classList.toggle('boarding', run.mode === 'board')
   $('hud').hidden = name !== 'play' || !!impact
   $('after').hidden = name !== 'play' || !impact || !!run.b
   $('results').hidden = !impact?.finished
@@ -607,7 +614,7 @@ function openMap() {
   $('mapStyle').hidden = true
   const { x, z } = run,
     cold = frostland(x, z) > 0.5
-  chart.you.style.setProperty('--turn', run.yaw + 'rad')
+  chart.you.style.setProperty('--turn', (run.b?.way ?? run.yaw) + 'rad')
   chart.move(chart.here, x, z)
   chart.here.off = chartFrom === 'home'
   atlasLayer(cold || run.b || run.start?.foot ? 'trails' : 'base', true)
@@ -620,6 +627,7 @@ function atlasLayer(key, opening = false) {
   panel.dataset.layer = key
   seekOnMap(false)
   $('mapStyle').hidden = true
+  $('mapFind').lastElementChild.textContent = base ? 'Find a flight, launch or place' : 'Find a run, lift or place'
   setText($('mapHint'), miniature ? 'Drag to orbit · Pinch to zoom · Tap to focus' : base ? 'Pick a flight path or a launch point' : 'Tap a run or choose your own start')
   if (miniature) {
     const mid = pinned?.points?.[pinned.points.length >> 1]
@@ -627,7 +635,7 @@ function atlasLayer(key, opening = false) {
       chart.explored ? chart.worldOf(innerWidth / 2, innerHeight / 2) : [run.x, run.z]
     const here = !pinned && !chart.explored
     model.open(x, z, here ? run.y : null, here ? run.yaw : chart.turn,
-      here ? (run.b ? 145 : 480) : Math.min(1600, chart.span * .56))
+      here ? (run.b ? 205 : 580) : Math.min(1600, chart.span * .56))
     return
   }
   model.close()
@@ -660,7 +668,13 @@ function drawChart() {
   chart = new MountainMap(renderer, atlas, ground.uniforms, $('map'), world.height, { onPick: pin })
   model = new Diorama($('modelPane'), renderer, scene, camera,
     (x,z) => Math.max(0, world.height(x,z), park.top(x,z), world.river(x,z)),
-    (point, finish) => drawWorld(point, elapsed, 0, finish))
+    (point, finish) => {
+      // The helmet view normally hides the pilot from its own camera.
+      const visible = pilot.root.visible
+      if (!impact) pilot.root.visible = true
+      try { drawWorld(point, elapsed, 0, finish) }
+      finally { pilot.root.visible = visible }
+    })
   for (const event of ['wheel','pointerdown']) chart.el.addEventListener(event, e => {
     if (!model.display && !e.target.closest('button,.card,input')) chart.explored = true
   })
@@ -698,7 +712,7 @@ function drawChart() {
   chart.line([stream, river, ...creeks, ...melt], { color: '#58b4d6', width: 1.7 })
   chart.line(Object.values(tunnels), { color: '#1590c4', width: 3.6, dash: 5 })
   chart.line(roads, { color: '#f4e6c4', edge: '#7a6a4a', width: 1.4 })
-  chart.line(trails.map((t) => t.points), { color: '#e98a2c', width: 1.8, dash: 5 })
+  chart.walks = chart.line(trails.map((t) => t.points), { color: '#e98a2c', width: 1.8, dash: 5 })
   chart.line([high.rail.filter((r) => !r[4])], { color: '#3b2a20', width: 2.6, dash: 3 })
   chart.powder = chart.line(book.runs.filter((r) => r.kind === 'powder').map((r) => r.points), { solid: true, color: colours.powder, width: 2.4, dash: 4, from: 5200 })
   const ridden = book.runs.filter((r) => r.kind !== 'powder')
@@ -710,6 +724,7 @@ function drawChart() {
   for (const path of [...chart.chairs, ...chart.powder, ...chart.easy, ...chart.steep]) path.material.depthTest = false
   // Draw the route through the actual gates. Drape it over the survey so
   // that zooming and tilting preserve the path into the landing field.
+  chart.paths = []
   chart.flights = courses.flatMap((c,i) => {
     const start = starts[c.start]
     const gates = c.gates.map(g => Array.isArray(g) ? { x:g[0], z:g[1] } : sights[0].arches[g])
@@ -719,12 +734,18 @@ function drawChart() {
       for (let k=0;k<count;k++) way.push([mix(a.x,b.x,k/count), mix(a.z,b.z,k/count)])
     }
     way.push([points.at(-1).x,points.at(-1).z])
-    const [x,z] = way[Math.floor(way.length * (i % 2 ? .66 : .4))]
+    const anchor = [.32, .69, .40, .73, .27, .62, .32, .68]
+    const [x,z] = way[Math.floor(way.length * (anchor[i] ?? .5))]
     const btn = node('name run flight', '<i></i>'+c.name, 'button')
     const marker = chart.mark(btn,x,z)
     marker.layer = 'base'
-    btn.onclick = () => chosen({ name:c.name, flight:i, mark:marker, x,z })
-    return chart.line([way], { color:i%2 ? '#942377' : '#006685', width:2.7, dash:6, edge:'#fff', over:4 })
+    const path = { name:c.name, kind:'flight', note:c.note, flight:i, mark:marker, x,z }
+    const color = i%2 ? '#942377' : '#006685'
+    btn.querySelector('i').style.background = color
+    chart.paths.push(path)
+    btn.onclick = () => chosen(path)
+    path.segments = chart.line([way], { color, width:3.5, dash:8, edge:'#fff', over:4 })
+    return path.segments
   })
   for (const path of chart.flights) path.material.depthTest = false
   paintRuns()
@@ -733,7 +754,7 @@ function drawChart() {
 function paintRuns() {
   const steep = preference('runs', 'sign') === 'steep'
   const base = $('map').dataset.layer === 'base'
-  for (const l of [...chart.chairs, ...chart.powder]) l.userData.off = base
+  for (const l of [...chart.chairs, ...chart.powder, ...chart.walks]) l.userData.off = base
   for (const l of chart.easy) l.userData.off = steep || base
   for (const l of chart.steep) l.userData.off = !steep || base
   chart.stale = true
@@ -757,7 +778,7 @@ function seekOnMap(open) {
   chosen(null)
   $('mapFind').hidden = true
   $('mapStyle').hidden = true
-  const list = [...book.runs, ...book.lifts, ...starts.map((s) => ({ kind: 'place', name: s.name, note: s.route, start: s }))]
+  const list = [...chart.paths, ...book.runs, ...book.lifts, ...starts.map((s) => ({ kind: 'place', name: s.name, note: s.route, start: s }))]
   const show = () => {
     const words = $('mapSearch').value.trim().toLowerCase()
     $('mapFound').innerHTML = found(book, list, words, fmt)
@@ -765,7 +786,10 @@ function seekOnMap(open) {
       b.onclick = () => {
         const p = list[+b.dataset.found]
         seekOnMap(false)
+        const area = p.flight != null || p.start && !p.start.board && (!p.start.foot || p.start.air) ? 'base' : 'trails'
+        if (area !== $('map').dataset.layer) atlasLayer(area)
         chosen(p.start ?? p)
+        if (p.start) chart.go(p.start.x, p.start.z, Math.min(2200, chart.span), .14)
       }
     })
   }
@@ -789,6 +813,9 @@ function chosen(place_) {
   card.hidden = !p
   $('mapFind').hidden = !!p || !$('mapList').hidden
   chart.move(chart.spot, p?.pin ? p.x : 1e7, p?.pin ? p.z : 0)
+  // Fade the other courses while inspecting a flight through its gates.
+  for (const path of chart.paths) for (const l of path.segments)
+    l.material.opacity = p?.flight == null || p === path ? 1 : .25
   chart.marks.forEach((m) => m.node.classList.toggle('chosen', !!p && (m === p.mark || (!p.pin && !p.mark && m.x === p.x && m.z === p.z))))
   chart.stale = true
   if (!p) return
@@ -823,7 +850,7 @@ function chosen(place_) {
   })
 }
 // A run or a lift: how long, how steep, and on skis or on a board from the top.
-function chosenRun(r, card) {
+function chosenRun(r, card, lane = r.key) {
   const mid = r.points[r.points.length >> 1],
     lift = r.kind === 'lift'
   chart.go(mid[0], mid[2], Math.max(900, r.length * 0.95), 0.2)
@@ -832,12 +859,21 @@ function chosenRun(r, card) {
     // A small overview cannot fit separate labels for the parallel lanes.
     const action = card.querySelector('[data-go]')
     const lanes = parkLines.filter(l => !['pro','cliff'].includes(l.key))
-    action.parentElement.insertAdjacentHTML('beforebegin', segments('track', lanes.map(l => [l.key,l.label]), r.key))
-    card.querySelectorAll('[data-track]').forEach(b => b.onclick = () => {
-      card.querySelectorAll('[data-track]').forEach(o => o.setAttribute('aria-pressed', o === b))
-    })
+    action.parentElement.insertAdjacentHTML('beforebegin', segments('track', lanes.map(l => [l.key,l.label]), lane))
+    card.querySelectorAll('.tiles,.descent').forEach(n => n.remove())
+    const chooseLane = key => {
+      const line = lineFor(key)
+      card.querySelector('.runHead small').textContent = line.note
+      action.textContent = 'Start at ' + line.label
+      card.querySelectorAll('[data-track]').forEach(o => o.setAttribute('aria-pressed', o.dataset.track === key))
+    }
+    chooseLane(lane)
+    card.querySelectorAll('[data-track]').forEach(b => b.onclick = () => chooseLane(b.dataset.track))
   }
-  card.querySelectorAll('[data-gear]').forEach((b) => (b.onclick = () => (choose.gear(b.dataset.gear), chosenRun(r, card))))
+  card.querySelectorAll('[data-gear]').forEach((b) => (b.onclick = () => {
+    choose.gear(b.dataset.gear)
+    chosenRun(r, card, card.querySelector('[data-track][aria-pressed="true"]')?.dataset.track)
+  }))
   card.querySelector('[data-go]').onclick = () => {
     if (r.key) {
       selectLine(card.querySelector('[data-track][aria-pressed="true"]')?.dataset.track ?? r.key)
@@ -917,7 +953,7 @@ const boardHelp = (sides, up, down, jump, grab, off) => [
   ['Grab while steering a spin', grab === 'Grab' ? 'Drag Grab with your other thumb' : grab === 'LB' ? 'LB + right stick for the grab, left to spin' : 'Shift + arrows for the grab, A / D to spin'],
   ['Hold and steer a grind', grab === 'Grab' ? 'Drag Grind toward the nose, tail or either side' : grab === 'LB' ? 'Hold X and move the right stick' : 'G + arrows for presses and slides'],
   ['Revert 180°', grab === 'Shift' ? 'Z, or circle the direction keys' : 'Circle the left stick while riding on snow'],
-  ['Rail slide or spin', sides + '. Tap to slide, hold to spin'],
+  ['Rail slide or spin', sides + (grab === 'Shift' ? '. Tap to slide, hold to spin' : '. Push farther for a faster turn')],
   ...(grab === 'Shift' ? [] : [['Turn on a rail', 'Sweep the stick either way. Release to hold the angle']]),
   ['Spin on or off', jump + ' before the rail or near its end, then steer'],
   ['Nose or tail press', up + ' / ' + down],
@@ -1492,7 +1528,7 @@ function controls() {
   $('findMe').onclick = () => {
     if (model.display) {
       model.turn = run.yaw
-      model.elevation = .56
+      model.elevation = .64
       return model.focus(run.x,run.z,run.y,Math.min(26,model.range))
     }
     seekOnMap(false)
@@ -1534,6 +1570,15 @@ function controls() {
   addEventListener('keydown', (e) => {
     if (e.metaKey || e.ctrlKey || e.altKey || e.repeat) return
     const k = e.code
+    // Letter shortcuts and the space bar belong to the location search
+    // while it has focus. A typed P must never unpause a downhill run.
+    if (e.target === $('mapSearch')) {
+      if (k === 'Escape') {
+        e.preventDefault()
+        seekOnMap(false)
+      }
+      return
+    }
     if (k === 'F3') {
       e.preventDefault()
       togglePerf()
@@ -2289,6 +2334,13 @@ const boardStatus = () => {
   const { b } = run
   if (b.revert) return 'Revert 180°'
   if (b.rail) {
+    // Keep the feedback as continuous as the motion. Score completed
+    // half turns separately from the live bearing of the board.
+    if (b.rotating) {
+      const bearing = b.railArc?.active ? b.aim : b.turn
+      const angle = 5 * Math.round(Math.abs(bearing - b.entry) * 36 / Math.PI)
+      return angle ? 'Rail spin ' + angle + '°' : 'Rail spin'
+    }
     if (b.grind === '50-50' && Math.abs(Math.sin(b.turn)) > 0.36) return 'Rail pivot'
     return b.grind || b.rail.name
   }
@@ -2302,7 +2354,7 @@ const boardStatus = () => {
 // The ride since he put his board on.
 const tour = { name: '', next: '', asked: -9, top: 0, down: 0, last: 0, points: 0 }
 function freshTour() {
-  const name = book?.under(run.x, run.z)?.name ?? 'Off-piste'
+  const name = inPark(run.start) && parkLine.key === 'pro' ? 'Pro Line' : book?.under(run.x, run.z)?.name ?? 'Off-piste'
   Object.assign(tour, { name, next: name, asked: elapsed, top: run.y, down: 0, last: run.y, points: 0 })
 }
 // The map in the corner, twenty times a second at most.
@@ -2395,7 +2447,7 @@ function hud(clearance) {
       tour.asked = elapsed
       const r = book.under(run.x, run.z)?.name ?? (frostland(run.x, run.z) > 0.5 ? 'Off-piste' : 'Wild ground')
       // A corner of another run is not a change of run.
-      if (r === tour.next) tour.name = r
+      if (r === tour.next || held) tour.name = r
       tour.next = r
     }
     tour.top = Math.max(tour.top, run.y)
@@ -2893,7 +2945,9 @@ function render(dt, clearance = aboveLedges(run.x, run.y, run.z)) {
         camera.position.y = Math.max(camera.position.y, pos.y + (ground + 0.3 - pos.y) / u)
       }
       target.copy(pos)
-      if (home) target.x -= dist * 0.225 * camera.aspect * (1 - smooth(0.22, 0.6, narrow))
+      const compactPark = inPark(run.start) && camera.aspect > 1 && innerHeight <= 520
+      if (compactPark) target.y -= .38
+      else if (home) target.x -= dist * 0.225 * camera.aspect * (1 - smooth(0.22, 0.6, narrow))
       camera.lookAt(target)
     }
     camera.rotateX(snowChase ? 0.085 + 0.012 * narrow - 0.052 * snowFollow.float : home ? 0.128 + (inPark(run.start) ? -0.135 : 0.014) * narrow : 0.126 * (1 - chute) + 0.024 * fly)

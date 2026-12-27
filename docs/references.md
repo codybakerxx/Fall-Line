@@ -2,7 +2,21 @@
 
 The map is an original composite. Its names, village, lift, trails, flight paths and distances belong to this game. The links below document visual research. The research images and supplied footage are excluded. The game uses separate [CC0 sky and material assets](../public/licenses/Poly-Haven.txt).
 
-## Player-provided recording
+## Snowpark motion
+
+The 44-second Superpipe recording is the reference for the chase view. Around 6 seconds the rider clears the right wall with the next several hits still visible. At 11.5 seconds the view stays aimed down the course as the board comes down the opposite wall. At 22 and 27 seconds the rider crosses to successive walls. In Fall Line the camera follows the direction of travel through a trick. The assisted line steers through the transition while the rider controls the trick above the lip.
+
+The outside references below were available as tutorials, stills or video descriptions. The angle and timing numbers in the game come from playtesting.
+
+| Reference | What to check |
+| --- | --- |
+| [Snowboard Addiction, backside cork 540](https://snowboardaddiction.com/en-ca/blogs/training-education/how-to-backside-cork-540) | Look for the initiating shoulder to drop, for the board to sweep behind the hips and for the head to turn into the landing. |
+| [Whitelines, slow motion backside cork](https://whitelines.com/snowboarding-advice/trick-tips/kicker/slo-mo-trick-tips-backside-corked-540.html) | Compare the tucked silhouette at the apex to the extension on approach to the snow. |
+| [Fischer Alpine, ski cork 720](https://www.youtube.com/watch?v=TQe17zXYPNo) and [Ski Addiction, flat 360](https://skiaddiction.com/en-ca/blogs/training-education/how-to-flat-360) | Vary the angle between sideways and forward. Keep both boots on the skis and watch the changing tilt of the rotation. |
+
+Use the same takeoff to compare a small stick movement to a large one. Test a change of speed and angle partway through the jump. Check both directions on skis and a board, including grabs and a quick input between display frames. See [the riding controls](snowboard.md#stick-control).
+
+## Player-provided flight recording
 
 The 71-second reference established the scale of the pilot in frame, the deep blue wingsuit and the alternation between open views and close passes.
 

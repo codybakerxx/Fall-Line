@@ -8,7 +8,7 @@ Where the game stands, for whoever carries on: Claude, Codex or Cody. The rules 
 
 - Production at https://fall-line.bomberbot.workers.dev was verified on #28 (`61302bd`). The branch response, stick release, snow seams, longer glide and balloon impacts are live. All 142 served files matched the tested build.
 - Continue the open freestyle update on `codex/freestyle`. The return arrow calls the same restart as R. Hold Grind and drag on touch, G and arrows on keyboard, or X and the right stick on a controller. Resolve riding mode before sampling grind input. The extended park, banked link to the cliff, assisted pipe, varied skier traffic, patrol, buried firs, stick pressure and corks are integrated. Keep the joystick reference box fixed during a drag. The Trails and BASE maps use the survey. Diorama temporarily uses the same camera and terrain as the game. Close it and release its render targets before resuming. Playtest with tools/freestyle.mjs, contest.mjs, arena.mjs, atlas.mjs and visitors.mjs. See the open PR for test status.
-- A Low memory check with the new spray measured 356 MB opening and 321 MB open in Chromium. One earlier run alongside the release suite briefly measured 384 MB opening, above the 380 MB limit. Repeat the memory check on its own after changing assets. Confirm the actual result on Safari.
+- A Low memory check with the freestyle course measured 372 MB opening and 326 MB open in Chromium. Limits are 380 and 330 MB. Keep the park mesh in chunks, and repeat the check on its own after changing assets. Confirm the actual result on Safari.
 - **Not yet confirmed by Cody:** he reported on 26 December that the picture froze on skis. The cause was found and fixed before the merge (see below), but he has not said yet that it works on his iPhone.
 
 ## What the game is now
@@ -25,6 +25,15 @@ One mountain, 10 by 15 km, that opens in a browser. Cody plays it on an iPhone i
 56 places to start, eight checkpoint runs, and six ways to play: Free play, Checkpoints, Time trial, Ski or board, Target landing, On foot.
 
 ## Latest changes
+
+### Pull request 29, freestyle and the resort map
+
+- The main park now runs 1,720 m. The banked trail reaches the 11.6 m cliff takeoff at 2,814 m. Keep the snow surface, skier routes, forest openings, chalet sites and map on the same survey. The regenerated traffic has 31 lines and 59 riders. Moving riders follow recorded runs and react to contact. The spectators behind the barriers are static.
+- Stick travel sets both rotation rates, and the angle controls how far the shoulders drop off axis. In the pipe, a 22° flick either side of forward turned and inverted. Centering gave the rider time to spot the next wall. On short hops, the remaining airtime limits the trick. A fresh lean after takeoff can change a tuck into a flip. Keep the grab hand separate.
+- An independent review caught a hidden landing, stiff straight airs, hard-to-read board edges, high chalet foundations and crowd repetition. The second pass revised the chase camera, leg and arm poses, graphics, patrol gear, shadows, course edges, spectators, finish and map labels. Five resort start pictures have been retaken.
+- Size the touch pad before the first play frame. On narrow phones its center moves when the snow controls first appear. Keep that center fixed for each gesture. Cancel an uncommitted jump when opening a menu or losing focus. Leave the committed launch alone.
+- Keep shortcuts out of the search field, center the selected gate, show the pilot in the model even in helmet view, and ignore empty sky when picking an orbit point. Check pinch, Find me, reopening a checkpoint flight and returning to the last custom start. See the [playtests](playtest.md) and [motion references](references.md#snowpark-motion).
+- Check touch feel, physical controller response, audio and frame rate on real hardware. Review the preview before merging.
 
 ### Pull request 28, stick release, off-piste riding, trees and balloon impacts
 

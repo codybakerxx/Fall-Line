@@ -71,7 +71,7 @@ const chartGLSL = `${surveyGLSL}${redGLSL}${frostGLSL}
       b=mix(b,mix(vec3(.70,.815,.665),vec3(.52,.72,.68),white),smoothstep(.12,.6,wood)*.92);
       b=mix(b,mix(vec3(.765,.765,.77),vec3(.80,.62,.52),red),smoothstep(.85,1.7,steep)*.75);
       // Level ground keeps its ink. What turns away from the lamp goes blue and dark.
-      float turned=(sun-lamp.y)*1.25;b*=turned<0.?mix(vec3(1.),vec3(.40,.48,.62),min(-turned,1.)):vec3(1.+.10*turned);b*=mix(1.,big,.45);
+      float turned=(sun-lamp.y)*1.25;b*=turned<0.?mix(vec3(1.),vec3(.49,.57,.69),min(-turned,1.)):vec3(1.+.10*turned);b*=mix(1.,big,.29);b=mix(b,min(b,vec3(.895,.935,.968)),.83);
       vec3 brown=mix(mix(vec3(.62,.47,.33),vec3(.63,.34,.22),red),vec3(.42,.55,.66),white);
       if(h>.6)b=mix(b,brown,max(line(h,every,.45)*.22,line(h,every*5.,1.2)*.46)*(1.-.5*smoothstep(6.,16.,res)));
       else b=mix(mix(vec3(.66,.83,.92),vec3(.49,.71,.85),clamp(-h/90.,0.,1.)),vec3(.30,.52,.68),.35*line(h,20.,1.)+.8*(1.-smoothstep(0.,2.,abs(h-.3)/max(fwidth(h),1e-3))));
@@ -200,7 +200,7 @@ export class MountainMap {
       at = (v) => [this.x + rx * a + ux * v, this.z + rz * a + uz * v],
       over = (v) => v * c + this.height(...at(v)) * TALL * s - b
     if (s < 0.01) return at(b / c)
-    let v = (b - 3300 * TALL * s) / c,
+    let v = (b - 4650 * TALL * s) / c,
       step = max(12, this.span / 150)
     const end = b / c + step
     while (v < end && over(v) < 0) v += step
@@ -366,6 +366,7 @@ export class MountainMap {
   tidy() {
     const w = this.el.clientWidth, h = this.el.clientHeight, short = h <= 520
     const taken = [
+      { l: 0, r: w, t: 0, b: short ? 52 : 91 },
       { l: 0, r: 310, t: 0, b: short ? 77 : 133 },
       { l: w - (short ? 126 : 70), r: w, t: 0, b: short ? 234 : 425 },
       { l: w - 128, r: w, t: short ? 0 : 245, b: short ? 230 : 304 },
@@ -383,8 +384,9 @@ export class MountainMap {
     }
     const marks = this.marks.filter(m => !m.node.hidden)
     for (const m of marks) if (/you|pin/.test(m.node.className)) taken.push(box(m,m.px,m.py,17,17))
-    // Cluster nearby start symbols until the next zoom level. Prioritise
-    // the selected and nearer launch points over the background names.
+    // Cull crowded symbols until the next zoom level. Avoid printing a
+    // trail name twice when the launch and its piste share the same name.
+    const named = new Set(marks.filter(m => m.node.classList.contains('run')).map(m => m.node.textContent.toLowerCase()))
     for (const m of marks.filter(m => /start|goal/.test(m.node.className)).sort((a,b) => rank(a)-rank(b))) {
       const area = box(m,m.px,m.py,17,17)
       if (!free(area) && rank(m)) m.node.hidden = true
@@ -395,6 +397,11 @@ export class MountainMap {
       if (!m.w) continue
       const tag = m.node.classList.contains('run')
       if (!tag) {
+        const duplicate = named.has(m.text.textContent.toLowerCase())
+        if ((duplicate && rank(m)) || (m.node.classList.contains('area') && this.span < 4000)) {
+          m.text.style.visibility = 'hidden'
+          continue
+        }
         const area = box(m,m.px,m.py + (m.text.tagName === 'B' ? 28 : 0),m.w+4,11)
         const show = free(area)
         m.text.style.visibility = show ? '' : 'hidden'
@@ -476,7 +483,7 @@ export class MountainMap {
     u.up.value.set(ux, uz)
     u.lamp.value.set(ux * 0.66 - rx * 0.66, 0.72, uz * 0.66 - rz * 0.66).normalize()
     // From below the foot of the picture, where a summit may still look in.
-    u.sheet.value.set(half[0] * 2.04, (-half[1] - 3300 * TALL * s) / c, (half[1] / c) * 1.02)
+    u.sheet.value.set(half[0] * 2.04, (-half[1] - 4650 * TALL * s) / c, (half[1] / c) * 1.02)
     const back = 42000,
       cam = this.camera
     cam.position.set(this.x - ux * s * back, c * back, this.z - uz * s * back)

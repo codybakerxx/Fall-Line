@@ -295,7 +295,7 @@ function aidStations(b, groups, snow) {
     const { x, z, kind } = crew[0]
     const tack = (d, w) => {
       const u = x + sin(yaw) * d + cos(yaw) * w, v = z - cos(yaw) * d + sin(yaw) * w
-      return [u, snow(u, v) + 0.004, v]
+      return [u, snow(u, v) + 0.016, v]
     }
     b.frame(0, 0, 0, 0)
     for (const side of kind === 'ski' ? [-0.112, 0.112] : [0]) {
@@ -306,8 +306,16 @@ function aidStations(b, groups, snow) {
           a[1] += y
           return a
         })
-        const [a, c] = pair(shape[i - 1]), [d, f] = pair(shape[i])
-        b.face([a,d,f,c], i < 3 ? red : dark, PAINT)
+        const prev = shape[i - 1], last = shape[i]
+        const steps = Math.ceil((last[0] - prev[0]) / 0.14)
+        let [a, c] = pair(prev)
+        for (let j = 1; j <= steps; j++) {
+          const [d, f] = pair(prev.map((v, k) => mix(v, last[k], j / steps)))
+          b.face([a, d, f, c], i < 3 ? red : dark, PAINT)
+          b.face([a, [a[0], a[1] - 0.045, a[2]], [d[0], d[1] - 0.045, d[2]], d], dark, PAINT)
+          a = d
+          c = f
+        }
       }
       for (const t of [-1, 1]) {
         const ski = kind === 'ski', at = (ski ? 0.154 : 0.286) * t
@@ -333,7 +341,7 @@ function aidStations(b, groups, snow) {
 // lateral offset or a dodge the new line can be well above the recorded one.
 // Fit the equipment in the same local order as the instanced vertex shader
 // (bank, pitch, then heading). Leave the body free to lean above the boots.
-function fitRider(r, ski, far, snow) {
+function fitRider(r, ski, far, snow, stationary) {
   const weight = clamp((78 - far) / 23) * clamp(r.deep / 0.24)
   if (!weight) return r.roll
   const s = sin(r.yaw),
@@ -345,7 +353,7 @@ function fitRider(r, ski, far, snow) {
     cp = cos(pitch),
     sp = sin(pitch),
     cross = atan2((h(width, 0) - h(-width, 0)) * cp, 2 * width),
-    lean = clamp(r.roll - cross, -0.47, 0.47),
+    lean = stationary ? 0 : clamp(r.roll - cross, -0.47, 0.47),
     roll = cross + (ski ? 0 : lean * 0.85),
     cr = cos(roll),
     sr = sin(roll),
@@ -394,18 +402,36 @@ function contactShade(limit) {
         float foot=abs(p.x-.155*mark.x);
         float base=(1.-smoothstep(.01,.21-.075*mark.x,foot))*(1.-smoothstep(.36,.87,p.y));
         float body=1.-smoothstep(.0,1.,length(at*mix(vec2(1.62,1.24),vec2(1.9,.85),mark.y)));
-        float shade=mark.z*(.28*body+.32*base*(1.-mark.y));
+        float shade=mark.z*((.33+.25*mark.y)*body+.36*base*(1.-mark.y));
+        if(mark.y<-.5) {
+          vec2 size=mark.y<-1.5?vec2(.21,.11):vec2(.11,.63);
+          shade=mark.z*.34*(1.-smoothstep(.0,.15,length(max(vec2(0.),p-size))));
+        }
         gl_FragColor=vec4(1.-shade*vec3(1.06,1.,.84),1.);
       }`,
   })
   const mesh = new T.InstancedMesh(new T.PlaneGeometry(1.58, 2.38).rotateX(-PI / 2), mat, limit)
-  const matrix = new T.Matrix4(), tilt = new T.Euler(), tint = new T.Color()
+  const matrix = new T.Matrix4(), turn = new T.Matrix4().makeRotationY(PI / 2), tilt = new T.Euler(), tint = new T.Color()
   mesh.setColorAt(0, tint)
   mesh.count = 0
   mesh.renderOrder = 3
   mesh.frustumCulled = false
   return {
     mesh,
+    gear(group, eye, snow) {
+      const { crew: [p], pack, yaw } = group, s = sin(yaw), c = cos(yaw)
+      const far = hypot(eye.x - p.x, eye.z - p.z)
+      if (far > 42) return
+      for (const [x, z, type] of [[p.x + 0.78 * s, p.z - 0.78 * c, -1], [pack.x, pack.z, -2]]) {
+        const slope = atan2(snow(x - 0.2 * s, z + 0.2 * c) - snow(x + 0.2 * s, z - 0.2 * c), 0.4)
+        const bank = atan2((snow(x - 0.2 * c, z - 0.2 * s) - snow(x + 0.2 * c, z + 0.2 * s)) * cos(slope), 0.4)
+        matrix.makeRotationFromEuler(tilt.set(slope, PI - yaw, bank, 'YXZ'))
+        if (type === -1) matrix.multiply(turn)
+        matrix.setPosition(x, snow(x, z) + 0.015, z)
+        mesh.setMatrixAt(mesh.count, matrix)
+        mesh.setColorAt(mesh.count++, tint.setRGB(0, type, clamp((42 - far) / 15)))
+      }
+    },
     add(p, c, far, snow) {
       if (far > 42 || c.deep <= 0) return
       const low = p.role === 'patient' ? 1 : p.role === 'medic' ? 0.55 : c.drop
@@ -431,7 +457,7 @@ export function addSlopes(scene, world, { skins, places, size, built }, shadows,
   const house = new Builder(), groups = treatment(places)
   aidStations(house, groups, snow)
   for (const lift of lifts) for (const m of [lift.masts[0], lift.masts.at(-1)]) built.add(terminal(house, m, lift.yaw, H))
-  const parts = [house, ...buildPark(park, H), ...buildPiste(places, H, built)].map((b) => {
+  const parts = [house, ...buildPark(park, H, low), ...buildPiste(places, H, built)].map((b) => {
     const mesh = new T.Mesh(release(meshOf(b)), skins.still)
     mesh.matrixAutoUpdate = false
     scene.add(mesh)
@@ -479,7 +505,7 @@ export function addSlopes(scene, world, { skins, places, size, built }, shadows,
     people = planCrew(crew, low),
     hill = traffic(people, crew, park, groups),
     bodies = visitors(skins, hill.all),
-    shade = contactShade(hill.all.length),
+    shade = contactShade(hill.all.length + 2 * groups.length),
     gearRows = {
       ski: fleet(equipment(true), hill.all.length),
       board: fleet(equipment(false), hill.all.length),
@@ -549,6 +575,7 @@ export function addSlopes(scene, world, { skins, places, size, built }, shadows,
     for (const row of rows) row.mesh.geometry.instanceCount = 0
     bodies.begin()
     shade.mesh.count = 0
+    for (const group of groups) shade.gear(group, eye, snow)
     for (const p of hill.all) {
       if (!hill.enabled(p)) continue
       hill.sample(p, time, c)
@@ -556,7 +583,7 @@ export function addSlopes(scene, world, { skins, places, size, built }, shadows,
       if (far > (low ? 500 : 1000)) continue
       hill.sample(p, time, c, true)
       if (c.deep > 0 && far < 260) c.y += H(c.x, c.z) - world.base(c.x, c.z)
-      const edge = fitRider(c, p.kind === 'ski', far, snow)
+      const edge = fitRider(c, p.kind === 'ski', far, snow, !!p.role)
       if (!p.role || p.role === 'lookout') {
         const row = gearRows[p.kind], k = row.mesh.geometry.instanceCount++
         row.spot.setXYZW(k, c.x, c.y, c.z, PI - c.yaw)

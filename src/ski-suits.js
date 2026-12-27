@@ -182,13 +182,13 @@ export function pose(buffer, index, p, s, edge, time) {
   const lean = (1 - airborne) * clamp(s.roll - edge * 1.38 + 0.19 * turn, -0.53, 0.53)
   const pressured = Math.max(abs(lean), 0.55 * abs(turn), abs(s.stagger))
   const lower = clamp(0.28 * speed + 0.48 * pressured + 0.75 * airborne + 0.035 * cos(phase) + 0.06 * stance)
-  const high = k * mix(medic ? 0.533 : 0.951 - lower * 0.223, 0.205, fall)
+  const high = k * mix(medic ? 0.515 : 0.951 - lower * 0.223, patient ? 0.14 : 0.205, fall)
   const open = skier || medic || patient ? 0 : 1.13 + 0.12 * stance
   const hip = vec(-0.52 * lean - (open ? 0.091 : 0), high,
     -0.031 - lower * 0.109 - (medic ? 0.12 : 0) - (patient ? 0 : 0.28 * fall))
   const pelvis = rotation(0, (1 - fall) * (open * 1.27 - turn * 0.044), lean * 0.23)
   const spine = (medic ? 0.61 + 0.04 * sin(phase) : 0.085 + 0.44 * lower) + counter
-  const torso = rotation(mix(spine, -1.23, fall), (open - 0.13 * turn) * (1 - fall), 0.28 * lean + 0.21 * s.stagger)
+  const torso = rotation(mix(spine, patient ? -1.39 : -1.23, fall), (open - 0.13 * turn) * (1 - fall), 0.28 * lean + 0.21 * s.stagger)
   const neck = place(hip, torso, 0, 0.408 * k, 0)
   const glance = idle * (0.28 * sin(phase * 0.55) + (lookout ? 0.78 : 0))
   const facing = rotation(mix(medic ? 0.8 : 0.12 + counter, -0.85, fall), mix(0.27 * open - 0.34 * turn + glance, -0.19, fall), 0.07 * lean)
@@ -203,9 +203,9 @@ export function pose(buffer, index, p, s, edge, time) {
     const id = e < 0 ? 4 : 10
     const ankle = skier ? vec(e * 0.155, 0.168, 0) : vec(0, 0.166, -e * 0.27)
     if (medic) ankle.set(0.22 * e, 0.167, e < 0 ? -0.57 : 0.19)
-    if (patient) ankle.set(0.133 * e, 0.099, e < 0 ? 0.719 : 0.854)
+    if (patient) ankle.set(0.133 * e, 0.062, e < 0 ? 0.719 : 0.854)
     const socket = place(hip, pelvis, 0.094 * k * e, -0.009, 0)
-    const knee = medic && e < 0 ? vec(e * 0.209, 0.109, -0.179)
+    const knee = medic && e < 0 ? vec(e * 0.209, 0.081, -0.179)
       : joint(ankle, socket, k * 0.389, k * 0.427,
         vec((1 - fall) * (skier ? e * 0.09 - lean * 0.66 : 1), fall, (1 - fall) * (skier ? 1 : -0.32 * e)))
     const across = vec(1, 0, 0).applyQuaternion(pelvis)
@@ -230,8 +230,10 @@ export function pose(buffer, index, p, s, edge, time) {
     limb(id + 2, shoulder, elbow, 0.29, side)
     limb(id + 3, elbow, wrist, 0.299, side)
     if (skier && !medic && !patient) {
-      const rise = clamp(wrist.y - (0.12 + 0.111 * sin(phase * 1.6 + e * PI * 0.5)) * (1 - idle), 0.04, 1.02)
-      const tip = wrist.clone().add(vec(e * 0.19, -rise, -sqrt(1.065 ** 2 - rise ** 2 - 0.19 ** 2)))
+      const swing = e * cos(phase * 1.6) * (1 - idle)
+      const spread = 0.18 + swing * 0.115
+      const rise = clamp(wrist.y - (0.19 + 0.181 * swing) * (1 - idle), 0.04, 1.02)
+      const tip = wrist.clone().add(vec(e * spread, -rise, -sqrt(1.065 ** 2 - rise ** 2 - spread ** 2)))
       limb(id + 4, wrist, tip, 1.064, side)
     } else hide(id + 4)
     if (medic || patient) frame(id + 5, ankle, rotation(patient ? -1.28 : e < 0 ? 1.52 : 0, 0, 0))

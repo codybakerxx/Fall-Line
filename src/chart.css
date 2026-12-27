@@ -795,3 +795,30 @@ h4 + .found {
 .mark.run.lift:not(.chosen) > span { background: #5a1a2de8; }
 .mark.run.park > span, .mark.flight > span { letter-spacing: .015em; }
 #mapCard .segments:has([data-track]) { grid-auto-flow: row; grid-template-columns: 1fr 1fr; }
+#map .mark.you i {
+  position: relative;
+  filter: drop-shadow(0 1px 2px #162633db) drop-shadow(0 0 1px #162633db);
+  border-width: 0 12px 28px;
+  border-bottom-color: white;
+}
+.mark.you i::before {
+  content: '';
+  position: absolute;
+  left: -8px;
+  top: 6px;
+  border: solid transparent;
+  border-width: 0 8px 19px;
+  border-bottom-color: #f34513;
+}
+@media(max-height:520px) {
+  #mapCard { max-height: calc(100% - var(--top) - 68px - var(--bottom)); overflow-y: auto; touch-action: pan-y; padding: 12px 14px; }
+  #mapCard .segments, #mapCard .ways { margin-top: 7px; }
+  #mapCard .segments:has([data-track]) { grid-template-columns: .8fr 1fr 1fr 1.28fr; }
+  #mapCard [data-track] { padding: 0; font-size: 12px; }
+}
+#findMe { white-space: nowrap; }
+@media (orientation: landscape) and (max-height: 520px) {
+  #findMe { font-size: 12px; padding: 0 8px; }
+  #home.park #outfit { width: min(39vw, 336px); justify-self: end; margin-left: auto; }
+  #home.park #outfit button { height: 38px; }
+}

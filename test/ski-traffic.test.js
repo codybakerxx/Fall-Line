@@ -78,6 +78,19 @@ test('an elastic impact transfers momentum along the slope and preserves tangent
   assert.equal(rebound(player, out, 0, -1), null)
 })
 
+test('park lines are clear of cross traffic and each separate starting option is reserved', () => {
+  const hill = mountain(false)
+  const active = () => hill.all.filter(hill.enabled)
+  assert.ok(active().some(p => crew.crossings.has(p.l)))
+  for (const [start, course] of [['pipe', 'pipe'], ['bigair', 'pipe'], ['rails', 'rails'], ['pro', 'rails'], ['jumps', 'jumps'], ['cliff', 'cliff']]) {
+    hill.reserve(start)
+    assert.ok(active().every(p => !crew.crossings.has(p.l) && p.l?.course !== course))
+    assert.ok(active().some(p => p.l?.course))
+  }
+  hill.reserve()
+  assert.equal(active().length, hill.all.length)
+})
+
 test('a collision sends the other person sliding, knocks down hard hits and honours no-fall mode', () => {
   for (const safe of [true, false]) {
     const hill = mountain(), time = 9
@@ -88,6 +101,11 @@ test('a collision sends the other person sliding, knocks down hard hits and hono
       ride: { safe }, wipeOut(reason) { this.reason = reason },
     }
     const from = [run.x, stop.y + 0.96, stop.z + 0.7]
+    for (const skip of ['rail', 'air']) {
+      run.b[skip] = 1
+      assert.equal(hill.bump(from, run, time), undefined)
+      run.b[skip] = 0
+    }
     const hit = hill.bump(from, run, time)
     assert.equal(hit.speed, 16)
     assert.equal(run.reason, safe ? undefined : 'Hit a skier')
@@ -95,6 +113,14 @@ test('a collision sends the other person sliding, knocks down hard hits and hono
     const after = hill.sample(p, time + 0.75, {}, true)
     assert.ok(after.z < stop.z - 3 && after.drop > 0.98)
     assert.equal(hill.bump(from, run, time + 0.01), undefined)
+    let prev = after
+    for (let i = 46; i <= 510; i++) {
+      const at = hill.sample(p, time + i / 60, {}, true)
+      assert.ok(Math.hypot(at.z - prev.z, at.x - prev.x) < 0.5)
+      prev = at
+    }
+    assert.equal(prev.drop, 0)
+    assert.ok(prev.speed > 1)
     hill.reserve('rails')
     assert.ok(hill.list(time).every(p => p.course !== 'rails'))
     assert.equal(hill.sample(p, time + 0.75, {}, true).drop, 0)

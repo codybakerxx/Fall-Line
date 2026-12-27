@@ -257,6 +257,23 @@ test('the knees clear the edge even in the deepest two-handed and heel-side hold
   }
 })
 
+test('straight airs, corks and directional grinds keep both boots on the equipment', async t => {
+  const pilot = await dress(t)
+  for (const gear of ['board', 'ski']) for (const facing of [-1, 1]) {
+    for (let i = 0; i <= 20; ++i) {
+      const strength = i / 20
+      for (const pose of [
+        { air: 1, airtime: 0.65, crouch: 0.77, straight: strength },
+        { air: 1, airtime: 0.65, crouch: 0.48, inversion: strength, cork: strength * facing },
+        { rail: 1, slide: 1, slideSide: facing, press: 2 * strength - 1, crouch: 0.35 },
+      ]) {
+        pilot.update({ snow: { ...pose, gear, facing } })
+        checkBoots(pilot, gear)
+      }
+    }
+  }
+})
+
 test('a hard landing has one smooth compression, a recovery and no second bounce', async () => {
   for (const gear of ['board', 'ski']) {
     const b = fresh(0, gear), r = { b, x: 0, y: 0, z: 0, yaw: 0 },

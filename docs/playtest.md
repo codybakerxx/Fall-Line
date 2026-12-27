@@ -62,6 +62,12 @@ npm run play -- snowboard resort live --size phone
 npm run play -- --script tools/carves.mjs --size landscape
 npm run play -- --script tools/powder.mjs --site 32 --size phone
 npm run play -- --script tools/rail-sweeps.mjs --site 31 --size phone
+npm run play -- --script tools/freestyle.mjs --site 31 --size phone
+npm run play -- --script tools/contest.mjs --site 31 --size phone
+npm run play -- --script tools/arena.mjs --site 31 --size desktop --detail high
+npm run play -- --script tools/atlas.mjs --site 31 --size phone
+npm run play -- --script tools/atlas-links.mjs --site 31 --size landscape
+npm run play -- --script tools/visitors.mjs --site 30 --size landscape
 npm run play -- --script tools/edges.mjs --size phone
 npm run play -- --script tools/edges.mjs --size desktop
 npm run play -- --script tools/flick.mjs --size phone
@@ -75,6 +81,14 @@ npm run play -- --script tools/glades.mjs --size phone --site 54
 npm run play -- --script tools/slopes.mjs --size phone --site 32
 npm run play -- --script tools/carry.mjs --size desktop --site 32
 ```
+
+`freestyle` uses the touch controls through a pipe run. Compare light and full pushes, 22° flicks to either side and the frame pairs at the apex. Then check the nose slide, lipslide and tail press on the rails. Try changing direction partway through an air, including while holding Grab.
+
+`contest` follows Pro Line over the finish and through the banked turn to the cliff and the target. `arena` looks at the course from outside including after dark. Inspect the markings at the lip, the height of the lights and the view of the landing over the rider.
+
+`atlas` orbits, pinches, finds the rider and restarts. `atlas-links` types into search, starts on skis, releases a loaded jump over the map, resumes on the snow and switches to a checkpoint flight. Repeat in helmet view and check the rider is visible in Diorama. Try a custom start and restart there with the circular arrow.
+
+`visitors` checks the moving riders and ski patrol. Pass a stopped skier and ride into a moving one to compare both reactions.
 
 `quickspin` sends a tap on Jump and a short press about two thirds of the way out on the stick. It tests both events between frames, then delays steering by 130 and 200 ms. It repeats on keyboard and on both sets of gear. Check the three consecutive frames for movement against the background and the early direction label.
 

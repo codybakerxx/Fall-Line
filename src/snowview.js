@@ -17,6 +17,7 @@ export class SnowFollow {
       this.rider = b
       this.y = y
       this.pitch = this.grade = b.air ? 0 : slope
+      this.horizon = this.pitch
       this.offset = 0
       this.lift = 0
       this.lastFrame = null
@@ -32,7 +33,12 @@ export class SnowFollow {
     // Keep following the takeoff slope through a jump. Only a long drop
     // gradually pulls the camera down. A landing compresses the legs first.
     const falling = b.air && b.air > 0.6 && slope < this.pitch
-    this.grade += (slope - this.grade) * ease(!b.air ? 6.8 : falling ? 1.45 : 0, dt)
+    // A short upturned lip should raise the rider into view while the
+    // camera still sees the landing. A sustained climb will catch up.
+    const rising = slope > this.horizon
+    this.horizon += (slope - this.horizon) * ease(b.air ? 0 : rising ? 0.82 : 4.6, dt)
+    const approach = b.inPipe || b.air ? slope : Math.min(slope, this.horizon + .12)
+    this.grade += (approach - this.grade) * ease(!b.air ? 6.8 : falling ? 1.45 : 0, dt)
     this.pitch += (this.grade - this.pitch) * ease(13, dt)
     this.float += ((b.air ? 1 : 0) - this.float) * ease(b.air ? 3 : 6, dt)
     this.speed += (Math.min(speed / 24, 1) - this.speed) * ease(4.5, dt)
@@ -70,9 +76,9 @@ export class SnowFollow {
     // reveal the landing beneath them, then hand back to the descent.
     // Keep the flight heading independent of the spinning board.
     if (b.air && !b.pipeBlend && !roof) {
-      const reveal = smooth(0.08, 1.15, b.air) * smooth(0.16, 0.95, b.left ?? 1) *
+      const reveal = smooth(0, 1.28, b.air) * smooth(0.04, 0.86, b.left ?? 1) *
         smooth(0.6, 1, Math.cos(yaw - b.way) * Math.cos(tilt))
-      pitch -= reveal * Math.max(0, pitch - tilt + 0.56)
+      pitch -= reveal * Math.max(0, pitch - tilt + 0.59)
     }
     yaw += 0.095 * side
     pitch += 0.11 * pipe

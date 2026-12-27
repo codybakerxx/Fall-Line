@@ -187,7 +187,12 @@ export async function makeSkins(scene, world, maps, shadows) {
           // knuckle and upper landing. Let abrasion break up the edges.
           // Feather out onto the darker, already tracked piste at the
           // toes of the jumps. C.b stores the first metre of snow depth.
-          if(C.g<.98)paint*=mix(vec3(.671,.769,.905),vec3(1.),smoothstep(0.,.6,C.b));
+          if(C.g<.98){
+            float depth=C.b*(1.+.23*granules.g);
+            float worked=smoothstep(.02,.94,depth);
+            vec3 track=vec3(.356,.469,.662)*(1.+.09*granules.b+.06*granules.a);
+            paint=mix(track,paint,worked);
+          }
           float halfDeck=C.r*8.,gap=C.g*32.,across=abs(u)-halfDeck;
           float d=min(abs(S.x+.16),abs(S.x-(gap-.47)));
           mark=(1.-smoothstep(.073,.149+.62*dq,d+.087*granules.a))*(1.-smoothstep(-.14,0.,across));
