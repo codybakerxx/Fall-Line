@@ -116,3 +116,35 @@ test('touch motion after a long hold adds no unwanted rotation after release', (
   }
   assert.equal(readTurn(b, 0, 0), 0)
 })
+
+test('on foot a tap jumps, but releasing or cancelling a downward sprint stops it', () => {
+  const stroke = new JumpStroke()
+  for (const cancel of [false, true]) {
+    stroke.start(null, 5, 40, 100, 0)
+    stroke.move(5, 40, 106, 10)
+    assert.equal(stroke.sprinting, false)
+    assert.equal(stroke.end(5, cancel), !cancel)
+    stroke.start(null, 5, 40, 100, 0)
+    stroke.move(5, 40, 132, 55)
+    stroke.end(6)
+    assert.ok(stroke.sprinting)
+    assert.equal(stroke.end(5, cancel), false)
+    assert.equal(stroke.sprinting, false)
+    assert.equal(stroke.onFoot, false)
+  }
+})
+
+test('a running flick jumps once and cannot preload the next ride', () => {
+  const stroke = new JumpStroke()
+  stroke.start(null, 2, 40, 100, 0)
+  stroke.move(2, 40, 140, 60)
+  assert.ok(stroke.sprinting)
+  stroke.move(2, 40, 100, 100)
+  assert.ok(stroke.takeJump())
+  assert.ok(!stroke.takeJump())
+  assert.ok(!stroke.sprinting)
+  assert.ok(!stroke.end(2))
+  const board = fresh()
+  assert.equal(stroke.sample(board), false)
+  assert.equal(board.load, 0)
+})

@@ -1659,7 +1659,7 @@ function controls() {
     if (!document.fullscreenElement) pause()
   })
   window.addEventListener('contextmenu', (e) => e.preventDefault())
-  const pad = $('stick')
+  const pad = $('stick'), pop = $('jump')
   // Nothing right at the middle, and no jump where it begins.
   const rest = (v, quiet) => (Math.abs(v) < quiet ? 0 : (Math.sign(v) * (Math.abs(v) - quiet)) / (1 - quiet))
   function move(e) {
@@ -1718,7 +1718,9 @@ function controls() {
   // A system gesture may end the original touches without pointer events.
   // Touch targets stay where the fingers first landed, even after a drag.
   function checkTouches(e) {
-    if (stick?.touch && !Array.from(e.touches).some(t => pad.contains(t.target))) centerStick()
+    const touches = Array.from(e.touches)
+    if (stick?.touch && !touches.some(t => pad.contains(t.target))) centerStick()
+    if (jumpStroke.sprinting && !touches.some(t => pop.contains(t.target))) jumpStroke.clear()
   }
   for (const type of ['touchend', 'touchcancel'])
     addEventListener(type, checkTouches, { capture: true, passive: true })
@@ -1745,7 +1747,6 @@ function controls() {
     }
     $(id).onclick = (e) => e.detail || act()
   }
-  const pop = $('jump')
   pop.onpointermove = (e) => {
     if (e.pointerId !== jumpStroke.id) return
     // A fast down/up reversal can be batched into one display frame.
@@ -1769,8 +1770,8 @@ function controls() {
     e.preventDefault()
     grind.setPointerCapture(e.pointerId)
     grindTouch = { id: e.pointerId, x: e.clientX, y: e.clientY, dir: null }
-    grind.style.setProperty('--hand-x', '0px')
-    grind.style.setProperty('--hand-y', '22px')
+    grind.style.setProperty('--hand-x', 0)
+    grind.style.setProperty('--hand-y', 0.8)
     grind.classList.add('held')
   }
   grind.onpointermove = (e) => {
@@ -1779,8 +1780,8 @@ function controls() {
     if (length < 8) grindTouch.dir = null
     if (length > 13) grindTouch.dir = [x / length, y / length]
     const [u, v] = grindTouch.dir ?? [0, -0.8]
-    grind.style.setProperty('--hand-x', 26 * u + 'px')
-    grind.style.setProperty('--hand-y', -26 * v + 'px')
+    grind.style.setProperty('--hand-x', u)
+    grind.style.setProperty('--hand-y', -v)
   }
   const endGrind = (e) => {
     if (e.pointerId !== grindTouch?.id) return
@@ -1794,8 +1795,8 @@ function controls() {
     if (run.mode !== 'board' || e.pointerId !== stuntTouch) return
     grabSwipe.move(e.clientX, e.clientY)
     const [x, y] = grabSwipe.choice
-    trick.style.setProperty('--hand-x', 30 * x + 'px')
-    trick.style.setProperty('--hand-y', -30 * y + 'px')
+    trick.style.setProperty('--hand-x', x)
+    trick.style.setProperty('--hand-y', -y)
   }
   trick.onpointerdown = (e) => {
     e.preventDefault()
@@ -2086,7 +2087,7 @@ function tick(dt) {
     load = jumpTouch !== null || !!press('Space') || !!(padState.mask & 1)
   // Holding Jump down runs straight with one thumb. A steering thumb
   // immediately takes over the direction without changing the stick itself.
-  const forward = sprint && Math.hypot(turn, inputY) < 0.05 ? 1 : inputY
+  const forward = sprint && Math.hypot(turn, inputY) <= 0.05 ? 1 : inputY
   // Wherever the camera points when he sets off is the way he goes.
   if (run.onFoot && Math.hypot(turn, forward) > 0.05) run.rig += look.release()
   acc += dt
@@ -2570,10 +2571,10 @@ function hud(clearance) {
         : elapsed - controlTime < 4.5
           ? open
             ? touch
-              ? 'Pull back to flare · Hold Stunt to flip'
+              ? 'Pull back to flare. Hold Stunt to flip.'
               : 'S to flare · Shift + S to flip'
             : touch
-              ? 'Stick up to dive · Down to pull up'
+              ? 'Push up to dive. Pull back to climb.'
               : 'W to tuck · S to climb'
           : !open && !tilted && f.time > 7 && f.time < 12
             ? touch
@@ -2598,6 +2599,7 @@ function hud(clearance) {
   }
   stage.classList.toggle('boarding', boarding)
   stage.classList.toggle('onFoot', run.onFoot)
+  stage.classList.toggle('flying', air)
   if (touch) {
     const jumping = boarding && jumpStroke.active && !jumpStroke.trick,
       button = $('jump'), name = $('grabName')

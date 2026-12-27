@@ -15,6 +15,11 @@ export default async function flick(g) {
     const { x, y, width, height } = await page.locator(selector).boundingBox()
     return { id, x: x + width / 2, y: y + height / 2 }
   }
+  const grind = await page.locator('#grind').boundingBox()
+  const grab = await page.locator('#stunt').boundingBox()
+  const jump = await page.locator('#jump').boundingBox()
+  assert.ok(Math.abs(grind.x - grab.x) < 1 && grab.y - grind.y - grind.height >= 15)
+  assert.ok(jump.height >= jump.width * 1.7 && jump.x > grab.x + grab.width + 10)
   const j = await centre('#jump', 3)
   const send = async (type, ...touchPoints) => {
     await cdp.send('Input.dispatchTouchEvent', { type, touchPoints })

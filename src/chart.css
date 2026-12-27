@@ -160,6 +160,7 @@
 }
 /* What the stick does on the snow. */
 #stick b {
+  z-index: 1;
   display: none;
   position: absolute;
   left: 50%;

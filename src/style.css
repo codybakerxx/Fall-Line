@@ -391,6 +391,8 @@ kbd {
   justify-content: center;
 }
 #stick {
+  /* Allow for the knob extending past the pad at full deflection. */
+  bottom: max(var(--bottom), 24px);
   left: calc(var(--side) + var(--in));
   width: var(--stick);
   height: var(--stick);
@@ -785,8 +787,17 @@ kbd {
   background: #e54920e0;
   border-color: white;
 }
-@media (min-height: 521px) {
-  .touchDevice #hud:has(.tilt:not([hidden])) #hint { bottom: calc(var(--bottom) + 230px) }
+@media (min-height: 521px), (max-width: 479px) {
+  /* Keep flight hints beside the tilt buttons, clear of the pilot. */
+  .touchDevice.flying #hint {
+    bottom: calc(var(--bottom) + var(--stick) + 21px);
+    left: var(--side);
+    transform: none;
+    max-width: min(300px, 100% - 2 * var(--side) - 140px);
+    padding: 9px 12px;
+    border-radius: 16px;
+    text-wrap: balance;
+  }
 }
 @media (max-width: 359px) {
   .touch {
@@ -796,10 +807,18 @@ kbd {
   }
 }
 @media (max-height: 520px) and (min-width: 480px) {
-  /* Leave the strip immediately below the corner map clear. */
+  /* Keep both columns below the minimap. Leave Stunt in place while
+     the parachute opens, even though Deploy disappears. */
+  .flying .touch { --primary: 82px }
+  .flying #jump, .flying #stunt {
+    right: var(--inner);
+    width: var(--secondary);
+    height: var(--secondary);
+    font-size: .8rem;
+  }
+  .flying #stunt { bottom: calc(var(--bottom) + var(--secondary) + var(--gap)) }
   .tilt {
-    right: calc(var(--inner) + var(--secondary) + 16px);
-    width: 82px;
+    width: var(--primary);
     height: var(--secondary);
     flex-direction: column;
     justify-content: center;
@@ -1318,7 +1337,8 @@ button:focus-visible {
   height: 10px;
   border-radius: 50%;
   box-shadow: 0 0 0 2px #122c4277;
-  transform: translate(var(--hand-x, 0px), var(--hand-y, 29px));
+  --reach: calc(var(--secondary) / 2 - 8px);
+  transform: translate(calc(var(--hand-x, 0) * var(--reach)), calc(var(--hand-y, 1) * var(--reach)));
 }
 
 /* The button stays still under the finger. Its border fills from the
