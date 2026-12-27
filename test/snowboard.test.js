@@ -378,6 +378,33 @@ test('on the flat he gets going by pushing, with a foot or with the poles', () =
     assert.ok(speed(p) > 1.2, gear + ' with the stick up ' + speed(p))
   }
 })
+test('a long flat carries momentum on both sets of gear, then coasting runs out', () => {
+  for (const gear of ['board', 'ski']) {
+    const coast = (soft, y = 0) => {
+      const r = flat(soft), o = rider(r, { v: 15 })
+      o.b.gear = gear
+      o.b.deep = soft
+      go(r, o, 10, { y })
+      return { r, o }
+    }
+    const { r, o } = coast(0)
+    assert.ok(-o.z > 108 && speed(o) > 8 && speed(o) < 11, gear + ' after ten seconds ' + speed(o))
+    assert.ok(speed(coast(0, 1).o) > speed(o) + 0.6, 'tucking should still help')
+    const deep = coast(1).o
+    assert.ok(speed(deep) > 5 && speed(deep) < speed(o) - 1, 'powder should still slow the glide')
+    go(r, o, 35)
+    assert.equal(speed(o), 0)
+  }
+})
+test('the longer glide on level snow still allows a quick stop', () => {
+  for (const gear of ['board', 'ski']) {
+    const r = flat(), o = rider(r, { v: 15 })
+    o.b.gear = gear
+    go(r, o, 1.5, { y: -1 })
+    assert.equal(speed(o), 0)
+    assert.ok(Math.hypot(o.x, o.z) < 12)
+  }
+})
 test('pulled back, the stick swings board or skis across and stops him', () => {
   for (const gear of ['board', 'ski']) {
     const r = roof(0),
