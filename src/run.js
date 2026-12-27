@@ -511,7 +511,7 @@ export class Run {
     if (this.mode === 'board') {
       // The extra curve is for the edges. Applying it to spins as well
       // makes the middle of the stick disappear after the pad dead zone.
-      const free = this.b.air || this.b.launch || (!load && this.b.load > 0)
+      const free = this.b.air || this.b.rail || this.b.launch || (!load && this.b.load > 0)
       this.glide(dt, free ? turn : turn * (0.5 + 0.5 * Math.abs(turn)), forward, load, stunt, reach)
     } else if (this.mode === 'chair') {
       this.push = 0

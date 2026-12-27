@@ -2,7 +2,9 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { gunzipSync } from 'node:zlib'
-import { Ride, fresh, snowOf } from '../src/board.js'
+import { Ride, fresh, railSweep, snowOf } from '../src/board.js'
+import { bufferTurn, readTurn } from '../src/snowtouch.js'
+import { Pad } from '../src/view.js'
 import { planPark, lines } from '../src/park.js'
 import { follow, unpack } from '../src/riders.js'
 import { planChair, planCrew } from '../src/slopes.js'
@@ -496,6 +498,91 @@ test('taps pivot, presses balance over one end and jumping gets off the box earl
     assert.ok(pop.parts[0].points < base.points, 'counted the full rail after popping out early')
   }
 })
+test('a rail follows partial and full gamepad arcs from either side, even across the angle seam', () => {
+  for (const gear of ['board', 'ski']) for (const dir of [-1, 1]) {
+    for (const quarters of [1, 2, 4, 8]) {
+      const pad = new Pad()
+      let frame = 0, angle
+      const lap = parkLap(gear, 0, b => {
+        assert.equal(b.revert, null)
+        if (!b.rail) return {}
+        // Include a slow 90° sweep at 15 Hz and a rapid double turn at 30 Hz.
+        const samples = quarters === 1 ? 20 : 9 * quarters
+        const n = Math.floor(frame++ / (quarters === 1 ? 8 : 4))
+        if (n > samples) {
+          if (b.s > 41 && b.s < 43) angle = b.turn
+          return {}
+        }
+        const a = dir * (quarters * n / samples - 1) * Math.PI / 2
+        // An uneven thumb path from the side opposite the turn.
+        const radius = 0.83 + 0.13 * Math.cos(n * 0.7)
+        pad.read({ axes: [radius * Math.sin(a), -radius * Math.cos(a)], buttons: [] })
+        assert.ok(dir * b.turn >= -0.01)
+        assert.ok(Math.abs(b.press) < 0.1)
+        return { turn: pad.x, forward: pad.y, analog: true }
+      }, 225)
+      assert.ok(Math.abs(angle - dir * quarters * Math.PI / 2) < 0.04, [gear, dir, quarters, angle].join(' '))
+      if (quarters >= 4) assert.equal(lap.parts[0].name, 'Rail spin ' + quarters * 90 + '°')
+    }
+  }
+})
+
+test('a thumb can circle between ticks, reverse partway and lift without triggering a second tap', () => {
+  for (const dir of [-1, 1]) {
+    let next = 0
+    const lap = parkLap('board', 0, b => {
+      if (!b.rail) {
+        assert.equal(b.railArc, null)
+        return {}
+      }
+      if (!next || (next === 1 && b.s > 19)) {
+        if (next) assert.ok(Math.abs(b.turn - dir * 2 * Math.PI) < 0.05)
+        for (let i = 0; i <= (next ? 2 : 4); i++) {
+          const a = (next ? -dir : dir) * i * Math.PI / 2
+          const x = Math.sin(a), y = Math.cos(a)
+          bufferTurn(b, x, y)
+          railSweep(b, x, y)
+        }
+        railSweep(b, 0, 0)
+        assert.equal(readTurn(b, 0, 0), 0)
+        next++
+      }
+      if (b.s > 35) assert.ok(Math.abs(b.turn - dir * Math.PI) < 0.05)
+      return {}
+    }, 225)
+    assert.equal(lap.parts[0].name, 'Rail spin 360°')
+    assert.equal(next, 2)
+  }
+})
+
+test('adding a press to a held keyboard slide keeps the stance, and a paused sweep can press too', () => {
+  for (const direction of [-1, 1]) for (const forward of [-1, 1]) {
+    let press
+    parkLap('board', 0, b => {
+      if (!b.rail) return {}
+      if (b.s > 9 && b.s < 13) {
+        assert.ok(Math.abs(b.turn - direction * Math.PI / 2) < 0.04)
+        press = b.grind
+      }
+      return { turn: direction, forward: b.s > 4 ? forward : 0 }
+    }, 225)
+    assert.equal(press, forward > 0 ? 'Nose slide' : 'Tail slide')
+  }
+  let half, held
+  parkLap('board', 0, b => {
+    if (!b.rail) return {}
+    if (!b.railArc) {
+      railSweep(b, 0, 1)
+      railSweep(b, 1, 0)
+    }
+    if (b.s > 4.5 && b.s < 5.1) half = b.grind
+    if (b.s > 12 && b.s < 17) held = b.grind
+    return { forward: -1 }
+  }, 225)
+  assert.equal(half, 'Rail spin 180°')
+  assert.equal(held, 'Tail press')
+})
+
 test('the five jumps chain from a coast to a full tuck, with room for a loaded pop', () => {
   for (const gear of ['board', 'ski']) {
     for (const [forward, preload] of [[0, 0], [0.5, 13], [1, 25]]) {

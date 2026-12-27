@@ -570,10 +570,8 @@ export function addSlopes(scene, world, { skins, places, size, built }, shadows,
       shown = away < 4200
       for (const f of [row, wheels, chairs, ...packs, ...rows, ...crowd]) f.mesh.visible = shown
       for (const m of parts) m.visible = m.geometry.boundingSphere.center.distanceTo(eye) < (low ? 1100 : 2600) + m.geometry.boundingSphere.radius
-      dust.mesh.visible = shown
       if (shown) {
         move(time)
-        dust.update(time)
         const n = [0, 0, 0, 0]
         let i = 0
         for (const lift of lifts)
@@ -595,6 +593,8 @@ export function addSlopes(scene, world, { skins, places, size, built }, shadows,
         })
         chairs.spot.needsUpdate = chairs.tilt.needsUpdate = true
       }
+      // The player can ride powder beyond the chairlifts' draw distance.
+      dust.update(time)
       // One new stretch of track a frame is plenty.
       let work = 1
       for (const b of bits) {

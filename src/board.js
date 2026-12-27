@@ -34,7 +34,7 @@ export const fresh = (yaw = 0, gear = 'board') => ({
   // In the air: time, turned so far, somersault so far, their speeds.
   air: 0, whole: 0, spin: 0, flip: 0, spinning: 0, flipping: 0, grab: '', compact: 0, hand: 0, folded: 0, held: 0, grabs: [], tweak: 0, tall: 0, from: 0,
   // On a bar: which one, how far along, angle of the board to it.
-  rail: null, s: 0, turn: 0, aim: 0, slid: 0, missed: 0, press: 0, grind: '',
+  rail: null, railArc: null, rotating: false, s: 0, turn: 0, aim: 0, slid: 0, missed: 0, press: 0, grind: '',
   // Knees giving after a landing, a wobble after a bad one.
   squash: 0, wobble: 0, time: 0, stood: 0,
   // What the last trick was made of, until main.js has read it.
@@ -120,6 +120,41 @@ export const GRABS = {
   ski: ['Safety', 'Nose grab', 'Blunt', 'Mute', 'Stale', 'Tail grab', 'Japan', 'Mute left', 'Critical', 'Truck driver'],
 }
 export const grabAt = (gear, x, y, both) => GRABS[gear][both ? 9 : hypot(x, y) < 0.4 ? 0 : 1 + ((Math.round(atan2(x, y) / (PI / 4)) + 8) % 8)]
+
+// Follow the change of stick angle, clockwise positive. The first sample
+// can be anywhere on the rim. Keep the target through a lift, even when
+// the entire touch path arrives between physics steps.
+export function railSweep(b, x, y) {
+  const arc = b.railArc
+  const radius = hypot(x, y)
+  // A digital diagonal is a slide plus a nose/tail press.
+  if (b.load || b.exitAim != null || radius < (arc ? 0.28 : 0.4) || radius > 1.2) {
+    if (arc?.active) b.aim = Math.round(b.aim * 2 / PI) * PI / 2
+    b.railArc = null
+    return
+  }
+  const angle = atan2(x, y)
+  const delta = arc ? wrap(angle - arc.angle) : 0
+  // Crossing straight through the centre between samples starts a new
+  // gesture. Never infer a half turn from two opposing points.
+  if (!arc || abs(delta) > 2.3) {
+    if (arc?.active) b.aim = Math.round(b.aim * 2 / PI) * PI / 2
+    b.railArc = { angle, start: b.aim, sweep: 0, last: b.time, began: b.time, active: false }
+    return
+  }
+  if (abs(delta) < 0.02) return
+  if (!arc.active && b.time - arc.last > 0.4) {
+    arc.start = b.aim
+    arc.sweep = 0
+  }
+  arc.angle = angle
+  arc.sweep += delta
+  arc.last = b.time
+  if (!arc.active && abs(arc.sweep) < 0.24) return
+  arc.active = b.rotating = true
+  b.aim = arc.start + arc.sweep
+  b.swap = b.holdTurn = b.tapTime = 0
+}
 
 // `ground(x, z)` is the snow without its ripples, `powder(x, z)` how loose it
 // is, 0 to 1. `park` may be null.
@@ -819,6 +854,19 @@ export class Ride {
     b.slid += abs(b.s - prev)
     const p = this.park.on(bar, b.s),
       left = (dir > 0 ? bar.long - b.s : b.s) / max(0.5, abs(b.pace))
+    railSweep(b, x, y)
+    // A sweep starting at the side can go either way. Reserve the first
+    // few samples for direction, a little longer for a slow moving thumb.
+    // A tap still commits immediately on lift.
+    const arc = b.railArc
+    const deciding = arc && !arc.active && (b.time - arc.began < 0.065 ||
+      (b.time - arc.began < 0.26 && abs(arc.sweep) > 0.035 && b.time - arc.last < 0.085))
+    // Once a sweep begins, crossing left or right must not trigger
+    // another slide. Pause over the nose or tail to press there.
+    const settling = abs(b.aim - b.turn) > 0.05 || abs(b.pivot) > 0.45
+    const sweeping = arc?.active && (settling || b.time - arc.last < 0.16)
+    if (arc?.active) x = 0
+    if (sweeping || (deciding && abs(b.press) < 0.1)) y = 0
     // A tap sets a slide. Keep leaning to continue rotating in either
     // direction. Pressing or loading an ollie holds the current stance.
     const sideInput = abs(x) > 0.43 ? sign(x) : 0
@@ -840,17 +888,18 @@ export class Ride {
       if (b.holdTurn > 0.43) b.aim = Math.round(b.aim * 2 / PI) * PI / 2
       b.holdTurn = 0
     }
+    b.rotating = !!sweeping || b.holdTurn > 0.43 || (b.rotating && settling)
     if (left <= 0.23 && b.exitAim == null) {
       // In motion, finish forward through the pivot instead of reversing
       // to the last stance. A held slide unwinds to the previous 50-50.
-      b.exitAim = (b.holdTurn > 0.43 ? Math.round((b.turn + b.pivot * 0.12) / PI) : Math.trunc(b.aim / PI)) * PI
+      b.exitAim = (b.rotating ? Math.round((b.turn + b.pivot * 0.12) / PI) : Math.trunc(b.aim / PI)) * PI
     }
     const finish = 1 - smooth(0, 0.23, left),
-      goal = mix(b.aim, b.exitAim ?? b.aim, finish),
+      goal = mix(deciding ? arc.start : b.aim, b.exitAim ?? b.aim, finish),
       rate = 17
     // Critically damped shoulder rotation, with a cap on pivot speed.
-    b.pivot += ((goal - b.turn) * rate - 2 * b.pivot) * rate * dt
-    b.turn += clamp(b.pivot, -10, 10) * dt
+    b.pivot = clamp(b.pivot + ((goal - b.turn) * rate - 2 * b.pivot) * rate * dt, -10, 10)
+    b.turn += b.pivot * dt
     b.press += (sign(y) * smooth(0.2, 0.9, abs(y)) * (1 - finish) - b.press) * (1 - exp(-dt * 14))
     const lateral = sin(b.turn), acrossRail = abs(lateral), side = acrossRail > 0.82
     const degrees = 180 * Math.floor((abs(b.turn - b.entry) + 0.28) / PI)
@@ -859,7 +908,10 @@ export class Ride {
     if (abs(b.press) > 0.56) move = (b.press > 0 ? 'Nose' : 'Tail') + (side ? ' slide' : ' press')
     else if (side && b.gear === 'ski') move = lateral > 0 ? 'Right slide' : 'Left slide'
     else if (side) move = lateral > 0 ? 'Boardslide' : 'Lipslide'
-    if (b.railSpin >= 360 && b.holdTurn > 0.43) move = 'Rail spin ' + b.railSpin + '°'
+    if (b.rotating || (degrees >= 360 && move === 'Switch-up')) {
+      const quarter = 90 * Math.round(abs(b.turn - b.entry) * 2 / PI)
+      move = quarter ? 'Rail spin ' + quarter + '°' : 'Rail spin'
+    }
     if (move !== b.grind) b.settled = 0
     b.grind = move
     b.settled += dt
@@ -912,7 +964,8 @@ export class Ride {
     const name = b.moves.length ? b.moves.join(' to ') : '50-50',
       points = 60 + 5 * Math.round(b.slid * 3.4) + 80 * b.moves.length + (b.railSpin >= 360 ? b.railSpin / 3 : 0)
     b.parts.push({ name, points })
-    b.rail = b.join = null
+    b.rail = b.join = b.railArc = null
+    b.rotating = false
     b.grind = ''
     b.press = 0
     b.missed = 0.35

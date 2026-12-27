@@ -15,6 +15,7 @@ The stick is his body, the jump button is his knees, and what comes of it is spe
 | Carve, spin in the air | A / D | Left stick sideways | Stick sideways |
 | Revert 180° on snow | Z | Circle the left stick | Circle the left stick |
 | On a rail, tap to slide or hold to spin | A / D | Left stick sideways | Stick sideways |
+| Rotate on a rail | Hold A / D | Sweep the left stick clockwise or counterclockwise | Trace an arc on the stick |
 | Nose or tail press on a rail | W / S | Stick up / down | Stick up / down |
 | Tuck, front flip in the air | W | Stick up | Stick up |
 | Turn across and brake, backflip in the air | S | Stick down | Stick down |
@@ -45,6 +46,7 @@ The stick is his body, the jump button is his knees, and what comes of it is spe
 - With the stick in the middle he looks for the landing by himself. The board has to come down roughly along the way he goes, and the right way up.
 - A skier who slides off tails first steps round. One who lands a half spin goes on backwards.
 - Fresh snow slows the rider and softens a hard landing. The knees sink into a turn while the board and skis stay visible. Link two turns and watch the spray change sides as the edges unload, roll flat and bite again.
+- In powder, the track stays on the snow. Ride straight to throw a low spray behind both edges. Load an edge to kick snow up and out of the turn. Braking throws a wider fan, and a jump leaves the last burst to drift and settle behind you.
 - After a fall he gets up where he lies.
 - Tricks that follow within 0.4 seconds count as one, and are worth more together. The best one is remembered.
 
@@ -88,6 +90,8 @@ Choose a start on the [park card](https://fall-line.bomberbot.workers.dev/?site=
 
 On a rail, ride straight for a 50-50. Tap sideways to set a slide, center, then tap again to pivot through to switch. Hold sideways to keep spinning. Push forward or back for a nose or tail press. The approach helps line up a near miss. A deliberate turn or sustained braking lets you ride past instead.
 
+To control the angle yourself, sweep the left stick around its center. Up to right turns you a quarter turn clockwise. Up through left to down gives you a counterclockwise 180°. Keep going for a 360°, or reverse your sweep to unwind. An uneven arc works too. Release to settle into the nearest quarter turn. On open snow the same full circle still does a revert.
+
 Try linking three moves on the first box. Pop just before it, steer sideways in the air and center as you come down onto it. Hold sideways along the box, load Jump and release before the end. Steer as you pop off and swipe Grab with the other thumb. Ride away to see the entry, rail spin and exit scored together.
 
 The park uses original geometry and graphics. Visual references included [the Aspen Big Air venue](https://moparinsiders.com/jeep-takes-the-lead-at-x-games-aspen-2026/), [Dew Tour's modified pipe](https://www.snowboarder.com/news/scotty-james-and-jiayu-liu-take-dew-tour-gold-in-modified-pipe-presented-by-toyota), [Olympic halfpipe imagery](https://interativos.ge.globo.com/olimpiadas-de-inverno/especial/snowboard-halfpipe) and [X Games Superpipe dimensions](https://www.xgames.com/competitions/mens-ski-superpipe/). The layout and transitions are tuned to Fall Line's terrain.
@@ -112,6 +116,7 @@ On **Low** the ground is drawn from corners 3.3 m apart. `ground.drawn(x, z)` sa
 | `src/superpipe.js` | Wall profile, steering along the transition, pump timing and re-entry |
 | `src/parkview.js`, `src/piste.js` | How the park looks, and signs, snow guns and groomers beside the runs |
 | `src/stance.js`, `src/kit.js` | How he stands on a board or on skis, the grabs, the gear itself, the track and the spray |
+| `src/snow-spray.js` | Where snow leaves the board or skis and how speed, edge pressure, slip and braking affect the spray |
 | `src/snowview.js` | Follow camera and independent control of the grabbing hand |
 | `src/daylight.js` | The time of day: a table of hours, the shadows of the ridges for each, lamps |
 | `src/runs.js`, `src/map.js` | Lengths and slopes of the runs and lifts, the 3D map and the one in the corner |

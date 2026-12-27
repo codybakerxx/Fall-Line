@@ -55,7 +55,7 @@ import { Run } from './run.js'
 import { Sound } from './audio.js'
 import { gunzip } from './world.js'
 import { planPark, lines as parkLines } from './park.js'
-import { Ride, snowOf, grabAt } from './board.js'
+import { Ride, snowOf, grabAt, railSweep } from './board.js'
 import { unpack } from './riders.js'
 import { addKit, poise } from './kit.js'
 
@@ -263,6 +263,7 @@ function clear() {
   touchCircle.reset()
   if (run?.b) {
     run.b.circle.reset()
+    if (run.b.rail) railSweep(run.b, 0, 0)
     run.b.revertRequest = run.b.tapSide = run.b.tapTime = 0
   }
   $('jump').classList.remove('loading')
@@ -813,6 +814,7 @@ const boardHelp = (sides, up, down, jump, grab, off) => [
   ['Grab while steering a spin', grab === 'Grab' ? 'Drag Grab with your other thumb' : grab === 'LB' ? 'LB + right stick for the grab, left to spin' : 'Shift + arrows for the grab, A / D to spin'],
   ['Revert 180°', grab === 'Shift' ? 'Z, or circle the direction keys' : 'Circle the left stick while riding on snow'],
   ['Rail slide or spin', sides + '. Tap to slide, hold to spin'],
+  ...(grab === 'Shift' ? [] : [['Turn on a rail', 'Sweep the stick either way. Center to settle into a slide']]),
   ['Spin on or off', jump + ' before the rail or near its end, then steer'],
   ['Nose or tail press', up + ' / ' + down],
   ['Push, to get going', touch ? 'Tap the picture, or stick up' : 'F, or W'],
@@ -1500,6 +1502,7 @@ function controls() {
       if (b.air || b.rail || b.launch || b.revert) touchCircle.reset()
       else b.revertRequest ||= touchCircle.sample(sx, sy, e.timeStamp / 1000)
       bufferTurn(b, sx, sy, jumpStroke.release || jumpStroke.active)
+      if (b.rail) railSweep(b, sx, sy)
     }
     pad.firstElementChild.style.transform =
       'translate(' + (x / len) * box.width * 0.34 + 'px,' + (y / len) * box.width * 0.34 + 'px)'
@@ -1522,6 +1525,7 @@ function controls() {
     if (stick !== e.pointerId) return
     touchCircle.reset()
     if (run.b) run.b.tapSide = 0
+    if (run.b?.rail) railSweep(run.b, 0, 0)
     run.b?.circle.reset()
     stick = null
     sx = sy = 0
@@ -1846,7 +1850,7 @@ function tick(dt) {
     run.step(1 / 120, { turn: steer, forward, analog, run: modifier, stunt, reach: grabDirection, load: load || holding, tilt: tilting() })
     if (run.b && run.mode === 'board') {
       if (run.told || run.b.parts.length) tally(run.told)
-      kit.ride(run, elapsed, 1 / 120)
+      kit.ride(run, elapsed - acc + 1 / 120, 1 / 120)
       // The tip of a pole at the start of a turn.
       if (run.b.plant && run.b.plant !== planted && run.b.gear === 'ski') sound.event('pole', 0.6)
       planted = run.b.plant
@@ -2073,7 +2077,6 @@ const boardStatus = () => {
   const { b } = run
   if (b.revert) return 'Revert 180°'
   if (b.rail) {
-    if (b.holdTurn > 0.43 && b.railSpin < 360) return 'Rail spin'
     if (b.grind === '50-50' && Math.abs(Math.sin(b.turn)) > 0.36) return 'Rail pivot'
     return b.grind || b.rail.name
   }
@@ -2224,9 +2227,9 @@ function hud(clearance) {
     ? wings
       ? (touch ? 'Tap Wings' : 'X') + ' to fly'
       : run.b.rail
-        ? run.b.holdTurn > 0.43
+        ? run.b.rotating || run.b.grind.startsWith('Rail spin')
           ? (padState.connected ? 'Press A' : touch ? 'Tap Jump' : 'Tap Space') + ' to pop off'
-          : padState.connected ? 'Left stick to slide · hold to spin' : touch ? 'Steer to slide · hold to spin' : 'Tap A/D to slide · hold to spin'
+          : padState.connected || touch ? 'Tap sideways to slide · circle to spin' : 'Tap A/D to slide · hold to spin'
       : (run.b.launch || (run.b.air && run.b.popped) || run.b.air > 0.08) && tour.points < 400
         ? padState.connected ? 'Left stick to spin · LB to grab' : touch ? 'Steer to spin · swipe Grab for tricks' : 'A/D to spin · Shift + arrows to grab'
       : run.speed < 1.6 && elapsed - controlTime > 1.5

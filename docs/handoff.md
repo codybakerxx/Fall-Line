@@ -6,9 +6,9 @@ Where the game stands, for whoever carries on: Claude, Codex or Cody. The rules 
 
 ## Right now
 
-- Production at https://fall-line.bomberbot.workers.dev was verified on #26 (`7fd56ab`). The glades, reverts, spin fixes and terrain park rebuild are on `codex/glades-and-reverts` in #27. Check the status before continuing. If still open, use its latest commit and leave the merge to Cody. Once merged, fetch current main.
+- Production at https://fall-line.bomberbot.workers.dev was verified on #26 (`7fd56ab`). The glades, park rebuild, Grab fix, powder spray and rail controls are on `codex/glades-and-reverts` in #27. Check the status before continuing. If still open, use its latest commit and leave the merge to Cody. Once merged, fetch current main.
 - The #27 description has the latest preview and checks. Try `/?site=31` for rails, `/?site=31&line=jumps` for jumps, `/?site=31&line=bigair` for Big Air, `/?site=31&line=pipe` for Superpipe and `/?site=32` for the Bowl. Fir Glades is `/?site=54` and Raven Glades is `/?site=55`.
-- A Low memory check with the rebuilt park measured 366 MB opening and 321 MB open in Chromium. One earlier run alongside the release suite briefly measured 384 MB opening, above the 380 MB limit. Repeat the memory check on its own after changing assets. Confirm the actual result on Safari.
+- A Low memory check with the new spray measured 356 MB opening and 321 MB open in Chromium. One earlier run alongside the release suite briefly measured 384 MB opening, above the 380 MB limit. Repeat the memory check on its own after changing assets. Confirm the actual result on Safari.
 - **Not yet confirmed by Cody:** he reported on 26 December that the picture froze on skis. The cause was found and fixed before the merge (see below), but he has not said yet that it works on his iPhone.
 
 ## What the game is now
@@ -28,6 +28,8 @@ One mountain, 10 by 15 km, that opens in a browser. Cody plays it on an iPhone i
 
 ### Pull request 27, Terrain park, spins, reverts and glades
 
+- On long powder runs, the live end of a track could join back to the oldest point after about 150 m on Low. Keep the draw range in order when the track wraps. The groove stays on the surface. `src/snow-spray.js` throws grains and loose powder from the trailing edge, weighted towards the outside of a turn. Pass each physics step its own time and keep updating airborne snow beyond the chairlifts. Run `tools/powder.mjs` at the Bowl to see the same carve with the two effects isolated. Use `tools/glades.mjs` for longer runs.
+- On a rail, `railSweep` accumulates the signed change in left stick angle. It accepts uneven arcs in either direction and settles to the nearest quarter turn on release. Keep touch samples between physics ticks and let a new gesture pick its direction before committing to a slide or press. On open snow a circle still does a revert. Use `tools/rail-sweeps.mjs` on site 31 for two opposite touch spins and `tools/trickline.mjs` for jump exits and reverts.
 - On jumps over 14 m above the snow, Wings used to cover Grab and steal the next touch. Keep Grab fixed while riding. The separate Wings button sits above it in portrait and left of Jump on short landscape screens. In a 320 × 480 viewport with large safe areas, leave room below the minimap and hide the redundant Wings tip over the map icon. Run `tools/grab-wings.mjs` on site 31 in both phone orientations after touch layout changes. It checks re-grabs, swipes across Wings and a deliberate transition to flight.
 - While Wings is available on skis or a board, the height readout uses the same distance above the shaped snow as the button. Elevation above sea level made a Big Air grab look like a 1,288 m drop. The touch test now holds and releases Jump on screen, checks the height during the trick and checks that the descent counter returns on landing.
 - Cody's second playtest raised missed post-jump spins, excess exit speed and crowded rails. There are now four starts on the park card and in Pause. Reuse the offsets in `src/park.js` when launching a run. A restart or gear change should keep the line.

@@ -173,39 +173,46 @@ export function spray(count) {
       transparent: true,
       depthWrite: false,
       vertexShader: `attribute vec4 at,go;uniform float now,tall;
-        varying float see,grain,old;varying vec3 P,run;varying vec2 seed;
+        varying float see,grain,old;varying vec3 run,light,ambient;varying vec2 seed;
+        ${airGLSL}
         void main(){
           float t=now-at.w,big=go.w;
           seed=fract(at.xz*vec2(.317,.709)+go.zx*vec2(.47,.23));
-          float life=(.40+.92*big)*(.83+.35*seed.x);
+          float life=(.48+.62*big)*(.88+.32*seed.x);
           if(t<0.||t>life){gl_Position=vec4(2.,2.,2.,1.);gl_PointSize=0.;return;}
           // A dense jet of grains breaks into rolling sheets of spindrift.
           // The drag and eddies are tied to a parcel for its whole life.
           float u=t/life,mist=smoothstep(.28,.45,big);
-          float drag=mix(.88,2.35+seed.y*1.45,mist);
-          float velocity=exp(-drag*t),drop=mix(4.88,.82+.53*seed.x,mist);
-          vec3 p=at.xyz+go.xyz*(1.-velocity)/drag;
+          float drag=mix(.84,2.6+seed.y*1.8,mist);
+          float velocity=exp(-drag*t),travel=(1.-velocity)/drag;
+          // Linear drag with gravity. The finer suspended snow settles slowly.
+          float gravity=mix(9.81,3.8,mist);
+          vec3 p=at.xyz+go.xyz*travel;
           float curl=sin(seed.y*6.283+u*5.);
-          p.y-=drop*t*t;
+          p.y-=gravity*(t-travel)/drag;
           p+=vec3(.46+.38*curl,.24*curl,.16+.32*cos(seed.x*6.283+u*4.))*t*t*mist;
-          P=p;old=u;grain=mist;
+          old=u;grain=mist;
+          // Every fragment of a grain shares its location and lighting.
+          light=sunColor*siteLight(p.xz).x*cloudShade(p);
+          ambient=skyColor;
+          if(late.y>.02||headAt.w>.01)ambient+=.8*lampLight(p,vec3(0.,1.,0.));
           vec4 v=viewMatrix*vec4(p,1.);
-          vec3 w=mat3(viewMatrix)*(go.xyz*velocity-vec3(0.,2.*drop*t,0.));
+          vec3 w=mat3(viewMatrix)*(go.xyz*velocity-vec3(0.,gravity*travel,0.));
           // Align a sheet with its initial ejection, then let it roll.
           vec2 dir=vec2(w.x,-w.y);
-          vec2 jet=vec2(dir.x,dir.y-2.*drop*t);
-          dir=mix(dir,jet,mist);
+          dir.y-=mist*gravity*travel;
           float roll=(seed.x-.5)*(.40+1.8*u)*mist,cs=cos(roll),sn=sin(roll);
           run.xy=mat2(cs,sn,-sn,cs)*normalize(dir+vec2(1e-4));
           run.z=smoothstep(.7,6.,length(w.xy))*(1.-u);
           gl_Position=projectionMatrix*v;
-          float size=mix((.012+.079*big)*(.83+.45*seed.y)*(1.+.88*run.z),
-            big*(.40+1.29*sqrt(u))*(.83+.35*seed.y),mist);
+          float size=mix((.014+.104*big)*(.74+.50*seed.y)*(1.+.76*run.z),
+            big*(.36+1.43*sqrt(u))*(.86+.38*seed.y),mist);
           float d=max(.25,-v.z),px=size*projectionMatrix[1][1]*tall*.5/d;
           gl_PointSize=clamp(px,1.,tall*${count <= 900 ? '.105' : '.155'});
-          see=smoothstep(0.,.04,u)*pow(1.-u,1.7)*min(1.,px)*smoothstep(.65,1.95,d);
+          see=smoothstep(0.,.04,u)*pow(1.-u,1.32)*min(1.,px)*smoothstep(.8,2.35,d);
         }`,
-      fragmentShader: `varying float see,grain,old;varying vec3 P,run;varying vec2 seed;${airGLSL}
+      fragmentShader: `varying float see,grain,old;varying vec3 run,light,ambient;varying vec2 seed;
+        uniform sampler2D drift;
         void main(){
           vec2 q=gl_PointCoord*2.-1.;
           float along=dot(q,run.xy),aside=dot(q,vec2(-run.y,run.x));
@@ -228,14 +235,12 @@ export function spray(count) {
             n=.5+1.1*eddy.a+.93*dust.b;
             float wisps=smoothstep(.37,.77,n+.18*veil-.10*old);
             float taper=max(0.,1.-dot(q,q));
-            a=see*(.016+.42*wisps)*veil*taper*(1.-.37*along);
+            a=see*(.045+.64*wisps)*veil*taper*(1.-.37*along);
           }
           if(a<.005)discard;
-          vec3 s=siteLight(P.xz);
-          float up=.52-.42*q.y,glint=mix(1.25+.55*seed.x,.56,grain);
-          vec3 c=skyColor*(.79+.35*up)+sunColor*s.x*cloudShade(P)*glint*(.16+.56*up+.32*n);
-          if(late.y>.02||headAt.w>.01)c+=.9*lampLight(P,vec3(0.,1.,0.))*(.55+.45*up);
-          gl_FragColor=vec4(haze(c,P,cameraPosition),a);
+          float up=.52-.42*q.y,glint=mix(1.34+.69*seed.x,.78,grain);
+          vec3 c=ambient*(.68+.54*up)+light*glint*(.08+.69*up+.32*n);
+          gl_FragColor=vec4(c,a);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
         }`,
@@ -248,10 +253,12 @@ export function spray(count) {
     uniforms.tall.value = target ? target.height : renderer.domElement.height
   }
   let next = 0,
+    lastPuff = -Infinity,
     dirty = false
   return {
     mesh,
     puff(time, x, y, z, vx, vy, vz, big) {
+      lastPuff = Math.max(time, lastPuff)
       at.setXYZW(next, x, y, z, time)
       go.setXYZW(next, vx, vy, vz, big)
       next = (next + 1) % count
@@ -260,9 +267,12 @@ export function spray(count) {
     clear() {
       for (let i = 0; i < count; i++) at.array[i * 4 + 3] = -99
       next = 0
+      lastPuff = -Infinity
       dirty = true
     },
     update(time) {
+      // The longest-lived veil in the shader settles within 1.32 s.
+      mesh.visible = time - lastPuff < 1.35
       uniforms.now.value = time
       if (dirty) at.needsUpdate = go.needsUpdate = true
       dirty = false

@@ -59,6 +59,7 @@ Use a mouse, a standard-layout gamepad or the touch controls. When using a contr
 | Strap in on snow, walk again | B | X, B | The button above Dive |
 | Revert 180° while riding on snow | Z | Circle the left stick | Circle the left stick |
 | On a rail, tap to slide or hold to spin | A / D | Left stick sideways | Stick sideways |
+| Rotate on a rail | Hold A / D | Sweep the left stick clockwise or counterclockwise | Trace an arc on the stick |
 | Bank | A/D | Left stick sideways | Stick sideways |
 | Dive or pull up | W/S | Left stick up/down | Stick up/down |
 | Tilt, straight ahead | Hold Q / E | Hold a trigger | Hold Tilt on the left or right |

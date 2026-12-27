@@ -3,12 +3,13 @@ import { Builder, CLOTH, PAINT, PLAIN, SIGN, STEEL, hex } from './build.js'
 import { cells, plaque } from './signs.js'
 import { clamp, mix, smooth } from './world.js'
 import { Track } from './tracks.js'
+import { snowSpray } from './snow-spray.js'
 import { SLING_HEIGHT, SLING_ANGLE } from './outerwear.js'
 import { DUCK, FEET, HEEL_X } from './stance.js'
 
 // His snowboard, his skis and poles: how they look, how it lies on the snow or turns in the air with
 // him on it, the track it cuts and the snow it throws.
-const { abs, cos, hypot, max, min, random, sign, sin, PI } = Math
+const { abs, cos, hypot, max, min, random, sin, PI } = Math
 plaque('baker deck', 'BAKER', '#101318', '#5f86ea')
 plaque('baker base', 'BAKER', '#1c3fae', '#e8eefb')
 const COBALT = 0x1c3fae
@@ -528,6 +529,7 @@ export function addKit(scene, skins, { park, dust, ink }, height, low) {
   const snow = park.drawn
     ? (x, z) => max(height(x, z), park.drawn(x, z))
     : (x, z) => height(x, z) + park.over(x, z)
+  const spray = snowSpray(dust, snow, low)
   // Plain shapes of the same size, for the shadow that he throws himself.
   const slab = (w, l) => new T.Mesh(new T.BoxGeometry(w, 0.03, l)),
     shades = [slab(0.27, 1.5), slab(0.1, 1.72), slab(0.1, 1.72), slab(0.03, POLE), slab(0.03, POLE)]
@@ -537,7 +539,6 @@ export function addKit(scene, skins, { park, dust, ink }, height, low) {
     gap = true,
     last = null,
     before = null,
-    owed = 0,
     kind = 0
   const place = (fleet, i, at, turned) => {
     e.setFromQuaternion(turned, 'YXZ')
@@ -631,11 +632,13 @@ export function addKit(scene, skins, { park, dust, ink }, height, low) {
       if (last) track.add(...last, 0, kind)
       gap = true
       last = before = null
-      owed = since = 0
+      since = 0
+      spray.reset()
       dust.clear()
     },
     // One step of the ride: a bit more track, a bit more snow in the air.
     ride(run, time, dt) {
+      spray.step(run, time, dt)
       const { b, sole } = run
       if (!b || b.air || b.rail) {
         if (b && last) {
@@ -662,7 +665,7 @@ export function addKit(scene, skins, { park, dust, ink }, height, low) {
           dz = v > 0.5 ? b.vz / v : -c
         // Deep and round in powder, a pencil line when it carves, a wide scrape when it skids.
         const two = b.gear === 'ski' && aslant < (kind ? 0.69 : 0.49) ? 1 : 0,
-          full = two ? mix(0.63, 0.82, soft) : mix(mix(mix(0.36, 0.17, abs(b.edge)), 1.35, aslant), mix(0.78, 1.64, aslant), soft),
+          full = two ? mix(0.63, 0.82, soft) : mix(mix(mix(0.36, 0.17, abs(b.edge)), 1.35, aslant), mix(0.56, 1.52, aslant), soft),
           deep = mix(clamp(0.16 + 0.5 * abs(b.edge) + 0.3 * aslant, 0.12, 0.62), 1, soft),
           // From two lines to one broad scrape is a new track, laid from where the
           // old one ends. It gets wider or narrower over a few paces.
@@ -684,39 +687,6 @@ export function addKit(scene, skins, { park, dust, ink }, height, low) {
         x = sole.x + dx * lead,
         z = sole.z + dz * lead
       track.tip(x, snow(x, z), z, dx, dz, b.nx, b.ny, b.nz, last[8] * (kind ? 1 : mix(1, 0.82, soft)), settle * mix(clamp(0.16 + 0.5 * abs(b.edge) + 0.3 * aslant, 0.12, 0.62), 0.9, soft), kind)
-      // Fan off the outside of the turn. While riding switch the snow
-      // still flies outside, even though the nose points the other way.
-      const load = b.pressure ?? abs(b.edge),
-        bite = smooth(1, 10, v) * clamp(0.84 * load + 0.95 * aslant + 0.48 * b.scrape),
-        plume = soft * smooth(2, 11, v),
-        rate = (28 * smooth(3, 14, v) + 315 * bite + 206 * plume) * (low ? 0.75 : 1),
-        out = -sign(b.edge || sin(b.slip) || 1),
-        tail = s * dx - c * dz < 0 ? 1 : -1,
-        ski = b.gear === 'ski',
-        elevation = snow(sole.x, sole.z),
-        slope = -1 / max(0.26, b.ny)
-      owed = min(12, owed + rate * dt)
-      while (owed >= 1) {
-        owed--
-        const side = random() < 0.5 * (1 - bite) ? -out : out,
-          // Each ski has its own wake. Loading the outside ski makes
-          // that wake broader, with a thin jet off the inside ski.
-          along = tail * (0.76 - 0.92 * random() ** 2),
-          across = side * ((ski ? 0.19 : 0.12) + 0.07 * random()) * -tail,
-          X = s * along + c * across, Z = -c * along + s * across,
-          haze = random() < 0.10 + 0.19 * bite + 0.20 * plume,
-          strength = 0.1 + 0.7 * bite + 0.33 * plume,
-          speed = (0.36 + 0.045 * min(v, 26)) * strength,
-          kick = speed * (0.65 + (3.2 + aslant) * random()) * side,
-          up = speed * (0.35 + (haze ? 1.85 : 2.65) * random() ** (haze ? 1 : 2.2)) + random() * plume,
-          keep = (haze ? 0.23 : 0.37) + 0.18 * random(),
-          vx = b.vx * keep - dz * kick, vz = b.vz * keep + dx * kick,
-          // Project the initial motion onto the local ramp or snow plane.
-          vy = (b.nx * vx + b.nz * vz) * slope,
-          y = elevation + (b.nx * X + b.nz * Z) * slope,
-          big = haze ? 0.37 + (0.18 + 0.27 * random()) * strength : 0.038 + 0.18 * random()
-        dust.puff(time, sole.x + X, y + 0.025, sole.z + Z, vx, vy + up, vz, min(1, big))
-      }
     },
     // Down out of the air, or over on his face.
     burst(run, time, k) {
