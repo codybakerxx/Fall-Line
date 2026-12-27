@@ -1,3 +1,12 @@
+// Remove the quiet center from the radius once. Filtering x and y separately
+// flattens a light diagonal into a straight flip or spin.
+export function snowStick(x, y) {
+  const radius = Math.hypot(x, y)
+  if (radius <= 0.07) return [0, 0]
+  const gain = (Math.min(1, radius) - 0.07) / (0.93 * radius)
+  return [x * gain, y * gain]
+}
+
 // A complete gesture can arrive between two 120 Hz physics ticks. Keep the
 // release until the next tick, including how far the thumb pulled back.
 export class JumpStroke {

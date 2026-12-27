@@ -126,3 +126,106 @@ test('a collision sends the other person sliding, knocks down hard hits and hono
     assert.equal(hill.sample(p, time + 0.75, {}, true).drop, 0)
   }
 })
+
+// A known 10 m/s approach makes it possible to check velocity against
+// position independently of the visitor pose and a real mountain's slope.
+function approach(kind = 'ski') {
+  const l = { n: 300, from: 0, kind }
+  const data = new Float32Array(l.n * 7)
+  for (let i = 0; i < l.n; i++) data.set([0, 0, -i, 0, 0, 0, 0.35], i * 7)
+  const p = { l, kind, T: 30, lag: 0, seed: 2, delay: 0, mass: 72 }
+  const hill = traffic([p], { data, rate: 10 }, { top: () => 0 }, [])
+  const run = { x: 0, z: -24, sole: { y: 0 }, ride: { safe: false },
+    b: { vx: 0, vy: 0, vz: 0, nx: 0, ny: 1, nz: 0 }, wipeOut(reason) { this.reason = reason } }
+  const tick = t => hill.bump([run.x - run.b.vx / 120, 0, run.z - run.b.vz / 120], run, t)
+  return { run, hill, l, data, tick, at: t => hill.sample(p, t, {}, true) }
+}
+
+test('visitors see a stationary player, wait on their edges and ease back into the same track', () => {
+  for (const kind of ['ski', 'board']) {
+    const { run, hill, tick, at } = approach(kind)
+    const before = at(0.9)
+    let previous = before
+    for (let i = 0; i < 1200; i++) {
+      const t = 1 + i / 120
+      if (i === 720) run.x = 5
+      assert.equal(tick(t), undefined)
+      const v = at(t)
+      assert.equal(v.x, 0)
+      assert.ok(v.speed >= 0 && v.speed <= 10.0001)
+      if (i) {
+        const speed = (previous.z - v.z) * 120
+        assert.ok(Math.abs(speed - v.speed) < 0.06)
+        assert.ok(Math.abs(previous.yaw - v.yaw) < 0.02)
+      }
+      if (t > 2.5 && t < 7) {
+        assert.equal(v.speed, 0)
+        assert.ok(v.z > run.z + 2 && v.z < -14)
+      }
+      previous = v
+    }
+    assert.deepEqual(at(0.9), before)
+    assert.ok(previous.speed > 9.99 && previous.z < run.z)
+    assert.deepEqual(at(5), at(3))
+    hill.reserve()
+    assert.equal(at(5).z, -50)
+  }
+})
+
+test('a slower lead rider sets the pace until turning off the line', () => {
+  const { run, tick, at } = approach()
+  run.b.vz = -5
+  for (let i = 0; i < 1200; i++) {
+    const t = i / 120
+    run.z = -14 - t * 5
+    if (t >= 7) run.x = 4
+    assert.equal(tick(t), undefined)
+    if (t >= 4 && t < 7) {
+      assert.ok(Math.abs(at(t).speed - 5) < 0.01)
+      assert.ok(at(t).z - run.z > 2)
+    }
+  }
+  assert.ok(at(9.99).speed > 9.99)
+})
+
+test('a crossing rider draws a speed check, while passing and separated lines stay independent', () => {
+  const moving = approach()
+  moving.run.x = 7
+  moving.run.b.vx = -5
+  moving.tick(1)
+  assert.ok(moving.at(2.5).speed > 1 && moving.at(2.5).speed < 7)
+  assert.ok(moving.at(6).speed > 9.99)
+  for (const setup of [
+    ({ run }) => { run.x = 2.5 },
+    ({ run }) => { run.z = -4; run.b.vz = -18 },
+    ({ run }) => { run.sole.y = 4 },
+    ({ run }) => { run.b.rail = true },
+    ({ run }) => { run.b.air = 0.1 },
+    ({ l }) => { l.course = 'jumps' },
+    ({ data }) => { data[18 * 7 + 6] = 0 },
+  ]) {
+    const scene = approach()
+    setup(scene)
+    scene.tick(1)
+    assert.equal(scene.at(2.5).z, -25)
+    assert.equal(scene.at(2.5).brake, 0)
+  }
+})
+
+test('a late cut-in can still knock a braking skier down without freezing the recovery', () => {
+  const { run, tick, at } = approach()
+  tick(1)
+  const v = at(1.5)
+  assert.ok(v.brake > 0)
+  run.z = v.z - 0.5
+  run.b.vz = 9
+  assert.ok(tick(1.5).speed > 10)
+  assert.equal(run.reason, 'Hit a skier')
+  const bounced = at(1.5)
+  assert.equal(bounced.z, v.z)
+  assert.equal(bounced.yaw, v.yaw)
+  assert.ok(bounced.speed > v.speed && at(1.56).z > v.z)
+  assert.ok(at(2.5).drop > 0.99)
+  assert.equal(at(9).brake, 0)
+  assert.ok(at(9).speed > 9.99)
+})

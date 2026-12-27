@@ -59,6 +59,20 @@ export default async function freestyle(g) {
   await ride(1 / 60, null, 'cork next frame')
   await stick.end()
   await ride(3, s => !s.board.air, 'cork reentry')
+  // The last wall feathers down into the runout. Compare light inputs
+  // on the same pair of full-height walls as the opening flicks.
+  await g.click('#restart')
+  for (const side of [-1, 1]) {
+    await ride(side < 0 ? 14 : 4, s => s.board.air > 0)
+    const tilt = side * 22 * Math.PI / 180, light = await touch('#stick')
+    await light.move(Math.sin(tilt) * light.radius * .3, Math.cos(tilt) * light.radius * .3)
+    const slow = await ride(.68, null, 'slow cork ' + (side > 0 ? 'right' : 'left'))
+    assert.ok(Math.abs(slow.axisTilt - 68 * Math.PI / 180) < .04)
+    assert.ok(slow.flip < -.8 && slow.spin * side > .3)
+    const landed = await ride(3, s => !s.board.air, 'slow landing')
+    assert.ok(Math.abs(landed.spin - side * Math.PI) < .12)
+    await light.end()
+  }
   await g.pause()
   await page.getByText('Start at rails', { exact: true }).click()
   for (const [dx, dy, label] of [[1, 1, 'Nose slide'], [-1, 0, 'Lipslide'], [0, -1, 'Tail press']]) {

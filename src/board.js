@@ -88,7 +88,12 @@ function spinRate(b, stick, zero, time, dt) {
     b.spinEase = mix(1.65, 0.94, smooth(0.12, 0.47, abs(stick)))
     const torque = sign(stick) * v < 0 ? 21 : mix(32, 13, smooth(0.52, 1.15, time + b.air))
     const top = SPIN * (b.analog ? mix(0.9, 1.04, b.impulse) : 1)
-    return v + clamp((stick * top - v) * (1 - exp(-dt * 10)), -torque * dt, torque * dt)
+    // Spread a committed half turn across a long, slow cork. Otherwise a
+    // light diagonal saves most of the twist for the last half second.
+    const remaining = b.flipGoal && stick * b.intent > 0 ? max(0, PI - abs(b.spin)) : 0
+    const pace = remaining * smooth(0.05, 0.38, b.air) / max(0.42, time - 0.2)
+    const speed = sign(stick) * max(abs(stick) * top, pace)
+    return v + clamp((speed - v) * (1 - exp(-dt * 10)), -torque * dt, torque * dt)
   }
   const turned = b.spin
   if (b.spot == null) {
@@ -114,11 +119,10 @@ function spinRate(b, stick, zero, time, dt) {
 // A spin can dip one shoulder towards the snow, a full flip can twist
 // towards the same shoulder. The axis keeps moving with the stick, with
 // a limit on how fast a rider can redirect momentum through their hips.
-function invert(b, x, y, left, dt) {
-  const strength = min(1, hypot(x, y))
+function invert(b, x, y, left, dt, strength, share) {
   const pitch = abs(y) > max(0.14, 0.94 * abs(x)) ? -y : 0
   const ready = !b.flipGoal || abs(b.flipGoal - b.flip) < 0.88
-  const period = TAU * mix(1.08, 0.96, b.impulse) * (1 + 0.1 * abs(x)) / mix(1.72, 5.75, strength ** 1.25)
+  const period = TAU * (1 + 0.48 * share) * mix(1.08, 0.96, b.impulse) * (1 + 0.1 * abs(x)) / mix(1.72, 5.75, strength ** 1.25)
   const enough = left >= max(0.91, period * (b.flipGoal ? 0.98 : 0.61))
   if (pitch && strength >= 0.21 && pitch * b.flipGoal >= 0) {
     if (ready && enough) {
@@ -735,14 +739,23 @@ export class Ride {
       // A very late first nudge can tweak a landing, but there isn't
       // time to throw a fresh 180. Never damp an established rotation.
       late = !b.intent && abs(b.spin) < 0.45 && abs(b.spinning) < 2 && left < 0.36,
-      turn = sign(x) * clamp((abs(x) - 0.10) / 0.70) * (late ? 0.27 * smooth(0.1, 0.36, left) : 1),
+      // Carry the same twist into a tilted spin when the stick crosses
+      // the flip threshold. Leave shallow hops and straight axes alone.
+      strength = min(1, hypot(x, y)),
+      angle = atan2(abs(x), abs(y)),
+      diagonal = smooth(0.45, 0.82, angle) * smooth(1.42, 0.82, angle),
+      steering = abs(x) + 0.48 * (1 - strength) * diagonal * smooth(0.12, 0.34, strength) * smooth(0.78, 1.16, left + b.air),
+      turn = sign(x) * clamp((steering - 0.10) / 0.70) * (late ? 0.27 * smooth(0.1, 0.36, left) : 1),
       travel = hypot(b.vx, b.vz) > 0.4 ? atan2(b.vx, -b.vz) : b.base
     b.lean *= exp(-dt * 3)
     b.bend *= exp(-dt * 8)
     b.spinning *= quick
     b.flipping *= quick
-    b.flipping = invert(b, x, y, left, dt)
-    const twist = b.flipGoal ? sign(x) * clamp((abs(x) - 0.07 * min(1, hypot(x, y))) / 0.85) : turn
+    // A strong diagonal shares one takeoff impulse across both axes. Avoid
+    // doubling angular speed where a tilted spin becomes a twisting flip.
+    const share = smooth(0.36, 0.82, angle) * smooth(0.38, 1, strength)
+    b.flipping = invert(b, x, y, left, dt, strength, share)
+    const twist = b.flipGoal ? (1 - 0.4 * share) * sign(x) * clamp((abs(x) - 0.07 * strength) / 0.85) : turn
     b.spinning = spinRate(b, b.flipGoal && left < 0.48 ? 0 : twist, travel - b.base, left, dt)
     b.spin += b.spinning * dt
     b.flip += b.flipping * dt

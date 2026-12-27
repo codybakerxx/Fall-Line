@@ -4,6 +4,7 @@ import { targetGLSL } from './target.js'
 import { DEEP, SPAN, X0, Z0, CELLS, ROWS, FAR_CELLS, FAR_STEP, MICRO, MICRO_CELL, NEAR_STEP, micro } from './world.js'
 import { uniforms as air, glsl as airGLSL } from './air.js'
 import { ICE } from './hollows.js'
+import { handOver, thrift } from './thrift.js'
 import { MIRRORED } from './mirror.js'
 import { valleyGLSL } from './valley.js'
 import { GROOM } from './groom.js'
@@ -425,8 +426,11 @@ export function addGround(scene, renderer, world, maps, shadows) {
     parkBounds: { value: maps.ways.groom.park },
     detail: { value: maps.detail },
     relief: { value: maps.relief },
-    openings: { value: openingsMap(world.hollows.openings) },
+    openings: { value: handOver(renderer, openingsMap(world.hollows.openings)) },
   }
+  // This image only cuts the visible snow surface. Queries use the separate
+  // height and ceiling fields, so the texture needs no CPU copy on mobile.
+  if (thrift.on) world.hollows.openings = null
   const geo = new T.InstancedBufferGeometry()
   const points = [],
     index = []

@@ -2,8 +2,9 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Quaternion, Vector3 } from 'three'
 import { fresh, Ride, railSweep, snowOf } from '../src/board.js'
+import { Pad } from '../src/view.js'
 import { poise, posture } from '../src/kit.js'
-import { bufferTurn } from '../src/snowtouch.js'
+import { bufferTurn, snowStick } from '../src/snowtouch.js'
 import { planPark } from '../src/park.js'
 import { touchWall } from '../src/walls.js'
 import { places, world } from './mountain.js'
@@ -135,6 +136,30 @@ test('a rider can ease off, accelerate or tip the rotation axis after leaving th
   }
 })
 
+test('diagonals survive light thumb pressure, including through the edge of the stick', () => {
+  assert.deepEqual(snowStick(0.03, -0.05), [0, 0])
+  for (const force of [0.25, 0.3, 0.47, 0.71, 1, 1.25]) {
+    for (let angle = -180; angle <= 180; angle += 2) {
+      const s = stick(angle, force)
+      const [x, y] = snowStick(s.x, s.y)
+      assert.ok(Math.abs(Math.hypot(x, y) - (Math.min(1, force) - .07) / .93) < 1e-8)
+      assert.ok(Math.abs(Math.atan2(x, y) - rad(angle)) < 1e-8)
+    }
+  }
+})
+
+test('a light diagonal finishes its half turn without a last-second burst of twist', () => {
+  for (const gear of ['board', 'ski']) for (const angle of [-25, -22, -20, 20, 22, 25]) {
+    const at = stick(angle, .30)
+    const [x,y] = snowStick(at.x, at.y)
+    const { b, frames } = flight(gear, () => ({ x, y }))
+    assert.ok(Math.abs(b.spin - Math.sign(angle) * Math.PI) < 0.15)
+    assert.ok(Math.min(...frames.map(f => f.flip)) < -6)
+    const peak = Math.max(...frames.slice(1, -1).map((f, i) => Math.abs(f.spin - frames[i].spin) * 120))
+    assert.ok(peak < rad(145), 'peak spin speed ' + peak)
+  }
+})
+
 test('20–25 degree nudges, including a flick between frames, pitch and turn together', () => {
   for (const gear of ['board', 'ski']) for (const hz of [60, 120]) for (const angle of [-25, -20, 20, 25]) {
     const input = stick(angle)
@@ -194,5 +219,36 @@ test('the assisted line links alternating walls through the whole pipe while tri
     }
     assert.ok(p.z - sole.z >= p.to + 5)
     assert.ok(walls.length >= 9)
+  }
+})
+
+test('crossing from a twisting flip to a tilted spin preserves rotation at full reach', () => {
+  for (const gear of ['board', 'ski']) for (const side of [-1, 1]) {
+    for (const angle of [46.7, 46.8]) {
+      const { name, frames } = flight(gear, b => b.air > .025 ? stick(angle * side) : {}, 120, 9.81 * 1.2)
+      assert.equal(name, 'Cork 720')
+      assert.ok(Math.max(...frames.slice(1).map(f => f.delta)) < rad(7))
+    }
+  }
+})
+
+test('a physical stick can request a slow cork without drift or changing camera sensitivity', () => {
+  const pad = new Pad()
+  pad.read({ buttons: [], axes: [.05, -.08, 0, 0] }, true)
+  assert.equal(pad.x, 0)
+  assert.equal(pad.y, 0)
+  for (const side of [-1, 1]) {
+    const { x, y } = stick(side * 22, .30)
+    const input = { buttons: [], axes: [x, -y, x, y] }
+    pad.read(input)
+    const camera = [pad.rx, pad.ry]
+    pad.read(input, true)
+    assert.deepEqual([pad.rx, pad.ry], camera)
+    assert.ok(Math.abs(Math.atan2(pad.x, pad.y) - rad(side * 22)) < 1e-6)
+    for (const gear of ['board', 'ski']) {
+      const { b, name } = flight(gear, () => pad)
+      assert.equal(name, 'Cork 540')
+      assert.ok(b.spin * side > 3)
+    }
   }
 })

@@ -7,42 +7,66 @@ import { clamp } from './world.js'
 export const ICE = { x: -4420, z: -3300, nx: 1120, nz: 3720 }
 const OPEN = 255
 
+// Most of the sheet has no hollow. Store only runs of 32 samples with
+// something in them. Every empty run points at the same block of zeros.
+// A lookup still takes two array reads, even across a tile or row edge.
+function sparse(samples) {
+  const offsets = new Uint32Array(Math.ceil(samples.length / 32))
+  let length = 32
+  for (let i = 0; i < samples.length; i++) {
+    if (!samples[i]) continue
+    offsets[i >>> 5] = length
+    length += 32
+    i |= 31
+  }
+  const packed = samples.BYTES_PER_ELEMENT === 2 ? new Uint16Array(length) : new Uint8Array(length)
+  for (let i = 0; i < offsets.length; i++) {
+    if (offsets[i]) packed.set(samples.subarray(i * 32, i * 32 + 32), offsets[i])
+  }
+  return i => packed[offsets[i >>> 5] + (i & 31)]
+}
+
 export function readHollows(bytes, table) {
   const { nx, nz } = ICE,
     size = nx * nz,
     { dig: at, roof: over, gap, glow } = table.maps
-  const dig = new Uint16Array(size), // centimetres
-    roof = bytes.slice(over, over + size), // quarter metres, or OPEN
-    light = bytes.slice(glow, glow + size / 4)
+  const decoded = new Uint16Array(size) // centimetres
   for (let j = 0, k = 0; j < nz; j++)
     for (let i = 0, v = 0; i < nx; i++, k++) {
       const e = bytes[at + k] | (bytes[at + size + k] << 8)
-      dig[k] = v += (e >>> 1) ^ -(e & 1)
+      decoded[k] = v += (e >>> 1) ^ -(e & 1)
     }
+  const dig = sparse(decoded),
+    roof = sparse(bytes.subarray(over, over + size)), // quarter metres, or OPEN
+    light = sparse(bytes.subarray(glow, glow + size / 4))
   const cell = (x, z) => {
     const i = Math.floor(x - ICE.x),
       j = Math.floor(z - ICE.z)
     return i < 1 || j < 1 || i >= nx - 1 || j >= nz - 1 ? -1 : j * nx + i
   }
   // Between four samples, but never halfway into a wall.
+  function neighbor(n, own) {
+    const value = dig(n)
+    return Math.abs(value - own) < 260 ? value : own
+  }
   function depth(x, z) {
     const k = cell(x, z)
-    if (k < 0 || !dig[k]) return 0
+    const own = k < 0 ? 0 : dig(k)
+    if (!own) return 0
     const u = x - ICE.x - 0.5,
       v = z - ICE.z - 0.5,
       i = Math.floor(u),
       j = Math.floor(v),
       a = j * nx + i,
       s = u - i,
-      t = v - j,
-      own = dig[k]
-    let d = 0
-    for (const [n, w] of [[a, (1 - s) * (1 - t)], [a + 1, s * (1 - t)], [a + nx, (1 - s) * t], [a + nx + 1, s * t]]) d += w * (Math.abs(dig[n] - own) < 260 ? dig[n] : own)
+      t = v - j
+    const d = (1 - s) * (1 - t) * neighbor(a, own) + s * (1 - t) * neighbor(a + 1, own)
+      + (1 - s) * t * neighbor(a + nx, own) + s * t * neighbor(a + nx + 1, own)
     return d / 100
   }
   const roofed = (x, z) => {
     const k = cell(x, z)
-    return k >= 0 && dig[k] > 0 && roof[k] < OPEN
+    return k >= 0 && dig(k) > 0 && roof(k) < OPEN
   }
   // The glacier itself: its middle and half width at every fifty metres.
   function sheet(x, z) {
@@ -61,19 +85,21 @@ export function readHollows(bytes, table) {
     // Height of the hollow over its floor, Infinity where it is open.
     room(x, z) {
       const k = cell(x, z)
-      return k < 0 || !dig[k] ? 0 : roof[k] === OPEN ? Infinity : roof[k] / 4
+      if (k < 0 || !dig(k)) return 0
+      const h = roof(k)
+      return h === OPEN ? Infinity : h / 4
     },
     // How much of the day reaches in here, 0 to 1.
     glow(x, z) {
       const i = clamp(Math.floor((x - ICE.x) / 2), 0, nx / 2 - 1),
         j = clamp(Math.floor((z - ICE.z) / 2), 0, nz / 2 - 1)
-      return light[(j * nx) / 2 + i] / 255
+      return light((j * nx) / 2 + i) / 255
     },
     // Is there anything hollow within a few steps?
     near(x, z) {
       for (const [a, b] of [[0, 0], [2.5, 0], [-2.5, 0], [0, 2.5], [0, -2.5]]) {
         const k = cell(x + a, z + b)
-        if (k >= 0 && dig[k]) return true
+        if (k >= 0 && dig(k)) return true
       }
       return false
     },

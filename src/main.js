@@ -3,7 +3,7 @@ import './menus.css'
 import './chart.css'
 import { keepScale } from './scale.js'
 import { StickCircle } from './revert.js'
-import { JumpStroke, GrabSwipe, bufferTurn, readTurn } from './snowtouch.js'
+import { JumpStroke, GrabSwipe, bufferTurn, readTurn, snowStick } from './snowtouch.js'
 import { SnowFollow, GrabControl } from './snowview.js'
 import { Orbit, Pad, chase, canopyFocus } from './view.js'
 import { optics } from './finish.js'
@@ -1439,7 +1439,7 @@ function pollPad(dt) {
   } catch {
     /* A gamepad may be disabled by the embedding page. */
   }
-  padState.read(active)
+  padState.read(active, mode === 'play' && run.mode === 'board')
   if (!active) return
   const p = padState
   if (mode === 'play' || mode === 'replay') {
@@ -1663,14 +1663,16 @@ function controls() {
     const x = (e.clientX - box.left - box.width / 2) / (0.43 * box.width),
       y = (e.clientY - box.top - box.height / 2) / (0.43 * box.height)
     const len = Math.max(1, Math.hypot(x, y))
-    sx = rest(x / len, 0.08)
-    sy = -rest(y / len, 0.07)
     if (mode === 'play' && run.mode === 'board' && !impact) {
+      ;[sx, sy] = snowStick(x, -y)
       const b = run.b
       if (b.air || b.rail || b.launch || b.revert) touchCircle.reset()
       else b.revertRequest ||= touchCircle.sample(sx, sy, e.timeStamp / 1000)
       bufferTurn(b, sx, sy, jumpStroke.release || jumpStroke.active)
       if (b.rail && !grindTouch && !b.grindInput) railSweep(b, sx, sy)
+    } else {
+      sx = rest(x / len, 0.08)
+      sy = -rest(y / len, 0.07)
     }
     knob.style.transform =
       'translate(' + (x / len) * box.width * 0.34 + 'px,' + (y / len) * box.width * 0.34 + 'px)'
