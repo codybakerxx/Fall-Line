@@ -37,6 +37,8 @@ export default async function collisions(g) {
     s = await g.run(50, s => s.body.settled)
     console.log(label, s.impact, s.body)
     assert.ok(s.body.settled && Math.abs(s.body.height) < 2.5)
+    // These approaches land in the woods and in the pool below the falls.
+    assert.equal(s.body.water, !fabric)
     assert.ok(s.recorded > s.impact && s.impact > 10)
     await g.shot(label + ' ground')
     assert.equal((await g.run(4)).screen, 'result')
@@ -45,6 +47,10 @@ export default async function collisions(g) {
     await g.press('Space')
     for (let i = 0; i < 45; i++) await g.press('ArrowRight')
     await g.shot(label + ' replay')
+    await g.press('End')
+    await g.shot(label + ' replay landing')
+    const { eye, body } = await g.state()
+    assert.ok(Math.hypot(eye[0] - body.x, eye[1] - body.y, eye[2] - body.z) > 1.5, 'replay inside pilot')
     await g.press('Escape')
   }
 }

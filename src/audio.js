@@ -162,6 +162,14 @@ export class Sound {
     this.burst(0.82 * vol, len, freq * vary(), 100, 0, 0, false, 0.026)
   }
 
+  balloonHit({ kind, speed }) {
+    if (kind === 'fabric') {
+      const force = 0.42 + 0.65 * unit(speed / 57)
+      this.pulse(force, 0.47, 215)
+      this.event('flap', force)
+    } else this.event('impact', 0.78)
+  }
+
   boot(weight) {
     const side = (this.foot *= -1) * vary()
     const force = weight * vary(0.14)

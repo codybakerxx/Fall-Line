@@ -201,6 +201,39 @@ export function finer(points) {
   const at = (i) => points[Math.max(0, Math.min(points.length - 1, i))]
   return points.flatMap((p, i) => (i === points.length - 1 ? [p] : [p, [0, 1, 2, 3].map((k) => (k < 2 ? (9 * (p[k] + at(i + 1)[k]) - at(i - 1)[k] - at(i + 2)[k]) / 16 : (p[k] + at(i + 1)[k]) / 2))]))
 }
+// A ragdoll falling down the valley can land in a pool metres above the bed.
+// Keep the position buffer and bin consecutive pairs of rows, never joining
+// the last row of one river to the first of the next one.
+function riverSurface(p, index) {
+  const tiles = new Map(), row = ACROSS.length * 3
+  const tile = (x) => Math.floor(x / 16)
+  const bounds = new T.Box3(), a = new T.Vector3(), b = new T.Vector3(), c = new T.Vector3()
+  for (let i = 0; i < index.length; i += (ACROSS.length - 1) * 6) {
+    const start = 3 * index[i]
+    bounds.makeEmpty()
+    for (let j = start; j < start + 2 * row; j += 3) bounds.expandByPoint(a.fromArray(p, j))
+    for (let x = tile(bounds.min.x); x <= tile(bounds.max.x); x++)
+      for (let z = tile(bounds.min.z); z <= tile(bounds.max.z); z++) {
+        const key = x * 4096 + z
+        if (!tiles.has(key)) tiles.set(key, [])
+        tiles.get(key).push(start)
+      }
+  }
+  const ray = new T.Ray(new T.Vector3(), new T.Vector3(0, -1, 0)), hit = new T.Vector3()
+  const height = (i, j, k) => ray.intersectTriangle(a.fromArray(p, i), b.fromArray(p, j), c.fromArray(p, k), false, hit)?.y ?? 0
+  return (x, z) => {
+    const strips = tiles.get(tile(x) * 4096 + tile(z))
+    if (!strips) return 0
+    ray.origin.set(x, 5000, z)
+    let level = 0
+    for (const start of strips)
+      for (let i = start; i < start + row - 3; i += 3) {
+        const j = i + row
+        level = Math.max(level, height(i, j, i + 3), height(i + 3, j, j + 3))
+      }
+    return level
+  }
+}
 export function addRivers(scene, world, courses, stones = []) {
   const plan = { p: [], skin: [], lie: [], run: [], index: [], falls: [], row: ACROSS.length, middles: [] }
   for (const course of courses) {
@@ -253,6 +286,7 @@ export function addRivers(scene, world, courses, stones = []) {
     scene.add(water)
     parts.push(water)
   }
+  plan.surface = riverSurface(shared.position.array, plan.index)
   plan.update = (camera) => {
     for (const m of parts) m.visible = m.geometry.boundingSphere.distanceToPoint(camera.position) < m.userData.reach
   }

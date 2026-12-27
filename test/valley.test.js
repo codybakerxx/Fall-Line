@@ -1,9 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { Scene } from 'three'
 import { floatLine, girth, outline, perch, planAloft } from '../src/aloft.js'
 import { planBackcountry } from '../src/backcountry.js'
 import { Line } from '../src/railway.js'
-import { planRiver } from '../src/river.js'
+import { addRivers, planRiver } from '../src/river.js'
 import { Solids } from '../src/solids.js'
 import { starts } from '../src/world.js'
 import { places, scenery, world } from './mountain.js'
@@ -37,6 +38,15 @@ test('the rivers of the Fourteeners run downhill between their banks', () => {
   }
   assert.ok(under < 8, under + ' stretches lie under the ground')
   assert.ok(falls > 60, falls + ' falls')
+})
+test('the balloon fall and camera find the visible river above its bed, even on a steep step', () => {
+  const { surface } = addRivers(new Scene(), world, high.creeks)
+  // Measured from the rendered triangles at the basket crash and at the uphill camera.
+  for (const [x, z, level] of [[104.803, 4447.624, 2703.556], [102.238, 4446.318, 2706.275]]) {
+    assert.ok(Math.abs(surface(x, z) - level) < 0.02)
+    assert.ok(surface(x, z) > world.height(x, z) + 1)
+  }
+  assert.equal(surface(125.48, 4325.13), 0)
 })
 test('the railway is one gentle line, clear of rock, and high over the falls', () => {
   const line = new Line(high.rail)

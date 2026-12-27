@@ -104,7 +104,7 @@ test('balloon cloth rebounds and a basket takes the blow, then both falls replay
     pilot.root.position.set(run.x, run.y, run.z)
     pilot.root.rotation.set(-0.23, 0, 0)
     pilot.update({ flight: 1, spread: 1 })
-    const hit = new Impact(pilot, run, [], { kind, nx: 0, ny: 0, nz: 1 })
+    const hit = new Impact(pilot, run, [], { kind, nx: 0, ny: 0, nz: 1, speed: 56 })
     t.after(() => hit.dispose())
     const vz = hit.pelvis.linvel().z
     assert.ok(kind === 'fabric' ? vz < 0 : vz > 0 && vz < 9, kind + ' initial response ' + vz)
@@ -130,6 +130,9 @@ test('balloon cloth rebounds and a basket takes the blow, then both falls replay
     assert.ok(tape.sample(tape.contact + 6).y > 3100)
     assert.ok(tape.sample(tape.duration).y < 2701)
     assert.ok(tape.sample(tape.duration).poseA.every(Number.isFinite))
+    assert.deepEqual(tape.strike, { kind, speed: 56 })
+    tape.reset()
+    assert.equal(tape.strike, null)
   }
 })
 

@@ -163,9 +163,9 @@ let atlas,
 let hearWater
 // The train and the balloons can be heard as he comes near them.
 const heard = { beat: 0, whistle: 12, burn: 0 }
-function passing(dt) {
-  if (!rail?.near || run.z < 2800) return
-  const { off, beat } = rail.near(run.x, run.y, run.z),
+function passing(dt, { x, y, z }) {
+  if (!rail?.near || z < 2800) return
+  const { off, beat } = rail.near(x, y, z),
     loud = Math.min(1, 60 / Math.max(off, 24)) ** 1.35
   if (Math.floor(beat) !== heard.beat) {
     heard.beat = Math.floor(beat)
@@ -177,7 +177,7 @@ function passing(dt) {
     sound.event('whistle', 1.1 * Math.min(1, 160 / Math.max(off, 60)))
   }
   heard.burn -= dt
-  const fire = aloft?.burner(run.x, run.y, run.z) ?? 1e9
+  const fire = aloft?.burner(x, y, z) ?? 1e9
   if (heard.burn < 0 && fire < 160) {
     heard.burn = 0.5
     sound.event('burner', Math.min(1, 14 / Math.max(fire, 6)))
@@ -1686,6 +1686,9 @@ function controls() {
     pinch = null
   }
 }
+function impactFloor(x, z, y) {
+  return Math.max(floor(x, z, y), impact.strike ? world.river(x, z) : 0)
+}
 function observeImpact(dt) {
   // Hold at the waterline as the pilot submerges. Looking below an opaque
   // surface would send the ground avoidance camera straight up.
@@ -1712,7 +1715,7 @@ function observeImpact(dt) {
   // Keep the observer on the visible side of the cliff on glancing impacts.
   for (let k = 1; k <= 7 && !world.within(point.x, point.y, point.z); k++) {
     const t = k / 7
-    const g = run.floor(mix(point.x, impactEye.x, t), mix(point.z, impactEye.z, t))
+    const g = impactFloor(mix(point.x, impactEye.x, t), mix(point.z, impactEye.z, t))
     impactEye.y = Math.max(impactEye.y, point.y + (g + 0.28 - point.y) / t)
   }
   digIn(point)
@@ -1725,7 +1728,7 @@ function observeImpact(dt) {
     // the side with the most room, and stay there.
     const [x, y, z] = [impactEye.x - point.x, impactEye.y - point.y, impactEye.z - point.z],
       far = Math.hypot(x, y, z),
-      ground = (a, b) => run.floor(a, b, point.y),
+      ground = (a, b) => impactFloor(a, b, point.y),
       from = (turn, up) => chase(camera, point, Math.atan2(-x, z) + turn, -Math.asin(clamp(y / far, -1, 1)) * up, far, ground, contact)
     if (from(roomy[0], roomy[1]) < 2.6) {
       let best = 0
@@ -1965,11 +1968,8 @@ function tick(dt) {
     impact = new Impact(pilot, run, sights.filter((s) => s.getColliders), strike)
     tape.capture(impact, true)
     screen('play')
-    if (strike?.kind === 'fabric') {
-      const force = 0.42 + 0.65 * clamp(strike.speed / 57)
-      sound.pulse(force, 0.47, 215)
-      sound.event('flap', force)
-    } else if (run.reason !== 'Water landing') sound.event('impact', 0.78)
+    if (strike) sound.balloonHit(strike)
+    else if (run.reason !== 'Water landing') sound.event('impact', 0.78)
   } else if (run.mode === 'crashed') {
     sound.pulse(0.78, 0.4, 440)
     result()
@@ -2861,7 +2861,7 @@ function drawWorld(point, time, speed = impact ? 0 : run.speed) {
 }
 function showReplay(dt) {
   digIn(pilot.root.position)
-  const frame = player.update(dt, camera, pilot, floor, contact, aboveLedges)
+  const frame = player.update(dt, camera, pilot, impact ? impactFloor : floor, contact, aboveLedges, impact?.seaAt)
   if (!frame) return
   mist.visible = !!tape.splash && frame.t >= tape.splash.t
   if (mist.visible) {
@@ -2904,10 +2904,12 @@ function loop(now) {
   daylight.update(mode === 'play' && !frozen ? dt : 0)
   if (mode === 'play' || mode === 'home') {
     simulate(dt)
-    clearance = aboveLedges(run.x, run.y, run.z)
+    const listener = impact?.center ?? run
+    const { x, y, z } = listener
+    clearance = aboveLedges(x, y, z)
     // Not "air": that is the light and weather, and the snow is asked for below.
     const flight = run.mode === 'air' ? run.f : null,
-      buried = ice.shade(run.x, run.y, run.z)
+      buried = ice.shade(x, y, z)
     sound.update(impact?.speed ?? run.speed, flight || impact ? 0 : run.walk, mode === 'play', dt, {
       cycle: run.mode === 'walk' || run.mode === 'landed' ? run.cycle : null,
       roll: flight?.roll || 0,
@@ -2920,13 +2922,13 @@ function loop(now) {
       near: clearance,
       indoors: Math.max(indoors, 0.35 * buried),
       ice: buried,
-      snow: frostland(run.x, run.z),
+      snow: frostland(x, z),
       board: run.mode === 'board' ? { speed: run.b.air ? 0 : run.speed, scrape: run.b.scrape, loose: run.b.deep, rail: !!run.b.rail, hard: air.fresh.value < 0 } : null,
-      ...hearWater?.(run.x, run.y, run.z),
+      ...hearWater?.(x, y, z),
       underwater: !!impact && impact.center.y < impact.sea,
     })
     if (buried > 0.4 && Math.random() < dt * 0.8) sound.event('drip')
-    if (mode === 'play') passing(dt)
+    if (mode === 'play') passing(dt, listener)
     // Logs crackle as often as he is close to them.
     if (indoors > 0.5 && !impact && Math.random() < dt * 9 * resort.homes.warmth(run.x, run.y, run.z)) sound.event('crack', 0.35 + resort.homes.warmth(run.x, run.y, run.z))
     if (raw < 10) {
@@ -3007,7 +3009,7 @@ function testControls() {
     ride: run.car ? { cabin: run.car.i + 1, stop: run.car.stop, door: run.car.door, height: run.y - floor(run.x, run.z) } : null,
     gates: course ? { next: course.i, made: course.made, points: course.points } : null,
     impact: impact ? impact.time : null,
-    body: impact ? { x: impact.center.x, y: impact.center.y, z: impact.center.z, speed: impact.speed, settled: impact.finished,
+    body: impact ? { x: impact.center.x, y: impact.center.y, z: impact.center.z, speed: impact.speed, settled: impact.finished, water: impact.water,
       height: impact.center.y - Math.max(impact.sea, world.height(impact.center.x, impact.center.z)) } : null,
     board: run.b ? { switch: run.b.switch, revert: run.b.revert?.t ?? 0, railSpin: run.b.railSpin ?? 0, railLeft: run.b.rail ? run.b.rail.long - run.b.s : 0, grind: run.b.grind, press: run.b.press, load: run.b.load, grab: run.b.grab, pressure: run.b.pressure, air: run.b.air, spin: run.b.spin, flip: run.b.flip, rail: run.b.rail?.name ?? '', edge: run.b.edge, deep: run.b.deep, scrape: run.b.scrape, sink: run.b.sink } : null,
     chair: run.perch ? { s: run.perch.at?.s, L: run.perch.lift.L } : null,
@@ -3278,6 +3280,7 @@ async function start() {
   // Only what hides the far stretches: the plans themselves can go.
   for (const { update } of brooks) sights.push({ update })
   world.water = waterLevels(resort.places)
+  world.river = river.surface
   hearWater = waterside(brooks)
   sights.push(addTurf(scene, world, maps, shadows))
   sights.push(addDesert(scene, world, maps, shadows, red.flat()))

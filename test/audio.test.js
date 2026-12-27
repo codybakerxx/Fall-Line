@@ -186,3 +186,17 @@ test('a brush rustles on the side touched and becomes brighter, louder and short
   sound.brush(53, 1, 0)
   assert.equal(sources.length, n + 10)
 })
+
+test('balloon cloth gives a speed-dependent flap and the basket gives a hard thud', () => {
+  const { sound } = record()
+  const bursts = []
+  sound.burst = (...args) => bursts.push(args)
+  sound.balloonHit({ kind: 'fabric', speed: 9 })
+  const soft = bursts.splice(0)
+  sound.balloonHit({ kind: 'fabric', speed: 55 })
+  const hard = bursts.splice(0)
+  sound.balloonHit({ kind: 'basket', speed: 55 })
+  assert.ok(hard[0][0] > soft[0][0] && hard[1][0] > soft[1][0])
+  assert.ok(hard[0][1] > bursts[0][1])
+  assert.ok(bursts.some(b => b[6]) && !hard.some(b => b[6]))
+})

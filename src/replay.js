@@ -39,6 +39,7 @@ export class FlightTape {
     this.frames = []
     this.hits = []
     this.contact = null
+    this.strike = null
     this.splash = null
     this.duration = 0
     this.deploy = null
@@ -78,7 +79,10 @@ export class FlightTape {
     this.frames.push(frame)
   }
   capture(impact, force = false) {
-    if (this.contact === null) this.contact = this.duration
+    if (this.contact === null) {
+      this.contact = this.duration
+      if (impact.strike) this.strike = { kind: impact.strike.kind, speed: impact.strike.speed ?? impact.speed }
+    }
     const t = this.contact + impact.time
     const p = impact.pelvis.translation(),
       origin = impact.origin
@@ -185,12 +189,23 @@ export function frameReplay(camera, sample, view, turn, tilt, floor, rockContact
   const narrow = clamp(1.25 - camera.aspect)
   const canopy = sample.chute
   const yaw = sample.yaw + [0, Math.PI * 0.47, 0, Math.PI][view] + turn
-  const elevation =
+  let elevation =
     [sample.hit ? 0.44 : 0.32 - (sample.pitch || 0) * 0.64, 0.16, 1.44, 0.17][view] + tilt
   const range = ([4.1, 4.9, 8.5, 4.8][view] + canopy * 6.5) * (1 + narrow * 0.45)
   aim.set(sample.x, Math.max(sea + 0.28, sample.y + 0.13), sample.z)
   if (canopy) canopyFocus(aim, sample)
-  chase(camera, aim, yaw, -elevation, range, floor, rockContact)
+  // A prone pilot has very little clearance. As the bank rises behind him,
+  // raise the camera over it before shortening the boom into his helmet.
+  if (sample.hit) {
+    aim.y = Math.max(aim.y, floor(aim.x, aim.z) + 0.35)
+    const dx = -Math.sin(yaw), dz = Math.cos(yaw)
+    for (let i = 1; i <= 12; i++) {
+      const d = i * range / 12
+      const bank = floor(aim.x + dx * d, aim.z + dz * d)
+      elevation = Math.max(elevation, Math.atan2(bank + 0.38 - aim.y, d))
+    }
+  }
+  chase(camera, aim, yaw, -elevation, range, floor, rockContact, sample.hit ? 0.08 : 0.8)
   camera.fov = 52 + narrow * 13 + canopy * 9
   camera.updateProjectionMatrix()
   camera.updateMatrixWorld()

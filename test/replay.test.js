@@ -111,6 +111,16 @@ test('the replay camera stays just above the fjord when the pilot briefly submer
   assert.ok(Math.abs(p.y) < 0.22)
 })
 
+test('the replay of a long fall clears a steep riverbank without entering the helmet', () => {
+  const camera = new PerspectiveCamera()
+  const shot = { x: 0, y: 2702.98, z: 0, yaw: 0, chute: 0, hit: true }
+  const bank = (x, z) => 2703 + 1.2 * z
+  frameReplay(camera, shot, 0, 0, 0, bank, null, 2703)
+  const p = camera.position
+  assert.ok(p.distanceTo(new Vector3(0, 2703, 0)) > 3)
+  assert.ok(p.y > bank(p.x, p.z) + 0.2)
+})
+
 test('wing pressure changes the cloth without moving the fixed limb anchors', async (t) => {
   const pilot = await pilotRig(t)
   const state = { flight: 1, spread: 1, bank: 0.35, time: 15 }

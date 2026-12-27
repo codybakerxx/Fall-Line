@@ -50,7 +50,7 @@ npm run play -- --script tools/balloon-hit.mjs --site 43 --size phone
 - Lift your steering thumb with a second finger down, cancel a gesture and switch apps. The stick should center when released, and the next touch should work.
 - Ride off each shoulder of the resort into the woods. Check the board stays on the surface where the snow is continuous, including on a steep traverse.
 - Pass the same spruce on a board and in flight. Listen on headphones for a brighter, shorter rustle at speed. A trunk hit should still cause a fall.
-- Jump out of the balloon through the door. Hit the envelope and then the basket from outside. Check the dent, rebound and gentle basket swing, the long fall past five seconds, ground contact and replay. Try a drifting balloon too.
+- Jump out of the balloon through the door. Hit the envelope and then the basket from outside. Check the dent, rebound and gentle basket swing. Let the whole fall play. The two scripted runs end in the woods and in a pool below the falls. Scrub to the end of each replay and check that the camera clears the bank. Listen for the initial hit and the later splash. Try a drifting balloon too.
 
 
 ### Snow contact and tricks
