@@ -69,9 +69,10 @@ export default async function freestyle(g) {
     const slow = await ride(.68, null, 'slow cork ' + (side > 0 ? 'right' : 'left'))
     assert.ok(Math.abs(slow.axisTilt - 68 * Math.PI / 180) < .04)
     assert.ok(slow.flip < -.8 && slow.spin * side > .3)
+    // Release while there is still time to line up the reentry.
+    await light.end()
     const landed = await ride(3, s => !s.board.air, 'slow landing')
     assert.ok(Math.abs(landed.spin - side * Math.PI) < .12)
-    await light.end()
   }
   await g.pause()
   await page.getByText('Start at rails', { exact: true }).click()

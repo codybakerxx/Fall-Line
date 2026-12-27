@@ -72,8 +72,9 @@ async function check() {
     usable = !!existing && !!navigator.serviceWorker.controller && await inventory(existing) === existing.bytes
     // On flaky Wi-Fi let a saved copy launch while we check for an update.
     if (usable && !pending) {
-      ready()
-      if (!navigator.onLine) return
+      if (!navigator.onLine) return ready()
+      meter(existing.bytes, existing.bytes, '', true)
+      show('checking', 'Checking for updates…', 'You can play your saved game now.')
     }
     let remote
     if (navigator.onLine) {
@@ -166,5 +167,8 @@ function resetRemove() {
 }
 window.addEventListener('pageshow', e => {
   if (e.persisted && !active) check()
+})
+if (supported()) navigator.serviceWorker.addEventListener('message', event => {
+  if (event.data === 'fall-line:updated' && !active) check()
 })
 check()

@@ -14,6 +14,17 @@ const corrupt = await readFile('dist' + damaged)
 corrupt[0] ^= 1 // Same length, wrong digest. This must never be reported as ready.
 const update = structuredClone(catalog)
 const digest = data => createHash('sha256').update(data).digest('hex')
+// An installed client has an older control layout. Give the previous
+// HTML a genuine receipt, then publish the new build at the same origin.
+const previous = structuredClone(catalog)
+const oldPage = (await readFile('dist/index.html', 'utf8')).replace('</head>',
+  '<style>.boarding .snowActions {flex-direction:row}</style></head>')
+const oldEntry = previous.files.find(f => f.path === 'index.html')
+previous.bytes += Buffer.byteLength(oldPage) - oldEntry.bytes
+oldEntry.bytes = Buffer.byteLength(oldPage)
+oldEntry.sha256 = digest(oldPage)
+previous.version = digest(JSON.stringify(previous.files))
+let legacy = true
 const replacement = update.files.find(f => '/' + f.path === damaged)
 replacement.sha256 = digest(corrupt)
 update.version = digest(JSON.stringify(update.files))
@@ -35,6 +46,11 @@ const server = await preview({
           return res.end()
         }
         requests.set(path, (requests.get(path) ?? 0) + 1)
+        if (legacy && (path === '/' || path === '/offline.json')) {
+          res.setHeader('Content-Type', path === '/' ? 'text/html' : 'application/json')
+          res.setHeader('Cache-Control', 'no-store')
+          return res.end(path === '/' ? oldPage : JSON.stringify(previous))
+        }
         if (updating && path === '/offline.json') {
           res.setHeader('Content-Type', 'application/json')
           res.setHeader('Cache-Control', 'no-store')
@@ -86,6 +102,30 @@ try {
   assert.ok(requests.has(damaged), 'Never retried the damaged resource')
   assert.deepEqual(saved.filter(path => requests.has(path)), [], 'Redownloaded completed terrain files')
   console.log('Resumed after a corrupted response, reusing %d terrain files.', saved.length)
+
+  const installed = () => install.evaluate(async () => {
+    const record = await caches.match('./offline.json', { cacheName: 'fall-line:state' })
+    return record?.headers.get('X-Fall-Line-Version')
+  })
+  assert.equal(await installed(), previous.version)
+  legacy = false
+  requests.clear()
+  await install.evaluate(() => new Promise((resolve, reject) => {
+    const timeout = setTimeout(() => reject(Error('No automatic update')), 60000)
+    function done(event) {
+      if (event.data !== 'fall-line:updated') return
+      clearTimeout(timeout)
+      navigator.serviceWorker.removeEventListener('message', done)
+      resolve()
+    }
+    navigator.serviceWorker.addEventListener('message', done)
+    navigator.serviceWorker.controller.postMessage('fall-line:check')
+  }))
+  assert.equal(await installed(), catalog.version)
+  await install.locator('#downloads[data-state=ready]').waitFor()
+  assert.equal(requests.get('/'), 1)
+  assert.deepEqual([...requests.keys()].filter(path => path.startsWith('/world/')), [])
+  console.log('Refreshed saved controls automatically without redownloading terrain.')
 
   // Simulate eviction of one cached file and restore just that resource.
   await install.evaluate(async ({ version, path }) => {
@@ -169,6 +209,14 @@ try {
   await page.locator('#enter').tap()
   await page.locator('#stage.boarding #hud').waitFor()
   await page.waitForFunction(() => Number(document.querySelector('#spd').textContent) > 0)
+  const controls = await page.locator('.snowActions button').evaluateAll(buttons =>
+    buttons.map(b => {
+      const { x, width, top, bottom } = b.getBoundingClientRect()
+      return { id: b.id, center: x + width / 2, top, bottom }
+    }))
+  assert.deepEqual(controls.map(b => b.id), ['grind', 'stunt', 'jump'])
+  assert.ok(controls.every((b, i) => Math.abs(b.center - controls[0].center) < 1 &&
+    (!i || b.top - controls[i - 1].bottom >= 15)))
   console.log('Cold offline start, Places, Superpipe and moving rider passed.')
 
   // Open the exact Home Screen start URL without any preset or query string.

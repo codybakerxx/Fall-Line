@@ -2,7 +2,7 @@
 
 Where the game stands, for whoever carries on: Claude, Codex or Cody. The rules for working together are in [AGENTS.md](../AGENTS.md). **Update this page at the end of every change**, so that it always describes `main`.
 
-*Last updated 27 December 2026 for touch controls.*
+*Last updated 27 December 2026 for pull request 32.*
 
 ## Right now
 
@@ -30,7 +30,9 @@ One mountain, 10 by 15 km, that opens in a browser. Cody plays it on an iPhone i
 ### Free rotation and saved controls on `codex/free-rotation`
 
 - Grind, Grab and Jump share one vertical layout on snow. The left stick sends rail sweeps even when the other thumb is holding a grind. A centered Grind no longer copies the steering direction.
-- A held flip or spin has no landing target until release. The available time and angular acceleration limit recovery. `tools/hold-turn.mjs` checks the last part of Big Air and two independent touches on a box and a rail. The recorded visitors were rebuilt with the new physics.
+- A held flip or spin has no landing target until release. The available time and angular acceleration limit recovery. `tools/hold-turn.mjs` checks the last part of Big Air and two independent touches on a box and a rail. The recorded visitors were rebuilt with the new physics. The early in-run hints explain how to turn during a grind and when to release in the air.
+- Saved copies on #30 can still open the previous controls when online. Vite now builds `src/sw.js` at the same worker URL with each catalog version. For an existing complete copy the worker can refresh up to 8 MiB of changed files on launch. It requires Web Locks and skips paused downloads, known cellular connections and data saver. An unknown connection can use mobile data.
+- An older open window may have to close and reopen once. Newer windows offer Reload on the title screen after a refresh. Keep the previous hashed chunks available for a run already underway. Recheck an actual iPhone Home Screen install separately from Safari and the preview. See [playtests](playtest.md) for offline restart and rotation checks.
 
 ### Pull request 31, touch controls on `codex/controls`
 

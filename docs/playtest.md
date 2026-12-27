@@ -8,7 +8,7 @@ npm run build
 node tools/offline-check.mjs
 ```
 
-The first command photographs the title button, installer and ready screen. The second and third use the public build and a temporary Chromium profile. They corrupt a terrain response, resume, remove and repair a file, then interrupt a different release. After a full browser restart with HTTP caching disabled and the server refusing all game requests, the test checks every file, opens Places, rides the Superpipe and opens the normal Home Screen address.
+The first command photographs the title button, installer and ready screen. The second and third use the public build and a temporary Chromium profile. They corrupt a terrain response, resume, update a saved layout without downloading any more terrain, remove and repair a file, then interrupt a different release. After a full browser restart with HTTP caching disabled and the server refusing all game requests, the test checks every file, opens Places, rides the Superpipe, measures the three snow buttons and opens the normal Home Screen address.
 
 On iPhone, add the icon first, launch it and download there. Pause, rotate and resume. Check the percentage in portrait and landscape. At **Ready offline**, quit the app, enable airplane mode with Wi-Fi off and launch from the icon. Try a BASE start and a park run. Repeat in Safari if testing the browser copy too. Check that **Remove download** takes two taps and preserves records.
 
@@ -100,7 +100,9 @@ npm run play -- --script tools/slopes.mjs --size phone --site 32
 npm run play -- --script tools/carry.mjs --size desktop --site 32
 ```
 
-`freestyle` uses the touch controls through a pipe run. Compare light and full pushes, 22° flicks to either side and the frame pairs at the apex. The return arrow takes you back to the first wall for the same two angles held at 30% instead of tapped. Then check the nose slide, lipslide and tail press on the rails. The press should ease the view sideways and a slide should leave it behind the rider. Try changing direction partway through an air, including while holding Grab.
+`freestyle` uses the touch controls through a pipe run. Compare light and full pushes, 22° flicks to either side and the frame pairs at the apex. The return arrow takes you back to the first wall. Hold the same two angles at 30% and release before reentry. Then check the nose slide, lipslide and tail press on the rails. The press should ease the view sideways and a slide should leave it behind the rider. Try changing direction partway through an air, including while holding Grab.
+
+`hold-turn` checks that Big Air spins, flips and corks keep going on descent. Release with a second to spare for the assisted landing. Try a late release too, which can still end in a fall. On the box and double rail, hold Grind with the right thumb and pivot with the left. Center the stick between turns and sweep it back. Check that the rider keeps the press and can stop between quarter turns.
 
 `contest` follows Pro Line over the finish and through the banked turn to the cliff and the target. `arena` looks at the course from outside including after dark. Inspect the markings at the lip, the height of the lights and the view of the landing over the rider.
 

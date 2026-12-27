@@ -11,7 +11,9 @@
 3. Tap **Download game** and leave the page open until **Ready offline** appears. The full mountain takes about 77 MB. Pause and resume as needed.
 4. Before a trip, close the game, turn off Wi-Fi and cellular data and reopen it from the same icon or the same address in the same browser. Try a run.
 
-A preview and the live site keep separate copies. When online, use **Offline** to update or repair your download. You can still play the previous version during an interrupted update. **Remove download** clears only the game files and keeps your scores. Clearing site data or running low on device storage may remove the offline copy.
+A preview and the live site keep separate copies. Opening the game online checks your saved copy. Small updates (up to 8 MiB of changed files) can download in the background. Choose **Reload** on the title screen or reopen the game to use them. An older installation can still show its previous layout on the first connected launch.
+
+Automatic downloads skip connections marked cellular or data saver. Some browsers can't identify the connection and may use mobile data. For larger changes, repairs or a manual check, open **Offline** and choose **Update game** or **Repair download**. An interrupted update leaves the previous copy playable. **Remove download** clears only the game files and keeps your scores. Clearing site data or running low on device storage may remove the offline copy.
 
 ## First flight
 
