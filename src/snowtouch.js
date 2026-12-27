@@ -1,3 +1,12 @@
+// Remove the quiet center from the radius once. Filtering x and y separately
+// flattens a light diagonal into a straight flip or spin.
+export function snowStick(x, y) {
+  const radius = Math.hypot(x, y)
+  if (radius <= 0.07) return [0, 0]
+  const gain = (Math.min(1, radius) - 0.07) / (0.93 * radius)
+  return [x * gain, y * gain]
+}
+
 // A complete gesture can arrive between two 120 Hz physics ticks. Keep the
 // release until the next tick, including how far the thumb pulled back.
 export class JumpStroke {
@@ -124,6 +133,17 @@ export class GrabSwipe {
 // A key or a touch can go down and up between display frames. Start
 // counting when it first crosses the threshold, not when it ends.
 export function bufferTurn(b, x, y, releasing = false) {
+  if (!b.rail && !b.revert && !b.handLatch && Math.abs(y) >= Math.max(0.21, Math.abs(x) * 0.94)) {
+    if (b.air || b.load || b.launch || releasing) {
+      b.pitchTap = [x, y]
+      b.pitchUntil = b.time + (b.air ? 0.09 : 0.19)
+      if (b.stale) b.stale[1] = 0
+    }
+  }
+  if (b.rail && (b.grindInput || b.analog)) {
+    b.tapTime = 0
+    return
+  }
   const side = Math.abs(x) > 0.4 && Math.abs(y) < Math.max(0.55, Math.abs(x)) ? Math.sign(x) : 0
   if (side && side !== b.tapSide && !b.revert) {
     b.tapX = x

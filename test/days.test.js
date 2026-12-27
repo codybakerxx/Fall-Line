@@ -35,7 +35,7 @@ test('a low sun leaves the foot of a wall in the shade and lights its top', () =
 })
 test('the book of runs: downhill, as long as the land says, and it knows where he is', () => {
   const book = runBook(places, world.height)
-  assert.equal(book.runs.length, 20)
+  assert.equal(book.runs.length, 23)
   assert.equal(book.runs.filter((r) => r.glade).length, 2)
   assert.ok(book.lifts.length === 2 && book.lifts.every((l) => l.rise > 500))
   for (const r of book.runs) {

@@ -11,7 +11,7 @@ import { DUCK, FEET, HEEL_X } from './stance.js'
 // him on it, the track it cuts and the snow it throws.
 const { abs, cos, hypot, max, min, random, sin, PI } = Math
 plaque('baker deck', 'BAKER', '#101318', '#5f86ea')
-plaque('baker base', 'BAKER', '#1c3fae', '#e8eefb')
+plaque('fall line base', 'FALL LINE', '#1c3fae', '#f7fbff')
 const COBALT = 0x1c3fae
 
 const BOARD_ROWS = 30, SKI_ROWS = 34
@@ -27,6 +27,8 @@ function deck() {
   const b = new Builder(),
     black = hex(0x14181d),
     ice = hex(COBALT),
+    enamel = hex(0xf7fbff),
+    flame = hex(0xff6024),
     n = BOARD_ROWS,
     at = (i) => -HALF + (2 * HALF * i) / n
   for (let i = 0; i < n; i++) {
@@ -35,7 +37,9 @@ function deck() {
       [y, h] = [rise(p), rise(q)],
       t = 0.013
     b.face([[-w, y + t, p], [-v, h + t, q], [v, h + t, q], [w, y + t, p]], black, PAINT)
-    b.face([[w, y, p], [v, h, q], [-v, h, q], [-w, y, p]], ice, PAINT)
+    // Die-cut colour blocks continue through the curved tip and tail.
+    const base = i < 2 || i === n - 5 ? flame : i === 2 || i === n - 4 ? enamel : i > n - 4 ? hex(0x102141) : ice
+    b.face([[w, y, p], [v, h, q], [-v, h, q], [-w, y, p]], base, PAINT)
     // Steel along both edges.
     b.face([[w, y, p], [w, y + t, p], [v, h + t, q], [v, h, q]], hex(0xb8c0c6), STEEL)
     b.face([[-v, h, q], [-v, h + t, q], [-w, y + t, p], [-w, y, p]], hex(0xb8c0c6), STEEL)
@@ -53,16 +57,31 @@ function deck() {
         b.face([[a - d, y + t + 0.0015, p], [c - d, h + t + 0.0015, q], [c + d, h + t + 0.0015, q], [a + d, y + t + 0.0015, p]], k > 0.8 ? hex(0xaecee9) : ice, PAINT)
       }
   }
-  const word = (name, z, tall, up, turn) => {
+  // Two broad chevrons, cut in halves so both arms meet at the spine.
+  for (const z of [-0.55, -0.385]) {
+    const y = rise(z) - 0.0018
+    for (const side of [-1, 1]) {
+      const x = 0.111 * side
+      const half = [[x, y, z], [x, y, z + 0.083], [0, y, z + 0.161], [0, y, z + 0.078]]
+      b.face(side > 0 ? half : half.reverse(), enamel, PAINT)
+    }
+  }
+  const word = (name, z, tall, up) => {
     const c = cells[name],
       l = c.wide * tall,
       y = up ? rise(z) + 0.0165 : rise(z) - 0.002
-    const p = (u, v) => [v * turn, y + (up ? 1 : -1) * 0.0005, z + u * turn]
-    const q = [p(-l / 2, tall / 2), p(l / 2, tall / 2), p(l / 2, -tall / 2), p(-l / 2, -tall / 2)]
-    b.decal(up ? q : [p(-l / 2, -tall / 2), p(l / 2, -tall / 2), p(l / 2, tall / 2), p(-l / 2, tall / 2)], c.at, [1, 1, 1], SIGN)
+    const w = (up ? 1 : -1) * tall / 2, [left, top, right, bottom] = c.at
+    // Match the decal's cut lines to the flexing base. One rigid quad
+    // would bridge the camber and cut through the snow on a sharp lip.
+    const uv = p => mix(left, right, (p - z) / l + 0.5)
+    for (let i = 0; i < n; i++) {
+      const p = max(z - l / 2, at(i)), q = min(z + l / 2, at(i + 1))
+      if (q > p) b.decal([[-w, y, p], [-w, y, q], [w, y, q], [w, y, p]],
+        [uv(p), top, uv(q), bottom], [1, 1, 1], SIGN)
+    }
   }
-  word('baker deck', 0, 0.12, true, 1)
-  word('baker base', 0, 0.21, false, 1)
+  word('baker deck', 0, 0.12, true)
+  word('fall line base', 0.155, 0.21, false)
   // Centre the boots in a shallow duck stance, the same as the ankles in
   // stance.js. Rubber footbeds sit above the steel discs on the topsheet.
   const rubber = hex(0x242b37), metal = hex(0xb3bdc9), webbing = hex(0x4677ce)
@@ -181,6 +200,7 @@ const up = new T.Vector3(),
   side = new T.Vector3(),
   frame = new T.Matrix4(),
   turn = new T.Quaternion(),
+  axis = new T.Vector3(),
   Y = new T.Vector3(0, 1, 0),
   X = new T.Vector3(1, 0, 0),
   Z = new T.Vector3(0, 0, 1)
@@ -230,11 +250,17 @@ export function poise(run, q, at) {
       ny = b.tilt[1] * (1 - k) + mix(k, o.ny, w),
       nz = b.tilt[2] * (1 - k) + o.nz * w
     const way = Math.atan2(b.vx, -b.vz)
-    lie(q, way, nx, ny, nz, rise)
+    const pitch = b.pipeRise == null ? rise : mix(b.pipeRise, rise, smooth(0, 0.2, b.air))
+    lie(q, way, nx, ny, nz, pitch)
     up.set(0, 1, 0).applyQuaternion(q)
     const pivot = 0.85 * smooth(0, 0.18, b.air)
     at.set(sole.x, sole.y, sole.z).addScaledVector(up, pivot)
-    q.multiply(turn.setFromAxisAngle(X, b.flip)).multiply(turn.setFromAxisAngle(Y, -(sole.yaw - way)))
+    // Rotate on axes fixed to the takeoff frame. A cork drops the lead
+    // shoulder below the other one as the board sweeps up behind the
+    // rider. Open the spin axis before landing an odd half-turn.
+    const flip = b.flipTilt ?? 0, spin = (b.spinTilt ?? 0) * smooth(0.05, 0.54, b.left ?? 1)
+    q.multiply(turn.setFromAxisAngle(axis.set(cos(flip), sin(flip), 0), b.flip))
+      .multiply(turn.setFromAxisAngle(axis.set(sin(spin), cos(spin), 0), -(sole.yaw - way)))
     q.multiply(turn.setFromAxisAngle(Z, -lean * (1 - smooth(0, 0.28, b.air))))
     up.set(0, HIPS - pivot, 0).applyQuaternion(q)
     return at.add(up)
@@ -280,7 +306,12 @@ export function posture(run) {
   // once. Time since touchdown also works on a sparse replay or photo.
   const since = b.time - (b.impactAt ?? -1),
     absorb = b.air || b.rail ? 0 : (b.impactLoad ?? 0) * smooth(0, 0.13, since) * smooth(0.58, 0.16, since),
-    brace = b.air ? smooth(0.34, 0.09, b.left ?? 1) * smooth(0.22, 0.5, b.air) : 0
+    brace = b.air ? smooth(0.34, 0.09, b.left ?? 1) * smooth(0.22, 0.5, b.air) : 0,
+    // Draw the deck up under the rider on a straight air. Ease out of
+    // the tweak for even a slow rotation and before extending to land.
+    free = b.air && !b.flipGoal ? smooth(0.48, 1.15, b.air + (b.left ?? 0)) *
+      smooth(1.8, 0.15, abs(b.spinning)) * smooth(0.55, 0, b.hand) : 0,
+    straight = air * smooth(0.06, 0.36, b.air) * smooth(0.09, 0.48, b.left ?? 1) * follow('straight', free, 17)
   return {
     gear: b.gear,
     facing: b.tip,
@@ -288,8 +319,13 @@ export function posture(run) {
     compact: b.compact,
     squash: b.squash ?? 0,
     absorb,
-    crouch: max(follow('crouch', b.crouch, 25), 0.27 * brace, 0.84 * absorb),
-    press: b.rail ? b.press || 0 : 0,
+    straight,
+    crouch: max(follow('crouch', b.crouch, 25), 0.27 * brace, 0.84 * absorb, 0.77 * straight),
+    press: follow('press', b.rail ? b.press || 0 : 0, 27),
+    rail: follow('rail', b.rail ? 1 : 0, 18),
+    slideSide: follow('slideSide', b.rail ? sin(b.turn) : 0, 18),
+    inversion: follow('inversion', b.air ? air * smooth(1.8, 7.1, abs(b.flipping)) : 0, 20),
+    cork: follow('cork', b.air ? (b.cork ?? 0) * smooth(0.03, 0.20, b.air) * smooth(0.09, 0.45, b.left ?? 1) : 0, 20),
     edge: b.rail ? 0 : b.edge * (back ? -1 : 1),
     lean: b.rail ? 0 : b.lean * (1 - smooth(0, 0.28, b.air)),
     rel,
@@ -306,7 +342,7 @@ export function posture(run) {
     wind: follow('wind', b.air ? 0 : b.wind * b.load, 16),
     spin: follow('spin', b.air ? b.spinning : b.rail ? b.pivot ?? 0 : b.revert ? b.rate : 0, 24),
     brake: b.brake,
-    slide: b.rail ? smooth(0.2, 0.95, abs(sin(b.turn))) : 0,
+    slide: follow('slide', b.rail ? smooth(0.2, 0.95, abs(sin(b.turn))) : 0, 23),
     wobble: b.wobble,
     tuck: b.tuck,
     time: b.time,

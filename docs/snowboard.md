@@ -4,6 +4,12 @@ The resort lies east of the glacier, from 1,890 m down to the frozen bay. Two ch
 
 Skis or a snowboard: choose on the title screen, under **Time and snow**, on the card of a run, or with the button under the small map when he stands still. He changes out of the wingsuit when he straps in, into a cobalt jacket, black trousers and a helmet with goggles, and back again when he opens the wings.
 
+## Stick control
+
+The farther you push, the faster you turn. Start with a gentle push to the side for a slow spin. Push forward or back for a flip. A diagonal banks the rotation axis. Try a flick about 22° to either side of straight forward as you clear a lip, then center the stick to let the rider spot the landing.
+
+Use long jumps for slow flips. A short hop may only leave time for a tweak. The rider carries an approach tuck through takeoff, so release it briefly or change your lean to start a new trick. Grab works independently of the turning stick.
+
 ## Riding
 
 The stick is his body, the jump button is his knees, and what comes of it is speed, timing and the shape of the snow.
@@ -14,8 +20,10 @@ The stick is his body, the jump button is his knees, and what comes of it is spe
 | Push off, with the back foot or with the poles | F, or W | Stick up | Tap the picture, or stick up |
 | Carve, spin in the air | A / D | Left stick sideways | Stick sideways |
 | Revert 180° on snow | Z | Circle the left stick | Circle the left stick |
-| On a rail, tap to slide or hold to spin | A / D | Left stick sideways | Stick sideways |
-| Rotate on a rail | Hold A / D | Sweep the left stick clockwise or counterclockwise | Trace an arc on the stick |
+| Rotate along a rail | Tap or hold A / D | Left stick sideways | Stick sideways |
+| Hold a grind | G + arrows | X + right stick | Hold and drag Grind |
+| Return to the last start | R | Pause → Restart | Circular arrow at the top |
+| Trace a rail pivot | Hold A / D | Sweep the left stick clockwise or counterclockwise | Trace an arc on the stick |
 | Nose or tail press on a rail | W / S | Stick up / down | Stick up / down |
 | Tuck, front flip in the air | W | Stick up | Stick up |
 | Turn across and brake, backflip in the air | S | Stick down | Stick down |
@@ -60,7 +68,12 @@ The sun button on the title screen, or **Pause → Sky, snow**.
 
 ## The maps
 
-The one in the corner shows runs, lifts, houses and the next target. A tap opens the big one: tilted, turned with two fingers or by dragging the compass, on paper or as a photograph, with the runs in the colours of their signs or by how steep they are. **Find a run, lift or place** lists all of them with length, drop and steepest pitch. The card of a run starts him at its top.
+Tap the corner map or the map button to pause and explore.
+
+- **Trails** shows runs, lifts, park features and powder routes. Search, change the trail colors to show steepness, or tap to set a drop point. Select Terrain Park to choose a lane.
+- **BASE** shows flights from their exits through the gates to each landing field. Select a flight for checkpoints or a time trial. Zoom in for individual exits.
+- **Diorama** opens the actual scene around the selected feature, the map center or the rider. Tap an object to focus. Drag to orbit, pinch to zoom, and pan or twist with two fingers. A mouse wheel zooms and Shift-drag or right-drag pans. Use **Find me** to return to the rider.
+- The circular arrow above the game restarts at the last start, including a custom map point or park line.
 
 ## Where to go
 
@@ -88,15 +101,19 @@ Choose a start on the [park card](https://fall-line.bomberbot.workers.dev/?site=
 | [Rails](https://fall-line.bomberbot.workers.dev/?site=31) | Three lanes with six features each. The center box runs for 46 m and the final Battleship for 58 m. After the first box, aim six metres left for the rainbow or right for the kink. |
 | [Jumps](https://fall-line.bomberbot.workers.dev/?site=31&line=jumps) | Ride the S, M, L and two XL kickers straight through on your first lap. Then load Jump on the way up each face. Let go just before the blue edge and tap sideways. |
 | [Big Air](https://fall-line.bomberbot.workers.dev/?site=31&line=bigair) | Stay centered through the fast approach. The single 10.9 m kicker gives room for several rotations. Let go of the stick to line up the board or skis with the landing. |
-| [Superpipe](https://fall-line.bomberbot.workers.dev/?site=31&line=pipe) | Ride past the first blue lines, then hold left or right up a wall. Center the stick as you leave the rim. Steer back across on landing. Pump by loading Jump into the transition and releasing near the top. The walls are 6.7 m high and 20 m apart. |
+| [Superpipe](https://fall-line.bomberbot.workers.dev/?site=31&line=pipe) | Let the entry guide you into the first transition. Stay centered between tricks to link both walls. Push toward a wall or brake to take over. The channel is 440 m long with 6.7 m walls. |
+| [Pro line](https://fall-line.bomberbot.workers.dev/?site=31&line=pro) | Link three rail sets, then four competition jumps. The finish gate leads into a banked descent under the chair. |
+| [Cliff](https://fall-line.bomberbot.workers.dev/?site=31&line=cliff) | Stay centered on the last approach for the 11.6 m kicker above the landing field. |
 
-On a rail, ride straight for a 50-50. Tap sideways to set a slide, center, then tap again to pivot through to switch. Hold sideways to keep spinning. Push forward or back for a nose or tail press. The approach helps line up a near miss. A deliberate turn or sustained braking lets you ride past instead.
+For a continuous pivot, sweep either way around the stick. Any part of a circle works. Reverse to unwind or release to hold that exact angle until the dismount. Hold straight sideways for a steady rotation, with more pressure to turn faster. On a keyboard, tap A or D to slide or hold to spin.
 
-To control the angle yourself, sweep the left stick around its center. Up to right turns you a quarter turn clockwise. Up through left to down gives you a counterclockwise 180°. Keep going for a 360°, or reverse your sweep to unwind. An uneven arc works too. Release to settle into the nearest quarter turn. On open snow the same full circle still does a revert.
+Hold **Grind** for a 50-50. Drag toward either side for a boardslide or lipslide. Up and down move weight to the nose and tail. Try the diagonals for nose and tail slides. The free hand, knees and hips follow the weight shift. On skis the feet and poles adjust to the slide.
 
 Try linking three moves on the first box. Pop just before it, steer sideways in the air and center as you come down onto it. Hold sideways along the box, load Jump and release before the end. Steer as you pop off and swipe Grab with the other thumb. Ride away to see the entry, rail spin and exit scored together.
 
-The park uses original geometry and graphics. Visual references included [the Aspen Big Air venue](https://moparinsiders.com/jeep-takes-the-lead-at-x-games-aspen-2026/), [Dew Tour's modified pipe](https://www.snowboarder.com/news/scotty-james-and-jiayu-liu-take-dew-tour-gold-in-modified-pipe-presented-by-toyota), [Olympic halfpipe imagery](https://interativos.ge.globo.com/olimpiadas-de-inverno/especial/snowboard-halfpipe) and [X Games Superpipe dimensions](https://www.xgames.com/competitions/mens-ski-superpipe/). The layout and transitions are tuned to Fall Line's terrain.
+The park uses original geometry and graphics. Rotation references include [Snowboard Addiction’s backside cork progression](https://www.youtube.com/watch?v=r_MSToVkS_M) and [cork 720 on skis](https://www.youtube.com/watch?v=QlQXjr3LHtE). Visual references included [the Aspen Big Air venue](https://moparinsiders.com/jeep-takes-the-lead-at-x-games-aspen-2026/), [Dew Tour's modified pipe](https://www.snowboarder.com/news/scotty-james-and-jiayu-liu-take-dew-tour-gold-in-modified-pipe-presented-by-toyota), [Olympic halfpipe imagery](https://interativos.ge.globo.com/olimpiadas-de-inverno/especial/snowboard-halfpipe) and [X Games Superpipe dimensions](https://www.xgames.com/competitions/mens-ski-superpipe/). The layout and transitions are tuned to Fall Line's terrain.
+
+The smaller fir tips in the snow flex under a board or ski. Full tree trunks are solid. Give stopped riders room. Visitors can slow to rest or ski patrol may be helping a fallen rider. Impacts transfer momentum according to the relative speed and angle of contact.
 
 North Fall Lodge has two doors. Inside are the fire, the bar, board hire, long tables under the big window, and stairs to the gallery with a pool table and books.
 
@@ -128,6 +145,6 @@ On **Low** the ground is drawn from corners 3.3 m apart. `ground.drawn(x, z)` sa
 | `src/lodge.js` | Plan, shell and rooms of the lodge, on the same system as the houses |
 | `src/run.js` | The modes `board` and `chair` |
 
-The physics follows the smooth slope. Visual contact uses the actual triangles under each edge, including the separate park mesh. The stiff section holds the bindings while the tips and tails flex over ridges. Each ski gets its own support height and the knees absorb the difference. On a rail the rail itself supplies support. The camera follows the direction of travel through a revert, carries the takeoff angle across a jump and lifts over rising snow behind the rider.
+The physics follows the smooth slope. Visual contact uses the actual triangles under each edge, including the separate park mesh. The stiff section holds the bindings while the tips and tails flex over ridges. Each ski gets its own support height and the knees absorb the difference. On a rail the rail itself supplies support. The camera follows the direction of travel through a revert, keeps the landing visible as the lip curves up and lifts over rising snow behind the rider.
 
 After any change to the land, the park or the physics, run `node tools/riders.mjs`. It rides every line, says how far each one got, and writes `public/world/riders.bin`.

@@ -1,3 +1,4 @@
+import { parkEnd, trail } from './park-grade.js'
 import { glades } from './glades.js'
 
 // Everything the maps and the display want to know about the runs and lifts of
@@ -42,7 +43,10 @@ export function runBook(places, H, gondola = []) {
   const runs = [
     // The way out of the park is part of the park.
     ...places.pistes.filter((p) => p.name !== 'Park out').map((p) => run(p, p.colour)),
-    run({ ...places.park, name: 'Terrain Park' }, 'park'),
+    { ...run({ name: 'Terrain Park', points: trail(0, 740), half: places.park.half }, 'park'), key: 'rails' },
+    { ...run({ name: 'Pro Line', points: trail(740, parkEnd), half: 28 }, 'park'), key: 'pro' },
+    run({ name: 'Park Link', points: trail(parkEnd, 2682), half: 14 }, 'park'),
+    { ...run({ name: 'Cliff Jump', points: trail(2682, 3002), half: 16 }, 'park'), key: 'cliff' },
     ...places.powder.map((p) => run(p, 'powder')),
     ...glades.map((p) => ({ ...run(p, 'powder'), glade: true })),
   ]

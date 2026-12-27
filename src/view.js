@@ -93,9 +93,12 @@ export function chase(camera, pivot, yaw, pitch, range, floor, rockContact, radi
   return r
 }
 
-function stick(state, a, b, x, y) {
+function stick(state, a, b, x, y, snow = false) {
   const d = Math.hypot(x, y)
-  const k = d > 0.13 ? Math.pow(Math.min(1, (d - 0.13) / 0.87), 1.36) / d : 0
+  // Keep 30% travel playable for a slow flip, with room for hardware drift.
+  // The camera and flight controls retain their fine response near center.
+  const dead = snow ? 0.10 : 0.13
+  const k = d > dead ? Math.min(1, (d - dead) / (1 - dead)) ** (snow ? 1 : 1.36) / d : 0
   state[a] = x * k || 0
   state[b] = y * k || 0
 }
@@ -106,9 +109,9 @@ export class Pad {
     this.mask = 0
     this.read(null)
   }
-  read(gamepad) {
+  read(gamepad, snow = false) {
     const axes = gamepad?.axes || []
-    stick(this, 'x', 'y', axes[0] || 0, -(axes[1] || 0))
+    stick(this, 'x', 'y', axes[0] || 0, -(axes[1] || 0), snow)
     stick(this, 'rx', 'ry', axes[2] || 0, axes[3] || 0)
     // The triggers, for tilting: how far each of them is pulled.
     this.tilt = (gamepad?.buttons[7]?.value || 0) - (gamepad?.buttons[6]?.value || 0)

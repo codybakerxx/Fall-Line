@@ -5,7 +5,7 @@ import { rng, field, SPAN, starts, X0, Z0 } from '../src/world.js'
 import { describe, downhill, fromAbove, onFoot, standing, steepness } from '../src/spots.js'
 import { scenery, world } from './mountain.js'
 
-const { built, blocked } = await scenery(3)
+const { built, blocked, forest } = await scenery(3)
 const level = built.level
 const begin = (start) => {
   const r = new Run(world, blocked)
@@ -68,6 +68,20 @@ test('a pin finds firm ground, clear of trees, rock and houses, and water has no
   assert.equal(standing(world, blocked, level, 700, -5500), null)
   assert.match(describe(world, 700, -5500), /^Water/)
   assert.match(describe(world, -240, -1040), /from Ridge hut$/)
+})
+
+test('an on-foot map start keeps the pin and looks past a nearby tree', () => {
+  const spot = { x: 771.80369, z: -2094.05721 }
+  const eye = world.height(spot.x, spot.z) + 1.64
+  const initial = onFoot(world, spot)
+  assert.ok(!forest.clearView(spot.x, eye, spot.z, initial.yaw))
+  const start = onFoot(world, spot, forest.clearView)
+  assert.equal(start.x, spot.x)
+  assert.equal(start.z, spot.z)
+  assert.ok(forest.clearView(start.x, eye, start.z, start.yaw))
+  assert.ok(Math.abs(start.yaw - initial.yaw) < Math.PI / 2)
+  assert.ok(world.height(start.x + 10 * Math.sin(start.yaw), start.z - 10 * Math.cos(start.yaw)) < eye - 1.64)
+  assert.deepEqual(onFoot(world, spot, () => true), initial)
 })
 
 test('he looks downhill, or at the landing field on the flat', () => {

@@ -1,3 +1,4 @@
+import { centre, cliffAt, parkEnd, raceClearing } from './park-grade.js'
 import { pipe } from './superpipe.js'
 import { clamp, mix, smooth } from './world.js'
 
@@ -22,13 +23,13 @@ const hit = ({ lip, run, wide }) => ({
 // A competition kicker is a rising transition with a swept lip, a
 // recessed deck and a separate, progressively steeper landing ramp.
 // All heights are measured above the fall line, including the knuckle.
-function stadium({ lip, run, wide, gap, knuckle, end, bank, big }) {
-  const crown = gap + 5, half = big ? 14.6 : 11.9
+function stadium({ lip, run, wide, gap, knuckle, end, bank, big, pro }) {
+  const crown = gap + 5, half = big ? 14.6 : pro ? 10.4 : 11.9
   return {
     half,
     from: -run,
     to: end,
-    fine: 0.5,
+    fine: pro ? 0.65 : 0.5,
     h(q, u) {
       const shoulder = smooth(-2, gap, q)
       let h
@@ -38,6 +39,21 @@ function stadium({ lip, run, wide, gap, knuckle, end, bank, big }) {
       const edge = wide / 2 + 1.2 * shoulder
       const width = min(half - edge, 0.65 + h * 0.67)
       return h * (1 - smooth(edge, edge + width, abs(u)))
+    },
+  }
+}
+// The snow shelf on the far side of the cliff falls away under the flight
+// path. Ease both the knuckle and the outrun into the pitch of the field.
+function cliffJump() {
+  const lip = 11.6, run = 23, wide = 14
+  return {
+    pro: true, cliff: true, jump: true, size: 'BIG', gap: 30,
+    lip, run, wide, half: 16, fine: 0.64, from: -run, to: 112,
+    h(q, u) {
+      const face = q < 0 ? lip * clamp(1 + q / run) ** 2 : lip * smooth(8, 0, q)
+      const shelf = 17 * smooth(13, 31, q) * (1 - smooth(31, 112, q))
+      const edge = wide / 2 + 2 * smooth(10, 45, q)
+      return (face + shelf) * (1 - smooth(edge, 16, abs(u)))
     },
   }
 }
@@ -69,6 +85,23 @@ const layout = {
     ['XL', 494, { lip: 6.65, run: 15.5, gap: 22, wide: 11, knuckle: 9, bank: 3.5, end: 104 }],
     ['XL', 628, { lip: 7.25, run: 16, gap: 24, wide: 12, knuckle: 9, bank: 3.9, end: 108 }],
   ],
+  // The right lane continues with a pair of lower step-ups, a fast
+  // tabletop and two longer gaps before merging into the final air.
+  extension: [
+    ['M', 788, 3.9, 10.5, 15, 9, 6.2, 2.1, 94],
+    ['L', 912, 5.4, 13, 19, 10, 7.6, 2.9, 95],
+    ['L', 1036, 5.1, 12.5, 18, 10, 7, 3, 93],
+    ['XL', 1160, 6.95, 15, 22, 11, 9.6, 3.5, 100],
+    ['XL', 1292, 7.9, 16, 24, 11, 11, 4, 108],
+  ],
+  // Three rail stages with three choices each, then four kickers of
+  // increasing size. Keep the centre line dead straight into all four.
+  pro: [
+    ['L', 1115, 5.15, 12, 16, 10, 7, 2.8, 93],
+    ['L', 1235, 6.5, 14.5, 20, 10.5, 8, 3.4, 102],
+    ['XL', 1365, 7.8, 16, 23, 11, 10, 4.4, 112],
+    ['XL', 1588, 9.25, 18, 26, 12, 12.5, 5.6, 126],
+  ],
   // Keep six long features in each lane instead of forcing eleven
   // successive mounts down the same fall line. Leave the gaps rideable.
   rails: [
@@ -78,9 +111,12 @@ const layout = {
     [447, 0, 'ess', 51], [447, -6, 'battle', 51], [447, 6, 'cannon', 35],
     [544, 0, 'rainbow', 50], [544, -6, 'kink', 50], [544, 6, 'flat', 48],
     [641, 0, 'battle', 58], [641, -6, 'double', 55], [641, 6, 'box', 54],
+    [806, 0, 'double', 44], [806, -6, 'down', 44], [806, 6, 'curve', 44],
+    [902, 0, 'kink', 47], [902, -6, 'ess', 46], [902, 6, 'rainbow', 44],
+    [1004, 0, 'battle', 48], [1004, -6, 'kink', 46], [1004, 6, 'cannon', 38],
   ],
   arena: { lip: 10.9, run: 22, wide: 13, gap: 28, knuckle: 15, bank: 6.4, end: 135, big: true },
-  pipe: [405, -23, { long: 220, tall: 6.7 }],
+  pipe: [405, -23, { long: 440, tall: 6.7 }],
 }
 const JUMPS = 21 // the jump line, metres right of the middle
 
@@ -88,9 +124,11 @@ const JUMPS = 21 // the jump line, metres right of the middle
 // inside the park. Offsets are relative to the rail drop-in.
 export const lines = [
   { key: 'rails', label: 'Rails', right: 0, ahead: 0, note: 'Three lanes · six long grinds each' },
-  { key: 'jumps', label: 'Jumps', right: JUMPS, ahead: 0, note: 'Five jumps · two XL finishers' },
+  { key: 'jumps', label: 'Jumps', right: JUMPS, ahead: 0, note: 'Ten jumps · join the Pro line for the final air' },
   { key: 'bigair', label: 'Big Air', right: -23, ahead: -49, note: 'High-speed drop · one giant kicker' },
-  { key: 'pipe', label: 'Superpipe', right: -23, ahead: 245, note: '220 m · 6.7 m walls · carve up either side' },
+  { key: 'pro', label: 'Pro line', right: 0, ahead: 616, note: 'Three rail hits · four competition jumps' },
+  { key: 'cliff', label: 'Cliff', right: -270, ahead: 2558, note: 'Cliff jump · aim for the snowfield target' },
+  { key: 'pipe', label: 'Superpipe', right: -23, ahead: 245, note: '440 m · 6.7 m walls · carve up either side' },
 ]
 
 export function planPark(places, height) {
@@ -100,7 +138,7 @@ export function planPark(places, height) {
   const { points, half, runin } = places.park,
     [x0, z0] = points[0],
     [x1, z1] = points.at(-1),
-    L = hypot(x1 - x0, z1 - z0),
+    L = parkEnd,
     yaw = Math.atan2(x1 - x0, z0 - z1)
   // A point of a frame at (x, z) that faces `yaw`.
   const from = (o, q, u) => [o.x + o.s * q + o.c * u, o.z - o.c * q + o.s * u]
@@ -164,17 +202,23 @@ export function planPark(places, height) {
   }
   // The bars are laid once all the snow is there.
   const laid = [], approaches = []
-  const slide = (x, z, a, kind, n, { kicker = true, course = false } = {}) => {
+  const slide = (x, z, a, kind, n, { kicker = true, course = false, pro = false } = {}) => {
     const def = bars[kind](n),
       o = frame(x, z, a)
-    if (kicker) put(x, z, a, ramp(def.line[0][2] * 0.94, (course ? 4 : 2.4) + def.line[0][2] * 1.6, max(1.7, def.wide + (course ? 2.1 : 1))), { ramp: true, course })
-    laid.push({ ...def, o, course })
+    if (kicker) put(x, z, a, ramp(def.line[0][2] * 0.94, (course ? 4 : 2.4) + def.line[0][2] * 1.6, max(1.7, def.wide + (course ? 2.1 : 1))), { ramp: true, course, pro })
+    laid.push({ ...def, o, course, pro })
   }
   const inPark = (s, u) => from(park, s, u)
   for (const [size, s, shape] of layout.jumps) put(...inPark(s, JUMPS), yaw, stadium(shape), { size, jump: true, ...shape })
+  for (const [lane, jumps] of [[JUMPS, layout.extension], [0, layout.pro]])
+    for (const [size, s, lip, run, gap, wide, knuckle, bank, end] of jumps) {
+      const shape = { size, lip, run, gap, wide, knuckle, bank, end, pro: true, jump: true }
+      put(...inPark(s, lane), yaw, stadium(shape), shape)
+    }
+  const cliff = put(centre(cliffAt), z0 - cliffAt, yaw, cliffJump())
   const bigAir = put(...inPark(223, -23), yaw, stadium(layout.arena), { jump: true, size: 'BIG', ...layout.arena })
   for (const [s, u, kind, n] of layout.rails) {
-    slide(...inPark(s, u), yaw, kind, n, { course: true })
+    slide(...inPark(s, u), yaw, kind, n, { course: true, pro: s > 740 })
     approaches.push({ s, u })
   }
   const [ps, pu, dimensions] = layout.pipe
@@ -201,13 +245,14 @@ export function planPark(places, height) {
         r = seed(d * 1.7 + k)
       const u = side * p.half * 0.72
       side = -side
+      if (raceClearing(x + cos(a) * u, z + sin(a) * u, 6)) continue
       put(x + cos(a) * u, z + sin(a) * u, a, hit({ lip: 0.8 + 0.8 * r, run: 4.2 + 3 * r, wide: 3.2 + 1.5 * r }), { hit: true })
     }
   })
   for (const [name, spots] of [['Old Pine', [[190, 3, 9], [430, -3, 11], [690, 2, 8]]], ['Elk Glade', [[260, -3, 10], [540, 3, 9]]], ['Tree Run', [[150, 2, 8]]]])
     for (const [d, u, n] of spots) {
       const at = along(places.pistes.find((p) => p.name === name).points, d)
-      if (at) slide(at[0] + cos(at[2]) * u, at[1] + sin(at[2]) * u, at[2], 'log', n)
+      if (at && !raceClearing(at[0], at[1], 12)) slide(at[0] + cos(at[2]) * u, at[1] + sin(at[2]) * u, at[2], 'log', n)
     }
   // Two handrails down the bank below the lodge, and a stair between them.
   if (places.stairs) for (const u of [-1.6, 1.6]) {
@@ -235,10 +280,24 @@ export function planPark(places, height) {
   for (const r of rails)
     for (let i = floor((r.x - r.r) / CELL); i <= floor((r.x + r.r) / CELL); i++)
       for (let j = floor((r.z - r.r) / CELL); j <= floor((r.z + r.r) / CELL); j++) bins.set(i * 65536 + j, [...(bins.get(i * 65536 + j) ?? []), r])
+  // Aim beside each standard rather than at its base. Stagger the
+  // pools of cool white light across the pipe, rails and landing decks.
+  function floodlights(paint) {
+    for (const p of pieces) {
+      if (p.pipe)
+        for (let q = 5; q < p.to; q += 38) paint(...from(p, q, 0), 43, false, .91)
+      if (p.jump)
+        for (const d of [-21, 5, p.gap + 19, p.gap + 52])
+          paint(...from(p, d, 0), 44, false, p.cliff || p.big ? .96 : .79)
+    }
+    for (let q = 116; q <= 1100; q += 39) paint(...inPark(q, 0), 47, false, .59)
+    for (let q = parkEnd; q < cliffAt - 30; q += 56) paint(centre(q), z0 - q, 48, false, .65)
+  }
   // Smooth packed entry to Big Air. Only straight approaches get the
   // full benefit of the tucked run-in. Bleed back into regular snow
   // in the rollout, well before the first wall of the pipe.
   function inrun(x, z) {
+    if (z >= cliff.z && z < cliff.z + 150) return smooth(10, 6, abs(x - cliff.x)) * smooth(150, 125, z - cliff.z)
     const q = (x - bigAir.x) * park.s - (z - bigAir.z) * park.c
     if (q < -160 || q > 0) return 0
     const u = abs((x - bigAir.x) * park.c + (z - bigAir.z) * park.s)
@@ -248,15 +307,32 @@ export function planPark(places, height) {
   // away when crossing over to the jumps or leaving the run-out.
   function railLane(x, z) {
     const u = abs((x - x0) * park.c + (z - z0) * park.s)
-    if (u > 10) return 0
     const q = (x - x0) * park.s - (z - z0) * park.c
-    return smooth(126, 155, q) * smooth(739, 707, q) * smooth(10, 7, u)
+    if (q > 820 && q < 1640 && u < 33 && (q > 1060 || u > 10)) {
+      // A coarser rake on the steeper lower pitches keeps successive
+      // takeoffs within their prepared landings, even in a racing tuck.
+      return (.33 * smooth(820, 950, q) + .30 * smooth(1200, 1450, q)) * smooth(1640, 1610, q)
+    }
+    if (u > 10) return 0
+    return smooth(126, 155, q) * smooth(1080, 1053, q) * smooth(10, 7, u)
   }
   // A short run-in to a park feature. Never draws people into a rail
   // outside the marked course or if they are crossing between lanes.
   function approach(x, z) {
     const q = (x - x0) * park.s - (z - z0) * park.c
-    if (q < 139 || q > approaches.at(-1).s) return
+    if (q < 139 || q > cliffAt) return
+    // Look a little way ahead through the bend. As for rail entries this
+    // only affects a neutral stick, and never pulls across a course edge.
+    if (q > 1640) {
+      if (abs(x - centre(q)) < 12) return { distance: 26, cross: x - centre(q + 14.25) }
+      return
+    }
+    if (q > 1055) {
+      const offset = x - x0
+      if (abs(offset) < 9 || (q > 1470 && offset > 0 && offset < 26))
+        return { distance: 30, cross: clamp(offset, -6, 6) }
+      return
+    }
     const u = (x - x0) * park.c + (z - z0) * park.s
     if (abs(u) > 8) return
     for (const a of approaches) {
@@ -330,5 +406,5 @@ export function planPark(places, height) {
     out.dz = (b[2] - a[2]) / l
     return out
   }
-  return { ...park, loose: () => 0, park: inPark, JUMPS, bigAir, superpipe, pieces, rails, railLane, inrun, approach, toLip, landing, over, top, drawn, rail, on, from }
+  return { ...park, loose: () => 0, park: inPark, JUMPS, bigAir, cliff, superpipe, floodlights, pieces, rails, railLane, inrun, approach, toLip, landing, over, top, drawn, rail, on, from }
 }

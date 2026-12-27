@@ -12,7 +12,7 @@ const park = planPark(places, world.base), p = park.superpipe
 const ride = new Ride({ ground: park.top, park, powder: snowOf(places, world), blocked: touchWall(world) })
 
 test('both pipe walls make a smooth transition from the floor to the decks', () => {
-  assert.equal(p.to, 220)
+  assert.equal(p.to, 440)
   for (const side of [-1, 1]) {
     const lip = side * p.rim
     assert.equal(p.h(0, lip), 0)
@@ -37,10 +37,10 @@ function session(gear, side, pump, observe) {
   b.vz = -4.5
   b.vy = -b.nz * b.vz / b.ny
   const airs = []
-  for (let i = 0; i < 28 * 120; i++) {
+  for (let i = 0; i < 55 * 120; i++) {
     const q = p.z - r.z, u = r.x - p.x
     if (q >= p.to + 8) return airs
-    const steer = q > 22 && q < 193 && !b.air ? side : 0
+    const steer = q > 22 && q < p.to - 27 && !b.air ? side : 0
     const result = ride.step(r, 1 / 120, {
       x: steer, jump: pump === 'late' ? q > 22 && side * u > 0 && b.air < 0.06 : pump && steer * u > 0 && Math.abs(u) < 7,
       grab: b.air > 0.1 && b.air < 0.8, reach: [0, 1],
@@ -112,9 +112,14 @@ test('the bases follow the wall and the chase view clears the fence on both side
     if (b.air > 0.8 && b.left > 0.8) {
       frames++
       const side = Math.sign(b.pipeSide)
-      assert.ok((camera.position.x - r.x) * side > 0.7, 'sightline crosses the fence')
+      // Both ends of the sightline stay on the channel side of the
+      // safety net. The new chase angle looks down the inside of the pipe.
+      const p = park.superpipe
+      assert.ok((r.x - camera.position.x) * side > 0.7, 'camera drifted out of the channel')
+      assert.ok(Math.abs(camera.position.x - p.x) < p.rim, 'boom crosses a wall')
       camera.updateMatrixWorld()
       const base = deck.set(r.x, r.y, r.z).project(camera)
+      assert.ok(side * base.x > .15, 'camera lost the rider’s side of the wall')
       assert.ok(Math.abs(base.x) < 0.4 && Math.abs(base.y) < 0.6, 'rider is out of frame')
     }
   })

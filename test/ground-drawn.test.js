@@ -40,9 +40,9 @@ test('edge samples share three exact terrain corners, including across cache bou
   }
 })
 
-test('park contact matches every emitted snow triangle, including kicker lips and half pipe', () => {
+for (const low of [false, true]) test('park contact matches every emitted snow triangle, including kicker lips and half pipe on ' + (low ? 'Low' : 'High'), () => {
   const park = planPark(places, world.base)
-  const meshes = buildPark(park, world.height)
+  const meshes = buildPark(park, world.height, low)
   let triangles = 0
   for (const b of meshes) {
     for (let k = 0; k < b.i.length; k += 3) {

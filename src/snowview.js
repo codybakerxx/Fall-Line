@@ -17,8 +17,10 @@ export class SnowFollow {
       this.rider = b
       this.y = y
       this.pitch = this.grade = b.air ? 0 : slope
+      this.horizon = this.pitch
       this.offset = 0
       this.lift = 0
+      this.pressView = this.pressTarget = 0
       this.lastFrame = null
       this.room = Infinity
       this.bank = this.lead = this.speed = this.float = this.dip = 0
@@ -32,7 +34,12 @@ export class SnowFollow {
     // Keep following the takeoff slope through a jump. Only a long drop
     // gradually pulls the camera down. A landing compresses the legs first.
     const falling = b.air && b.air > 0.6 && slope < this.pitch
-    this.grade += (slope - this.grade) * ease(!b.air ? 6.8 : falling ? 1.45 : 0, dt)
+    // A short upturned lip should raise the rider into view while the
+    // camera still sees the landing. A sustained climb will catch up.
+    const rising = slope > this.horizon
+    this.horizon += (slope - this.horizon) * ease(b.air ? 0 : rising ? 0.82 : 4.6, dt)
+    const approach = b.inPipe || b.air ? slope : Math.min(slope, this.horizon + .12)
+    this.grade += (approach - this.grade) * ease(!b.air ? 6.8 : falling ? 1.45 : 0, dt)
     this.pitch += (this.grade - this.pitch) * ease(13, dt)
     this.float += ((b.air ? 1 : 0) - this.float) * ease(b.air ? 3 : 6, dt)
     this.speed += (Math.min(speed / 24, 1) - this.speed) * ease(4.5, dt)
@@ -46,6 +53,11 @@ export class SnowFollow {
     // Ease from one shoulder to the other. Steering already moves the
     // velocity heading. Never chase a spin or swing round a switch landing.
     const steer = b.air || b.rail || b.inPipe ? 0 : b.edge * Math.min(1, speed / 9)
+    // On a sustained nose or tail press, ease out to see the gap below
+    // the raised end. Stay on one side even when the rider switches feet.
+    const press = b.rail && !b.rotating ? smooth(.32, .93, Math.abs(b.press || 0)) * Math.cos(b.turn || 0) ** 2 : 0
+    this.pressTarget += (press - this.pressTarget) * ease(9.6, dt)
+    this.pressView += (this.pressTarget - this.pressView) * ease(9.6, dt)
     this.bank += (steer - this.bank) * ease(5, dt)
     this.lead += (this.bank - this.lead) * ease(8, dt)
     this.dip += (Math.min(1, b.squash) - this.dip) * ease(13, dt)
@@ -58,23 +70,24 @@ export class SnowFollow {
     // frame. Settle on the new shot once, never on a redraw at rest.
     const cut = this.lastFrame === null || (!dt && this.lastFrame !== this.rider.time)
     this.lastFrame = this.rider.time
-    // Fly just outside an airborne rider, looking into the pipe. Show
-    // the rim and landing between the rider and the safety fence, and
-    // come back inside before touchdown. Yield to the player's orbit.
-    const b = this.rider, side = b.pipeSide && b.air && !roof
-      ? b.pipeSide * smooth(0, 0.76, b.air) * smooth(0.15, 0.91, b.left ?? 1) *
-        smooth(0.6, 1, Math.cos(yaw - b.way) * Math.cos(tilt))
-      : 0
+    // Keep the lens looking down the channel, a little inside the wall.
+    // The rider travels to the third of the screen nearest the lip. Follow
+    // the actual distance across the pipe all the way through touchdown.
+    const b = this.rider,
+      follow = roof ? 0 : smooth(0.6, 1, Math.cos(yaw - b.way) * Math.cos(tilt)),
+      side = (b.pipeSide || 0) * follow,
+      pipe = (b.pipeBlend || 0) * follow
+    reach *= 1 + 0.21 * pipe
     // A steep kicker points the lens at the sky. As the rider climbs,
     // reveal the landing beneath them, then hand back to the descent.
     // Keep the flight heading independent of the spinning board.
-    if (b.air && !b.pipeSide && !roof) {
-      const reveal = smooth(0.08, 1.15, b.air) * smooth(0.16, 0.95, b.left ?? 1) *
+    if (b.air && !b.pipeBlend && !roof) {
+      const reveal = smooth(0, 1.28, b.air) * smooth(0.04, 0.86, b.left ?? 1) *
         smooth(0.6, 1, Math.cos(yaw - b.way) * Math.cos(tilt))
-      pitch -= reveal * Math.max(0, pitch - tilt + 0.56)
+      pitch -= reveal * Math.max(0, pitch - tilt + 0.59)
     }
-    yaw -= 0.33 * side
-    pitch -= 0.10 * Math.abs(side)
+    yaw += 0.095 * side + 0.33 * this.pressView * follow
+    pitch += 0.11 * pipe
     if (!roof) {
       const dx = -Math.sin(yaw), dz = Math.cos(yaw)
       pivot.y = Math.max(pivot.y, floor(pivot.x, pivot.z) + 0.35)
@@ -114,7 +127,7 @@ export class SnowFollow {
     if (open < this.room || cut) this.room = open
     else this.room += (open - this.room) * ease(6, dt)
     if (this.room < open) camera.position.lerp(pivot, 1 - this.room / open)
-    if (side) camera.rotateY(0.078 * side)
+    if (side) camera.rotateY(Math.min(0.19, 0.22 * camera.aspect) * side)
     return this.room
   }
 }

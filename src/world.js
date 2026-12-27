@@ -1,6 +1,7 @@
 // Metres, Y up. Launch looks north along -Z. The mountain is baked by
 // tools/mountain into public/world: 2048 x 3072 heights at 5 m, inside a
 // 51 km square of distant ranges at 25 m.
+import { gradePark } from './park-grade.js'
 import { glades } from './glades.js'
 import { ICE, readHollows } from './hollows.js'
 
@@ -216,6 +217,7 @@ export async function openWorld(read, quality = 2) {
     ].map(async ([name, n, rows]) => decodeHeights(await gunzip(await read(name)), n, rows)),
     Promise.all([read('ice.bin').then(gunzip), read('ice.json')]).then(([b, t]) => ({ bytes: b, table: JSON.parse(new TextDecoder().decode(t)) })),
   ])
+  gradePark(near, X0, Z0, CELLS, SPAN / CELLS, NEAR_STEP)
   Object.assign(hollows, readHollows(hollows.bytes, hollows.table))
   const cell = SPAN / CELLS,
     farCell = (5 * SPAN) / FAR_CELLS

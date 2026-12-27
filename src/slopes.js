@@ -1,6 +1,9 @@
 import * as T from 'three'
 import { clamp, frostland, mix, rng } from './world.js'
 import { follow } from './riders.js'
+import { planCrew, treatment, traffic } from './ski-traffic.js'
+import { visitors } from './ski-suits.js'
+export { planCrew } from './ski-traffic.js'
 import { buildPark } from './parkview.js'
 import { buildPiste } from './piste.js'
 import { Track, ribbonMaterial, spray } from './tracks.js'
@@ -177,85 +180,22 @@ function equipment(ski) {
     const x = ski ? e * 0.155 : 0,
       z = ski ? 0 : e * 0.27
     b.frame(x, 0, z, ski ? 0 : PI / 2 - e * 0.25)
-    b.box(0, 0.017, ski ? 0.018 : 0, 0.121, 0.047, ski ? 0.325 : 0.263, side, PAINT)
+    b.box(0, 0.017, ski ? 0.018 : 0, 0.121, 0.035, ski ? 0.325 : 0.263, toe, PAINT)
     b.ball(0, 0.10, 0.02, 0.06, 0.069, 0.157, toe, PLAIN, 8)
     b.tube([0, 0.087, -0.04], [0, 0.24, 0.012], 0.068, 0.078, toe, PLAIN, 8)
     b.tube([0, 0.163, -0.012], [0, 0.19, -0.003], 0.076, 0.077, accent, PAINT, 8)
+    if (ski) {
+      b.box(0, 0.036, 0.176, 0.104, 0.039, 0.079, side, PAINT)
+      b.box(0, 0.03, -0.141, 0.091, 0.093, 0.065, toe, PAINT)
+      b.box(0, 0.085, -0.173, 0.079, 0.026, 0.068, side, STEEL)
+    } else {
+      b.box(0, 0.043, -0.123, 0.133, 0.174, 0.018, side, PAINT)
+      for (const f of [-1, 1]) {
+        b.box(0.062 * f, 0.037, 0.011, 0.016, 0.047, 0.204, side, PAINT)
+        b.tube([f * 0.067, 0.068, 0.088], [0, 0.161, 0.097], 0.019, 0.022, accent, PAINT, 6)
+      }
+    }
   }
-  return b
-}
-export function skier(k) {
-  const b = new Builder(),
-    coat = jackets[k % 8],
-    legs = trousers[k % 4],
-    trim = hex(0x1b2431),
-    high = 0.72 + 0.027 * (k % 3),
-    hip = [0, high, -0.168],
-    chest = [0, high + 0.34, 0.062],
-    head = [0, high + 0.568, 0.183],
-    ball = (p, r, c) => b.ball(...p, r, r, r, c, CLOTH, 8)
-  for (const e of [-1, 1]) {
-    const knee = [e * 0.159, 0.461, 0.143],
-      shoulder = [e * 0.193, high + 0.37, 0.085],
-      elbow = [e * 0.31, high + 0.184, 0.166],
-      hand = [e * 0.336, high + 0.16 + e * 0.037, 0.418 + e * 0.036],
-      basket = [e * 0.476, 0.145, -0.409]
-    b.tube([e * 0.155, 0.132, -0.018], knee, 0.078, 0.084, legs, CLOTH, 9)
-    ball(knee, 0.084, legs)
-    b.tube(knee, [e * 0.092, high, hip[2]], 0.084, 0.11, legs, CLOTH, 9)
-    ball(shoulder, 0.087, coat)
-    b.tube(shoulder, elbow, 0.079, 0.062, coat, CLOTH, 9)
-    ball(elbow, 0.063, coat)
-    b.tube(elbow, hand, 0.063, 0.047, coat, CLOTH, 8)
-    ball(hand, 0.059, trim)
-    b.tube(hand, basket, 0.011, 0.008, steel, STEEL, 6)
-    b.ball(...basket, 0.043, 0.013, 0.042, trim, PAINT, 6)
-    b.tube(basket, [e * 0.49, 0.075, -0.483], 0.008, 0.006, steel, STEEL, 5)
-  }
-  b.ball(...hip, 0.187, 0.132, 0.138, legs, CLOTH, 10)
-  b.tube(hip, chest, 0.169, 0.19, coat, CLOTH, 11)
-  b.ball(...chest, 0.209, 0.157, 0.15, coat, CLOTH, 10)
-  b.ball(0, high + 0.425, 0.032, 0.136, 0.121, 0.143, coat, CLOTH, 9)
-  b.tube(chest, head, 0.11, 0.078, trim, CLOTH, 9)
-  b.ball(...head, 0.117, 0.135, 0.126, trim, PAINT, 10)
-  b.ball(0, head[1] + 0.034, head[2] - 0.012, 0.125, 0.125, 0.136, jackets[(k * 3 + 1) % 8], PAINT, 10)
-  b.ball(0, head[1] - 0.025, head[2] + 0.091, 0.114, 0.05, 0.056, hex(0x705938), GLASS, 9)
-  return b
-}
-// Standing sideways, knees bent, arms out: feet on a board that points along z.
-function boarder(k) {
-  const b = new Builder(),
-    coat = jackets[(k * 3 + 2) % 8],
-    legs = trousers[(k + 2) % 4]
-  const tube = (p, q, r, t, c) => b.tube(p, q, r, t, c, CLOTH, 9),
-    ball = (p, r, c, l = CLOTH) => b.ball(...p, ...(Array.isArray(r) ? r : [r, r, r]), c, l, 10)
-  const hip = [-0.05, 0.72, 0],
-    chest = [0.1, 1.12, -0.02]
-  for (const e of [-1, 1]) {
-    const foot = [0, 0.138, e * 0.27],
-      knee = [0.2, 0.46, e * 0.25]
-    tube(foot, knee, 0.065, 0.075, legs)
-    ball(knee, 0.078, legs)
-    tube(knee, [hip[0], hip[1], e * 0.09], 0.078, 0.1, legs)
-    // One arm ahead, one behind, both low.
-    const shoulder = [0.1 - e * 0.044, 1.21, e * 0.19],
-      elbow = [0.2, 1.02, e * (0.42 + 0.04 * (k % 3))],
-      hand = [0.3, 1.0 + 0.08 * ((k + (e > 0 ? 1 : 0)) % 3), e * 0.64]
-    ball(shoulder, 0.082, coat)
-    tube(shoulder, elbow, 0.07, 0.058, coat)
-    ball(elbow, 0.058, coat)
-    tube(elbow, hand, 0.056, 0.045, coat)
-    ball(hand, 0.056, dark, PLAIN)
-  }
-  ball(hip, [0.13, 0.13, 0.17], legs)
-  tube(hip, chest, 0.16, 0.18, coat)
-  ball(chest, [0.14, 0.18, 0.21], coat)
-  tube(chest, [0.13, 1.34, -0.03], 0.13, 0.07, coat)
-  const head = [0.14, 1.46, -0.04]
-  ball(head, [0.085, 0.11, 0.09], skinTones[k % 4], PLAIN)
-  b.ball(head[0] - 0.005, head[1] + 0.025, head[2], 0.115, 0.125, 0.12, jackets[(k * 7 + 1) % 8], PAINT, 12)
-  // Goggles, turned downhill.
-  b.ball(head[0] + 0.026, head[1] - 0.025, head[2] + 0.087, 0.108, 0.047, 0.049, hex(0x3c485f), GLASS, 9)
   return b
 }
 function riders(k) {
@@ -323,24 +263,87 @@ function pole(colour) {
   }
   return b
 }
-// Lines ridden beforehand, and who is on them. Each has somebody every so many
-// seconds, some of them a couple of metres to the side.
-export function planCrew(crew, low) {
-  const all = []
-  crew.lines.forEach((l, i) => {
-    const count = low ? Math.ceil(l.riders / 2) : l.riders,
-      T_ = l.n / crew.rate
-    for (let k = 0; k < count; k++) all.push({ l, kind: l.kind, T: T_, lag: (T_ * (k + ((i * 0.37) % 1))) / count, aside: k && !l.course ? (k % 2 ? 2.4 : -2.4) * Math.ceil(k / 2) : 0, seed: i * 7 + k })
-  })
-  return all
+// Crossed skis warn traffic uphill. Beside the pair of patrollers are a
+// rescue pack, an orange probe and a detached set of skis or a board.
+function aidStations(b, groups, snow) {
+  for (const { crew, yaw, pack, sign } of groups) {
+    const red = hex(0xf4421e), white = hex(0xe9efea)
+    b.frame(sign.x, snow(sign.x, sign.z), sign.z, -yaw)
+    for (const e of [-1, 1]) {
+      const point = (t, w = 0, d = 0) => [e * (t * 0.51 - 0.25) + w, t, e * 0.021 + d]
+      for (const [a, h, tint] of [[-0.25, 1.12, dark], [1.12, 1.23, white], [1.23, 1.37, red]])
+        for (const f of [-1, 1]) {
+          const w = 0.056 * f
+          b.face([point(a,-w),point(a,w),point(h,w),point(h,-w)], tint, PAINT)
+        }
+      b.box(0, 0.39, 0.07 * e, 0.082, 0.075, 0.094, dark, PAINT)
+      b.tube(point(1.37), point(1.41,0,0.069), 0.051, 0.048, red, PAINT, 7)
+    }
+    b.frame(pack.x, snow(pack.x, pack.z), pack.z, -yaw)
+    b.box(0, -0.061, 0, 0.48, 0.276, 0.264, red, CLOTH)
+    b.box(0, 0.215, 0, 0.46, 0.035, 0.244, dark, CLOTH)
+    b.box(0, 0.25, 0, 0.47, 0.041, 0.25, red, CLOTH)
+    for (const e of [-1, 1]) {
+      b.box(0.159 * e, -0.035, 0, 0.037, 0.331, 0.273, dark, CLOTH)
+      b.box(0.159 * e, 0.108, -0.139, 0.039, 0.032, 0.009, white, PAINT)
+      b.tube([0.059 * e, 0.29, 0], [0.059 * e, 0.326, 0], 0.011, 0.011, dark)
+    }
+    b.tube([-0.067, 0.326, 0], [0.067, 0.326, 0], 0.011, 0.011, dark)
+    b.box(0, 0.122, -0.137, 0.125, 0.033, 0.011, white, PAINT)
+    b.box(0, 0.076, -0.138, 0.033, 0.125, 0.011, white, PAINT)
+    b.tube([-0.2, 0.21, 0], [-0.256, 0.65, 0], 0.011, 0.009, red)
+    const { x, z, kind } = crew[0]
+    const tack = (d, w) => {
+      const u = x + sin(yaw) * d + cos(yaw) * w, v = z - cos(yaw) * d + sin(yaw) * w
+      return [u, snow(u, v) + 0.016, v]
+    }
+    b.frame(0, 0, 0, 0)
+    for (const side of kind === 'ski' ? [-0.112, 0.112] : [0]) {
+      const shape = kind === 'ski' ? skiProfile : boardProfile
+      for (let i = 1; i < shape.length; i++) {
+        const pair = ([u,y,w]) => [-w, w].map(t => {
+          const a = tack(0.78 + side + t, u)
+          a[1] += y
+          return a
+        })
+        const prev = shape[i - 1], last = shape[i]
+        const steps = Math.ceil((last[0] - prev[0]) / 0.14)
+        let [a, c] = pair(prev)
+        for (let j = 1; j <= steps; j++) {
+          const [d, f] = pair(prev.map((v, k) => mix(v, last[k], j / steps)))
+          b.face([a, d, f, c], i < 3 ? red : dark, PAINT)
+          b.face([a, [a[0], a[1] - 0.045, a[2]], [d[0], d[1] - 0.045, d[2]], d], dark, PAINT)
+          a = d
+          c = f
+        }
+      }
+      for (const t of [-1, 1]) {
+        const ski = kind === 'ski', at = (ski ? 0.154 : 0.286) * t
+        const a = tack(0.78 + side, at)
+        b.box(...a, 0.109, 0.051, 0.105, dark, PLAIN)
+        if (ski) b.box(a[0], a[1] + 0.051, a[2], 0.08, 0.024, 0.081, steel, STEEL)
+        else {
+          const point = (u, v, h) => {
+            const p = tack(0.78 + v - 0.19 * t * u, at + u)
+            p[1] += h
+            return p
+          }
+          for (const e of [-1, 1])
+            b.pipe([point(0.068 * e, -0.115, 0.189), point(0.068 * e, -0.088, 0.021), point(0.068 * e, 0.093, 0.021), point(0, 0.078, 0.136)], 0.018, dark, PAINT, 6)
+          b.tube(point(-0.068, -0.111, 0.158), point(0.068, -0.111, 0.158), 0.037, 0.037, red, PAINT, 6)
+        }
+      }
+    }
+  }
 }
 
 // A recording holds the rider's lean and an approximate height. After a
 // lateral offset or a dodge the new line can be well above the recorded one.
 // Fit the equipment in the same local order as the instanced vertex shader
 // (bank, pitch, then heading). Leave the body free to lean above the boots.
-function fitRider(r, ski, far, snow) {
+function fitRider(r, ski, far, snow, stationary) {
   const weight = clamp((78 - far) / 23) * clamp(r.deep / 0.24)
+  r.cross = 0
   if (!weight) return r.roll
   const s = sin(r.yaw),
     c = cos(r.yaw),
@@ -351,7 +354,7 @@ function fitRider(r, ski, far, snow) {
     cp = cos(pitch),
     sp = sin(pitch),
     cross = atan2((h(width, 0) - h(-width, 0)) * cp, 2 * width),
-    lean = clamp(r.roll - cross, -0.47, 0.47),
+    lean = stationary ? 0 : clamp(r.roll - cross, -0.47, 0.47),
     roll = cross + (ski ? 0 : lean * 0.85),
     cr = cos(roll),
     sr = sin(roll),
@@ -370,9 +373,86 @@ function fitRider(r, ski, far, snow) {
   }
   r.pitch = mix(r.pitch, pitch, weight)
   r.y = mix(r.y, y + 0.003, weight)
+  r.cross = cross
   const edge = mix(r.roll, roll, weight)
   r.roll = mix(r.roll, cross + lean * (ski ? 0.8 : 1.08), weight)
   return edge
+}
+
+// Contact shade beneath the edges and boots. The larger shadow maps
+// resolve the silhouette, but miss this contact, especially in Low.
+function contactShade(limit) {
+  const mat = new T.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    premultipliedAlpha: true,
+    blending: T.MultiplyBlending,
+    vertexShader: `
+      varying vec2 at; varying vec3 mark;
+      void main(){
+        at=position.xz;
+        mark=instanceColor;
+        vec4 eye=viewMatrix*instanceMatrix*vec4(position,1.);
+        eye.xyz*=1.-.003;
+        gl_Position=projectionMatrix*eye;
+      }`,
+    fragmentShader: `
+      varying vec2 at; varying vec3 mark;
+      void main(){
+        vec2 p=abs(at);
+        float foot=abs(p.x-.155*mark.x);
+        float base=(1.-smoothstep(.01,.21-.075*mark.x,foot))*(1.-smoothstep(.36,.87,p.y));
+        float body=1.-smoothstep(.0,1.,length(at*mix(vec2(1.62,1.24),vec2(1.9,.85),mark.y)));
+        float shade=mark.z*((.33+.25*mark.y)*body+.36*base*(1.-mark.y));
+        if(mark.y<-.5) {
+          vec2 size=mark.y<-1.5?vec2(.21,.11):vec2(.11,.63);
+          shade=mark.z*.34*(1.-smoothstep(.0,.15,length(max(vec2(0.),p-size))));
+        }
+        gl_FragColor=vec4(1.-shade*vec3(1.06,1.,.84),1.);
+      }`,
+  })
+  const mesh = new T.InstancedMesh(new T.PlaneGeometry(1.58, 2.38).rotateX(-PI / 2), mat, limit)
+  const matrix = new T.Matrix4(), turn = new T.Matrix4().makeRotationY(PI / 2), tilt = new T.Euler(), tint = new T.Color()
+  const boots = new T.Vector3(1, 1, .42)
+  mesh.setColorAt(0, tint)
+  mesh.count = 0
+  mesh.renderOrder = 3
+  mesh.frustumCulled = false
+  return {
+    mesh,
+    audience(p, far) {
+      matrix.makeRotationFromEuler(tilt.set(p.slope, PI - p.yaw, p.bank, 'YXZ'))
+      matrix.scale(boots).setPosition(p.x, p.y + .011, p.z)
+      mesh.setMatrixAt(mesh.count, matrix)
+      mesh.setColorAt(mesh.count++, tint.setRGB(1, 0, .8 * clamp((42 - far) / 15)))
+    },
+    gear(group, eye, snow) {
+      const { crew: [p], pack, yaw } = group, s = sin(yaw), c = cos(yaw)
+      const far = hypot(eye.x - p.x, eye.z - p.z)
+      if (far > 42) return
+      for (const [x, z, type] of [[p.x + 0.78 * s, p.z - 0.78 * c, -1], [pack.x, pack.z, -2]]) {
+        const slope = atan2(snow(x - 0.2 * s, z + 0.2 * c) - snow(x + 0.2 * s, z - 0.2 * c), 0.4)
+        const bank = atan2((snow(x - 0.2 * c, z - 0.2 * s) - snow(x + 0.2 * c, z + 0.2 * s)) * cos(slope), 0.4)
+        matrix.makeRotationFromEuler(tilt.set(slope, PI - yaw, bank, 'YXZ'))
+        if (type === -1) matrix.multiply(turn)
+        matrix.setPosition(x, snow(x, z) + 0.015, z)
+        mesh.setMatrixAt(mesh.count, matrix)
+        mesh.setColorAt(mesh.count++, tint.setRGB(0, type, clamp((42 - far) / 15)))
+      }
+    },
+    add(p, c, far, snow) {
+      if (far > 42 || c.deep <= 0) return
+      const low = p.role === 'patient' ? 1 : p.role === 'medic' ? 0.55 : c.drop
+      const alpha = clamp((42 - far) / 15) * clamp(c.deep / 0.25)
+      matrix.makeRotationFromEuler(tilt.set(c.pitch, PI - c.yaw, c.cross, 'YXZ'))
+      matrix.setPosition(c.x, snow(c.x, c.z) + 0.009, c.z)
+      mesh.setMatrixAt(mesh.count, matrix)
+      mesh.setColorAt(mesh.count++, tint.setRGB(p.kind === 'ski' ? 1 : 0, low, alpha))
+    },
+    flush() {
+      if (mesh.count) mesh.instanceMatrix.needsUpdate = mesh.instanceColor.needsUpdate = true
+    },
+  }
 }
 
 export function addSlopes(scene, world, { skins, places, size, built }, shadows, ice, { park, crew, drawn = world.height }) {
@@ -382,9 +462,11 @@ export function addSlopes(scene, world, { skins, places, size, built }, shadows,
     lifts = places.lifts.map((l) => planChair(l, H)),
     low = world.quality < 1
   // --- Things that stand still.
-  const house = new Builder()
+  const house = new Builder(), groups = treatment(places)
+  aidStations(house, groups, snow)
   for (const lift of lifts) for (const m of [lift.masts[0], lift.masts.at(-1)]) built.add(terminal(house, m, lift.yaw, H))
-  const parts = [house, ...buildPark(park, H), ...buildPiste(places, H, built)].map((b) => {
+  const fans = []
+  const parts = [house, ...buildPark(park, H, low, fans), ...buildPiste(places, H, built)].map((b) => {
     const mesh = new T.Mesh(release(meshOf(b)), skins.still)
     mesh.matrixAutoUpdate = false
     scene.add(mesh)
@@ -430,22 +512,30 @@ export function addSlopes(scene, world, { skins, places, size, built }, shadows,
     seats = 14,
     crowd = [0, 1, 2, 3].map((k) => fleet(riders(k), seats)),
     people = planCrew(crew, low),
-    looks = [...[0, 1, 2, 3, 4].map((k) => ['ski', skier(k)]), ...[0, 1, 2, 3].map((k) => ['board', boarder(k)])].map(([kind, b]) => ({ kind, mine: [], b }))
-  for (const kind of ['ski', 'board']) {
-    const own = looks.filter((l) => l.kind === kind)
-    people.filter((p) => p.kind === kind).forEach((p, i) => own[i % own.length].mine.push(p))
-  }
-  const packs = looks.filter((l) => l.mine.length).map(({ kind, mine, b }) => ({ kind, mine, ...fleet(b, mine.length) })),
+    hill = traffic(people, crew, park, groups),
+    bodies = visitors(skins, hill.all, fans),
+    shade = contactShade(hill.all.length + fans.length + 2 * groups.length),
     gearRows = {
-      ski: fleet(equipment(true), people.length),
-      board: fleet(equipment(false), people.length),
+      ski: fleet(equipment(true), hill.all.length),
+      board: fleet(equipment(false), hill.all.length),
     },
     rows = Object.values(gearRows),
     middle = new T.Vector3(-3300, 0, -2250)
+  // Both feet should touch the deck, including on a steep runout.
+  for (const p of fans) {
+    const a = PI - p.yaw, c = cos(a), s = sin(a)
+    const at = (x, z) => snow(p.x + c * x + s * z, p.z - s * x + c * z)
+    const dx = .144 * p.suit.size, dz = .054 * p.suit.stance
+    const left = at(-dx, -dz), right = at(dx, dz)
+    p.y = (left + right) * .5
+    p.step = clamp((right - left) * .5, -.109, .109)
+    p.slope = atan2(at(0, -.2) - at(0, .2), .4)
+    p.bank = atan2((at(.2, 0) - at(-.2, 0)) * cos(p.slope), .4)
+  }
   // --- Tracks, one for everybody, laid when the camera first comes near.
   const ink = ribbonMaterial(),
     dust = spray(low ? 900 : 1500)
-  scene.add(dust.mesh)
+  scene.add(dust.mesh, shade.mesh)
   const normal = (x, z, e = 0.6) => {
       const nx = (park.top(x - e, z) - park.top(x + e, z)) / (2 * e),
         nz = (park.top(x, z - e) - park.top(x, z + e)) / (2 * e),
@@ -493,11 +583,9 @@ export function addSlopes(scene, world, { skins, places, size, built }, shadows,
   }
   let shown = true,
     eye = middle,
-    who = middle,
-    reserved = null,
     taken = null,
     clock = null
-  function move(time) {
+  function move(time, point) {
     if (!shown) return
     const dt = clock === null ? 0 : clamp(time - clock, 0, 0.1)
     clock = time
@@ -505,45 +593,44 @@ export function addSlopes(scene, world, { skins, places, size, built }, shadows,
     wheels.spot.needsUpdate = true
     // Nobody can tell a skier from a kilometre away.
     for (const row of rows) row.mesh.geometry.instanceCount = 0
-    for (const f of packs) {
-      const row = gearRows[f.kind]
-      let n = 0
-      for (const p of f.mine) {
-        // Recorded runs cannot safely sidestep a takeoff or change
-        // rails. Hold that group at the gate for this entire attempt.
-        if (reserved && p.l.course === reserved) continue
-        spot(p, (time + p.lag) % p.T, c)
-        const far = hypot(c.x - eye.x, c.z - eye.z)
-        if (far > (low ? 500 : 1000)) continue
-        // Nobody rides through him: they give way.
-        const wx = c.x - who.x,
-          wz = c.z - who.z,
-          gap = hypot(wx, wz)
-        if (gap < 1.7 && abs(c.y + 0.96 - who.y) < 2) {
-          const k = gap > 0.05 ? 1.7 / gap : 0
-          c.x = who.x + (k ? wx * k : 1.7)
-          c.z = who.z + wz * k
-        }
-        if (c.deep > 0 && far < 260) c.y += H(c.x, c.z) - world.base(c.x, c.z)
-        const edge = fitRider(c, f.kind === 'ski', far, snow),
-          k = row.mesh.geometry.instanceCount++
+    bodies.begin()
+    shade.mesh.count = 0
+    if (point) bodies.watch(time, eye, point, shade)
+    for (const group of groups) shade.gear(group, eye, snow)
+    for (const p of hill.all) {
+      if (!hill.enabled(p)) continue
+      hill.sample(p, time, c)
+      const far = hypot(c.x - eye.x, c.z - eye.z)
+      if (far > (low ? 500 : 1000)) continue
+      hill.sample(p, time, c, true)
+      if (c.deep > 0 && far < 260) c.y += H(c.x, c.z) - world.base(c.x, c.z)
+      const edge = fitRider(c, p.kind === 'ski', far, snow, !!p.role)
+      if (!p.role || p.role === 'lookout') {
+        const row = gearRows[p.kind], k = row.mesh.geometry.instanceCount++
         row.spot.setXYZW(k, c.x, c.y, c.z, PI - c.yaw)
         row.tilt.setXYZ(k, c.pitch, edge, 0)
-        f.spot.setXYZW(n, c.x, c.y, c.z, PI - c.yaw)
-        f.tilt.setXYZ(n++, c.pitch, c.roll, 0)
-        // Snow comes off the edge, most of it in the powder.
-        if (dt && far < 110 && c.deep > 0.55 && Math.random() < dt * (low ? 9 : 26) * c.deep) {
-          const side = Math.sign(c.roll) || 1,
-            soft = park.loose(c.x, c.z),
-            s = sin(c.yaw),
-            q = cos(c.yaw),
-            out = -side * (1 + 2.2 * Math.random())
-          dust.puff(time, c.x - s * 0.5, c.y + 0.12, c.z + q * 0.5, s * 3 + q * out, 1.2 + 2 * Math.random(), -q * 3 + s * out, mix(0.35, 1, soft) * (0.5 + 0.5 * Math.random()))
+      }
+      bodies.add(p, c, edge, time, far)
+      shade.add(p, c, far, snow)
+      // Snow comes off the loaded edge and the final braking skid.
+      if (dt && far < 110 && c.speed > 1.2 && c.deep > 0.24) {
+        const load = max(c.brake, clamp(abs(c.roll - c.cross) * 1.6))
+        const near = clamp((60 - far) / 34), pace = clamp(c.speed / 11)
+        const rate = (low ? 8 : 17) * (.37 + load * (1 + 2.5 * near)) * pace
+        p.spray = (p.spray || 0) + dt * rate
+        while (p.spray >= 1) {
+          p.spray--
+          const side = Math.sign(c.roll - c.cross) || 1, soft = park.loose(c.x, c.z)
+          const s = sin(c.yaw), q = cos(c.yaw), out = -side * (.65 + 2.7 * load * Math.random())
+          const loose = Math.random() < .25 + .43 * soft
+          const size = loose ? .455 + .28 * soft + .09 * load : .12 + .12 * Math.random()
+          const slip = .58 + .21 * Math.random(), up = .77 + (1.6 * load + .6 * soft) * Math.random()
+          dust.puff(time, c.x - s * slip, c.y + .14, c.z + q * slip, s * 2 + q * out, up, -q * 2 + s * out, size)
         }
       }
-      f.mesh.geometry.instanceCount = n
-      f.spot.needsUpdate = f.tilt.needsUpdate = true
     }
+    bodies.flush()
+    shade.flush()
     for (const row of rows) row.spot.needsUpdate = row.tilt.needsUpdate = true
   }
   const flakes = snowfall(low ? 1300 : 3600)
@@ -556,22 +643,22 @@ export function addSlopes(scene, world, { skins, places, size, built }, shadows,
     solid: () => false,
     move,
     // Big Air shares its run-out with the entrance to the Superpipe.
-    reserve(key) {
-      reserved = key === 'bigair' ? 'pipe' : key
-    },
+    reserve: hill.reserve,
+    bump: hill.bump,
+    traffic: hill.list,
     // The chair he sits in has nobody else in it.
     take: (lift, k) => (taken = lift ? [lift, k] : null),
     // The foot of a lift within reach, or its head.
     lift: (x, z, reach = 15) => lifts.find((l) => hypot(x - l.x0 - l.ux * 3, z - l.z0 - l.uz * 3) < reach),
     update(camera, time, point) {
       eye = camera.position
-      who = point ?? eye
       const away = hypot(eye.x - middle.x, eye.z - middle.z)
       shown = away < 4200
-      for (const f of [row, wheels, chairs, ...packs, ...rows, ...crowd]) f.mesh.visible = shown
+      shade.mesh.visible = shown
+      for (const f of [row, wheels, chairs, ...bodies.rows, ...rows, ...crowd]) f.mesh.visible = shown
       for (const m of parts) m.visible = m.geometry.boundingSphere.center.distanceTo(eye) < (low ? 1100 : 2600) + m.geometry.boundingSphere.radius
       if (shown) {
-        move(time)
+        move(time, point)
         const n = [0, 0, 0, 0]
         let i = 0
         for (const lift of lifts)

@@ -146,3 +146,20 @@ test('the same spruce bends for a rider or wingsuit and stops a direct trunk hit
     assert.equal(brush.sample(when).size, 0)
   }
 })
+
+test('fir tips in the drift flex, rustle once and spring back without a trunk collision', async () => {
+  const brush = brushwood(forest, await gunzip(await read('boughs.bin')))
+  assert.ok(forest.buried.size > 200)
+  const o = [...forest.buried].find(o => forest.data[o + 2] < -2200 && forest.data[o + 3] > 3.7)
+  const [x, base, z, size] = tree(o / 8)
+  const snow = world.height(x, z)
+  assert.ok(snow - base > size * .33 && snow - base < size * .6)
+  const y = snow + .92
+  assert.equal(forest.collide(x, y, z), false)
+  const heard = []
+  brush.pass([x,y,z+.17], { mode:'board', x,y,z,speed:21 }, 1, { brush(speed) { heard.push(speed) } })
+  assert.deepEqual(heard, [21])
+  assert.ok(brush.sample(1.056).get(o).dz < -.12)
+  assert.ok(brush.sample(1.23).get(o).dz > 0)
+  assert.equal(brush.sample(2).has(o), false)
+})

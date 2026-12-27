@@ -1,6 +1,7 @@
 import * as T from 'three'
+import { raceClearing, centre, widthAt } from './park-grade.js'
 import { brushwood } from './branches.js'
-import { thinGlades } from './glades.js'
+import { glades, thinGlades } from './glades.js'
 import kinds from './trees.json' with { type: 'json' }
 import { CELLS, DEEP, NEAR_STEP, ROWS, SPAN, X0, Z0, gunzip, clamp, highland } from './world.js'
 import { uniforms as air, glsl as airGLSL } from './air.js'
@@ -75,12 +76,33 @@ export function plantForest(world, bytes, quality) {
   const thin = thinGlades()
   for (let i = 0; i < p.n; i++) {
     const x = X0 + p.x[i] / 6, z = Z0 + p.z[i] / 4
+    if (raceClearing(x, z)) continue
     const height = thin(x, z, p.s[i] / 256)
     if (height < 0) continue
     if (height) p.s[i] = Math.round(height * 256)
     const luck = hash(i * 7 + 3)
     if (!height && luck > keep && (luck > thick || highland(x, z) < 0.5)) continue
     lists[Math.floor(p.z[i] / 4 / BLOCK) * blocks + Math.floor(p.x[i] / 6 / BLOCK)].push(i)
+  }
+  // Groups of young firs poke out of drifts on the shoulders. Keep them
+  // with their forest neighbours for lighting, culling and branch contact.
+  const tips = [], buried = new Set()
+  for (let j = 0, q = 168; q < 2780; j++, q += 26 + hash(j + 823) * 37) {
+    for (const side of [-1, 1]) {
+      if (q < 867 && side < 0 && q > 290) continue // pipe deck
+      const edge = q < 713 ? (side > 0 ? 35 : 38) : widthAt(q) - 1.5
+      const id = 10543 + j * 71 + side * 13
+      for (let i = 0; i < 2 + hash(id) * 3; i++) {
+        const n = id + i * 7, d = q + 2.4 * i + hash(n + 2)
+        const size = 2.45 + 1.7 * hash(n + 4)
+        const x = centre(d) + side * (edge + hash(n + 5) * 4.3), z = -1338 - d
+        if (Math.abs(world.height(x + 1, z) - world.height(x - 1, z)) > 2.4) continue
+        if (glades.some(g => z < g.start.z + g.spacing && z > g.points.at(-1)[1] - g.spacing &&
+          Math.abs(x - g.centre(g.start.z-z)) < g.half + g.spacing + 8)) continue
+        const id_ = -tips.push({ x, z, size, low: size * (0.34 + 0.15 * hash(n + 3)) })
+        lists[Math.floor((z - Z0) / BLOCK) * blocks + Math.floor((x - X0) / BLOCK)].push(id_)
+      }
+    }
   }
   const count = lists.reduce((a, l) => a + l.length, 0),
     data = new Float32Array(count * STRIDE),
@@ -94,13 +116,15 @@ export function plantForest(world, bytes, quality) {
       box = new T.Box3()
     for (let q = 0; q < list.length; q++) {
       const i = list[q],
-        x = X0 + p.x[i] / 6,
-        z = Z0 + p.z[i] / 4,
-        size = p.s[i] / 256,
+        tip = i < 0 && tips[-i - 1],
+        x = tip ? tip.x : X0 + p.x[i] / 6,
+        z = tip ? tip.z : Z0 + p.z[i] / 4,
+        size = tip ? tip.size : p.s[i] / 256,
         o = k * STRIDE
-      const v = variants[p.kind[i]]
+      if (tip) buried.add(o)
+      const v = variants[tip ? 0 : p.kind[i]]
       // The willows of the high creeks have no trunk to show: thickets, round and low.
-      const low = p.kind[i] === 3 && size < 4.5 && highland(x, z) > 0.5 ? 0.3 * size : 0,
+      const low = tip ? tip.low : p.kind[i] === 3 && size < 4.5 && highland(x, z) > 0.5 ? 0.3 * size : 0,
         y = world.height(x, z) - 0.012 * size - 0.1 - low,
         [most, over] = world.near ? cutOff(world.near, x, z, y) : cut
       if (most > 7 && highland(x, z) > 0.5) continue
@@ -111,7 +135,7 @@ export function plantForest(world, bytes, quality) {
       data[o + 4] = hash(i * 3 + 1) * 6.2831853
       // Its kind, and in steps of 16 how many half metres it sinks far away.
       data[o + 5] = v[Math.floor(hash(i * 5 + 2) * v.length)] + 16 * Math.min(15, Math.round(over * 2))
-      data[o + 6] = p.light[i] / 255
+      data[o + 6] = tip ? 0.8 + hash(-i) * 0.18 : p.light[i] / 255
       data[o + 7] = hash(i * 11 + 5) + q / list.length > 0 ? Math.floor(hash(i * 11 + 5) * 255) + (q / list.length) * 0.999 : 0
       box.expandByPoint(new T.Vector3(x - 4, y, z - 4))
       box.expandByPoint(new T.Vector3(x + 4, y + size, z + 4))
@@ -143,6 +167,7 @@ export function plantForest(world, bytes, quality) {
   }
   function collide(x, y, z) {
     return around(x, z, 7, (o) => {
+      if (buried.has(o)) return false
       const s = data[o + 3],
         t = (y - data[o + 1]) / s
       if (t < -0.02 || t > 0.97) return false
@@ -152,9 +177,25 @@ export function plantForest(world, bytes, quality) {
       return d2 < r * r
     })
   }
+  // A map pin can be safe to stand on but face straight into a fir.
+  // Check the nearest crowns at eye level without making them solid.
+  function clearView(x, y, z, yaw) {
+    const dx = Math.sin(yaw), dz = -Math.cos(yaw)
+    return !around(x, z, 10, o => {
+      const u = data[o] - x, v = data[o + 2] - z, d = u * dx + v * dz
+      if (d <= 0 || d > 7) return false
+      const s = data[o + 3], t = (y - data[o + 1]) / s
+      if (t < 0 || t > 1) return false
+      const k = kinds[data[o + 5] & 15]
+      // The outer sprays are sparse. They can frame a view of the slope.
+      const width = t < k.base ? k.trunk : k.r * Math.min(0.7, (1 - t) * 1.6)
+      return Math.abs(v * dx - u * dz) < 0.36 + s * width
+    })
+  }
   function getColliders(x, y, z, radius = 20) {
     const out = []
     around(x, z, radius + 5, (o) => {
+      if (buried.has(o)) return
       const s = data[o + 3],
         k = kinds[data[o + 5] & 15]
       if (y < data[o + 1] - 60 || y > data[o + 1] + s + 60) return
@@ -167,7 +208,7 @@ export function plantForest(world, bytes, quality) {
     })
     return out
   }
-  return { data, count: planted, ranges, around, collide, getColliders }
+  return { data, count: planted, ranges, buried, around, collide, clearView, getColliders }
 }
 
 const look = /* glsl */ `
@@ -395,7 +436,9 @@ export async function addForest(scene, world, maps, shadows, read) {
         vec3 q=w-touchAt;
         float range=clamp(size*.13,1.35,3.4);
         float bend=1.-smoothstep(.05,1.,dot(q,q)/(range*range));
-        w+=deflect*(bend*min(1.,flex*4.8));
+        // A buried sapling yields along its whole exposed stem.
+        float tip=1.-step(0.,touchAt.y);
+        w+=deflect*mix(bend*min(1.,flex*4.8),smoothstep(.32,.95,v.y),tip);
       }
       w.xz+=vec2(.8,.6)*(gust*.012*size*v.y*v.y+flex*size*.10*sin(airTime*2.3+trait.x*9.+v.y*31.+v.x*40.)*.16);
       w.y+=flex*size*.018*sin(airTime*1.9+trait.x*5.+v.x*50.+v.z*47.);
@@ -516,7 +559,7 @@ export async function addForest(scene, world, maps, shadows, read) {
         const hit = active.size && active.get(o)
         if (hit) {
           dst[at + 8] = hit.x
-          dst[at + 9] = hit.y
+          dst[at + 9] = forest.buried.has(o) ? -1 : hit.y
           dst[at + 10] = hit.z
           dst[at + 11] = hit.dx
           dst[at + 12] = hit.dy

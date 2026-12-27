@@ -19,7 +19,7 @@ export const glades = [
   glade('Fir Glades', 'wide turns through the firs to Elk Glade', -2380, 48, 16,
     [-3066, -3062, -3074, -3074, -3068, -3068, -3072, -3076, -3088, -3104, -3116, -3124, -3132, -3140]),
   glade('Raven Glades', 'steep rolls through the trees to Viking', -3360, 52, 12,
-    [-3470, -3477, -3479, -3476, -3471, -3457, -3433, -3411, -3399, -3406, -3416, -3408, -3392]),
+    [-3470, -3477, -3479, -3476, -3471, -3457, -3433, -3411, -3407, -3415, -3430, -3445, -3431]),
 ]
 
 // Thin the existing irregular survey, never plant new obstacles on a ski run,
