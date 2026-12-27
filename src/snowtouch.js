@@ -19,8 +19,9 @@ export class JumpStroke {
     this.prevAt = t
     this.x = x
     this.active = true
-    // In flight the same button is the second hand of a two-handed grab.
-    this.trick = !!b.air
+    // Leave the same late-pop window as the physical buttons. After
+    // that the same thumb is the second hand of a two-handed grab.
+    this.trick = !!b.air && (b.popped || b.air >= 0.17)
   }
   move(id, x, y, t) {
     if (id !== this.id || !this.active || this.trick) return
@@ -118,4 +119,34 @@ export class GrabSwipe {
     if (!b || this.owner !== b || (!this.active && (!b.air || b.time >= this.until))) return null
     return this.choice
   }
+}
+
+// A key or a touch can go down and up between display frames. Start
+// counting when it first crosses the threshold, not when it ends.
+export function bufferTurn(b, x, y, releasing = false) {
+  const side = Math.abs(x) > 0.4 && Math.abs(y) < Math.max(0.55, Math.abs(x)) ? Math.sign(x) : 0
+  if (side && side !== b.tapSide && !b.revert) {
+    b.tapX = x
+    // A new press after releasing the stick cancels the carve lock
+    // even when no simulation step sampled the stick at rest.
+    if (b.air && !b.handLatch) {
+      b.departX = 0
+      if (b.stale) b.stale[0] = 0
+    }
+    // Preserve a tap through the extension of the legs. On an unpowered
+    // lip remember just the last instant, so a carve stays a carve.
+    const extension = b.load || b.launch || releasing
+    b.tapTime = b.time + (b.air || b.rail ? 0.08 : extension ? 0.17 - (b.launch?.t ?? 0) : 0.04)
+  }
+  b.tapSide = side
+}
+
+export function readTurn(b, x, y) {
+  if (x || !(b.time < b.tapTime)) return x
+  // A ramp may delay a jump by more than the normal tap buffer. Feed
+  // the queued direction into the wind-up once, even if the tap and
+  // jump release arrived in the same frame.
+  if (b.launch && b.launch.direction !== Math.sign(b.tapX)) return b.tapX
+  if ((!y || b.departY * y > 0) && (b.air || b.rail)) return b.tapX
+  return x
 }

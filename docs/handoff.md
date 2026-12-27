@@ -2,12 +2,13 @@
 
 Where the game stands, for whoever carries on: Claude, Codex or Cody. The rules for working together are in [AGENTS.md](../AGENTS.md). **Update this page at the end of every change**, so that it always describes `main`.
 
-*Last updated 26 December 2026 for [pull request 26](https://github.com/codybakerxx/Fall-Line/pull/26).*
+*Last updated 26 December 2026 for [pull request 27](https://github.com/codybakerxx/Fall-Line/pull/27).*
 
 ## Right now
 
-- Production at https://fall-line.bomberbot.workers.dev is on #25. Its 140 served game files matched the reviewed build after the merge. The next skiing change is on `codex/park-flow` in #26. Cody asked to merge #25, then start this pass. Leave #26 open for his review. Check its current status before continuing. If it is merged, fetch current main.
-- The #26 description has the latest preview, test runs and limitations. Open that preview at `/?site=31` for rails or `/?site=31&line=jumps` for jumps. The Bowl is `/?site=32`. Low Chromium heap was 364 MB at startup and 318 MB open against limits of 380 and 330.
+- Production at https://fall-line.bomberbot.workers.dev was verified on #26 (`7fd56ab`). The glades, park rebuild, Grab fix, powder spray and rail controls are on `codex/glades-and-reverts` in #27. Check the status before continuing. If still open, use its latest commit and leave the merge to Cody. Once merged, fetch current main.
+- The #27 description has the latest preview and checks. Try `/?site=31` for rails, `/?site=31&line=jumps` for jumps, `/?site=31&line=bigair` for Big Air, `/?site=31&line=pipe` for Superpipe and `/?site=32` for the Bowl. Fir Glades is `/?site=54` and Raven Glades is `/?site=55`.
+- A Low memory check with the new spray measured 356 MB opening and 321 MB open in Chromium. One earlier run alongside the release suite briefly measured 384 MB opening, above the 380 MB limit. Repeat the memory check on its own after changing assets. Confirm the actual result on Safari.
 - **Not yet confirmed by Cody:** he reported on 26 December that the picture froze on skis. The cause was found and fixed before the merge (see below), but he has not said yet that it works on his iPhone.
 
 ## What the game is now
@@ -21,9 +22,30 @@ One mountain, 10 by 15 km, that opens in a browser. Cody plays it on an iPhone i
 | North Icefall (west) | Glacier, ice tunnels, the ski resort with two chairlifts, a terrain park and a lodge |
 | Fourteeners (south) | High Rockies: rivers, aspens, flower meadows, trails, a steam train, balloons |
 
-54 places to start, eight checkpoint runs, and six ways to play: Free play, Checkpoints, Time trial, Ski or board, Target landing, On foot.
+56 places to start, eight checkpoint runs, and six ways to play: Free play, Checkpoints, Time trial, Ski or board, Target landing, On foot.
 
 ## Latest changes
+
+### Pull request 27, Terrain park, spins, reverts and glades
+
+- On long powder runs, the live end of a track could join back to the oldest point after about 150 m on Low. Keep the draw range in order when the track wraps. The groove stays on the surface. `src/snow-spray.js` throws grains and loose powder from the trailing edge, weighted towards the outside of a turn. Pass each physics step its own time and keep updating airborne snow beyond the chairlifts. Run `tools/powder.mjs` at the Bowl to see the same carve with the two effects isolated. Use `tools/glades.mjs` for longer runs.
+- On a rail, `railSweep` accumulates the signed change in left stick angle. It accepts uneven arcs in either direction and settles to the nearest quarter turn on release. Keep touch samples between physics ticks and let a new gesture pick its direction before committing to a slide or press. On open snow a circle still does a revert. Use `tools/rail-sweeps.mjs` on site 31 for two opposite touch spins and `tools/trickline.mjs` for jump exits and reverts.
+- On jumps over 14 m above the snow, Wings used to cover Grab and steal the next touch. Keep Grab fixed while riding. The separate Wings button sits above it in portrait and left of Jump on short landscape screens. In a 320 × 480 viewport with large safe areas, leave room below the minimap and hide the redundant Wings tip over the map icon. Run `tools/grab-wings.mjs` on site 31 in both phone orientations after touch layout changes. It checks re-grabs, swipes across Wings and a deliberate transition to flight.
+- While Wings is available on skis or a board, the height readout uses the same distance above the shaped snow as the button. Elevation above sea level made a Big Air grab look like a 1,288 m drop. The touch test now holds and releases Jump on screen, checks the height during the trick and checks that the descent counter returns on landing.
+- Cody's second playtest raised missed post-jump spins, excess exit speed and crowded rails. There are now four starts on the park card and in Pause. Reuse the offsets in `src/park.js` when launching a run. A restart or gear change should keep the line.
+- In three lanes of six, the 18 features span 35–58 m horizontally. Coasting straight through the center take about 3.5–3.8 seconds between mounts, with exits around 46–51 km/h. Steel friction increases progressively on the course. The groomed gaps scrub speed and still let the rider cross a lane. A sustained brake cancels the entry assist. Keep this behavior local to the park.
+- The five-jump line finishes on two XL kickers. Big Air uses a separate fast approach and cushioned landing, then feeds the Superpipe. Aligned early releases on a rising kicker get up to 0.4 s to clear the lip. Keep queued turns through that extension. Keyboard and touch presses can both start and end between frames. Apply one analog response curve and keep grab selection on the other hand. An intentional first spin with at least 0.36 s left uses short-hop limits when needed. Reversing a wind-up before launch differs from checking the rotation in the air.
+- The pipe is 220 m long. `src/superpipe.js` integrates across the curved wall and down the fall line separately. The wall transition carries momentum into the air and reserves return room near the exit. `src/kit.js` projects the bases onto the wall and `src/snowview.js` eases outboard to show the inside rim. Check both sides. The sky should give way to the landing by the apex of Big Air.
+- The park start reserves the selected event for the run. Background riders on the same line could block the camera during an airborne trick. Riders still use adjacent events and other resort runs. Keep the course tags in the generated riders table. Check the backflip with the `snowboard` play scene, which now asserts actual inversion over L and a scored landing.
+- Rebuilt 31 riding lines and the park menu photo. The [playtest guide](playtest.md#snow-contact-and-tricks) includes `quickspin`, `venue`, `parkplay`, `trickline` and `flick`. All five passed in phone-sized Chromium. See the PR for the full test count, Wrangler dry run and preview verification. Actual device timing, performance and feel still need hardware checks.
+
+
+- Circle the left stick either way on snow, or press Z. A revert changes which end leads and skids a little speed away. Hold the approach heading through the pivot, especially if he comes to a stop uphill. Touch samples arrive between frames. Keep both the pointer path and the controller path through `StickCircle`.
+- A firm tap at takeoff commits a 180. Holding out near the rim for about three quarters of a second on a full jump gives a 360. The takeoff snapshot still protects a held carve on a natural lip. Carry quick taps through the leg extension. With almost no airtime left, a new nudge trims the landing. A swipe on Grab can change the grip independently.
+- All three park rail lanes have long features. Tap sideways to set a slide, hold to keep turning, load and release Jump to trick out. `tools/trickline.mjs` links a spin on, a rail rotation and a grabbed exit, then reverts. Settling in a slide earns it separately. Braking between features cancels assistance. Rebake `tools/riders.mjs` after any more changes to the approach or snow physics.
+- On snow the follow camera lifts over the uphill side before moving in. Use the actual elapsed physics ticks for the downhill travel and blend the landing allowance. Keep the wider walking probe for other modes. `tools/slopes.mjs` checks successive rendered frames. A wall or low roof may still require a tighter shot.
+- Carry both kinds of gear from the pack, with bindings facing out and ski poles strapped alongside. Check the rear, side, walk and remount shots from `tools/carry.mjs`. Keep the shoulder hysteresis through 90° pivots.
+- Fir and Raven are signed powder routes in the ski menu and map. `src/glades.js` defines both the line and the tree spacing. Apply spacing to the full planting order before quality filtering so a phone has the same gaps as a PC. Both runs return to a piste. Use `tools/glades.mjs` for an actual descent in each. See the [playtest steps](playtest.md#snow-contact-and-tricks).
 
 ### Pull request 26, Terrain park and snow controls
 
@@ -37,7 +59,7 @@ One mountain, 10 by 15 km, that opens in a browser. Cody plays it on an iPhone i
 
 - Ski and snowboard edges build pressure, unload and set again through a linked turn. Each ski follows the slope independently. Boots stay in the bindings and knees absorb changes in height. The deck and ski tips flex over the actual rendered ground and park triangles. Rails have separate support.
 - The follow camera moves between shoulders, carries the slope angle over a lip and looks down the run during a spin. Turn the stick across the slope on landing to feel the difference between a clean line and a skid.
-- See [the controls](snowboard.md) for spins and grabs. With just one stick, holding Grab hands that stick to the grab and the spin carries on. Drag the Grab button separately, or use Shift with arrows, or LB with the right stick, to keep steering a spin. Let the stick return to centre early to spot a landing. A two-handed grab no longer loads a jump on touchdown.
+- See [the controls](snowboard.md) for spins and grabs. Since #27, holding Grab alone leaves the steering stick available for rotation. Drag the Grab button separately, or use Shift with arrows, or LB with the right stick, to keep steering a spin. Let the stick return to centre early to spot a landing. A two-handed grab no longer loads a jump on touchdown.
 - More varied packed and loose snow, spray from the loaded edge, paired ski tracks, a softer start to tracks after landing, more light on the jacket and winter trees. New poses and contact for riders nearby. Rebuilt the 31 recorded lines for 59 riders and six menu pictures.
 - Inspected the phone, landscape, keyboard and simulated gamepad sequences. After another review moved the camera back a little, adjusted heel turns, arm reach and poles and moved a hint away from the rider. The phone `snowboard`, `resort` and `live` scenes passed, including the table, rail, actual tree impact and recovery. The old forest route came to a stop before a collision, so the test now aims at a specific trunk.
 
@@ -128,3 +150,4 @@ npm run memory
 | 24 | Shared handoff and instructions for switching between contributors |
 | 25 | Ski and board contact, loaded turns, grabs, spins, snow, follow camera and resort riders |
 | 26 | Park lanes and grinds, gesture controls, linked spins, suspension, winter layers and groomed snow |
+| 27 | Glades, reverts, spin timing, longer rails and linked tricks, slope camera and pack mounts |

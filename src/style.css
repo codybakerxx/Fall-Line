@@ -921,6 +921,20 @@ button:focus-visible {
   font-size: 0.95rem;
   font-weight: 700;
 }
+#thread.linked {
+  width: min(92vw, 48rem);
+  flex-direction: column;
+  align-items: center;
+  gap: 0.32rem;
+  text-align: center;
+  text-wrap: balance;
+  white-space: normal;
+  text-shadow: 0 1px 4px #132436db, 0 0 14px #132436a6;
+}
+#thread.linked strong {
+  font-size: clamp(1.26rem, 5.3vw, 2rem);
+  line-height: 1.08;
+}
 #thread.show {
   animation: thread 2.4s ease-out both;
 }
@@ -1302,6 +1316,38 @@ button:focus-visible {
   border-radius: 50%;
   box-shadow: 0 0 0 2px #122c4277;
   transform: translate(var(--hand-x, 0px), var(--hand-y, 29px));
+}
+
+/* Dive normally shares the Stunt slot. On a high jump Grab is still active
+   when Wings appears, so give Wings a separate target above both thumbs. */
+.boarding #dive {
+  right: calc(var(--side) + 4px);
+  bottom: calc(var(--bottom) + 211px);
+  width: 96px;
+  height: 48px;
+  border-radius: 24px;
+  flex-direction: row;
+  gap: 6px;
+}
+.boarding #dive svg {
+  width: 24px;
+}
+/* Leave space below the minimap even with large safe areas. On a wide
+   screen use the open space beside Jump instead. */
+@media (max-height: 520px) and (max-width: 479px) {
+  .boarding #dive {
+    bottom: calc(var(--bottom) + 180px);
+  }
+  /* The labelled button is enough here. The extra tip covers the map icon. */
+  #stage.boarding.touchDevice:has(#dive:not([hidden])) #hint {
+    display: none;
+  }
+}
+@media (max-height: 520px) and (min-width: 480px) {
+  .boarding #dive {
+    right: calc(var(--side) + 119px);
+    bottom: calc(var(--bottom) + 16px);
+  }
 }
 
 /* On snow the two thumb targets stay fixed, even during a long drag. */

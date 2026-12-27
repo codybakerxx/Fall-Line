@@ -42,13 +42,13 @@ export class Run {
     this.reset(0)
   }
   // `start` is one of `starts`, its number, or any other place like them.
-  reset(start = this.start, preview = false, lateral = 0) {
+  reset(start = this.start, preview = false, lateral = 0, dropIn = 0) {
     if (typeof start === 'number') start = starts[start]
     this.start = start
     this.index = starts.indexOf(start)
     const { x, z, yaw, foot = false, air = 0 } = start,
       // The title picture has him nearer the edge.
-      ahead = preview && !foot && !air && !start.deck ? 9.6 : 0
+      ahead = preview && !foot && !air && !start.deck ? 9.6 : dropIn
     // Over a target the title shows him at the edge of the rings.
     const to = preview && air && start.goal !== undefined ? fields[start.goal] : null
     Object.assign(this, {
@@ -509,8 +509,10 @@ export class Run {
   }
   step(dt, { turn = 0, forward = 0, run = false, brake = false, stunt = false, reach = null, analog = false, load = false, tilt = 0 } = {}) {
     if (this.mode === 'board') {
-      // Half the stick is a third of the lean: small corrections stay small.
-      this.glide(dt, turn * (0.5 + 0.5 * Math.abs(turn)), forward, load, stunt, reach)
+      // The extra curve is for the edges. Applying it to spins as well
+      // makes the middle of the stick disappear after the pad dead zone.
+      const free = this.b.air || this.b.rail || this.b.launch || (!load && this.b.load > 0)
+      this.glide(dt, free ? turn : turn * (0.5 + 0.5 * Math.abs(turn)), forward, load, stunt, reach)
     } else if (this.mode === 'chair') {
       this.push = 0
     } else if (this.mode === 'walk') {

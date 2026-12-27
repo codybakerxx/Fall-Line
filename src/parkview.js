@@ -1,16 +1,17 @@
-import { BOARDS, Builder, CLOTH, LOGS, MATTE, PAINT, PARK_SNOW, PLAIN, SIGN, STEEL, dark, hex, steel, wood } from './build.js'
+import { BOARDS, Builder, CLOTH, LAMP, LOGS, MATTE, PAINT, PARK_NET, PARK_SNOW, PLAIN, SIGN, STEEL, dark, hex, steel, wood } from './build.js'
 import { cells, plaque } from './signs.js'
 
 // How the things in park.js look: shaped snow with the lines the shapers spray
 // on it, steel and plastic to slide on, flags at the lips, a gate at the top.
 const { abs, hypot, max, min, round, sin } = Math
 const tones = [0xf25a25, 0x2566a2, 0xeaa12c, 0x278765, 0xa62a4e, 0x164a64].map(hex),
-  alloy = hex(0xbfc7c9), ice = hex(0xe8e9df), ink = hex(0x142534)
+  cyan = hex(0x1596b5), snowBank = hex(0xd6e1ec), alloy = hex(0xbfc7c9), ice = hex(0xe8e9df), ink = hex(0x142534)
 plaque('park rails', '← RAILS', '#172f43', '#f4f1ea')
 plaque('park jumps', 'JUMPS →', '#f5a129', '#151e26')
 plaque('park gate', 'BAKER PARK', '#15181c', '#f4f1ea')
 for (const s of ['S', 'M', 'L', 'XL']) plaque('jump ' + s, s === 'XL' ? 'XL JUMP' : s + ' JUMP', { S: '#2a7d4c', M: '#1f5fae', L: '#c02a20', XL: '#17181b' }[s], '#f4f1ea')
-plaque('pipe', 'HALF PIPE', '#17181b', '#f4f1ea')
+plaque('pipe', 'SUPERPIPE', '#142534', '#f4f1ea')
+plaque('jump BIG', 'BIG AIR', '#142534', '#f4f1ea')
 
 // A smooth sheet of snow over one piece.
 function drape(b, p, park, height) {
@@ -41,7 +42,7 @@ function drape(b, p, park, height) {
       b.n.push(nx / l, 1 / l, nz / l)
       // Encode the marking dimensions in the existing colour attribute.
       // A separate decal mesh clipped through skis and curved landings.
-      b.c.push(p.jump ? p.wide / 16 : p.course ? (p.half - 0.35) / 8 : 0, p.jump ? p.gap / 32 : p.course ? 1 : 0, p.pipe ? p.rim / 16 : 0)
+      b.c.push(p.jump ? p.wide / 16 : p.course ? (p.half - 0.35) / 8 : 0, p.jump ? p.gap / 32 : p.course ? 1 : p.pipe ? p.to / 256 : 0, p.pipe ? p.rim / 16 : 0)
       b.s.push(q, u, PARK_SNOW)
     }
   for (let j = 0; j < nq; j++)
@@ -185,7 +186,8 @@ function board(b, x, y, z, yaw, name, tall = 0.5) {
 // Short padded markers frame each ride-on. The blues on the technical
 // line and orange on the centre line make the next feature easy to read.
 function guides(b, p, park, height) {
-  const colour = (p.x - park.x) * park.c + (p.z - park.z) * park.s < -2 ? tones[1] : tones[0]
+  const offset = (p.x - park.x) * park.c + (p.z - park.z) * park.s,
+    colour = offset < -2 ? tones[1] : offset > 2 ? tones[3] : tones[0]
   for (const sign of [-1, 1]) {
     const [x, z] = park.from(p, p.from - 1.5, 1.72 * sign)
     b.frame(x, height(x, z), z, -p.yaw)
@@ -195,7 +197,7 @@ function guides(b, p, park, height) {
   }
 }
 function directions(b, park, height) {
-  const [x, z] = park.park(148, 4.1)
+  const [x, z] = park.park(148, 10.9)
   b.frame(x, height(x, z), z, -park.yaw - 0.19)
   b.tube([0, -0.7, 0], [0, 3.3, 0], 0.082, 0.062, steel, STEEL, 8)
   b.box(0, -0.18, 0, 0.36, 1.46, 0.36, tones[0], CLOTH)
@@ -206,8 +208,162 @@ function directions(b, park, height) {
     b.decal([[-w, y, 0.135], [w, y, 0.135], [w, y + 0.78, 0.135], [-w, y + 0.78, 0.135]], c.at, [1, 1, 1], SIGN)
   }
 }
+// Sections of catch net hang from the top cord. Bend the poles over the
+// outside of the course so the tape never encroaches on the riding surface.
+function net(b, p, park, side, start, end, colour) {
+  b.frame(0, 0, 0, 0)
+  const n = max(1, round((end - start) / 5.5)),
+    stride = (end - start) / (4 * n)
+  const at = (d, v, sag) => {
+    const [x, z] = park.from(p, d, side),
+      h = park.top(x, z) + 0.08 + 1.16 * v - sag * (0.35 + 0.65 * v),
+      lean = Math.sign(side) * (v * 0.18 + 0.55 * sag)
+    return [x + p.c * lean, h, z + p.s * lean]
+  }
+  for (let i = 0; i <= n; i++) {
+    const q = start + 4 * stride * i
+    b.tube(at(q, -0.28, 0), at(q, 1.1, 0), 0.033, 0.022, colour, PLAIN, 5)
+    if (i === n) break
+    let prev = [at(q, 0, 0), at(q, 1, 0)]
+    for (let j = 1; j <= 4; j++) {
+      const u = stride * (j - 1), v = stride * j,
+        sag = (0.1 + 0.028 * sin(i * 3.5)) * sin(j * Math.PI / 4),
+        next = [at(q + v, 0, sag), at(q + v, 1, sag)]
+      b.decal([prev[0], next[0], next[1], prev[1]], [u, 1, v, 0], colour, PARK_NET)
+      b.decal([next[0], prev[0], prev[1], next[1]], [v, 1, u, 0], colour, PARK_NET)
+      prev = next
+    }
+  }
+}
+
+// Padded fabric skirting the competition decks. Interpolate along each
+// section of padding, so that even on a curved kicker the printed motif
+// always lies in the same plane as the underlying fabric.
+function banner(b, p, park, e, side, start, end, rise, label) {
+  b.frame(0, 0, 0, 0)
+  const n = max(1, round((end - start) / 5.4))
+  const anchor = (k) => {
+    const q = start + (end - start) * k / n,
+      [x, z] = park.from(p, q, e * side)
+    return [x, park.top(x, z), z]
+  }
+  for (let k = 0; k < n; k++) {
+    const a = anchor(k), next = anchor(k + 1)
+    const at = (f, t, h, d) => {
+      const order = f > 0 ? t : 1 - t
+      const [x, y, z] = a.map((v, i) => v + (next[i] - v) * order)
+      return [x + f * p.c * d, y + rise * h, z + f * p.s * d]
+    }
+    for (const f of [-1, 1]) {
+      const face = (q, c, d) => b.face(q.map(([t, h]) => at(f, t, h, d)), c, CLOTH)
+      face([[0, -0.45], [1, -0.45], [1, 0.92], [0, 0.92]], ink, 0.085)
+      face([[0, 0.92], [1, 0.92], [1, 1], [0, 1]], cyan, 0.085)
+      face([[0.06, 0.21], [0.11, 0.21], [0.21, 0.76], [0.16, 0.76]], ice, 0.101)
+      face([[0.135, 0.21], [0.172, 0.21], [0.272, 0.76], [0.235, 0.76]], cyan, 0.101)
+      face([[0.195, 0.21], [0.247, 0.21], [0.308, 0.54], [0.283, 0.67]], tones[0], 0.101)
+      const c = cells[label], width = min(0.55, 0.57 * c.wide * rise * n / (end - start))
+      const x = 0.625 - width / 2
+      b.decal([[x, 0.16], [x + width, 0.16], [x + width, 0.77], [x, 0.77]].map(([t, h]) => at(f, t, h, 0.102)), c.at, ice, SIGN)
+      face([[0.9, 0.02], [0.94, 0.02], [1, 0.68], [1, 1], [0.986, 1]], cyan, 0.103)
+      if ((f > 0 && !k) || (f < 0 && k === n - 1))
+        b.face([at(f, 0, -0.45, -0.085), at(f, 0, -0.45, 0.085), at(f, 0, 1, 0.085), at(f, 0, 1, -0.085)], ink, CLOTH)
+    }
+    b.face([at(1, 0, 1, -0.085), at(1, 0, 1, 0.085), at(1, 1, 1, 0.085), at(1, 1, 1, -0.085)], cyan, CLOTH)
+  }
+}
+
+// The competition kickers have carved, squared-off snow cheeks on both
+// shoulders. Keep the inside edge behind the dye line and the poles out
+// of the landing. Conform each block to its own patch of snow.
+function kicker(b, p, park, e) {
+  const wide = p.wide / 2, big = p.big
+  const tone = tones[{ S: 3, M: 1, L: 0, XL: 4, BIG: 0 }[p.size]] ?? cyan
+  const mast = (q, side, c) => {
+    const [x, z] = park.from(p, q, e * side)
+    flag(b, x, park.top(x, z), z, -p.yaw + (e > 0 ? 0 : Math.PI), c)
+  }
+  mast(-0.35, wide + 0.49, big ? ink : tone)
+  if (p.knuckle || big) mast(p.gap, wide + 0.47, cyan)
+  if (p.size === 'S') return
+  const length = big ? 10 : p.size === 'M' ? 4 : 5, rise = big ? 1.5 : 1.03
+  const at = (q, side, up) => {
+    const [x, z] = park.from(p, q, e * (wide + side))
+    return [x, park.top(x, z) + up, z]
+  }
+  b.frame(0, 0, 0, 0)
+  for (let i = 0; i < length; i++) {
+    const q = i - length - 0.6
+    const inner = (q, h) => at(q, 0.13, h), outer = (q, h) => at(q, 1.56, h)
+    const top = [inner(q, 0.36), inner(q + 1, 0.36), outer(q + 1, 0.36), outer(q, 0.36)]
+    const bottom = [inner(q, -0.28), inner(q + 1, -0.28), outer(q + 1, -0.28), outer(q, -0.28)]
+    if (e > 0) {
+      top.reverse()
+      bottom.reverse()
+    }
+    b.face(top, ice, MATTE)
+    for (let j = 0; j < 4; j++) {
+      const next = (j + 1) % 4
+      if ((j === 1 && i + 1 < length) || (j === 3 && i > 0)) continue
+      b.face([bottom[j], bottom[next], top[next], top[j]], snowBank, MATTE)
+    }
+  }
+  banner(b, p, park, e, wide + 0.49, -length - 0.6, -0.65, rise, big ? 'jump BIG' : 'park gate')
+}
+
+function stadium(b, p, park) {
+  for (const e of [-1, 1]) {
+    const rail = p.rim + 1.7
+    for (let q = 19; q < p.to - 34; q += 38) {
+      banner(b, p, park, e, rail, q, q + 10.8, 1.08, q % 76 < 38 ? 'park gate' : 'pipe')
+      const [x, z] = park.from(p, q + 11.5, e * rail)
+      flag(b, x, park.top(x, z), z, -p.yaw + (e > 0 ? 0 : Math.PI), e > 0 ? cyan : ink)
+      net(b, p, park, e * rail, q + 12, min(p.to - 21, q + 37.5), cyan)
+    }
+  }
+}
+
+// The height of the truss gives a reference for the gap when the landing
+// is hidden. Aim the floodlights at the jump, clear of the safety fencing.
+function lights(b, p, park, q, swivel) {
+  const [x, z] = park.from(p, q, -16)
+  b.frame(x, park.top(x, z), z, Math.PI / 2 - p.yaw + swivel)
+  const foot = 1.4, h = 19.4, n = 10
+  const corner = (i, j) => {
+    const r = 0.59 - 0.24 * j / n
+    return [i === 1 || i === 2 ? r : -r, foot + (h - foot) * j / n, i < 2 ? r : -r]
+  }
+  b.box(0, -1.2, 0, 1.7, 2.6, 1.7, ink, CLOTH)
+  b.box(0, 1.13, 0, 1.72, 0.1, 1.72, cyan, CLOTH)
+  for (let i = 0; i < 4; i++) {
+    const next = (i + 1) % 4
+    b.tube(corner(i, 0), corner(i, n), 0.095, 0.067, steel, STEEL, 5)
+    for (let j = 0; j < n; j++) {
+      const m = j % 2
+      b.tube(corner(i, j + m), corner(next, j + 1 - m), 0.05, 0.05, alloy, STEEL, 4)
+      if (m) b.tube(corner(i, j + 1), corner(next, j + 1), 0.047, 0.047, steel, STEEL, 4)
+    }
+  }
+  b.box(0, h - 0.13, 0, 3.65, 0.19, 0.85, steel, STEEL)
+  b.box(0, h, 0, 3.4, 1.56, 0.31, dark, STEEL)
+  for (let i = 0; i < 4; i++)
+    for (let j = 0; j < 2; j++) {
+      const x = (i - 1.5) * 0.82, y = h + 0.08 + j * 0.75
+      b.box(x, y, 0.29, 0.78, 0.67, 0.36, steel, STEEL)
+      const lens = (a, v) => [x + 0.325 * a, y + 0.34 + 0.24 * v, 0.59 + 0.105 * v]
+      const pane = [lens(-1, -1), lens(1, -1), lens(1, 1), lens(-1, 1)]
+      const back = pane.map(([x, y]) => [x, y, 0.44])
+      for (let k = 0; k < 4; k++) {
+        const next = (k + 1) % 4
+        b.face([back[k], back[next], pane[next], pane[k]], dark, STEEL)
+      }
+      b.face(pane, [0.89, 0.96, 1], LAMP)
+    }
+}
+
 export function buildPark(park, height) {
-  // The park in one mesh, everything along the runs in others.
+  // Pack completed snow sections as we go so a phone needn't hold
+  // over 100,000 vertices in growing lists. Keep the world coordinates
+  // precise until meshOf does the conversion for the graphics card.
   const chunks = [new Builder()],
     far = new Map(),
     near = (x, z) => {
@@ -216,29 +372,38 @@ export function buildPark(park, height) {
       return far.get(k)
     }
   const mine = (o) => abs(o.x - park.x) < park.half + 8 && o.z < park.z && o.z > park.z - park.L - 30
+  let snow = new Builder()
+  const pack = () => {
+    for (const k of ['n', 'c', 's']) snow[k] = new Float32Array(snow[k])
+    snow.i = snow.p.length / 3 > 65535 ? new Uint32Array(snow.i) : new Uint16Array(snow.i)
+    chunks.push(snow)
+    snow = new Builder()
+  }
   for (const p of park.pieces) {
-    const b = mine(p) ? chunks[0] : near(p.x, p.z)
+    if (snow.p.length / 3 > 24000) pack()
+    const b = mine(p) ? snow : near(p.x, p.z)
     drape(b, p, park, height)
     b.frame(0, 0, 0, 0)
     if (p.course) guides(b, p, park, height)
     else if (p.jump) {
-      for (const e of [-1, 1]) {
-        const [x, z] = park.from(p, -0.3, e * (p.wide / 2 + 0.35))
-        const tone = tones[{ S: 3, M: 1, L: 0, XL: 4 }[p.size]],
-          yaw = -p.yaw + (e > 0 ? 0 : Math.PI)
-        flag(b, x, park.top(x, z), z, yaw, tone)
-        if (p.knuckle) {
-          const [a, c] = park.from(p, p.gap, e * (p.wide / 2 + 0.65))
-          flag(b, a, park.top(a, c), c, yaw, tone)
+      for (const e of [-1, 1]) kicker(b, p, park, e)
+      const [x, z] = park.from(p, -p.run - 7, p.wide / 2 + 3.2)
+      board(b, x, height(x, z), z, -p.yaw, 'jump ' + p.size, p.big ? 1.1 : 0.66)
+      if (p.big) {
+        lights(b, p, park, 1, 0.29)
+        lights(b, p, park, p.gap + 32, -0.42)
+        for (const e of [-1, 1]) {
+          banner(b, p, park, e, 8.4, -p.run - 25, -p.run - 14, 1.24, 'jump BIG')
+          banner(b, p, park, e, 8.4, -p.run - 13, -p.run - 2, 1.24, 'park gate')
         }
       }
-      const [x, z] = park.from(p, -p.run - 7, p.wide / 2 + 3.2)
-      board(b, x, height(x, z), z, -p.yaw, 'jump ' + p.size)
     } else if (p.pipe) {
       const [x, z] = park.from(p, -9, p.rim + 1)
-      board(b, x, height(x, z), z, -p.yaw, 'pipe')
+      board(b, x, height(x, z), z, -p.yaw, 'pipe', 0.83)
+      stadium(b, p, park)
     }
   }
+  if (snow.i.length) pack()
   park.rails.forEach((r, k) => {
     const b = mine(r) ? chunks[0] : near(r.x, r.z)
     b.frame(0, 0, 0, 0)
@@ -262,20 +427,14 @@ export function buildPark(park, height) {
   const c = cells['park gate'],
     w = min(10.4, c.wide * 1.25)
   for (const f of [1, -1]) b.decal([[(-w / 2) * f, 4.7, 0.05 * f], [(w / 2) * f, 4.7, 0.05 * f], [(w / 2) * f, 5.92, 0.05 * f], [(-w / 2) * f, 5.92, 0.05 * f]], c.at, [1, 1, 1], SIGN)
-  for (const e of [-1, 1])
-    for (let s = 120; s < park.L - 14; s += 6) {
-      if ((s / 6) % 9 > 6.5) continue
-      const at = [0, 6].map((d) => {
-        const [x, z] = park.park(s + d, e * (park.half - 1.5))
-        return [x, height(x, z), z]
-      })
-      b.frame(0, 0, 0, 0)
-      b.tube([at[0][0], at[0][1] - 0.4, at[0][2]], [at[0][0], at[0][1] + 1.25, at[0][2]], 0.022, 0.022, hex(0xe86a1c), PLAIN, 5)
-      for (let i = 0; i < 4; i++) {
-        const y = 0.2 + i * 0.3
-        b.tube([at[0][0], at[0][1] + y, at[0][2]], [at[1][0], at[1][1] + y, at[1][2]], 0.012, 0.012, hex(0xe86a1c), PLAIN, 3)
-      }
+  const pipe = park.superpipe,
+    head = (pipe.x - park.x) * park.s - (pipe.z - park.z) * park.c
+  for (const e of [-1, 1]) {
+    for (let s = 120; s < park.L - 40; s += 54) {
+      if (e === -1 && s + 42 > head && s < head + pipe.to) continue
+      net(b, park, park, e * (park.half - 1.5), s, s + 42, tones[0])
     }
+  }
   directions(b, park, height)
   return chunks.filter((q) => q.i.length)
 }

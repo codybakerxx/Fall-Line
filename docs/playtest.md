@@ -40,20 +40,48 @@ If no browser is found, run `npx playwright-core install chromium` once. To reac
 
 ### Snow contact and tricks
 
-Run these in sequence. Each one starts its own copy of the game.
+Run these in sequence. Each one starts its own copy of the game. Check the pictures before the next run or give each a separate `--out` folder.
 
 ```sh
 npm run play -- snowboard resort live --size phone
 npm run play -- --script tools/carves.mjs --size landscape
+npm run play -- --script tools/powder.mjs --site 32 --size phone
+npm run play -- --script tools/rail-sweeps.mjs --site 31 --size phone
 npm run play -- --script tools/edges.mjs --size phone
 npm run play -- --script tools/edges.mjs --size desktop
 npm run play -- --script tools/flick.mjs --size phone
+npm run play -- --script tools/grab-wings.mjs --size phone --site 31
+npm run play -- --script tools/grab-wings.mjs --size landscape --site 31
+npm run play -- --script tools/quickspin.mjs --size phone --site 32
 npm run play -- --script tools/parkplay.mjs --size phone --site 31
+npm run play -- --script tools/venue.mjs --size phone --site 31
+npm run play -- --script tools/trickline.mjs --size phone --site 31
+npm run play -- --script tools/glades.mjs --size phone --site 54
+npm run play -- --script tools/slopes.mjs --size phone --site 32
+npm run play -- --script tools/carry.mjs --size desktop --site 32
 ```
+
+`quickspin` sends a tap on Jump and a short press about two thirds of the way out on the stick. It tests both events between frames, then delays steering by 130 and 200 ms. It repeats on keyboard and on both sets of gear. Check the three consecutive frames for movement against the background and the early direction label.
+
+`powder` rides straight, carves both ways and brakes. Compare the three pictures of the same right turn with both effects, just the groove and just the airborne snow. Look for a low wake on the straight and a higher fan outside the turn. Ride down Raven Glades long enough to replace the first 420 samples on Low. There should be no line stretching back across the hill.
+
+`rail-sweeps` uses touch on the first box and the next rail. The first half of each arc arrives between physics ticks. Check the rotation direction, the 180° and 360° labels, the score at dismount and the ride away. By hand, try a quarter turn, a brief pause, a reversal and a jump off the bar.
 
 `flick` taps to skate, drags Jump down, then flicks up without lifting. It sends two touches for a right spin through Indy, Melon and Nose grab before a switch landing. Inspect which boot lifts and check knee clearance as each grip changes.
 
-`parkplay` switches lines on the park start card, coasts into all eleven features from Terrain park, checks a nose and tail slide, then uses Pause to start at the jumps on skis. Inspect the two landings after a 360 Safety. On a phone, repeat with each lane button on the home screen and with the device sideways. Try a diagonal Jump flick, then a light trim against the spin.
+`grab-wings` remembers where Grab was just after takeoff on Big Air. When Wings appears, it presses that same spot, swipes across Wings, releases and grabs again. Check the snowboard landing and the held ski grab through the height threshold. Only the final direct tap on Wings should start flight.
+
+`venue` checks the Big Air and Superpipe menu starts, rides both walls, then switches in Pause to land a loaded, grabbed 180 off the stadium kicker. Check the rim stays visible and the landing comes into view near the apex. On the first center rail coast off the end. Wait for contact, steer one lane over and straighten before the next ramp. Repeat at full tuck. Watch for any burst of speed on exit.
+
+`parkplay` switches lines on the park start card, coasts into all six center features from Terrain park, checks a nose and tail slide, then uses Pause to start at the jumps on skis. Inspect the two landings after a 360 Safety. On a phone, repeat with each lane button on the home screen and with the device sideways. Try a diagonal Jump flick, then a light trim against the spin.
+
+`trickline` uses the keys to spin onto the first long box, rotate along it and pop off into a Melon. Check that the three parts score together. On the phone setting it then circles the touch stick to ride switch and presses Z to turn back. Try both directions by hand. The board should skid round on the snow while the camera keeps looking downhill. Sweep from speed to brake in a half circle and hold it there. He should stop without a revert.
+
+`glades` weaves through Fir Glades (site 54) on skis and Raven Glades (site 55) on the board. Follow the dashed purple lines on the map back to Elk Glade and Viking. On a phone, stop across a steep bank, start again and ride over a roll. Watch for the camera jumping into the helmet or bobbing on landing.
+
+`slopes` draws five consecutive frames on skis in the Bowl and five on the board below the summit. The camera should stay behind the rider and rise smoothly when the terrain slopes up behind him. Compare the helmet against the horizon and look for any flashes of the inside of the jacket.
+
+`carry` shows the pack from behind and from the side, then walks and straps in on each set of gear. Check that the bindings face out, the poles travel with the skis and the scarf, elbows and heels clear the gear as he moves.
 
 `carves` compares both sets of gear on the same slope. Check the edges against the snow and the boots against the bindings, including the transfer and the first tracks after landing. `edges` steps through the change of direction one frame at a time and sends two simultaneous touch points or keyboard events. The rider must spin right, take a Melon to the left, release and ride out. The desktop scene then feeds the normal gamepad loop a right spin and Mute left on skis, releases the bumper before the stick, and checks the landing. Repeat that move on hardware with LB and the right stick. Check that the camera stays steady until the stick returns to centre.
 

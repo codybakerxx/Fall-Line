@@ -1,6 +1,7 @@
 // Metres, Y up. Launch looks north along -Z. The mountain is baked by
 // tools/mountain into public/world: 2048 x 3072 heights at 5 m, inside a
 // 51 km square of distant ranges at 25 m.
+import { glades } from './glades.js'
 import { ICE, readHollows } from './hollows.js'
 
 export const clamp = (x, l = 0, h = 1) => Math.max(l, Math.min(h, x))
@@ -92,6 +93,7 @@ export const starts = [
   { name: 'Mirror Lake', route: 'On foot · the whole valley stands on its head in the water', x: 60, z: 7490, yaw: 0, foot: true },
   { name: 'Trailhead', route: 'On foot · 5.8 miles and 9,500 feet to the top', x: 150, z: 7992, yaw: 0, foot: true },
   { name: 'Columbine Lake', route: 'On foot · turquoise water under the Knife Edge', x: 905, z: 3322, yaw: 2.28, foot: true },
+  ...glades.map((g) => g.start),
 ]
 
 // The Fourteeners, the high Rockies in the south: 0 outside, 1 inside. The same

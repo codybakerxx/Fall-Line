@@ -2,10 +2,12 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { gunzipSync } from 'node:zlib'
-import { Ride, fresh, snowOf } from '../src/board.js'
-import { planPark } from '../src/park.js'
+import { Ride, fresh, railSweep, snowOf } from '../src/board.js'
+import { bufferTurn, readTurn } from '../src/snowtouch.js'
+import { Pad } from '../src/view.js'
+import { planPark, lines } from '../src/park.js'
 import { follow, unpack } from '../src/riders.js'
-import { planChair } from '../src/slopes.js'
+import { planChair, planCrew } from '../src/slopes.js'
 import { Run } from '../src/run.js'
 import { starts } from '../src/world.js'
 import { places, scenery, world } from './mountain.js'
@@ -90,7 +92,9 @@ test('a turn ends when he lets go of the stick, at any speed and on any snow', (
 test('a stick held over a bump is no trick, one pushed in the air is', () => {
   const j = tables[1]
   for (const held of [{ x: 0.9 }, { y: 1 }, { x: -0.8, y: 0.9 }]) {
-    const a = launch(j, false, () => held)
+    // Start the carve on snow. Applying the very first input one frame
+    // *after* takeoff is a deliberate spin, even on a natural lip.
+    const a = launch(j, false, () => held, held)
     assert.equal(a.said.at(-1) === 'land' || a.said.includes('land'), true, a.said.join())
     assert.deepEqual(a.best.parts, ['Straight air'], JSON.stringify(held))
   }
@@ -114,25 +118,25 @@ test('the longer his knees are wound up the higher he goes, and he comes down on
 })
 
 // Off the lip of a table at the speed the run-in gives him.
-const tables = park.pieces.filter((p) => p.jump)
-function launch(j, hold, air) {
+const tables = park.pieces.filter((p) => p.jump && !p.big)
+function launch(j, hold, air, approach) {
   const o = rider(ride, { x: j.x, z: j.z + 46, v: 14 })
   let best = null
   const said = go(
     ride,
     o,
     12,
-    (q) => (q.b.air ? air?.(q) ?? {} : { x: Math.max(-1, Math.min(1, (j.x - q.x) * 0.4 - q.yaw * 2.4)), jump: hold && q.z - j.z < 9 && q.z - j.z > 0.9 }),
+    (q) => (q.b.air ? air?.(q) ?? {} : approach && q.z - j.z < 2.5 ? approach : { x: Math.max(-1, Math.min(1, (j.x - q.x) * 0.4 - q.yaw * 2.4)), jump: hold && q.z - j.z < 9 && q.z - j.z > 0.9 }),
     (q, what) => {
       if (q.b.done && (!best || q.b.done.air > best.air)) best = { ...q.b.done, parts: q.b.parts.map((p) => p.name) }
       if (q.b.done) (q.b.done = null), (q.b.parts = [])
-      return q.z < j.z - 50 || (what && !['air', 'land', 'rail', 'off'].includes(what))
+      return q.z < j.z - 67 || (what && !['air', 'land', 'rail', 'off'].includes(what))
     },
   )
   return { best, said, o }
 }
 test('every table throws him over its deck, and a pop makes more of it', () => {
-  assert.deepEqual(tables.map((j) => j.size), ['S', 'M', 'L', 'XL', 'M'])
+  assert.deepEqual(tables.map((j) => j.size), ['S', 'M', 'L', 'XL', 'XL'])
   for (const j of tables) {
     const a = launch(j, false),
       b = launch(j, true)
@@ -208,6 +212,18 @@ test('the snow is loose everywhere but on the runs and in the park', () => {
 
 const table = JSON.parse(await readFile(new URL('../public/world/riders.json', import.meta.url), 'utf8')),
   crew = unpack(gunzipSync(await readFile(new URL('../public/world/riders.bin', import.meta.url))), table)
+test('park traffic follows its own feature and can yield the selected course', () => {
+  for (const low of [true, false]) {
+    const people = planCrew(crew, low)
+    for (const [key, count] of [['jumps', 3], ['rails', 2], ['pipe', 1]]) {
+      const group = people.filter(p => p.l.course === key)
+      assert.equal(new Set(group.map(p => p.l)).size, count)
+      assert.ok(group.every(p => !p.aside), 'offset gear would miss the ' + key + ' line')
+      assert.ok(people.some(p => p.l.course && p.l.course !== key))
+    }
+    assert.ok(people.some(p => !p.l.course && p.aside))
+  }
+})
 test('the others ride on this very snow, down to the end, and not through trees', () => {
   assert.ok(crew.lines.length > 25)
   const o = {}
@@ -431,14 +447,14 @@ test('a skier who slides off tails first turns round, one who landed a half spin
 
 // Play from the menu spawn. No repositioning or artificial speed between
 // features; a sideways departure from one spoils the approach to the next.
-function parkLap(gear, lane = 0, stick = () => ({}), finish = 700) {
+function parkLap(gear, lane = 0, stick = () => ({}), finish = 717) {
   const r = new Run(world, blocked),
     start = starts.find((s) => s.name === 'Terrain park'),
     bars = [], airs = []
   r.ride = ride
   r.gear = gear
   r.reset(start, false, lane)
-  for (let i = 0; i < 45 / dt && park.z - r.z < finish; i++) {
+  for (let i = 0; i < 62 / dt && park.z - r.z < finish; i++) {
     const yaw = r.yaw, rail = r.b.rail, x = r.x
     r.step(dt, stick(r.b, r))
     assert.equal(r.mode, 'board', gear + ': ' + r.reason + ' at ' + r.z)
@@ -452,8 +468,8 @@ function parkLap(gear, lane = 0, stick = () => ({}), finish = 700) {
   assert.ok(park.z - r.z >= finish, 'stopped short of the run-out')
   return { bars, airs, parts: r.b.parts }
 }
-test('the park start feeds the whole rail line, including the two curves and the cannon', () => {
-  const line = ['Box', 'Box', 'Double rail', 'C-box', 'S-rail', 'Cannon', 'Rail', 'Box', 'Kink rail', 'Rainbow rail', 'Battleship']
+test('the park start feeds the whole rail line, including the two curves and the battleship', () => {
+  const line = ['Box', 'Double rail', 'C-box', 'S-rail', 'Rainbow rail', 'Battleship']
   for (const gear of ['board', 'ski']) {
     for (const offset of [0, -1.85, 1.85]) {
       const lap = parkLap(gear, offset)
@@ -465,23 +481,108 @@ test('the park start feeds the whole rail line, including the two curves and the
 })
 test('taps pivot, presses balance over one end and jumping gets off the box early', () => {
   for (const gear of ['board', 'ski']) {
-    const first = (sticks) => parkLap(gear, 0, (b) => b.rail ? sticks(b) : {}, 202),
+    const first = (sticks) => parkLap(gear, 0, (b) => b.rail ? sticks(b) : {}, 225),
       right = gear === 'ski' ? 'Right slide' : 'Boardslide',
       left = gear === 'ski' ? 'Left slide' : 'Lipslide',
       straight = first(() => ({})),
       base = straight.parts[0]
     for (const [turn, forward, name] of [[1, 0, right], [-1, 0, left], [0, 1, 'Nose press'], [0, -1, 'Tail press'], [1, 1, 'Nose slide'], [-1, -1, 'Tail slide']]) {
-      const lap = first(() => ({ turn, forward }))
+      const lap = first(b => ({ turn: b.slid < 3 ? turn : 0, forward }))
       assert.equal(lap.parts[0].name, name)
       assert.ok(lap.parts[0].points > base.points)
     }
-    const combo = first((b) => ({ turn: b.slid < 3 || b.slid > 6 ? 1 : 0 }))
+    const combo = first((b) => ({ turn: b.slid < 3 || (b.slid > 6 && b.slid < 9) ? 1 : 0 }))
     assert.equal(combo.parts[0].name, right + ' to Switch-up')
     const pop = first((b) => ({ load: b.slid < 8 }))
     assert.ok(pop.airs[0] > straight.airs[0] + 0.4, 'no ollie')
     assert.ok(pop.parts[0].points < base.points, 'counted the full rail after popping out early')
   }
 })
+test('a rail follows partial and full gamepad arcs from either side, even across the angle seam', () => {
+  for (const gear of ['board', 'ski']) for (const dir of [-1, 1]) {
+    for (const quarters of [1, 2, 4, 8]) {
+      const pad = new Pad()
+      let frame = 0, angle
+      const lap = parkLap(gear, 0, b => {
+        assert.equal(b.revert, null)
+        if (!b.rail) return {}
+        // Include a slow 90° sweep at 15 Hz and a rapid double turn at 30 Hz.
+        const samples = quarters === 1 ? 20 : 9 * quarters
+        const n = Math.floor(frame++ / (quarters === 1 ? 8 : 4))
+        if (n > samples) {
+          if (b.s > 41 && b.s < 43) angle = b.turn
+          return {}
+        }
+        const a = dir * (quarters * n / samples - 1) * Math.PI / 2
+        // An uneven thumb path from the side opposite the turn.
+        const radius = 0.83 + 0.13 * Math.cos(n * 0.7)
+        pad.read({ axes: [radius * Math.sin(a), -radius * Math.cos(a)], buttons: [] })
+        assert.ok(dir * b.turn >= -0.01)
+        assert.ok(Math.abs(b.press) < 0.1)
+        return { turn: pad.x, forward: pad.y, analog: true }
+      }, 225)
+      assert.ok(Math.abs(angle - dir * quarters * Math.PI / 2) < 0.04, [gear, dir, quarters, angle].join(' '))
+      if (quarters >= 4) assert.equal(lap.parts[0].name, 'Rail spin ' + quarters * 90 + '°')
+    }
+  }
+})
+
+test('a thumb can circle between ticks, reverse partway and lift without triggering a second tap', () => {
+  for (const dir of [-1, 1]) {
+    let next = 0
+    const lap = parkLap('board', 0, b => {
+      if (!b.rail) {
+        assert.equal(b.railArc, null)
+        return {}
+      }
+      if (!next || (next === 1 && b.s > 19)) {
+        if (next) assert.ok(Math.abs(b.turn - dir * 2 * Math.PI) < 0.05)
+        for (let i = 0; i <= (next ? 2 : 4); i++) {
+          const a = (next ? -dir : dir) * i * Math.PI / 2
+          const x = Math.sin(a), y = Math.cos(a)
+          bufferTurn(b, x, y)
+          railSweep(b, x, y)
+        }
+        railSweep(b, 0, 0)
+        assert.equal(readTurn(b, 0, 0), 0)
+        next++
+      }
+      if (b.s > 35) assert.ok(Math.abs(b.turn - dir * Math.PI) < 0.05)
+      return {}
+    }, 225)
+    assert.equal(lap.parts[0].name, 'Rail spin 360°')
+    assert.equal(next, 2)
+  }
+})
+
+test('adding a press to a held keyboard slide keeps the stance, and a paused sweep can press too', () => {
+  for (const direction of [-1, 1]) for (const forward of [-1, 1]) {
+    let press
+    parkLap('board', 0, b => {
+      if (!b.rail) return {}
+      if (b.s > 9 && b.s < 13) {
+        assert.ok(Math.abs(b.turn - direction * Math.PI / 2) < 0.04)
+        press = b.grind
+      }
+      return { turn: direction, forward: b.s > 4 ? forward : 0 }
+    }, 225)
+    assert.equal(press, forward > 0 ? 'Nose slide' : 'Tail slide')
+  }
+  let half, held
+  parkLap('board', 0, b => {
+    if (!b.rail) return {}
+    if (!b.railArc) {
+      railSweep(b, 0, 1)
+      railSweep(b, 1, 0)
+    }
+    if (b.s > 4.5 && b.s < 5.1) half = b.grind
+    if (b.s > 12 && b.s < 17) held = b.grind
+    return { forward: -1 }
+  }, 225)
+  assert.equal(half, 'Rail spin 180°')
+  assert.equal(held, 'Tail press')
+})
+
 test('the five jumps chain from a coast to a full tuck, with room for a loaded pop', () => {
   for (const gear of ['board', 'ski']) {
     for (const [forward, preload] of [[0, 0], [0.5, 13], [1, 25]]) {
@@ -504,5 +605,132 @@ test('holding a separate grab while tucked through every tabletop never starts a
     }, 738)
     assert.equal(lap.airs.length, 5)
     assert.ok(lap.parts.some(p => p.name.includes(gear === 'ski' ? 'Safety' : 'Indy')))
+  }
+})
+
+test('spin on, rotate along the box, pop into a grab and ride away on both sets of gear', () => {
+  for (const gear of ['board', 'ski']) for (const turn of [-1, 1]) {
+    const lap = parkLap(gear, 0, (b, r) => {
+      const q = park.z - r.z
+      if (q >= 148 && q < 153) return { load: true }
+      if (b.air && q < 177) return { turn: b.air < 0.24 ? turn : 0 }
+      if (b.rail) {
+        const left = b.rail.long - b.s
+        return { turn, load: left <= 12 && left > 5 }
+      }
+      if (b.air) return { turn: b.air < 0.28 ? turn : 0, stunt: true, reach: [0, 0] }
+      return {}
+    }, 242)
+    assert.deepEqual(lap.parts.map(p => p.name), ['180° on', 'Rail spin 900°', '270° out ' + (gear === 'board' ? 'Indy' : 'Safety')])
+    assert.ok(lap.parts.every(p => p.points > 0))
+    const tour = parkLap(gear, 0, b => b.rail ? { turn } : {})
+    assert.equal(tour.bars.length, 6)
+    assert.ok(tour.parts.filter(p => p.name.includes('Rail spin')).length === 6)
+  }
+})
+
+test('longer steel stays above the local snow with room for an approach and a landing', () => {
+  for (const rail of park.rails.filter(r => r.course)) {
+    assert.ok(rail.long >= 35)
+    for (let s = 1; s < rail.long; s += 0.25) {
+      const p = park.on(rail, s)
+      assert.ok(p.y - park.top(p.x, p.z) > 0.25, rail.name)
+    }
+  }
+})
+
+test('winding up on a straight rail approach holds the chosen line until takeoff', () => {
+  for (const gear of ['ski', 'board']) for (const turn of [-1, 1]) for (const start of [143, 148, 152]) {
+    const lap = parkLap(gear, 0, (b, r) => {
+      const q = park.z - r.z
+      return { load: q > 142 && q <= 153, turn: q > start && q <= 158 ? turn : 0 }
+    }, 195)
+    assert.deepEqual(lap.bars, ['Box'])
+    assert.match(lap.parts[0].name, /° on/)
+  }
+})
+
+test('a settled slide with a neutral pause is credited before a full rail rotation', () => {
+  for (const gear of ['board', 'ski']) {
+    const lap = parkLap(gear, 0, b => b.rail && (b.s < 2 || b.s >= 12) ? { turn: 1 } : {}, 225)
+    assert.match(lap.parts[0].name, /^(Boardslide|Right slide) to Rail spin/)
+  }
+})
+
+test('the 18 park features give a real grind, gradual exits and time to line up', () => {
+  assert.equal(park.rails.filter(r => r.course).length, 18)
+  for (const gear of ['ski', 'board']) for (const lane of [-6, 0, 6]) for (const forward of [0, 1]) {
+    let start, end, exited, count = 0
+    const lap = parkLap(gear, lane, (b, r) => {
+      if (r.told === 'rail') {
+        start = b.time
+        if (end) assert.ok(start - end > 2.8, 'too close together ' + (start - end))
+      } else if (r.told === 'off') {
+        end = b.time
+        count++
+        exited = r.speed
+        assert.ok(end - start > 2.4, 'short grind ' + (end - start))
+        assert.ok(exited < 15.5, 'fast exit ' + exited)
+      } else if (end && b.time - end < 1) {
+        assert.ok(r.speed < 16.5 && r.speed - exited < 3.25, 'speed surge after grind ' + r.speed)
+      }
+      return { forward }
+    })
+    assert.equal(lap.bars.length, 6)
+    assert.equal(count, 6)
+  }
+})
+
+test('there is time to touch down, steer out of the middle and line up an adjacent rail', () => {
+  for (const gear of ['board', 'ski']) for (const side of [-1, 1]) for (const forward of [0, 1]) {
+    const lap = parkLap(gear, 0, (b, r) => {
+      const q = park.z - r.z
+      // Aim just over a second ahead. Let go nine metres before the second bar.
+      const error = park.x + side * 6 - r.x - b.vx * 1.15
+      const turn = q > 206 && q < 244 && !b.air && !b.rail ? Math.max(-1, Math.min(1, error * 0.225)) : 0
+      return { forward, turn }
+    }, 262)
+    assert.deepEqual(lap.bars, ['Box', side > 0 ? 'Kink rail' : 'Rainbow rail'])
+  }
+})
+
+test('a slightly early pop on the transition leaves the snow exactly once on each jump', () => {
+  for (const gear of ['board', 'ski']) for (const release of [2, 5, 8]) {
+    const lap = parkLap(gear, park.JUMPS, (b, r) => ({
+      forward: b.air ? 0 : 0.6,
+      load: tables.some(j => r.z - j.z < 18 && r.z - j.z > release),
+    }), 727)
+    assert.equal(lap.airs.length, 5)
+    assert.ok(lap.airs.every(t => t > 1.6), lap.airs.join())
+  }
+})
+
+test('Big Air from the start button clears the deck and lands one air on the prepared downslope', () => {
+  const lane = lines.find(l => l.key === 'bigair'), j = park.bigAir
+  for (const gear of ['board', 'ski']) for (const forward of [0, 1]) for (const release of [null, 7, 2, 0]) {
+    const r = new Run(world, blocked)
+    r.ride = new Ride({ ground: park.top, powder: loose, park, blocked })
+    if (gear === 'ski') r.ride.glide = r.ride.grip = 0.8
+    r.gear = gear
+    r.reset(starts.find(s => s.name === 'Terrain park'), false, lane.right, lane.ahead)
+    let height, apex = 0, air = 0, startsSeen = 0
+    for (let i = 0; i < 22 / dt && r.z > j.z - 115; i++) {
+      const left = r.z - j.z
+      r.step(dt, { forward: r.b.air ? 0 : forward, load: release !== null && left > release && left < 22 })
+      assert.equal(r.mode, 'board', r.reason)
+      if (r.told === 'air') {
+        startsSeen++
+        assert.ok(Math.abs(left) < 1.8, 'early takeoff ' + left)
+        height = r.y
+      }
+      if (r.b.air) apex = Math.max(apex, r.y - height)
+      if (r.told === 'land') {
+        air = r.b.done.air
+        assert.ok(park.landing(r.x, r.z) > 0.95, 'missed landing apron')
+      }
+    }
+    assert.equal(startsSeen, 1)
+    assert.ok(air > (release === null ? 3.3 : 3.8), 'airtime ' + air)
+    assert.ok(apex > (release === null ? 6 : 9), 'rise ' + apex)
   }
 })

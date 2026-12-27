@@ -1,13 +1,13 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { JumpStroke, GrabSwipe } from '../src/snowtouch.js'
+import { JumpStroke, GrabSwipe, bufferTurn, readTurn } from '../src/snowtouch.js'
 import { fresh, Ride, grabAt } from '../src/board.js'
 
 function rider() {
   const b = fresh(), r = { x: 0, y: 0, z: 0, yaw: 0, b }, pad = new JumpStroke(),
     ride = new Ride({ ground: () => 0, powder: () => 0.3, blocked: () => false })
   b.vz = -13
-  const step = () => ride.step(r, 1 / 120, { jump: pad.sample(b) })
+  const step = (x = 0) => ride.step(r, 1 / 120, { jump: pad.sample(b), x: readTurn(b, x, 0) })
   return { b, r, pad, step }
 }
 
@@ -87,4 +87,32 @@ test('the same upward flick has the same power regardless of touch event batchin
     assert.equal(b.load, 0.7)
     assert.equal(b.wind, 0)
   }
+})
+
+test('even a single side tap at any point through takeoff commits a half turn', () => {
+  for (const side of [-1, 1]) for (const touch of [true, false]) for (let delay = 0; delay <= 9; delay++) {
+    const { b, pad, step } = rider()
+    pad.start(b, 1, 80, 120, 0)
+    pad.move(1, 80, 159, 90)
+    for (let i = 0; i < 20; i++) step()
+    pad.move(1, 80, 95, 135)
+    for (let i = 0; i < delay; i++) step()
+    if (touch) {
+      bufferTurn(b, side, 0, pad.release)
+      bufferTurn(b, 0, 0, false)
+    }
+    step(touch ? 0 : side)
+    for (let i = 0; i < 200; i++) if (step() === 'land') break
+    assert.ok(Math.abs(b.spin - side * Math.PI) < 0.1, [side, touch, delay, b.spin].join())
+  }
+})
+
+test('touch motion after a long hold adds no unwanted rotation after release', () => {
+  const b = fresh()
+  b.air = 0.01
+  for (let i = 0; i < 25; i++) {
+    bufferTurn(b, 0.9, 0, false)
+    b.time += 1/120
+  }
+  assert.equal(readTurn(b, 0, 0), 0)
 })

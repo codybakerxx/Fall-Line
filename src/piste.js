@@ -1,3 +1,4 @@
+import { glades } from './glades.js'
 import { BOARDS, CLOTH, GLASS, LAMP, PAINT, PLAIN, STEEL, Builder, dark, hex, steel, white, wood } from './build.js'
 import { cells, plaque } from './signs.js'
 import { Site } from './solids.js'
@@ -21,6 +22,7 @@ export function planSigns({ pistes, powder, park }) {
   return [
     ...pistes.map((p) => ({ ...p, words: p.name.toUpperCase(), ink: '#f4f1e8', ...at(p.points, 3, p.half, 1) })),
     ...powder.map((p) => ({ ...p, colour: 'powder', words: p.name.toUpperCase() + '  NOT GROOMED', ink: '#16181b', ...at(p.points, 1, 9, -1) })),
+    ...glades.map((p) => ({ name: p.name, colour: 'powder', words: p.name.toUpperCase(), ink: '#16181b', ...at(p.points, 3, 4, -1) })),
     { name: 'park', colour: 'park', words: 'TERRAIN PARK', ink: '#16181b', ...at(park.points, 2, park.half, -1) },
   ]
 }

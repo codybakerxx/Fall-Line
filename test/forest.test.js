@@ -1,9 +1,16 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import kinds from '../src/trees.json' with { type: 'json' }
+import { Ride, snowOf } from '../src/board.js'
+import { glades } from '../src/glades.js'
+import { levels } from '../src/levels.js'
+import { planPark } from '../src/park.js'
+import { rider } from '../src/riders.js'
+import { Run } from '../src/run.js'
+import { runBook } from '../src/runs.js'
 import { places, scenery, world } from './mountain.js'
 
-const { forest } = await scenery(3)
+const { forest, blocked } = await scenery(3)
 const tree = (i) => forest.data.subarray(i * 8, i * 8 + 8)
 
 test('the forest is mixed: many sizes, every species, rooted in the ground', () => {
@@ -23,12 +30,24 @@ test('the forest is mixed: many sizes, every species, rooted in the ground', () 
   assert.equal(seen.size, kinds.length)
 })
 
+const trunks = (f, g) => {
+  const points = []
+  const mid = g.points[g.points.length >> 1]
+  f.around(...mid, 400, (i) => {
+    const [x, y, z] = f.data.subarray(i, i + 3)
+    if (z >= g.points.at(-1)[1] && z <= g.start.z && Math.abs(x - g.centre(g.start.z - z)) < g.half) points.push([x, y, z])
+  })
+  return points
+}
+
 test('lighter presets plant a subset of the same trees', async () => {
   let more = forest.count
   for (const q of [2, 1, 0]) {
     const { forest: f } = await scenery(q)
     assert.ok(f.count < more && f.count > 60000)
     more = f.count
+    // Spaced trees are part of the playable line, even on Low.
+    for (const g of glades) assert.deepEqual(trunks(f, g), trunks(forest, g), g.name)
     // Whatever Low draws, High also has standing in the same place.
     for (let i = 0; i < f.count; i += 9001) {
       const [x, , z] = f.data.subarray(i * 8, i * 8 + 3)
@@ -48,4 +67,49 @@ test('trunks stop a pilot, branch tips and trails do not', () => {
   }
   for (const { points } of places.trails)
     for (const [x, z] of points.slice(4, -4)) assert.equal(forest.collide(x, world.height(x, z) + 1.2, z), false, 'a tree on the trail at ' + x + ', ' + z)
+})
+
+test('glades keep real trunks on both sides of the powder and enough space to turn between them', () => {
+  for (const g of glades) {
+    const trees = trunks(forest, g)
+    for (const side of [-1, 1]) {
+      const count = trees.filter(([x, , z]) => (x - g.centre(g.start.z - z)) * side > 0).length
+      assert.ok(count > 25, g.name + ' left an empty slope')
+    }
+    for (const [x, y, z] of trees) {
+      assert.ok(forest.collide(x, y + 1.3, z))
+      forest.around(x, z, g.spacing, (i) => {
+        const d = Math.hypot(x - forest.data[i], z - forest.data[i + 2])
+        assert.ok(!d || d >= g.spacing - 0.001, g.name + ' pinches at ' + [x, z])
+      })
+    }
+  }
+})
+
+test('both glade starts and map traces lead through the woods to a groomer on either set of gear', () => {
+  const book = runBook(places, world.height), powder = snowOf(places, world)
+  const park = planPark(places, world.base)
+  const ride = new Ride({ ground: park.top, powder, blocked, park })
+  for (const g of glades) {
+    const start = levels('board').find((l) => l.name === g.name).start
+    const line = book.runs.find((r) => r.name === g.name)
+    assert.ok(line.length > 600 && line.drop > 275)
+    assert.equal(book.under(...g.points[g.points.length >> 1]), line)
+    assert.ok(powder(...g.points.at(-1)) < 0.5, 'No way back onto the groomed run')
+    assert.ok(g.points.filter(([x, z]) => powder(x, z) > 0.9).length > g.points.length * 0.9)
+    for (const gear of ['board', 'ski']) {
+      const r = new Run(world, blocked)
+      r.ride = ride
+      r.gear = gear
+      r.reset(start)
+      const pilot = rider(ride, g.points, { weave: 6, wave: 100, phase: gear === 'board' ? 0 : Math.PI })
+      for (let frame = 0; frame < 90 * 120 && r.mode === 'board' && pilot.along < pilot.long - 6; frame++) {
+        const { x, y } = pilot.drive(r)
+        r.step(1 / 120, { turn: x, forward: y })
+      }
+      assert.equal(r.mode, 'board', g.name + ' on ' + gear + ' ' + r.reason)
+      assert.equal(r.b.gear, gear)
+      assert.ok(pilot.along >= pilot.long - 6, g.name + ' stalled')
+    }
+  }
 })

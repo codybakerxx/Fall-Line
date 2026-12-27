@@ -38,6 +38,8 @@ const special = {
   'ski-lodge': [[-7.5, 2.2, 1.6], [24, 1.5, 1.2], 58],
   'lift-station': [[-6, -2, 2.1], [20, 3, 1.4], 62],
   glacier: [[-6.4, 2.2, 2.3], [16, -1, -0.8], 60],
+  'fir-glades': [[-6.5, 2.3, 3.9], [16, -2.3, -4.5], 60],
+  'raven-glades': [[-6.6, -2.2, 4.4], [15, 2.6, -5.6], 61],
   'terrain-park': [[-7, 2.6, 2.6], [16, -1.2, -2.6], 58],
   'blue-hall': [[-4.6, 1.7, 2.2], [14, -0.8, 0.9], 66],
   'monarch-peak': [[-8, 3.4, 3.4], [16, 0.5, -5.4], 62],
@@ -113,7 +115,9 @@ export default async (g) => {
       await g.run(0.7)
       await g.release('KeyW')
     }
-    await snap(name, special[name] ?? { cliff: behind, sky: behind, board: rider, foot: walker }[kind])
+    // Keep the view down the open corridor while he turns towards its trees.
+    const pose = name.endsWith('-glades') ? { ...await g.state(), yaw: s.yaw } : undefined
+    await snap(name, special[name] ?? { cliff: behind, sky: behind, board: rider, foot: walker }[kind], pose)
   }
   // Under the canopy, over each target.
   for (const l of levels('target').filter((l) => l.start.air)) {

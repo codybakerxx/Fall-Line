@@ -109,6 +109,10 @@ export function ripple(shader, flow) {
 // A short wool scarf tucked through a folded gaiter. The chain is simulated
 // in world axes around the moving knot. Turning through 180 degrees leaves
 // its free end moving in the original direction, even riding switch.
+// Shared with the equipment mounting frame. Its right edge is also the
+// guide for the scarf when he puts his board or skis on the pack.
+export const SLING_HEIGHT = 0.202, SLING_ANGLE = 0.61
+const alongX = cos(SLING_ANGLE), alongY = sin(SLING_ANGLE)
 const knot = new T.Vector3(0.084, 0.466, 0.131)
 const count = 13, link = 0.055, tick = 1 / 120
 const row = () => Array.from({ length: count + 1 }, vec)
@@ -121,7 +125,7 @@ export function neckwear(torso, material, flow = new T.Vector4(), high, head) {
   const wind = vec(), prior = vec(), push = vec(), gravity = vec(), side = vec(), launch = vec()
   const d = vec(), at = vec(), fluid = vec(), air = vec(), cross = vec()
   const helmet = vec(), cap = vec(), priorCap = vec()
-  let last = NaN, flutter = 0, carry = 0
+  let last = NaN, flutter = 0, carry = 0, loaded = false
 
   // Inflate the helmet, shoulders and rucksack by the half-width of the
   // scarf. All dimensions here are in the moving torso's frame.
@@ -142,6 +146,12 @@ export function neckwear(torso, material, flow = new T.Vector4(), high, head) {
         p.z - T.MathUtils.clamp(p.z, -0.088, 0.235))
       const f = d.length()
       if (f < 0.119) p.addScaledVector(d, (0.119 - f) / max(0.0001, f))
+    }
+    // When he's on foot route the loose end over the right shoulder
+    // outside the slanting edge of the board, away from the bindings.
+    if (loaded) {
+      const offset = p.x * alongX + (p.y - SLING_HEIGHT) * alongY
+      p.x += max(0, 0.25 - offset) / alongX * ease(0.12, 0.192, p.z)
     }
     p.sub(knot).applyQuaternion(facing)
   }
@@ -198,7 +208,8 @@ export function neckwear(torso, material, flow = new T.Vector4(), high, head) {
     }
   }
 
-  function update(time, motion, root) {
+  function update(time, motion, root, packed = false) {
+    loaded = packed
     torso.getWorldQuaternion(q)
     if (head) cap.set(0, 0.075, 0.005).applyQuaternion(head.quaternion).add(head.position)
     else cap.set(0, 0.575, -0.008)

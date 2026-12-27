@@ -20,7 +20,8 @@ export const GLASS = 40,
   // Cast concrete, plaster and stone flags: plain, with a little wear.
   MATTE = 48,
   // Groomed takeoffs, half pipe walls and course dye.
-  PARK_SNOW = 49
+  PARK_SNOW = 49,
+  PARK_NET = 50
 // Directions and colors do not need more than 16 bits. In fours, because graphics
 // cards read those straight away; together a third less for a phone to hold.
 function slim(list) {

@@ -623,6 +623,18 @@ h4 + .found {
   font-size: 0.88rem;
   font-weight: 700;
 }
+#home.park #outfit {
+  width: min(100%, 364px);
+}
+#outfit .segments:has([data-lane]) {
+  grid-template-columns: 0.82fr 0.97fr 1fr 1.27fr;
+}
+#outfit .segments button[data-lane] {
+  font-size: clamp(12px, 3.5vw, 14px);
+  white-space: nowrap;
+  min-width: 0;
+  padding: 0 2px;
+}
 #outfit .segments svg {
   width: 18px;
   height: 18px;

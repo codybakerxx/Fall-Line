@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { thinGlades } from './glades.js'
 import kinds from './trees.json' with { type: 'json' }
 import { CELLS, DEEP, NEAR_STEP, ROWS, SPAN, X0, Z0, gunzip, clamp, highland } from './world.js'
 import { uniforms as air, glsl as airGLSL } from './air.js'
@@ -69,9 +70,14 @@ export function plantForest(world, bytes, quality) {
     thick = [0.62, 0.8, 0.96, 1][quality]
   const blocks = SPAN / BLOCK,
     lists = Array.from({ length: (blocks * DEEP) / BLOCK }, () => [])
+  const thin = thinGlades()
   for (let i = 0; i < p.n; i++) {
+    const x = X0 + p.x[i] / 6, z = Z0 + p.z[i] / 4
+    const height = thin(x, z, p.s[i] / 256)
+    if (height < 0) continue
+    if (height) p.s[i] = Math.round(height * 256)
     const luck = hash(i * 7 + 3)
-    if (luck > keep && (luck > thick || highland(X0 + p.x[i] / 6, Z0 + p.z[i] / 4) < 0.5)) continue
+    if (!height && luck > keep && (luck > thick || highland(x, z) < 0.5)) continue
     lists[Math.floor(p.z[i] / 4 / BLOCK) * blocks + Math.floor(p.x[i] / 6 / BLOCK)].push(i)
   }
   const count = lists.reduce((a, l) => a + l.length, 0),
