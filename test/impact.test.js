@@ -5,6 +5,7 @@ import { Vector3 } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { Impact, preparePhysics } from '../src/impact.js'
 import { createPilot } from '../src/pilot.js'
+import { FlightTape } from '../src/replay.js'
 import { scenery, world } from './mountain.js'
 
 await preparePhysics()
@@ -93,6 +94,62 @@ test('fjord entry decelerates, submerges and resurfaces under buoyancy', async (
   assert.ok(result.speedAtHalfSecond < 5)
   assert.ok(result.clearance < -0.1 && result.clearance > -2)
   assert.ok(Math.abs(result.y) < 0.25)
+})
+
+test('balloon cloth rebounds and a basket takes the blow, then both falls replay to the ground', async (t) => {
+  const pilot = await loadPilot(t)
+  const f = { time: 2, yaw: 0, speed: 56, vy: -12 }
+  const run = { world: { height: () => 2700 }, x: 120, y: 3440, z: 4470, f, speed: Math.hypot(f.speed, f.vy) }
+  for (const kind of ['fabric', 'basket']) {
+    pilot.root.position.set(run.x, run.y, run.z)
+    pilot.root.rotation.set(-0.23, 0, 0)
+    pilot.update({ flight: 1, spread: 1 })
+    const hit = new Impact(pilot, run, [], { kind, nx: 0, ny: 0, nz: 1 })
+    t.after(() => hit.dispose())
+    const vz = hit.pelvis.linvel().z
+    assert.ok(kind === 'fabric' ? vz < 0 : vz > 0 && vz < 9, kind + ' initial response ' + vz)
+    const tape = new FlightTape()
+    tape.record(run, true)
+    tape.capture(hit, true)
+    const capture = (impact) => tape.capture(impact)
+    if (kind === 'fabric') {
+      const start = hit.center.z
+      hit.advance(0.25, capture)
+      assert.ok(hit.center.z < start - 0.5, 'the pilot moves into the dent')
+      hit.advance(0.34, capture)
+      assert.ok(hit.center.z > start && hit.pelvis.linvel().z > 20, 'the cloth returns the pilot')
+    }
+    hit.advance(5, capture)
+    assert.ok(!hit.finished && hit.center.y > 3200)
+    assert.ok(hit.pelvis.linvel().y < -25)
+    for (let i = 0; i < 300 && !hit.finished; i++) hit.advance(0.1, capture)
+    assert.ok(hit.finished && hit.speed < 1)
+    assert.ok(hit.center.y > 2699.9 && hit.center.y < 2701)
+    if (kind === 'fabric') assert.ok(hit.center.z - run.z > 112, 'out of the initial terrain patch')
+    tape.capture(hit, true)
+    assert.ok(tape.sample(tape.contact + 6).y > 3100)
+    assert.ok(tape.sample(tape.duration).y < 2701)
+    assert.ok(tape.sample(tape.duration).poseA.every(Number.isFinite))
+  }
+})
+
+test('a glancing hit on a balloon crown clears the envelope and splashes into the lake below', async (t) => {
+  const pilot = await loadPilot(t)
+  const f = { speed: 55, vy: -26, yaw: 0 }
+  const run = {
+    world: { height: () => 80 }, sea: (x, z) => z < -112 ? 100 : 0,
+    x: 0, y: 330, z: 0, f, speed: Math.hypot(f.speed, f.vy),
+  }
+  pilot.root.position.set(0, run.y, 0)
+  pilot.update({ flight: 1, spread: 1 })
+  const hit = new Impact(pilot, run, [], { kind: 'fabric', nx: 0, ny: 1, nz: 0 })
+  t.after(() => hit.dispose())
+  hit.advance(0.8)
+  assert.ok(hit.center.y > run.y + 3 && hit.center.z < -10)
+  for (let i = 0; i < 200 && !hit.finished; i++) hit.advance(0.1)
+  assert.ok(hit.finished && hit.water)
+  assert.equal(hit.sea, 100)
+  assert.ok(Math.abs(hit.center.y - hit.sea) < 0.5)
 })
 
 test('a strike on the leg of an arch stops the pilot at the rock face', async (t) => {

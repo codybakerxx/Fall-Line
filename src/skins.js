@@ -50,12 +50,15 @@ export async function makeSkins(scene, world, maps, shadows) {
     attribute vec4 spot;attribute vec3 tilt;
     #endif
     void main(){
-      vec3 v=position,n=normal;number=0.;
+      vec3 v=position,n=normal,tint=paint;number=0.;
       #ifdef MOVING
       number=tilt.z;
       float c=cos(tilt.y),s=sin(tilt.y);v.xy=vec2(c*v.x-s*v.y,s*v.x+c*v.y);n.xy=vec2(c*n.x-s*n.y,s*n.x+c*n.y);c=cos(tilt.x);s=sin(tilt.x);v.yz=vec2(c*v.y-s*v.z,s*v.y+c*v.z);n.yz=vec2(c*n.y-s*n.z,s*n.y+c*n.z);c=cos(spot.w);s=sin(spot.w);v=vec3(c*v.x+s*v.z,v.y,-s*v.x+c*v.z)+spot.xyz;n=vec3(c*n.x+s*n.z,n.y,-s*n.x+c*n.z);
+      #ifdef FLEX
+      flex(v,n,tint,spot.xyz);
       #endif
-      P=v;N=n;C=paint;S=skin;gl_Position=projectionMatrix*viewMatrix*vec4(P,1.);
+      #endif
+      P=v;N=n;C=tint;S=skin;gl_Position=projectionMatrix*viewMatrix*vec4(P,1.);
     }`
   const fragmentShader = `
     varying vec3 P,N,C;varying vec3 S;varying float number;uniform sampler2D sky,signs;uniform vec3 live;
@@ -258,9 +261,19 @@ export async function makeSkins(scene, world, maps, shadows) {
     moving = skin({ moving: true }),
     movingShade = shade(true),
     movingGlass = skin({ moving: true, clear: true })
+  // Give a fleet the same vertex motion in the visible and shadow passes.
+  function flex(glsl, extra) {
+    const color = skin({ moving: true }), depth = shade(true)
+    for (const m of [color, depth]) {
+      m.defines.FLEX = 1
+      m.uniforms = { ...uniforms, ...extra }
+      m.vertexShader = glsl + vertexShader
+    }
+    return { color, depth }
+  }
   // Many copies of one builder. Fill `spot` with x, y, z and heading, and
   // `tilt` with pitch, lean and the number painted on it.
-  function fleet(builder, count, { clear = false, shadow = true } = {}) {
+  function fleet(builder, count, { clear = false, shadow = true, motion = null } = {}) {
     const g = new T.InstancedBufferGeometry().copy(meshOf(builder)),
       spot = new T.InstancedBufferAttribute(new Float32Array(count * 4), 4),
       tilt = new T.InstancedBufferAttribute(new Float32Array(count * 3), 3)
@@ -270,12 +283,12 @@ export async function makeSkins(scene, world, maps, shadows) {
     g.setAttribute('tilt', tilt)
     g.instanceCount = count
     release(g, ['spot', 'tilt'])
-    const mesh = new T.Mesh(g, clear ? movingGlass : moving)
+    const mesh = new T.Mesh(g, motion?.color ?? (clear ? movingGlass : moving))
     mesh.frustumCulled = false
     if (clear) mesh.renderOrder = 8
     scene.add(mesh)
-    if (!clear && shadow) shadows.add(mesh, movingShade, 2)
+    if (!clear && shadow) shadows.add(mesh, motion?.depth ?? movingShade, 2)
     return { mesh, spot, tilt }
   }
-  return { uniforms, skin, still, stillShade, fleet }
+  return { uniforms, skin, still, stillShade, fleet, flex }
 }

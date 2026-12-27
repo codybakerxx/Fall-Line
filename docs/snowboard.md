@@ -77,6 +77,8 @@ The one in the corner shows runs, lifts, houses and the next target. A tap opens
 
 Both glades start in deep snow. Follow the dashed purple line on the map or pick your own gaps between the trees. Fir Glades has room for wide turns, with trunks at least 16 m apart. Raven Glades is steeper, with trunks at least 12 m apart. Both lead back onto a groomed red run.
 
+You can ride past the branches. They bend, rustle and settle behind you. Watch the trunks and the actual drops beyond the woods. On a flat, let go of the stick to coast. Both skis and the snowboard carry speed farther on packed snow than in powder. Pull back to stop.
+
 ### Terrain park
 
 Choose a start on the [park card](https://fall-line.bomberbot.workers.dev/?site=31). Switch lines in Pause. Restart keeps the line you selected.

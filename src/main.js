@@ -320,6 +320,7 @@ function place(start = run.start, home = false, quiet = false) {
   slopes.take(null)
   slopes.reserve(lane?.key)
   forest.brush.clear()
+  aloft.resetStrike()
   kit.reset()
   combo = null
   eyeLevel = run.y
@@ -1690,14 +1691,23 @@ function observeImpact(dt) {
   // surface would send the ground avoidance camera straight up.
   const point = target.copy(impact.center)
   if (impact.water) point.y = Math.max(impact.sea + 0.28, point.y)
-  const u = smooth(0, 0.55, impact.age)
+  // Swing to a three-quarter view while the cloth springs back or the
+  // basket swings. Ease out to the normal falling camera after separation.
+  const strike = impact.strike
+  const close = strike ? 1 - smooth(0.18, 0.82, impact.time) : 0
+  const u = smooth(0, strike ? 0.37 : 0.55, impact.age)
   // Hold it wherever he drags it. Nothing pulls it back while he watches.
   look.update(dt, true)
-  const yaw = run.yaw + 0.86 + 0.24 * smooth(0, 3.2, impact.age) + look.yaw
-  const back = (4.3 + Math.min(2.2, impact.speed * 0.046) + Math.max(0, 1 - camera.aspect)) * look.range
+  const side = strike && strike.nx * Math.cos(run.yaw) + strike.nz * Math.sin(run.yaw) > 0.12 ? -1 : 1
+  const yaw = run.yaw + side * (0.86 + 0.43 * close + 0.24 * smooth(0, 3.2, impact.age)) + look.yaw
+  const back = (4.3 + 2.1 * close + Math.min(2.2, impact.speed * 0.046) + Math.max(0, 1 - camera.aspect)) * look.range
   const high = clamp(Math.atan2(2.16 + 0.5 * u, 4.3) - look.pitch, -0.35, 1.5),
     reach = Math.hypot(back, 2.2 * look.range)
   impactEye.set(-Math.sin(yaw) * Math.cos(high) * reach, Math.sin(high) * reach, Math.cos(yaw) * Math.cos(high) * reach)
+  if (close) {
+    const distance = point.distanceTo(impact.origin)
+    point.lerp(impact.origin, u * close * Math.min(0.42, 1.3 / Math.max(0.1, distance)))
+  }
   impactEye.lerpVectors(startEye, impactEye, u).add(point)
   // Keep the observer on the visible side of the cliff on glancing impacts.
   for (let k = 1; k <= 7 && !world.within(point.x, point.y, point.z); k++) {
@@ -1864,6 +1874,7 @@ function tick(dt) {
   // Wherever the camera points when he sets off is the way he goes.
   if (run.onFoot && Math.hypot(turn, forward) > 0.05) run.rig += look.release()
   acc += dt
+  let strike = null
   while (acc >= 1 / 120) {
     const before = run.mode,
       from = [run.x, run.y, run.z]
@@ -1871,11 +1882,24 @@ function tick(dt) {
     const b = before === 'board' && run.b
     const steer = b ? readTurn(b, turn, forward) : turn
     run.step(1 / 120, { turn: steer, forward, analog, run: modifier, stunt, reach: grabDirection, load: load || holding, tilt: tilting() })
+    const now = elapsed - acc + 1 / 120
+    if (before === 'air' && (run.mode === 'air' || run.mode === 'crashed')) {
+      // Sweep the flight segment. A thin basket wall or an entire panel
+      // near the top of the envelope can lie between consecutive positions.
+      strike = aloft.strike(from, run, now)
+      if (strike) {
+        run.x = strike.x
+        run.y = strike.y
+        run.z = strike.z
+        run.contactY = null
+        run.crash(strike.kind === 'fabric' ? 'Hit the balloon' : 'Hit the basket')
+      }
+    }
     if (run.mode === before && (before === 'board' || before === 'air'))
-      forest.brush.pass(from, run, elapsed - acc + 1 / 120, sound)
+      forest.brush.pass(from, run, now, sound)
     if (run.b && run.mode === 'board') {
       if (run.told || run.b.parts.length) tally(run.told)
-      kit.ride(run, elapsed - acc + 1 / 120, 1 / 120)
+      kit.ride(run, now, 1 / 120)
       // The tip of a pole at the start of a turn.
       if (run.b.plant && run.b.plant !== planted && run.b.gear === 'ski') sound.event('pole', 0.6)
       planted = run.b.plant
@@ -1895,6 +1919,10 @@ function tick(dt) {
       save('tilted', 1)
     }
     acc -= 1 / 120
+    if (run.mode === 'crashed') {
+      acc = 0
+      break
+    }
   }
   if (run.mode === 'chair' && run.carriedUp(elapsed)) leaveChair()
   settleTricks(dt)
@@ -1934,10 +1962,14 @@ function tick(dt) {
     look.reset()
     settled = 2.6
     roomy = [0, 1]
-    impact = new Impact(pilot, run, sights.filter((s) => s.getColliders))
+    impact = new Impact(pilot, run, sights.filter((s) => s.getColliders), strike)
     tape.capture(impact, true)
     screen('play')
-    if (run.reason !== 'Water landing') sound.event('impact', 0.78)
+    if (strike?.kind === 'fabric') {
+      const force = 0.42 + 0.65 * clamp(strike.speed / 57)
+      sound.pulse(force, 0.47, 215)
+      sound.event('flap', force)
+    } else if (run.reason !== 'Water landing') sound.event('impact', 0.78)
   } else if (run.mode === 'crashed') {
     sound.pulse(0.78, 0.4, 440)
     result()
@@ -2975,6 +3007,8 @@ function testControls() {
     ride: run.car ? { cabin: run.car.i + 1, stop: run.car.stop, door: run.car.door, height: run.y - floor(run.x, run.z) } : null,
     gates: course ? { next: course.i, made: course.made, points: course.points } : null,
     impact: impact ? impact.time : null,
+    body: impact ? { x: impact.center.x, y: impact.center.y, z: impact.center.z, speed: impact.speed, settled: impact.finished,
+      height: impact.center.y - Math.max(impact.sea, world.height(impact.center.x, impact.center.z)) } : null,
     board: run.b ? { switch: run.b.switch, revert: run.b.revert?.t ?? 0, railSpin: run.b.railSpin ?? 0, railLeft: run.b.rail ? run.b.rail.long - run.b.s : 0, grind: run.b.grind, press: run.b.press, load: run.b.load, grab: run.b.grab, pressure: run.b.pressure, air: run.b.air, spin: run.b.spin, flip: run.b.flip, rail: run.b.rail?.name ?? '', edge: run.b.edge, deep: run.b.deep, scrape: run.b.scrape, sink: run.b.sink } : null,
     chair: run.perch ? { s: run.perch.at?.s, L: run.perch.lift.L } : null,
     combo: combo ? { names: combo.names, points: combo.points } : null,

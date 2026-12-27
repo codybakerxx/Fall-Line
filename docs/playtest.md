@@ -38,6 +38,21 @@ npm run play -- --help
 
 If no browser is found, run `npx playwright-core install chromium` once. To reach a moment that no scene covers, write a short file and pass it with `--script`. The helpers are listed in the `player` function in `tools/play.mjs`.
 
+### Stick, branches and balloon contact
+
+```sh
+npm run play -- --script tools/stick-release.mjs --site 3 --size phone
+npm run play -- --script tools/snow-boundary.mjs --site 55 --size phone
+npm run play -- --script tools/branches.mjs --site 55 --size landscape
+npm run play -- --script tools/balloon-hit.mjs --site 43 --size phone
+```
+
+- Lift your steering thumb with a second finger down, cancel a gesture and switch apps. The stick should center when released, and the next touch should work.
+- Ride off each shoulder of the resort into the woods. Check the board stays on the surface where the snow is continuous, including on a steep traverse.
+- Pass the same spruce on a board and in flight. Listen on headphones for a brighter, shorter rustle at speed. A trunk hit should still cause a fall.
+- Jump out of the balloon through the door. Hit the envelope and then the basket from outside. Check the dent, rebound and gentle basket swing, the long fall past five seconds, ground contact and replay. Try a drifting balloon too.
+
+
 ### Snow contact and tricks
 
 Run these in sequence. Each one starts its own copy of the game. Check the pictures before the next run or give each a separate `--out` folder.
