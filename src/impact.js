@@ -13,15 +13,14 @@ export async function preparePhysics() {
 
 // Sample a local patch of the same ground the boots and the eye use. Working
 // near the origin keeps centimetre-scale joints precise.
-function groundMesh(w, land, o) {
-  const cell = 1.6,
-    n = 140,
+function groundMesh(w, land, o, cell, dx = 0, dz = 0) {
+  const n = 140,
     points = new Float32Array((n + 1) ** 2 * 3),
     indices = new Uint32Array(n * n * 6)
   for (let j = 0, k = 0; j <= n; j++)
     for (let i = 0; i <= n; i++) {
-      const x = (i - n / 2) * cell,
-        z = (j - n / 2) * cell
+      const x = dx + (i - n / 2) * cell,
+        z = dz + (j - n / 2) * cell
       points[k++] = x
       points[k++] = land.height(o.x + x, o.z + z) - o.y
       points[k++] = z
@@ -34,6 +33,28 @@ function groundMesh(w, land, o) {
     }
   const shape = R.ColliderDesc.trimesh(points, indices, R.TriMeshFlags.FIX_INTERNAL_EDGES)
   return w.createCollider(shape.setFriction(0.8).setRestitution(0.045))
+}
+
+// The stretched cloth returns some of the normal speed, while a basket
+// absorbs most of the blow. Preserve the direction along the surface and
+// give an off-centre hit a tumble before handing each limb to the solver.
+function balloonHit(hit, velocity, spin, yaw) {
+  const n = new V(hit.nx, hit.ny, hit.nz).normalize()
+  const fabric = hit.kind === 'fabric'
+  const inward = velocity.dot(n)
+  const speed = velocity.length()
+  spin.addScaledVector(new V().crossVectors(n, velocity), fabric ? 0.064 : 0.12)
+  spin.addScaledVector(new V(Math.cos(yaw), 0, Math.sin(yaw)), Math.min(3.6, speed * 0.09))
+  velocity.addScaledVector(n, -inward).multiplyScalar(fabric ? 0.8 : 0.38)
+  const rebound = Math.max(0, -inward) * (fabric ? 0.52 : 0.1)
+  velocity.addScaledVector(n, Math.max(rebound, inward))
+  // A nearly vertical strike still has to slide off the crown or rim.
+  if (n.y > 0.7 && Math.hypot(velocity.x, velocity.z) < 4) {
+    velocity.x = Math.sin(yaw) * 4
+    velocity.z = -Math.cos(yaw) * 4
+  }
+  velocity.clampLength(0, speed)
+  return n.multiplyScalar(1.12)
 }
 
 // The flight contact probe is at the pelvis. At grazing incidence even a
@@ -168,7 +189,7 @@ function limitJoint(p) {
 }
 
 export class Impact {
-  constructor(pilot, run, scenery = []) {
+  constructor(pilot, run, scenery = [], strike = null) {
     this.world = new R.World({ x: 0, y: -9.81, z: 0 })
     const w = this.world
     w.timestep = dt
@@ -184,56 +205,45 @@ export class Impact {
     this.sound = 0
     this.splash = false
     this.water = false
-    this.sea = run.sea?.(run.x, run.z) ?? 0
+    this.seaAt = (x, z) => Math.max(run.sea?.(x, z) ?? 0, strike ? run.world.river?.(x, z) ?? 0 : 0)
+    this.sea = this.seaAt(run.x, run.z)
+    this.grounded = 0
     this.finished = false
+    this.strike = strike
     const f = run.f
     const origin = (this.origin = new V(run.x, run.contactY ?? run.y, run.z))
     const velocity = new V(Math.sin(f.yaw) * f.speed, f.vy, -Math.cos(f.yaw) * f.speed)
-    const onSurface = run.contactY != null || scenery.length === 0
-    // Only obstacles use the path offset. A water entry is already clear of
-    // terrain and the water force is continuous through the surface.
-    const rewind = onSurface ? new V() : velocity.clone().normalize().multiplyScalar(-1.12)
-    const land = { height: (x, z) => (run.world.surface ?? run.world.height)(x, z, run.y) }
-    const ground = groundMesh(w, land, origin)
-    for (const source of scenery) {
-      for (const proxy of source.getColliders(origin.x, origin.y, origin.z, 33)) {
-        if (proxy.shape === 'trimesh') {
-          // Outcrops have holes, overhangs and ledges. The local patch uses
-          // the same triangles and impact-relative coordinates as groundMesh.
-          const patch = R.ColliderDesc.trimesh(
-            proxy.vertices,
-            proxy.indices,
-            R.TriMeshFlags.FIX_INTERNAL_EDGES,
-          )
-          w.createCollider(patch.setFriction(0.75).setRestitution(0.08))
-          continue
-        }
-        const { shape, x, y, z, hx, hy, hz, yaw = 0, roll = 0, r, vx = 0 } = proxy
-        const cd =
-          shape === 'cylinder' ? R.ColliderDesc.cylinder(hy, r) : R.ColliderDesc.cuboid(hx, hy, hz)
-        const moving = vx
-          ? w.createRigidBody(
-              R.RigidBodyDesc.kinematicVelocityBased()
-                .setTranslation(x - origin.x, y - origin.y, z - origin.z)
-                .setLinvel(vx, 0, 0),
-            )
-          : undefined
-        if (!moving) cd.setTranslation(x - origin.x, y - origin.y, z - origin.z)
-        w.createCollider(
-          cd
-            .setRotation(new Q().setFromEuler(new T.Euler(0, yaw, roll, 'YXZ')))
-            .setFriction(0.68)
-            .setRestitution(0.12),
-          moving,
-        )
-      }
-    }
-    pilot.root.updateMatrixWorld(true)
-    const byName = {}
     // Resolve intrinsic yaw, pitch and bank rates about the actual flight axes.
     const spin = new V(0, 0, -(run.rollRate || 0)).applyQuaternion(pilot.root.quaternion)
     spin.add(new V(run.pitchRate || 0, 0, 0).applyAxisAngle(new V(0, 1, 0), -f.yaw))
     spin.y -= run.turnRate || 0
+    const onSurface = !strike && (run.contactY != null || scenery.length === 0)
+    // Only obstacles use the path offset. A water entry is already clear of
+    // terrain and the water force is continuous through the surface.
+    const rewind = strike ? balloonHit(strike, velocity, spin, f.yaw)
+      : onSurface ? new V() : velocity.clone().normalize().multiplyScalar(-1.12)
+    if (strike?.kind === 'fabric') {
+      // The cloth first yields beneath him. Spread the normal impulse
+      // across the dimple's first compression and release, keeping the
+      // sideways speed and spin. Every joint gets the same acceleration.
+      const normal = new V(strike.nx, strike.ny, strike.nz).normalize()
+      const rebound = Math.max(0, velocity.dot(normal))
+      this.spring = normal.multiplyScalar(rebound + Math.min(23, 0.8 * rebound))
+      velocity.sub(this.spring)
+      rewind.multiplyScalar(0.65)
+    }
+    if (strike) this.speed = velocity.length()
+    const land = { height: (x, z) => (run.world.surface ?? run.world.height)(x, z, run.y) }
+    this.land = land
+    this.groundX = this.groundZ = 0
+    // After striking a balloon the landing site can be hundreds of metres
+    // away. Build contact geometry there, once he approaches the mountain.
+    this.cell = strike ? 0.8 : 1.6
+    this.ground = strike ? null : groundMesh(w, land, origin, this.cell)
+    this.scenery = strike ? scenery : null
+    if (!strike) this.obstacles(scenery, 0, 0, 0)
+    pilot.root.updateMatrixWorld(true)
+    const byName = {}
     spin.clampLength(0, 6)
     for (const [name, mass, shape, offset, limits, inertia] of anatomy()) {
       const node = pilot.joints[name]
@@ -281,7 +291,7 @@ export class Impact {
       byName[name] = body
     }
     if (onSurface && land.height(origin.x, origin.z) > 0) {
-      placeOnSurface(ground, land, origin, this.parts)
+      placeOnSurface(this.ground, land, origin, this.parts)
       w.propagateModifiedBodyPositionsToColliders()
     }
     this.pelvis = byName.Pelvis
@@ -289,29 +299,87 @@ export class Impact {
     this.limbs = byName
     this.sync()
   }
+  obstacles(scenery, dx, dy, dz) {
+    const { world: w, origin } = this
+    for (const source of scenery) {
+      for (const proxy of source.getColliders(origin.x + dx, origin.y + dy, origin.z + dz, 33)) {
+        if (proxy.shape === 'trimesh') {
+          // Outcrops have holes, overhangs and ledges. The local patch uses
+          // the same triangles and impact-relative coordinates as groundMesh.
+          const patch = R.ColliderDesc.trimesh(
+            proxy.vertices,
+            proxy.indices,
+            R.TriMeshFlags.FIX_INTERNAL_EDGES,
+          )
+          w.createCollider(patch.setTranslation(dx, dy, dz).setFriction(0.75).setRestitution(0.08))
+          continue
+        }
+        const { shape, x, y, z, hx, hy, hz, yaw = 0, roll = 0, r, vx = 0 } = proxy
+        const cd =
+          shape === 'cylinder' ? R.ColliderDesc.cylinder(hy, r) : R.ColliderDesc.cuboid(hx, hy, hz)
+        const moving = vx
+          ? w.createRigidBody(
+              R.RigidBodyDesc.kinematicVelocityBased()
+                .setTranslation(x - origin.x, y - origin.y, z - origin.z)
+                .setLinvel(vx, 0, 0),
+            )
+          : undefined
+        if (!moving) cd.setTranslation(x - origin.x, y - origin.y, z - origin.z)
+        w.createCollider(
+          cd
+            .setRotation(new Q().setFromEuler(new T.Euler(0, yaw, roll, 'YXZ')))
+            .setFriction(0.68)
+            .setRestitution(0.12),
+          moving,
+        )
+      }
+    }
+  }
   advance(delta, onStep) {
     if (this.finished || !Number.isFinite(delta) || delta <= 0) return
-    this.age = Math.min(4.8, this.age + delta)
+    this.age += delta
     const end = Math.floor(simulationTime(this.age) / dt + 1e-8)
     this.sound = 0
     this.splash = false
     while (this.steps < end) {
       this.step()
       onStep?.(this)
-      if (this.time > simulationTime(1.75) && this.rest > 0.42) {
+      // A timeout may cut short a long slide, never a fall. Keep recording
+      // the same fixed steps through the first bounce and settling.
+      if ((this.time > simulationTime(1.75) && this.rest > 0.42) ||
+          (this.time >= simulationTime(4.8) && this.grounded > 2.2)) {
         this.finished = true
         break
       }
     }
     this.sync()
-    if (this.age >= 4.8) this.finished = true
   }
   step() {
     const w = this.world
+    const p = this.pelvis.translation()
+    const x = this.origin.x + p.x, z = this.origin.z + p.z
+    this.sea = this.seaAt(x, z)
+    const height = this.origin.y + p.y - Math.max(this.sea, this.land.height(x, z))
+    // The mesh ends 70 cells from its centre. Slide its window in whole cells
+    // before he can leave it, keeping the same solver and replay coordinates.
+    const offset = Math.max(Math.abs(p.x - this.groundX), Math.abs(p.z - this.groundZ))
+    if (height < 34 && (!this.ground || offset > 60 * this.cell)) {
+      if (this.ground) w.removeCollider(this.ground, true)
+      this.groundX = Math.round(p.x / this.cell) * this.cell
+      this.groundZ = Math.round(p.z / this.cell) * this.cell
+      this.ground = groundMesh(w, this.land, this.origin, this.cell, this.groundX, this.groundZ)
+      if (this.scenery) this.obstacles(this.scenery, p.x, p.y, p.z)
+      this.scenery = null
+    }
+    this.grounded = height < 1.25 && Math.abs(this.pelvis.linvel().y) < 5 ? this.grounded + dt : 0
+    // A smooth half-cycle over 0.20 seconds, integrated on fixed steps.
+    const spring = this.spring && this.time < 0.2
+    const release = spring ? smooth(0, 0.2, this.time + dt) - smooth(0, 0.2, this.time) : 0
     let energy = 0
     const last = v.copy(this.pelvis.linvel()).length()
     for (const part of this.parts) {
       const { body, mass } = part
+      if (spring) body.setLinvel(v.copy(body.linvel()).addScaledVector(this.spring, release), true)
       limitJoint(part)
       const com = body.worldCom()
       const immersed = clamp(0.48 - (com.y + this.origin.y - this.sea) / 0.29)
@@ -333,7 +401,7 @@ export class Impact {
     // A single hard CCD sweep can stop the first hand or foot while the rest
     // of the rig travels a full frame. Advance all joints together with soft
     // predictive contacts and shorter solver steps during fast impacts.
-    const substeps = clamp(Math.ceil((this.speed * dt) / 0.085), 1, 6)
+    const substeps = this.ground ? clamp(Math.ceil((this.speed * dt) / 0.085), 1, 6) : 1
     w.timestep = dt / substeps
     for (let n = 0; n < substeps; n++) {
       w.step()
@@ -345,7 +413,7 @@ export class Impact {
       }
     }
     this.speed = v.copy(this.pelvis.linvel()).length()
-    this.sound = Math.max(this.sound, last - this.speed)
+    if (!spring) this.sound = Math.max(this.sound, last - this.speed)
     this.time = ++this.steps * dt
     this.rest = energy < 7 ? this.rest + dt : 0
   }

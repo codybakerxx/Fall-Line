@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { balloonGLSL, balloonMotion, contact, shell } from './balloon.js'
 import { BOARDS, Builder, CLOTH, LAMP, PAINT, PLAIN, STEEL, hex } from './build.js'
 import { MIRRORED } from './mirror.js'
 import { person, skinTones } from './people.js'
@@ -61,6 +62,8 @@ function envelope(b, colors) {
     (r, i) => [colors(floor(i / PER), r), CLOTH],
     { crease: 0.55, scale: 3 },
   )
+  // Close the tiny gap where the gores meet at the crown.
+  b.face(ring(outline.at(-1)), colors(0, outline.length - 1), CLOTH)
   // Its inside, lit through the cloth.
   const m = GORES,
     inner = outline.filter((_, i) => i % 3 === 0 || i === outline.length - 1).map(([r, y]) => Array.from({ length: m }, (_, i) => [r * 0.985 * cos((i / m) * 2 * PI), y, r * 0.985 * sin((i / m) * 2 * PI)]))
@@ -257,24 +260,36 @@ export function planAloft(built) {
 
 export function addAloft(scene, resort, river) {
   const { skins } = resort,
-    r = rng(91)
+    r = rng(91),
+    swing = balloonMotion(),
+    motion = skins.flex(balloonGLSL, swing.uniforms),
+    baskets = {}
+  let fabric, struck, hit
+  function balloon(b, name, door = false) {
+    envelope(b, sew[name])
+    fabric ??= shell(b)
+    const first = b.i.length
+    basket(b, door ? 2.7 : 1.7, { door, sign: door })
+    baskets[door] ??= shell(b, first)
+    if (door) crew(b, [[-0.85, -0.75, 0.6, 0x2f6b55, 'stand']])
+  }
   // Balloons of one pattern are one draw.
   const kinds = {},
     folk = {},
     grow = (name, build, count) => {
       const b = new Builder()
       build(b)
-      const o = { ...skins.fleet(b, count), n: 0, count }
+      const o = { ...skins.fleet(b, count, { motion: name.startsWith('Balloon') ? motion : null }), n: 0, count }
       o.mesh.name = name
       o.mesh.layers.enable(MIRRORED)
       return o
     }
   for (const name of Object.keys(crews)) {
     const count = drifters.filter((d) => d[0] === name).length
-    kinds[name] = grow('Balloon', (b) => (envelope(b, sew[name]), basket(b, 1.7)), count)
+    kinds[name] = grow('Balloon', b => balloon(b, name), count)
     folk[name] = grow('Balloon crew', (b) => crew(b, crews[name]), count)
   }
-  if (perch) kinds.brand = grow('Balloon', (b) => (envelope(b, sew.brand), basket(b, 2.7, { door: true, sign: true, riders: [[-0.85, -0.75, 0.6, 0x2f6b55, 'stand']] })), 1)
+  if (perch) kinds.brand = grow('Balloon', b => balloon(b, 'brand', true), 1)
   const all = drifters.map(([kind, x, z, y, a, b, long, from], i) => ({ kind, cx: x, cz: z, cy: y, a, b, long, from, turn: r() * 6.28, slot: drifters.slice(0, i).filter((d) => d[0] === kind).length }))
   if (perch) all.push({ kind: 'brand', still: true, slot: 0 })
   // A tongue of fire, now here and now there.
@@ -290,7 +305,7 @@ export function addAloft(scene, resort, river) {
     const ring_ = ([r, y]) => Array.from({ length: 8 }, (_, i) => [e * 0.24 + r * cos((i / 8) * 2 * PI), 3 + y, -r * sin((i / 8) * 2 * PI)])
     fire.loft(hot.map(ring_), (r) => [hot[r][2], LAMP], { crease: 0 })
   }
-  const flames = skins.fleet(fire, all.length, { shadow: false })
+  const flames = skins.fleet(fire, all.length, { shadow: false, motion })
   flames.mesh.name = 'Burners'
   const wings = [
       grow('Paraglider', (b) => glider(b, hex(0xe2442b), hex(0xf6f0de)), soarers.filter((s) => s.kind === 0).length),
@@ -298,18 +313,25 @@ export function addAloft(scene, resort, river) {
     ],
     boats = [0x2766b0, 0xd9a21b].map((c) => grow('Raft', (b) => raft(b, hex(c)), 2)),
     course = floatLine(river.middles)
+  function position(o, i, time) {
+    o.sway = o.still ? 0 : 0.012 * sin(time * 0.35 + i)
+    if (o.still) {
+      o.x = perch.x
+      o.y = perch.altitude
+      o.z = perch.z
+      o.yaw = PI - perch.yaw
+      return
+    }
+    const t = (time / o.long + o.from) * 2 * PI
+    o.x = o.cx + o.a * cos(t)
+    o.z = o.cz + o.b * sin(t + 0.6)
+    o.y = o.cy + 16 * sin(t * 3.1 + i) + 5 * sin(t * 7.3)
+    o.yaw = o.turn + 0.35 * sin(t * 2.3)
+  }
   function place(time) {
     all.forEach((o, i) => {
-      if (o.still) Object.assign(o, { x: perch.x, y: perch.altitude, z: perch.z, yaw: PI - perch.yaw })
-      else {
-        const t = (time / o.long + o.from) * 2 * PI
-        o.x = o.cx + o.a * cos(t)
-        o.z = o.cz + o.b * sin(t + 0.6)
-        o.y = o.cy + 16 * sin(t * 3.1 + i) + 5 * sin(t * 7.3)
-        o.yaw = o.turn + 0.35 * sin(t * 2.3)
-      }
-      const k = kinds[o.kind],
-        sway = o.still ? 0 : 0.012 * sin(time * 0.35 + i)
+      position(o, i, time)
+      const k = kinds[o.kind], sway = o.sway
       k.spot.setXYZW(o.slot, o.x, o.y, o.z, o.yaw)
       k.tilt.setXYZ(o.slot, sway, sway * 0.7, 0)
       if (folk[o.kind]) {
@@ -323,6 +345,7 @@ export function addAloft(scene, resort, river) {
       flames.spot.setXYZW(i, o.x, on ? o.y : o.y - 9000, o.z, o.yaw + time * 9)
       flames.tilt.setXYZ(i, 0, 0, 0)
     })
+    swing.update(struck, hit, time)
     const n = [0, 0]
     for (const s of soarers) {
       const a = time * s.w,
@@ -356,6 +379,29 @@ export function addAloft(scene, resort, river) {
     balloons: all,
     soarers,
     place,
+    resetStrike() {
+      struck = hit = null
+      swing.update(null, null, 0)
+    },
+    strike(from, run, time) {
+      if (run.z < 2900 || abs(run.x) > 900 || run.y < 1570) return null
+      const reach = 10 + hypot(run.x - from[0], run.y - from[1], run.z - from[2])
+      for (let i = 0; i < all.length; i++) {
+        const o = all[i]
+        // A physics step can run between pictures or off camera. Position
+        // only balloons whose drift loop goes anywhere near this step.
+        if (!o.still && (abs(run.x - o.cx) > o.a + reach || abs(run.z - o.cz) > o.b + reach)) continue
+        position(o, i, time)
+        if (abs(run.x - o.x) > reach || abs(run.z - o.z) > reach ||
+          run.y < o.y - reach || run.y > o.y + 24 + reach) continue
+        const strike = contact(o, fabric, baskets[!!o.still], from, run, time)
+        if (!strike) continue
+        struck = o
+        hit = strike
+        return hit
+      }
+      return null
+    },
     where: () => ({ balloons: all.map(({ x, y, z, kind }) => ({ x, y, z, kind })), soarers: soarers.map((s) => s.at), boats: boats.flatMap((b) => [0, 1].map((i) => [b.spot.getX(i), b.spot.getY(i), b.spot.getZ(i), b.spot.getW(i)])) }),
     // How near the closest burner is that burns now.
     burner(x, y, z) {
@@ -369,9 +415,11 @@ export function addAloft(scene, resort, river) {
         const h = y - o.y,
           d = hypot(x - o.x, z - o.z)
         if (h < -0.3 || h > 25 || d > 9.2) continue
-        if (h > MOUTH[1] - 0.9 && d < girth(h) + 0.15) return true
+        // A conservative interior test for the parachute probes. The pilot
+        // sweeps the actual cloth and wicker, including the door, above.
+        if (h > MOUTH[1] && d < girth(h) - 0.45) return true
         // The basket he stands in has walls of its own.
-        if (!o.still && h < 1.2 && d < 1.0) return true
+        if (!o.still && h >= 0 && h < 1.12 && d < 0.8) return true
       }
       return false
     },

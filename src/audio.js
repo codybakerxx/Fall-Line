@@ -162,6 +162,14 @@ export class Sound {
     this.burst(0.82 * vol, len, freq * vary(), 100, 0, 0, false, 0.026)
   }
 
+  balloonHit({ kind, speed }) {
+    if (kind === 'fabric') {
+      const force = 0.42 + 0.65 * unit(speed / 57)
+      this.pulse(force, 0.47, 215)
+      this.event('flap', force)
+    } else this.event('impact', 0.78)
+  }
+
   boot(weight) {
     const side = (this.foot *= -1) * vary()
     const force = weight * vary(0.14)
@@ -186,6 +194,20 @@ export class Sound {
         delay * vary(0.28),
         side * 0.5,
       )
+    }
+  }
+
+  // Needles sliding over fabric, with a few separate twigs flicking free.
+  // A fast pass is brighter, louder and shorter, on the side that touched.
+  brush(speed, depth, side) {
+    if (!this.enabled || !this.ctx || this.ctx.state !== 'running') return
+    const v = unit(speed / 54) ** 0.65, pan = 0.79 * side
+    const strength = (0.15 + 0.47 * v) * (0.69 + 0.31 * depth)
+    const length = 0.44 - 0.25 * v
+    this.burst(strength, length, 1450 + 5100 * v, 390, 0, pan, false, length * 0.12)
+    for (let i = 0; i < 4; i++) {
+      this.burst(strength * 0.53 * vary(0.36), length * 0.29, (3700 + 4500 * v) * vary(0.22),
+        880 * vary(), length * (0.08 + 0.14 * i) * vary(), pan * vary(), false, 0.002)
     }
   }
 

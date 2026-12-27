@@ -2,12 +2,12 @@
 
 Where the game stands, for whoever carries on: Claude, Codex or Cody. The rules for working together are in [AGENTS.md](../AGENTS.md). **Update this page at the end of every change**, so that it always describes `main`.
 
-*Last updated 26 December 2026 for [pull request 27](https://github.com/codybakerxx/Fall-Line/pull/27).*
+*Last updated 26 December 2026 for [pull request 28](https://github.com/codybakerxx/Fall-Line/pull/28).*
 
 ## Right now
 
-- Production at https://fall-line.bomberbot.workers.dev was verified on #26 (`7fd56ab`). The glades, park rebuild, Grab fix, powder spray and rail controls are on `codex/glades-and-reverts` in #27. Check the status before continuing. If still open, use its latest commit and leave the merge to Cody. Once merged, fetch current main.
-- The #27 description has the latest preview and checks. Try `/?site=31` for rails, `/?site=31&line=jumps` for jumps, `/?site=31&line=bigair` for Big Air, `/?site=31&line=pipe` for Superpipe and `/?site=32` for the Bowl. Fir Glades is `/?site=54` and Raven Glades is `/?site=55`.
+- Production at https://fall-line.bomberbot.workers.dev was verified on #27 (`c972455`). All 142 served files matched the tested build. The glades, park rebuild, Grab fix, powder spray and rail controls are live.
+- Check #28 on `codex/trees-and-glide` for the latest preview and tests. If open, continue on the same branch and leave merging to Cody. Try `/?site=3` to walk, `/?site=55` at Raven Glades, `/?site=54` at Fir Glades and `/?site=43` to jump from the balloon. The park is `/?site=31` with optional `&line=jumps`, `&line=bigair` or `&line=pipe`.
 - A Low memory check with the new spray measured 356 MB opening and 321 MB open in Chromium. One earlier run alongside the release suite briefly measured 384 MB opening, above the 380 MB limit. Repeat the memory check on its own after changing assets. Confirm the actual result on Safari.
 - **Not yet confirmed by Cody:** he reported on 26 December that the picture froze on skis. The cause was found and fixed before the merge (see below), but he has not said yet that it works on his iPhone.
 
@@ -25,6 +25,16 @@ One mountain, 10 by 15 km, that opens in a browser. Cody plays it on an iPhone i
 56 places to start, eight checkpoint runs, and six ways to play: Free play, Checkpoints, Time trial, Ski or board, Target landing, On foot.
 
 ## Latest changes
+
+### Pull request 28, stick release, off-piste riding, trees and balloon impacts
+
+- Losing a pointer capture notification could leave the stick latched forward. End it on the steering finger's release or cancellation, with a fallback for interrupted touches. Preserve the other thumb and the rail sweep. Move the knob and keep the speed label fixed.
+- The old vertical boundaries at x = −3540 and −2800 switched board height models and removed the snow correction. Continue the smooth board surface across both shoulders, keep glacier openings and use the same relief in the cliff mesh and collision. Two false falls are reproducible on the old build. Cody's precise line is unknown.
+- In a flat groomer test both sets of gear coasted from 54 to 31.8 km/h in 10 s, previously 15.8 km/h. The change fades out on steeper slopes. Keep braking, rail spacing and Big Air timing covered.
+- Tree collisions use tapered trunks. The nearby branch cards use the same folded bough geometry to find a brush, flex and spring back. Rustles vary in level, pitch, duration and stereo position. Walking probes and camera checks should never trigger them.
+- A high balloon hit used to run out of local ground and freeze after 4.8 seconds. Check the pilot's path against the moving mesh before recording the frame. The cloth takes about 0.2 s to compress and release. A basket hit rocks the suspended assembly. Keep the door open for launch. Ground patches now follow long falls, and the timer alone cannot end one. The camera and replay must follow through to land or water.
+- The pool below the balloon can be several metres above the riverbed. For these falls keep the river position buffer for buoyancy and camera clearance. The replay lifts over steep banks to avoid clipping the helmet. A later splash must leave the initial balloon sound intact, and distance to the burner follows the falling pilot.
+- See [playtests](playtest.md#stick-branches-and-balloon-contact) for the four new scenes. Check the feel, stereo balance and performance on an actual phone. Long ragdoll falls can take over 20 seconds. Try again still skips the fall.
 
 ### Pull request 27, Terrain park, spins, reverts and glades
 

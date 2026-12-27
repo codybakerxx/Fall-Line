@@ -414,11 +414,17 @@ export class Ride {
       // small pop must not launch him back into a full downhill tuck.
       const lane = this.park?.railLane?.(r.x, r.z) ?? 0
       const fastTrack = (this.park?.inrun?.(r.x, r.z) ?? 0) * (1 - b.brake) * (1 - abs(b.edge))
+      // The downhill speed limit costs too much momentum on a flat runout.
+      // Ease passive losses below about 8°, fading back to normal at walking
+      // speed. Keep the tuned park approaches, brakes and edge drag intact.
+      const level = smooth(0.14, 0.02, sqrt(nx * nx + nz * nz))
+      const coast = pivot || y < -0.2 ? 0 : level * smooth(1, 4, speed) * (1 - max(lane, fastTrack, b.brake))
+      const air = mix(mix(0.0092, 0.0056, b.tuck), mix(0.00525, 0.0048, b.tuck), fastTrack)
       const drag =
         lane * smooth(9, 16, speed) * mix(2.0, 1.12, b.tuck) +
-        G * ny * mix(0.035, 0.062, b.deep) * this.glide +
+        G * ny * mix(0.035, 0.062, b.deep) * this.glide * (1 - 0.48 * coast) +
         G * ny * (pivot ? 0.41 : 0.76 + 0.13 * b.brake + 0.14 * b.deep + bite) * cut +
-        speed * speed * (mix(mix(0.0092, 0.0056, b.tuck), mix(0.00525, 0.0048, b.tuck), fastTrack) + 0.0052 * b.deep + 0.0026 * abs(b.edge) * (1 - 0.5 * b.pressure))
+        speed * speed * ((air + 0.0052 * b.deep) * (1 - 0.65 * coast) + 0.0026 * abs(b.edge) * (1 - 0.5 * b.pressure))
       const kept = max(0, speed - drag * dt)
       b.scrape = clamp(side * smooth(1, 7, speed) + 0.48 * b.pressure + 0.3 * b.squash)
       const k = kept / max(1e-6, hypot(b.vx, b.vy, b.vz))

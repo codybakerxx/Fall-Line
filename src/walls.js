@@ -110,6 +110,14 @@ const granite = (x, z) => {
   return max(1 - smooth(480, 700, hypot(x + 960, z - 3930)), 1 - smooth(360, 560, hypot(x - 860 - 430 * t, z - 2520 - 1200 * t)))
 }
 const loose = (x, z) => 0.32 * smooth(0.3, 0.7, highland(x, z)) * (1 - 1.2 * granite(x, z))
+// On the two shoulders beyond the ski runs, snow covers raised rock
+// until roughly 60 degrees. Sample at each point so neighbouring patches
+// agree all the way out to the bare cliffs.
+function snowBank(x, z) {
+  const side = abs(x + 3170)
+  if (side <= 325 || side >= 540) return 0
+  return 0.62 * smooth(325, 350, side) * smooth(540, 430, side) * smooth(2200, 1900, abs(z + 2280))
+}
 
 const RIM = 2.6,
   rim = (above) => smooth(0.8, 5, above)
@@ -247,7 +255,7 @@ export function weave(tile, k, way, n, out) {
     const o = e * 8
     if (!P[o + 7]) continue
     const s = P[o + 6],
-      w = steepness(s - soft) * rim(P[o + 5]),
+      w = steepness(s - soft - snowBank(P[o], P[o + 2])) * rim(P[o + 5]),
       L = sqrt(1 + s * s),
       nx = P[o + 3] / L,
       nz = P[o + 4] / L,
@@ -336,7 +344,7 @@ export function touchWall(world) {
     const sx = (world.top(x + 1.2, z) - world.top(x - 1.2, z)) / 2.4,
       sz = (world.top(x, z + 1.2) - world.top(x, z - 1.2)) / 2.4,
       s = hypot(sx, sz),
-      firm = s - loose(x, z)
+      firm = s - loose(x, z) - snowBank(x, z)
     if (firm < STEEP[0]) return false
     const L = sqrt(1 + s * s),
       out = (y - h) / L

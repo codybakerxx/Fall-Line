@@ -87,6 +87,8 @@ Touch devices start on Low. Most desktop browsers start on High. High and Ultra 
 
 A hard landing or collision switches the pilot to a 15-part ragdoll. The camera swings around in brief slow motion as the body tumbles. The wings fold with the limbs. Water adds drag, spray and buoyancy. Press **Space** or **R**, or tap **Try again**, to skip the impact and return to the exit.
 
+Brush a branch on skis, a board or in flight and the needles bend away. Listen for a short rustle on the side you touched. A trunk still stops you. A balloon gives under your weight and springs back. A direct hit on the basket sets it swinging. The camera follows the fall to the ground or water.
+
 The game remembers your best landed distance for each launch in local browser storage. Audio is synthesized locally. Use the sound button to mute it. A full-screen button appears when the browser supports the Fullscreen API.
 
 ## Watch a replay

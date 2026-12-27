@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { brushwood } from './branches.js'
 import { thinGlades } from './glades.js'
 import kinds from './trees.json' with { type: 'json' }
 import { CELLS, DEEP, NEAR_STEP, ROWS, SPAN, X0, Z0, gunzip, clamp, highland } from './world.js'
@@ -62,7 +63,8 @@ function cutOff(near, x, z, y) {
   return cut
 }
 
-// Shared by the flight probe and by physics. A tree is a trunk and a cone.
+// Shared by flight, walking and snow sports. Only a direct hit on wood
+// stops the player. Account for shoulders and the taper of the trunk.
 export function plantForest(world, bytes, quality) {
   const p = readPlants(bytes),
     keep = [0.34, 0.62, 0.92, 1][quality],
@@ -146,9 +148,7 @@ export function plantForest(world, bytes, quality) {
       if (t < -0.02 || t > 0.97) return false
       const k = kinds[data[o + 5] & 15],
         d2 = (x - data[o]) ** 2 + (z - data[o + 2]) ** 2
-      // The outer third of a bough bends out of the way.
-      const crown = t > k.base ? k.r * s * 0.6 * Math.pow(1 - t, 0.8) : 0
-      const r = Math.max(0.42, crown)
+      const r = 0.32 + k.trunk * s * (1 - 0.82 * t)
       return d2 < r * r
     })
   }
@@ -158,9 +158,12 @@ export function plantForest(world, bytes, quality) {
       const s = data[o + 3],
         k = kinds[data[o + 5] & 15]
       if (y < data[o + 1] - 60 || y > data[o + 1] + s + 60) return
-      const crown = k.r * s * 0.42
-      out.push({ x: data[o], y: data[o + 1] + s * 0.25, z: data[o + 2], r: Math.max(0.16, k.trunk * s), hy: s * 0.25, shape: 'cylinder' })
-      out.push({ x: data[o], y: data[o + 1] + s * 0.62, z: data[o + 2], r: crown * 0.5, hy: s * 0.32, shape: 'cylinder' })
+      // A ragdoll can drop through the leaves too. Keep both halves of
+      // the trunk solid without putting an invisible shelf in the crown.
+      for (const t of [0.25, 0.75]) out.push({
+        x: data[o], y: data[o + 1] + s * t, z: data[o + 2],
+        r: k.trunk * s * (1 - 0.82 * t), hy: s * 0.25, shape: 'cylinder',
+      })
     })
     return out
   }
@@ -227,6 +230,7 @@ export async function addForest(scene, world, maps, shadows, read) {
     read('boughs.bin').then(gunzip),
   ])
   const forest = plantForest(world, plants, quality)
+  const brush = brushwood(forest, cards)
   // How far trees are modelled. A photograph is 128 dots high on Low and
   // Medium and 256 on the others, and it may only take over from a tree where it
   // has a dot for every pixel. Nearer than that it is a blur, and he would see
@@ -376,6 +380,7 @@ export async function addForest(scene, world, maps, shadows, read) {
   })
   // --- boughs ------------------------------------------------------------
   const boughVertex = `
+    attribute vec3 touchAt,deflect;
     attribute vec4 root,trait;attribute vec4 shape;attribute vec2 leaf;attribute vec4 facing;
     varying vec3 P,N,bulk;varying vec2 st;varying vec4 info;varying float open;flat varying float aspen;uniform float airTime,nearLimit;uniform vec3 clearing;
     ${spin}${broad}
@@ -384,6 +389,14 @@ export async function addForest(scene, world, maps, shadows, read) {
       vec3 w=turn(v*size,trait.x);w.xz*=broad(mod(trait.y,16.),trait.w);
       float gust=sin(airTime*1.3+root.x*.05+root.z*.07)*.6+sin(airTime*2.9+root.x*.31)*.4;
       float flex=shape.w;
+      // Flex grows toward a branch tip. Keep the bark and the far side
+      // still, including in the shadow pass, as the touched needles recoil.
+      if(dot(deflect,deflect)>0.000001){
+        vec3 q=w-touchAt;
+        float range=clamp(size*.13,1.35,3.4);
+        float bend=1.-smoothstep(.05,1.,dot(q,q)/(range*range));
+        w+=deflect*(bend*min(1.,flex*4.8));
+      }
       w.xz+=vec2(.8,.6)*(gust*.012*size*v.y*v.y+flex*size*.10*sin(airTime*2.3+trait.x*9.+v.y*31.+v.x*40.)*.16);
       w.y+=flex*size*.018*sin(airTime*1.9+trait.x*5.+v.x*50.+v.z*47.);
       aspen=step(10.5,mod(trait.y,16.));bulk=vec3(w.x/size*5.6,(v.y-.16)*2.4,w.z/size*5.6);
@@ -435,6 +448,8 @@ export async function addForest(scene, world, maps, shadows, read) {
     [170, 1000, 420],
     [300, 1500, 900],
   ][quality]
+  // Only nearby, modelled trees need the two contact vectors.
+  const stride = STRIDE + 6
   const batches = kinds.map((k) =>
     [k.lods[0], k.lods[1], k.lods[1]].map((l, level) => {
       const cap = room[level]
@@ -448,10 +463,12 @@ export async function addForest(scene, world, maps, shadows, read) {
       g.setAttribute('leaf', new T.InterleavedBufferAttribute(u16, 2, 4, true))
       g.setAttribute('facing', new T.InterleavedBufferAttribute(i8, 4, 12, true))
       g.setIndex(new T.BufferAttribute(new Uint16Array(cards.buffer.slice(cards.byteOffset + l.i, cards.byteOffset + l.i + l.ni * 2)), 1))
-      const list = new T.InstancedInterleavedBuffer(new Float32Array(cap * STRIDE), STRIDE)
+      const list = new T.InstancedInterleavedBuffer(new Float32Array(cap * stride), stride)
       list.setUsage(T.DynamicDrawUsage)
       g.setAttribute('root', new T.InterleavedBufferAttribute(list, 4, 0))
       g.setAttribute('trait', new T.InterleavedBufferAttribute(list, 4, 4))
+      g.setAttribute('touchAt', new T.InterleavedBufferAttribute(list, 3, STRIDE))
+      g.setAttribute('deflect', new T.InterleavedBufferAttribute(list, 3, STRIDE + 3))
       const mesh = new T.Mesh(g, card)
       mesh.frustumCulled = false
       mesh.renderOrder = 0
@@ -465,6 +482,7 @@ export async function addForest(scene, world, maps, shadows, read) {
     sphere = new T.Sphere()
   return {
     ...forest,
+    brush,
     // In a lake all trees are photographs, and only those that count.
     mirrored(on, eye) {
       const far = on ? [1700, 2300, 3000, 3600][quality] : reach
@@ -472,7 +490,8 @@ export async function addForest(scene, world, maps, shadows, read) {
       uniforms.reach.value = far
       for (const b of blocks) b.mesh.visible = b.box.distanceToPoint(eye) < far
     },
-    update(camera) {
+    update(camera, time) {
+      const active = brush.sample(time)
       const eye = camera.position
       m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
       frustum.setFromProjectionMatrix(m)
@@ -492,7 +511,17 @@ export async function addForest(scene, world, maps, shadows, read) {
         while (row[k] && row[k].n >= row[k].cap) k++
         const b = row[k] ?? row.find((b) => b && b.n < b.cap)
         if (!b) return
-        b.list.array.set(d.subarray(o, o + STRIDE), b.n++ * STRIDE)
+        const dst = b.list.array, at = b.n++ * stride
+        dst.set(d.subarray(o, o + STRIDE), at)
+        const hit = active.size && active.get(o)
+        if (hit) {
+          dst[at + 8] = hit.x
+          dst[at + 9] = hit.y
+          dst[at + 10] = hit.z
+          dst[at + 11] = hit.dx
+          dst[at + 12] = hit.dy
+          dst[at + 13] = hit.dz
+        } else dst[at + 11] = dst[at + 12] = dst[at + 13] = 0
       })
       for (const row of batches)
         for (const b of row) {
@@ -500,7 +529,7 @@ export async function addForest(scene, world, maps, shadows, read) {
           b.g.instanceCount = b.n
           b.mesh.visible = b.n > 0
           b.list.clearUpdateRanges()
-          b.list.addUpdateRange(0, b.n * STRIDE)
+          b.list.addUpdateRange(0, b.n * stride)
           b.list.needsUpdate = true
         }
       for (const b of blocks) {

@@ -98,7 +98,7 @@ export function playback(tape, sound, onClose) {
     if (k === 'Home') scrub(0)
     if (k === 'End') scrub(tape.duration)
   }
-  function update(dt, camera, pilot, floor, rockContact, aboveLedges) {
+  function update(dt, camera, pilot, floor, rockContact, aboveLedges, seaAt) {
     if (!playing && !dirty) return
     const prev = time
     if (playing) time = Math.min(tape.duration, time + dt * rate)
@@ -106,15 +106,19 @@ export function playback(tape, sound, onClose) {
     dirty = false
     const s = tape.sample(time)
     tape.show(pilot, s)
-    frameReplay(camera, s, view, rot, elev, floor, rockContact, tape.splash?.y)
+    const sea = tape.splash && time >= tape.splash.t ? seaAt?.(s.x, s.z) ?? tape.splash.y : 0
+    frameReplay(camera, s, view, rot, elev, floor, rockContact, sea)
     const crossed = (moment) => moment != null && prev < moment && time >= moment
     if (crossed(tape.deploy)) sound.event('deploy')
-    if (crossed(tape.contact) && !tape.splash) sound.event('impact')
+    if (crossed(tape.contact)) {
+      if (tape.strike) sound.balloonHit(tape.strike)
+      else if (!tape.splash) sound.event('impact')
+    }
     if (crossed(tape.splash?.t)) sound.event('splash')
     sound.update(s.speed, 0, playing, dt, {
       ...s,
       near: aboveLedges(s.x, s.y, s.z),
-      underwater: s.y < (tape.splash?.y ?? 0),
+      underwater: s.y < sea,
     })
     $('replayTitle').textContent =
       'Replay · ' +

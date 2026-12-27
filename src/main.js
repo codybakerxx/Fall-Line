@@ -61,7 +61,8 @@ import { addKit, poise } from './kit.js'
 
 const $ = (id) => document.getElementById(id)
 const stage = $('stage'),
-  canvas = $('view')
+  canvas = $('view'),
+  knob = $('stick').querySelector('i')
 const touch = navigator.maxTouchPoints > 0 || matchMedia('(pointer:coarse)').matches
 const look = new Orbit(),
   padState = new Pad()
@@ -162,9 +163,9 @@ let atlas,
 let hearWater
 // The train and the balloons can be heard as he comes near them.
 const heard = { beat: 0, whistle: 12, burn: 0 }
-function passing(dt) {
-  if (!rail?.near || run.z < 2800) return
-  const { off, beat } = rail.near(run.x, run.y, run.z),
+function passing(dt, { x, y, z }) {
+  if (!rail?.near || z < 2800) return
+  const { off, beat } = rail.near(x, y, z),
     loud = Math.min(1, 60 / Math.max(off, 24)) ** 1.35
   if (Math.floor(beat) !== heard.beat) {
     heard.beat = Math.floor(beat)
@@ -176,7 +177,7 @@ function passing(dt) {
     sound.event('whistle', 1.1 * Math.min(1, 160 / Math.max(off, 60)))
   }
   heard.burn -= dt
-  const fire = aloft?.burner(run.x, run.y, run.z) ?? 1e9
+  const fire = aloft?.burner(x, y, z) ?? 1e9
   if (heard.burn < 0 && fire < 160) {
     heard.burn = 0.5
     sound.event('burner', Math.min(1, 14 / Math.max(fire, 6)))
@@ -256,24 +257,29 @@ function resize() {
   if (scene) renderer.getDrawingBufferSize((scene.userData.size ??= new T.Vector2()))
   camera.updateProjectionMatrix()
 }
-function clear() {
-  handControl.clear()
-  jumpStroke.clear()
-  grabSwipe.clear()
+function centerStick() {
+  stick = null
+  sx = sy = 0
+  knob.style.transform = ''
   touchCircle.reset()
   if (run?.b) {
     run.b.circle.reset()
     if (run.b.rail) railSweep(run.b, 0, 0)
-    run.b.revertRequest = run.b.tapSide = run.b.tapTime = 0
+    run.b.tapSide = 0
   }
+}
+function clear() {
+  handControl.clear()
+  jumpStroke.clear()
+  grabSwipe.clear()
+  centerStick()
+  if (run?.b) run.b.revertRequest = run.b.tapTime = 0
   $('jump').classList.remove('loading')
   $('grabName').hidden = true
   keys.clear()
   stuntTouch = jumpTouch = tiltTouch.left = tiltTouch.right = null
   for (const id of ['stunt', 'tiltLeft', 'tiltRight']) $(id).classList.remove('held')
-  sx = sy = 0
-  stick = mouse = pinch = null
-  $('stick').firstElementChild.style.transform = ''
+  mouse = pinch = null
 }
 function screen(name) {
   mode = stage.dataset.screen = name
@@ -313,6 +319,8 @@ function place(start = run.start, home = false, quiet = false) {
   resort.cabins.take(-1)
   slopes.take(null)
   slopes.reserve(lane?.key)
+  forest.brush.clear()
+  aloft.resetStrike()
   kit.reset()
   combo = null
   eyeLevel = run.y
@@ -1481,6 +1489,7 @@ function controls() {
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) pause()
   })
+  addEventListener('pagehide', clear)
   addEventListener('blur', () => {
     clear()
     if (!document.fullscreenElement) pause()
@@ -1504,33 +1513,48 @@ function controls() {
       bufferTurn(b, sx, sy, jumpStroke.release || jumpStroke.active)
       if (b.rail) railSweep(b, sx, sy)
     }
-    pad.firstElementChild.style.transform =
+    knob.style.transform =
       'translate(' + (x / len) * box.width * 0.34 + 'px,' + (y / len) * box.width * 0.34 + 'px)'
   }
   pad.onpointerdown = (e) => {
-    if (stick !== null) return
+    if (e.button || mode !== 'play') return
+    // Ignore a second thumb, but allow a fresh press to reclaim the pad
+    // if the browser silently dropped the old capture.
+    if (stick && stick.id !== e.pointerId && pad.hasPointerCapture(stick.id)) return
+    if (stick) centerStick()
+    try {
+      pad.setPointerCapture(e.pointerId)
+    } catch {
+      // Already cancelled before the browser delivered pointerdown.
+      return
+    }
     run.b?.circle.reset()
     touchCircle.reset()
-    stick = e.pointerId
-    pad.setPointerCapture(stick)
+    stick = { id: e.pointerId, touch: e.pointerType === 'touch' }
     move(e)
   }
   pad.onpointermove = (e) => {
-    if (e.pointerId !== stick) return
+    if (e.pointerId !== stick?.id) return
+    if (e.pointerType === 'mouse' && !e.buttons) return centerStick()
     const samples = e.getCoalescedEvents?.()
     if (samples?.length) for (const sample of samples) move(sample)
     else move(e)
   }
-  pad.onlostpointercapture = (e) => {
-    if (stick !== e.pointerId) return
-    touchCircle.reset()
-    if (run.b) run.b.tapSide = 0
-    if (run.b?.rail) railSweep(run.b, 0, 0)
-    run.b?.circle.reset()
-    stick = null
-    sx = sy = 0
-    pad.firstElementChild.style.transform = ''
+  // A lift can arrive outside the pad without a lostpointercapture event.
+  // Only the finger driving the stick should release it.
+  function releaseStick(e) {
+    if (e.pointerId === stick?.id) centerStick()
   }
+  addEventListener('pointerup', releaseStick, true)
+  addEventListener('pointercancel', releaseStick, true)
+  pad.onlostpointercapture = releaseStick
+  // A system gesture may end the original touches without pointer events.
+  // Touch targets stay where the fingers first landed, even after a drag.
+  function checkTouches(e) {
+    if (stick?.touch && !Array.from(e.touches).some(t => pad.contains(t.target))) centerStick()
+  }
+  for (const type of ['touchend', 'touchcancel'])
+    addEventListener(type, checkTouches, { capture: true, passive: true })
   // A second finger never becomes a click while a thumb is on the stick, so
   // these answer the touch itself. Clicks without a pointer are key presses.
   for (const [id, act] of [
@@ -1662,24 +1686,36 @@ function controls() {
     pinch = null
   }
 }
+function impactFloor(x, z, y) {
+  return Math.max(floor(x, z, y), impact.strike ? world.river(x, z) : 0)
+}
 function observeImpact(dt) {
   // Hold at the waterline as the pilot submerges. Looking below an opaque
   // surface would send the ground avoidance camera straight up.
   const point = target.copy(impact.center)
   if (impact.water) point.y = Math.max(impact.sea + 0.28, point.y)
-  const u = smooth(0, 0.55, impact.age)
+  // Swing to a three-quarter view while the cloth springs back or the
+  // basket swings. Ease out to the normal falling camera after separation.
+  const strike = impact.strike
+  const close = strike ? 1 - smooth(0.18, 0.82, impact.time) : 0
+  const u = smooth(0, strike ? 0.37 : 0.55, impact.age)
   // Hold it wherever he drags it. Nothing pulls it back while he watches.
   look.update(dt, true)
-  const yaw = run.yaw + 0.86 + 0.24 * smooth(0, 3.2, impact.age) + look.yaw
-  const back = (4.3 + Math.min(2.2, impact.speed * 0.046) + Math.max(0, 1 - camera.aspect)) * look.range
+  const side = strike && strike.nx * Math.cos(run.yaw) + strike.nz * Math.sin(run.yaw) > 0.12 ? -1 : 1
+  const yaw = run.yaw + side * (0.86 + 0.43 * close + 0.24 * smooth(0, 3.2, impact.age)) + look.yaw
+  const back = (4.3 + 2.1 * close + Math.min(2.2, impact.speed * 0.046) + Math.max(0, 1 - camera.aspect)) * look.range
   const high = clamp(Math.atan2(2.16 + 0.5 * u, 4.3) - look.pitch, -0.35, 1.5),
     reach = Math.hypot(back, 2.2 * look.range)
   impactEye.set(-Math.sin(yaw) * Math.cos(high) * reach, Math.sin(high) * reach, Math.cos(yaw) * Math.cos(high) * reach)
+  if (close) {
+    const distance = point.distanceTo(impact.origin)
+    point.lerp(impact.origin, u * close * Math.min(0.42, 1.3 / Math.max(0.1, distance)))
+  }
   impactEye.lerpVectors(startEye, impactEye, u).add(point)
   // Keep the observer on the visible side of the cliff on glancing impacts.
   for (let k = 1; k <= 7 && !world.within(point.x, point.y, point.z); k++) {
     const t = k / 7
-    const g = run.floor(mix(point.x, impactEye.x, t), mix(point.z, impactEye.z, t))
+    const g = impactFloor(mix(point.x, impactEye.x, t), mix(point.z, impactEye.z, t))
     impactEye.y = Math.max(impactEye.y, point.y + (g + 0.28 - point.y) / t)
   }
   digIn(point)
@@ -1692,7 +1728,7 @@ function observeImpact(dt) {
     // the side with the most room, and stay there.
     const [x, y, z] = [impactEye.x - point.x, impactEye.y - point.y, impactEye.z - point.z],
       far = Math.hypot(x, y, z),
-      ground = (a, b) => run.floor(a, b, point.y),
+      ground = (a, b) => impactFloor(a, b, point.y),
       from = (turn, up) => chase(camera, point, Math.atan2(-x, z) + turn, -Math.asin(clamp(y / far, -1, 1)) * up, far, ground, contact)
     if (from(roomy[0], roomy[1]) < 2.6) {
       let best = 0
@@ -1841,6 +1877,7 @@ function tick(dt) {
   // Wherever the camera points when he sets off is the way he goes.
   if (run.onFoot && Math.hypot(turn, forward) > 0.05) run.rig += look.release()
   acc += dt
+  let strike = null
   while (acc >= 1 / 120) {
     const before = run.mode,
       from = [run.x, run.y, run.z]
@@ -1848,9 +1885,24 @@ function tick(dt) {
     const b = before === 'board' && run.b
     const steer = b ? readTurn(b, turn, forward) : turn
     run.step(1 / 120, { turn: steer, forward, analog, run: modifier, stunt, reach: grabDirection, load: load || holding, tilt: tilting() })
+    const now = elapsed - acc + 1 / 120
+    if (before === 'air' && (run.mode === 'air' || run.mode === 'crashed')) {
+      // Sweep the flight segment. A thin basket wall or an entire panel
+      // near the top of the envelope can lie between consecutive positions.
+      strike = aloft.strike(from, run, now)
+      if (strike) {
+        run.x = strike.x
+        run.y = strike.y
+        run.z = strike.z
+        run.contactY = null
+        run.crash(strike.kind === 'fabric' ? 'Hit the balloon' : 'Hit the basket')
+      }
+    }
+    if (run.mode === before && (before === 'board' || before === 'air'))
+      forest.brush.pass(from, run, now, sound)
     if (run.b && run.mode === 'board') {
       if (run.told || run.b.parts.length) tally(run.told)
-      kit.ride(run, elapsed - acc + 1 / 120, 1 / 120)
+      kit.ride(run, now, 1 / 120)
       // The tip of a pole at the start of a turn.
       if (run.b.plant && run.b.plant !== planted && run.b.gear === 'ski') sound.event('pole', 0.6)
       planted = run.b.plant
@@ -1870,6 +1922,10 @@ function tick(dt) {
       save('tilted', 1)
     }
     acc -= 1 / 120
+    if (run.mode === 'crashed') {
+      acc = 0
+      break
+    }
   }
   if (run.mode === 'chair' && run.carriedUp(elapsed)) leaveChair()
   settleTricks(dt)
@@ -1909,10 +1965,11 @@ function tick(dt) {
     look.reset()
     settled = 2.6
     roomy = [0, 1]
-    impact = new Impact(pilot, run, sights.filter((s) => s.getColliders))
+    impact = new Impact(pilot, run, sights.filter((s) => s.getColliders), strike)
     tape.capture(impact, true)
     screen('play')
-    if (run.reason !== 'Water landing') sound.event('impact', 0.78)
+    if (strike) sound.balloonHit(strike)
+    else if (run.reason !== 'Water landing') sound.event('impact', 0.78)
   } else if (run.mode === 'crashed') {
     sound.pulse(0.78, 0.4, 440)
     result()
@@ -2804,7 +2861,7 @@ function drawWorld(point, time, speed = impact ? 0 : run.speed) {
 }
 function showReplay(dt) {
   digIn(pilot.root.position)
-  const frame = player.update(dt, camera, pilot, floor, contact, aboveLedges)
+  const frame = player.update(dt, camera, pilot, impact ? impactFloor : floor, contact, aboveLedges, impact?.seaAt)
   if (!frame) return
   mist.visible = !!tape.splash && frame.t >= tape.splash.t
   if (mist.visible) {
@@ -2847,10 +2904,12 @@ function loop(now) {
   daylight.update(mode === 'play' && !frozen ? dt : 0)
   if (mode === 'play' || mode === 'home') {
     simulate(dt)
-    clearance = aboveLedges(run.x, run.y, run.z)
+    const listener = impact?.center ?? run
+    const { x, y, z } = listener
+    clearance = aboveLedges(x, y, z)
     // Not "air": that is the light and weather, and the snow is asked for below.
     const flight = run.mode === 'air' ? run.f : null,
-      buried = ice.shade(run.x, run.y, run.z)
+      buried = ice.shade(x, y, z)
     sound.update(impact?.speed ?? run.speed, flight || impact ? 0 : run.walk, mode === 'play', dt, {
       cycle: run.mode === 'walk' || run.mode === 'landed' ? run.cycle : null,
       roll: flight?.roll || 0,
@@ -2863,13 +2922,13 @@ function loop(now) {
       near: clearance,
       indoors: Math.max(indoors, 0.35 * buried),
       ice: buried,
-      snow: frostland(run.x, run.z),
+      snow: frostland(x, z),
       board: run.mode === 'board' ? { speed: run.b.air ? 0 : run.speed, scrape: run.b.scrape, loose: run.b.deep, rail: !!run.b.rail, hard: air.fresh.value < 0 } : null,
-      ...hearWater?.(run.x, run.y, run.z),
+      ...hearWater?.(x, y, z),
       underwater: !!impact && impact.center.y < impact.sea,
     })
     if (buried > 0.4 && Math.random() < dt * 0.8) sound.event('drip')
-    if (mode === 'play') passing(dt)
+    if (mode === 'play') passing(dt, listener)
     // Logs crackle as often as he is close to them.
     if (indoors > 0.5 && !impact && Math.random() < dt * 9 * resort.homes.warmth(run.x, run.y, run.z)) sound.event('crack', 0.35 + resort.homes.warmth(run.x, run.y, run.z))
     if (raw < 10) {
@@ -2950,6 +3009,8 @@ function testControls() {
     ride: run.car ? { cabin: run.car.i + 1, stop: run.car.stop, door: run.car.door, height: run.y - floor(run.x, run.z) } : null,
     gates: course ? { next: course.i, made: course.made, points: course.points } : null,
     impact: impact ? impact.time : null,
+    body: impact ? { x: impact.center.x, y: impact.center.y, z: impact.center.z, speed: impact.speed, settled: impact.finished, water: impact.water,
+      height: impact.center.y - Math.max(impact.sea, world.height(impact.center.x, impact.center.z)) } : null,
     board: run.b ? { switch: run.b.switch, revert: run.b.revert?.t ?? 0, railSpin: run.b.railSpin ?? 0, railLeft: run.b.rail ? run.b.rail.long - run.b.s : 0, grind: run.b.grind, press: run.b.press, load: run.b.load, grab: run.b.grab, pressure: run.b.pressure, air: run.b.air, spin: run.b.spin, flip: run.b.flip, rail: run.b.rail?.name ?? '', edge: run.b.edge, deep: run.b.deep, scrape: run.b.scrape, sink: run.b.sink } : null,
     chair: run.perch ? { s: run.perch.at?.s, L: run.perch.lift.L } : null,
     combo: combo ? { names: combo.names, points: combo.points } : null,
@@ -3017,6 +3078,7 @@ function testControls() {
     lifts: () => slopes.lifts.map(({ x0, z0, x1, z1, ux, uz, L }) => ({ x0, z0, x1, z1, ux, uz, L })),
     park: () => ({ jumps: park.pieces.filter((p) => p.jump && !p.big).map((p) => ({ size: p.size, x: p.x, z: p.z })), at: (s, u) => park.park(s, u) }),
     parkAt: (s, u) => park.park(s, u),
+    branches: () => [...forest.brush.sample(elapsed).values()],
     // Put him on the board somewhere, moving.
     board({ x, z, yaw, speed = 0 }) {
       kit.reset()
@@ -3218,6 +3280,7 @@ async function start() {
   // Only what hides the far stretches: the plans themselves can go.
   for (const { update } of brooks) sights.push({ update })
   world.water = waterLevels(resort.places)
+  world.river = river.surface
   hearWater = waterside(brooks)
   sights.push(addTurf(scene, world, maps, shadows))
   sights.push(addDesert(scene, world, maps, shadows, red.flat()))
@@ -3250,11 +3313,15 @@ async function start() {
     const h = park.over(x, z)
     return Math.max(resort.level(x, z, feet), h > 0.04 ? world.height(x, z) + h : -Infinity)
   }
-  const outside = (x) => x < -3540 || x > -2800
-  run.ride = new Ride({ ground: (x, z) => Math.max(0, outside(x) ? world.height(x, z) : park.top(x, z)), powder: (x, z) => (air.fresh.value > 0 && park.over(x, z) < 0.03 ? park.loose.fresh(x, z) : park.loose(x, z)), park, blocked })
+  run.ride = new Ride({
+    ground: (x, z) => Math.max(0, park.top(x, z)),
+    powder: (x, z) => (air.fresh.value > 0 && park.over(x, z) < 0.03 ? park.loose.fresh(x, z) : park.loose(x, z)),
+    park,
+    blocked,
+  })
   // Snow under a roof is smooth, and so is what is drawn there.
   const snowline = (x, z) => (world.hollows.depth(x, z) > 0 ? world.height(x, z) : ground.drawn(x, z))
-  run.ripple = (x, z) => (outside(x) ? 0 : snowline(x, z) - world.base(x, z))
+  run.ripple = (x, z) => snowline(x, z) - world.base(x, z)
   kit = addKit(scene, resort.skins, { park, dust: slopes.dust, ink: slopes.ink }, snowline, tier < 1)
   shadow.add(kit.shades)
   book = runBook(resort.places, world.height, resort.lift.up.map((t) => [t.x, t.z]))
