@@ -2,12 +2,12 @@
 
 Where the game stands, for whoever carries on: Claude, Codex or Cody. The rules for working together are in [AGENTS.md](../AGENTS.md). **Update this page at the end of every change**, so that it always describes `main`.
 
-*Last updated 26 December 2026 for [pull request 28](https://github.com/codybakerxx/Fall-Line/pull/28).*
+*Last updated 26 December 2026 for the freestyle update.*
 
 ## Right now
 
-- Production at https://fall-line.bomberbot.workers.dev was verified on #27 (`c972455`). All 142 served files matched the tested build. The glades, park rebuild, Grab fix, powder spray and rail controls are live.
-- Check #28 on `codex/trees-and-glide` for the latest preview and tests. If open, continue on the same branch and leave merging to Cody. Try `/?site=3` to walk, `/?site=55` at Raven Glades, `/?site=54` at Fir Glades and `/?site=43` to jump from the balloon. The park is `/?site=31` with optional `&line=jumps`, `&line=bigair` or `&line=pipe`.
+- Production at https://fall-line.bomberbot.workers.dev was verified on #28 (`61302bd`). The branch response, stick release, snow seams, longer glide and balloon impacts are live. All 142 served files matched the tested build.
+- Continue the open freestyle update on `codex/freestyle`. The return arrow calls the same restart as R. Hold Grind and drag on touch, G and arrows on keyboard, or X and the right stick on a controller. The physics, park, other riders and maps are in progress. See the open PR for test status.
 - A Low memory check with the new spray measured 356 MB opening and 321 MB open in Chromium. One earlier run alongside the release suite briefly measured 384 MB opening, above the 380 MB limit. Repeat the memory check on its own after changing assets. Confirm the actual result on Safari.
 - **Not yet confirmed by Cody:** he reported on 26 December that the picture froze on skis. The cause was found and fixed before the merge (see below), but he has not said yet that it works on his iPhone.
 

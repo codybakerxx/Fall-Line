@@ -1305,6 +1305,7 @@ button:focus-visible {
 }
 
 /* The small dot follows the thumb relative to where it first touched Grab. */
+.boarding #grind.held::after,
 .boarding #stunt.held::after {
   content: '';
   position: absolute;
@@ -1371,6 +1372,7 @@ button:focus-visible {
 .boarding #jump.loading strong {
   transform: translateY(5px);
 }
+.boarding #grind::before,
 .boarding #stunt::before {
   content: '';
   position: absolute;
@@ -1392,4 +1394,38 @@ button:focus-visible {
   font-size: .82rem;
   font-weight: 800;
   pointer-events: none;
+}
+
+/* The separate rail control leaves Grab and Wings in their usual places. */
+#grind {
+  position: absolute;
+  pointer-events: auto;
+  touch-action: none;
+  bottom: calc(var(--bottom) + 107px);
+  right: calc(var(--side) + 97px);
+  border-radius: 50%;
+  width: 66px;
+  height: 66px;
+  padding: 0;
+  font-size: .87rem;
+  font-weight: 800;
+  border: 1px solid #ffffffa8;
+  background: #10202c9e;
+}
+#grind.held { background: #e54920; }
+.boarding #grabName {
+  bottom: calc(var(--bottom) + 182px);
+  right: calc(var(--side) + 104px);
+}
+@media (max-height: 520px) {
+  #grind { width: 58px; height: 58px; right: calc(var(--side) + 88px); bottom: calc(var(--bottom) + 91px); }
+  .boarding #grabName { bottom: calc(var(--bottom) + 154px); }
+}
+@media (max-width: 400px) {
+  .touchDevice.boarding {
+    --in: 3px;
+    --stick: clamp(110px, calc(100vw - 2 * var(--side) - 174px), 156px);
+  }
+  #hud .hudHead {max-width: calc(100% - 2 * var(--side) - 201px); overflow: hidden; white-space: nowrap;}
+  #status {text-overflow: ellipsis; overflow: hidden;}
 }

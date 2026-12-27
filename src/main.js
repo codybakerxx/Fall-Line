@@ -208,6 +208,7 @@ const startEye = new T.Vector3()
 let mist
 const handControl = new GrabControl(), snowFollow = new SnowFollow(),
   jumpStroke = new JumpStroke(), grabSwipe = new GrabSwipe(), touchCircle = new StickCircle()
+let grindTouch = null, grindStick = false
 let stuntTouch = null,
   // The finger that bends his knees on the board.
   jumpTouch = null
@@ -269,6 +270,10 @@ function centerStick() {
   }
 }
 function clear() {
+  grindTouch = null
+  grindStick = false
+  $('grind').classList.remove('held')
+  if (run?.b) run.b.grindInput = null
   handControl.clear()
   jumpStroke.clear()
   grabSwipe.clear()
@@ -296,6 +301,7 @@ function screen(name) {
   if (name !== 'play') $('award').hidden = true
   document.querySelector('.tools').hidden = name !== 'home' && name !== 'play'
   $('map').hidden = name !== 'map'
+  $('restart').hidden = name !== 'play' || !!impact
   $('chart').hidden = name !== 'play' || !!impact
   $('settings').hidden = $('sky').hidden = name !== 'home'
   $('menu').hidden = name !== 'play'
@@ -314,6 +320,7 @@ function place(start = run.start, home = false, quiet = false) {
   mist.visible = false
   const lane = inPark(typeof start === 'number' ? starts[start] : start) ? parkLine : null
   run.reset(start, home, lane?.right, lane?.ahead)
+  if (run.b && lane?.key === 'pipe') run.b.pipeAssist = true
   air.clearing.value.set(run.x, run.z, home ? 8 : 0)
   cheered = alarm = chained = 0
   resort.cabins.take(-1)
@@ -820,9 +827,10 @@ const boardHelp = (sides, up, down, jump, grab, off) => [
   ['Wind up a spin', grab === 'Grab' ? 'Flick up diagonally or lean as you jump' : 'Lean while you hold ' + jump],
   ['Grab in the air', 'Hold ' + grab + ' for ' + (run.gear === 'ski' ? 'Safety' : 'Indy')],
   ['Grab while steering a spin', grab === 'Grab' ? 'Drag Grab with your other thumb' : grab === 'LB' ? 'LB + right stick for the grab, left to spin' : 'Shift + arrows for the grab, A / D to spin'],
+  ['Hold and steer a grind', grab === 'Grab' ? 'Drag Grind toward the nose, tail or either side' : grab === 'LB' ? 'Hold X and move the right stick' : 'G + arrows for presses and slides'],
   ['Revert 180°', grab === 'Shift' ? 'Z, or circle the direction keys' : 'Circle the left stick while riding on snow'],
   ['Rail slide or spin', sides + '. Tap to slide, hold to spin'],
-  ...(grab === 'Shift' ? [] : [['Turn on a rail', 'Sweep the stick either way. Center to settle into a slide']]),
+  ...(grab === 'Shift' ? [] : [['Turn on a rail', 'Sweep the stick either way. Release to hold the angle']]),
   ['Spin on or off', jump + ' before the rail or near its end, then steer'],
   ['Nose or tail press', up + ' / ' + down],
   ['Push, to get going', touch ? 'Tap the picture, or stick up' : 'F, or W'],
@@ -1320,13 +1328,13 @@ function pollPad(dt) {
       if (p.pressed(1) || p.pressed(9)) closeReplay()
       return
     }
-    if (run.mode !== 'board' || (!p.bumper && !handControl.pad)) look.drag(dx, dy)
+    if (run.mode !== 'board' || (!p.bumper && !handControl.pad && !(p.mask & 4) && !grindStick)) look.drag(dx, dy)
     if (p.pressed(11)) look.center()
     if (p.pressed(0)) action()
     if (p.pressed(1)) run.mode === 'board' ? strap() : roll()
     // In the wings the triggers lay him over.
     if (p.pressed(7) && run.mode !== 'air') dive()
-    if (p.pressed(2)) reach()
+    if (p.pressed(2) && (run.mode !== 'board' || within())) reach()
     if (p.pressed(9)) pause()
     if (p.pressed(3)) switchCam()
   } else {
@@ -1368,6 +1376,9 @@ function controls() {
   keepScale()
   stage.classList.toggle('touchDevice', touch)
   stage.classList.toggle('compact', canvas.clientWidth < 530)
+  $('restart').onclick = () => {
+    if (mode === 'play' && !impact) place()
+  }
   $('skip').onclick = () => place()
   $('enter').onclick = () => go(shown)
   $('places').onclick = () => select()
@@ -1473,7 +1484,7 @@ function controls() {
       // At a low frame rate both key events can arrive before the next
       // step. Buffer the press exactly as on a phone. Arrows selecting a
       // grab must never leak into the rotation.
-      const hand = handControl.arrows || e.shiftKey || padState.bumper
+      const hand = handControl.arrows || e.shiftKey || padState.bumper || keys.has('KeyG')
       if (k === 'KeyA' || (k === 'ArrowLeft' && !hand)) bufferTurn(b, -1, 0, keys.has('Space'))
       if (k === 'KeyD' || (k === 'ArrowRight' && !hand)) bufferTurn(b, 1, 0, keys.has('Space'))
     }
@@ -1511,7 +1522,7 @@ function controls() {
       if (b.air || b.rail || b.launch || b.revert) touchCircle.reset()
       else b.revertRequest ||= touchCircle.sample(sx, sy, e.timeStamp / 1000)
       bufferTurn(b, sx, sy, jumpStroke.release || jumpStroke.active)
-      if (b.rail) railSweep(b, sx, sy)
+      if (b.rail && !grindTouch && !b.grindInput) railSweep(b, sx, sy)
     }
     knob.style.transform =
       'translate(' + (x / len) * box.width * 0.34 + 'px,' + (y / len) * box.width * 0.34 + 'px)'
@@ -1583,6 +1594,34 @@ function controls() {
     if (e.type === 'pointerup') pop.onpointermove(e)
     jumpStroke.end(e.pointerId, e.type !== 'pointerup')
   }
+  // A separate thumb can load a press before the rail without changing
+  // the takeoff direction. Drag from wherever the thumb first touched.
+  const grind = $('grind')
+  grind.onpointerdown = (e) => {
+    if (e.button || grindTouch || run.mode !== 'board') return
+    e.preventDefault()
+    grind.setPointerCapture(e.pointerId)
+    grindTouch = { id: e.pointerId, x: e.clientX, y: e.clientY, dir: null }
+    grind.style.setProperty('--hand-x', '0px')
+    grind.style.setProperty('--hand-y', '22px')
+    grind.classList.add('held')
+  }
+  grind.onpointermove = (e) => {
+    if (e.pointerId !== grindTouch?.id) return
+    const x = e.clientX - grindTouch.x, y = grindTouch.y - e.clientY, length = Math.hypot(x, y)
+    if (length < 8) grindTouch.dir = null
+    if (length > 13) grindTouch.dir = [x / length, y / length]
+    const [u, v] = grindTouch.dir ?? [0, -0.8]
+    grind.style.setProperty('--hand-x', 26 * u + 'px')
+    grind.style.setProperty('--hand-y', -26 * v + 'px')
+  }
+  const endGrind = (e) => {
+    if (e.pointerId !== grindTouch?.id) return
+    grindTouch = null
+    grind.classList.remove('held')
+  }
+  grind.onlostpointercapture = endGrind
+  for (const type of ['pointerup', 'pointercancel']) addEventListener(type, endGrind, true)
   const trick = $('stunt')
   trick.onpointermove = (e) => {
     if (run.mode !== 'board' || e.pointerId !== stuntTouch) return
@@ -1867,12 +1906,16 @@ function tick(dt) {
   }
   // Only a stick has a rim to push to. Keys sprint with Shift.
   const analog = !!(sx || sy || padState.x || padState.y)
+  const grindKey = snow && keys.has('KeyG')
+  const grindPad = snow && !!(padState.mask & 4)
+  if (grindPad) grindStick = true
+  else if (!padState.rx && !padState.ry) grindStick = false
   const modifier = padState.bumper || !!press('ShiftLeft', 'ShiftRight'),
     snow = run.mode === 'board',
     swipe = snow && grabSwipe.sample(run.b),
     stunt = modifier || stuntTouch !== null || !!swipe,
     grabDirection = snow ? swipe || handControl.read(stunt, press('ArrowRight') - press('ArrowLeft'), press('ArrowUp') - press('ArrowDown'), padState) : null,
-    [turn, forward] = pushing(snow && handControl.arrows),
+    [turn, forward] = pushing(snow && (handControl.arrows || grindKey)),
     load = jumpTouch !== null || !!press('Space') || !!(padState.mask & 1)
   // Wherever the camera points when he sets off is the way he goes.
   if (run.onFoot && Math.hypot(turn, forward) > 0.05) run.rig += look.release()
@@ -1883,9 +1926,19 @@ function tick(dt) {
       from = [run.x, run.y, run.z]
     const holding = before === 'board' && jumpStroke.sample(run.b)
     const b = before === 'board' && run.b
+    if (b) {
+      b.analog = analog
+      b.grindInput = null
+      if (grindTouch || grindKey || grindPad) {
+        const dir = grindTouch?.dir ?? (grindPad ? [padState.rx, -padState.ry] :
+          [press('ArrowRight') - press('ArrowLeft'), press('ArrowUp') - press('ArrowDown')])
+        b.grindInput = Math.hypot(...dir) > 0.23 ? dir : [turn, forward]
+      }
+    }
     const steer = b ? readTurn(b, turn, forward) : turn
     run.step(1 / 120, { turn: steer, forward, analog, run: modifier, stunt, reach: grabDirection, load: load || holding, tilt: tilting() })
     const now = elapsed - acc + 1 / 120
+    if (before === 'board' && run.mode === 'board') slopes.bump?.(from, run, now, sound)
     if (before === 'air' && (run.mode === 'air' || run.mode === 'crashed')) {
       // Sweep the flight segment. A thin basket wall or an entire panel
       // near the top of the envelope can lie between consecutive positions.
@@ -2286,7 +2339,7 @@ function hud(clearance) {
       : run.b.rail
         ? run.b.rotating || run.b.grind.startsWith('Rail spin')
           ? (padState.connected ? 'Press A' : touch ? 'Tap Jump' : 'Tap Space') + ' to pop off'
-          : padState.connected || touch ? 'Tap sideways to slide · circle to spin' : 'Tap A/D to slide · hold to spin'
+          : touch ? 'Drag Grind to press or slide' : padState.connected ? 'X + right stick to grind' : 'G + arrows to press or slide'
       : (run.b.launch || (run.b.air && run.b.popped) || run.b.air > 0.08) && tour.points < 400
         ? padState.connected ? 'Left stick to spin · LB to grab' : touch ? 'Steer to spin · swipe Grab for tricks' : 'A/D to spin · Shift + arrows to grab'
       : run.speed < 1.6 && elapsed - controlTime > 1.5
@@ -2357,6 +2410,7 @@ function hud(clearance) {
   hint.classList.toggle('above', !!use)
   if (landed && landed.glee === 1 && landed.pull > 0.12) $('award').hidden = true
   hint.classList.toggle('clear', !stuntsAvailable && !use && !run.onFoot)
+  $('grind').hidden = !boarding
   $('stunt').hidden = !stuntsAvailable && !boarding
   $('tiltLeft').hidden = $('tiltRight').hidden = !stuntsAvailable || open
   const stuntButton = $('stunt')
@@ -2373,8 +2427,8 @@ function hud(clearance) {
       button.style.setProperty('--preload', Math.round(360 * run.b.load) + 'deg')
       button.style.setProperty('--pull', Math.min(15, 0.45 * jumpStroke.down) + 'px')
     }
-    name.hidden = !boarding || !grabSwipe.active
-    if (!name.hidden) setText(name, grabAt(run.b.gear, ...grabSwipe.choice, jumpStroke.active))
+    name.hidden = !boarding || !(grabSwipe.active || grindTouch)
+    if (!name.hidden) setText(name, grindTouch ? run.b.grind || 'Hold to grind' : grabAt(run.b.gear, ...grabSwipe.choice, jumpStroke.active))
   }
   const gamepad = padState.connected
   const controlsHint =
@@ -2448,7 +2502,7 @@ function hud(clearance) {
             ['W A S D', 'Move'],
             ...(riding ? [] : [['Shift', 'Sprint']]),
           ]
-    if (boarding) items.splice(0, 9, ['A D', 'Lean, spin'], ['W', 'Faster'], ['S', 'Brake'], ['Space', 'Jump, hold: higher'], ['Shift + arrows', 'Grab'], ['F', 'Push'], ['B', 'Walk'])
+    if (boarding) items.splice(0, 9, ['A D', 'Lean, spin'], ['W', 'Faster'], ['S', 'Brake'], ['Space', 'Jump, hold: higher'], ['Shift + arrows', 'Grab'], ['G + arrows', 'Grind'], ['F', 'Push'], ['B', 'Walk'])
     if (sitting) items.length = 0
     if (stuntsAvailable) items.push(...(open ? [] : [['Q E', 'Tilt']]), ['Shift', 'Stunt'])
     if (!open && !landed && !riding && !boarding && !sitting) items.push(['Space', air ? 'Deploy' : 'Jump'])
@@ -2794,6 +2848,7 @@ function relit(o) {
 }
 // Every lamp of the valley, for the map of lights: masts, lift stations, houses.
 function lamps(paint) {
+  park?.floodlights?.(paint)
   const { places } = resort
   for (const m of planMasts(places)) {
     paint(...m.aim, m.half * 2.6, false, 0.62)
@@ -3050,6 +3105,7 @@ function testControls() {
       aloft.place(time)
       return aloft.where()
     },
+    traffic: (time = elapsed) => slopes.traffic?.(time),
     walkers: () => wilds.walkers.map(({ x, y, z, yaw }) => ({ x, y, z, yaw })),
     cabins: () => resort.cabins.all.map(({ i, x, z, floor, door, stop, yaw }) => ({ i, x, z, floor, door, stop, yaw })),
     homes: () => resort.homes.homes.map(({ i, x, z, yaw, top, m, hw, hd, A, B, e, rise, doorZ, theme, side, name, roof }) => ({ i, x, z, yaw, top, m, hw, hd, A, B, e, rise, doorZ, theme, side, name, roof })),
@@ -3261,7 +3317,7 @@ async function start() {
   park = planPark(resort.places, world.base)
   park.loose = snowOf(resort.places, world, maps.ways.groom)
   const [people, table] = await Promise.all([read('riders.bin').then(gunzip), read('riders.json')])
-  sights.push((slopes = addSlopes(scene, world, resort, shadows, ice, { park, drawn: ground.drawn, crew: unpack(people, JSON.parse(new TextDecoder().decode(table))) })))
+  sights.push((slopes = addSlopes(scene, world, resort, shadows, ice, { park, drawn: ground.drawn, crew: unpack(people, JSON.parse(new TextDecoder().decode(table)), park) })))
   await next()
   const brooks = [addStream(scene, world, resort.places.stream)]
   const red = [resort.places.river, ...resort.places.creeks]
