@@ -1,10 +1,12 @@
+import { Mixer, channels } from './mix.js'
+export { channels }
+
 // A small stereo wind tunnel. Continuous layers sample the same noise at
 // unrelated offsets and rates. Only discrete contacts spawn new sources.
 const unit = (x) => Math.max(0, Math.min(1, x))
 const vary = (amount = 0.1) => 1 + (Math.random() * 2 - 1) * amount
 
-export class Sound {
-  enabled = true
+export class Sound extends Mixer {
   step = null
   foot = 1
 
@@ -17,6 +19,7 @@ export class Sound {
         const c = new Context()
         this.build(c)
         this.ctx = c
+        c.onstatechange = () => this.onStateChange?.()
       }
       if (this.ctx.state !== 'running') this.ctx.resume()?.catch(() => {})
     } catch {
@@ -33,6 +36,7 @@ export class Sound {
 
     const master = (this.master = c.createGain())
     master.gain.value = 0
+    this.connectChannels(c, master)
     const depth = (this.depth = c.createBiquadFilter())
     depth.frequency.value = Math.min(c.sampleRate * 0.45, 17000)
     depth.Q.value = -3
@@ -149,8 +153,9 @@ export class Sound {
     gain.gain.linearRampToValueAtTime(volume, t + Math.min(attack, length * 0.5))
     gain.gain.exponentialRampToValueAtTime(0.0001, t + length)
     gain.gain.linearRampToValueAtTime(0, t + length + 0.008)
-    this.route(c, gain, pan)
+    this.route(c, gain, pan, this.bus[this.group])
     const hits = this.hits
+    this.groupOf.set(src, this.group)
     hits.add(src)
     src.onended = () => hits.delete(src)
     if (tone) src.start(t)
@@ -396,18 +401,11 @@ export class Sound {
     const c = this.ctx
     if (!c) return
     const t = c.currentTime
-    const on = this.enabled && active
-    if (this.on !== on) {
-      this.on = on
-      this.master.gain.setTargetAtTime(on ? 1 : 0, t, on ? 0.046 : 0.015)
-      if (!on) {
-        this.step = null
-        // Don't let an old deployment or splash play after seeking or restarting.
-        for (const src of this.hits) src.stop(t + 0.085)
-        this.hits.clear()
-      }
+    if (this.active !== active) {
+      this.active = active
+      this.output()
     }
-    if (!on || c.state !== 'running') return
+    if (!this.on || c.state !== 'running') return
     const air = unit(Math.abs(speed) / 91) ** 0.78
     const carve = unit(Math.abs(bank))
     const proximity = unit(1 - Math.max(0, near) / 45) * air
