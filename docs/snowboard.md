@@ -51,7 +51,7 @@ On touchscreens, the right-hand buttons run from **Grind** at the top through **
 - Pulled back, the stick swings the board or both skis across the way he goes. He slides on the edges and throws up snow until he stands.
 - Riding over a bump with the stick still held from a carve keeps the same line. Centre it and push again in the air to start a spin.
 - Letting go up to a sixth of a second after the lip still counts.
-- With the stick in the middle he looks for the landing by himself. The board has to come down roughly along the way he goes, and the right way up.
+- Hold a spin, flip or cork to keep rotating right up to contact. Center the stick to let the rider line up the landing. Speed and the time left in the air limit how far the rider can correct. Letting go too late can still mean catching an edge or landing upside down.
 - A skier who slides off tails first steps round. One who lands a half spin goes on backwards.
 - Fresh snow slows the rider and softens a hard landing. The knees sink into a turn while the board and skis stay visible. Link two turns and watch the spray change sides as the edges unload, roll flat and bite again.
 - In powder, the track stays on the snow. Ride straight to throw a low spray behind both edges. Load an edge to kick snow up and out of the turn. Braking throws a wider fan, and a jump leaves the last burst to drift and settle behind you.
@@ -107,7 +107,7 @@ Choose a start on the [park card](https://fall-line.bomberbot.workers.dev/?site=
 
 For a continuous pivot, sweep either way around the stick. Any part of a circle works. Reverse to unwind or release to hold that exact angle until the dismount. Hold straight sideways for a steady rotation, with more pressure to turn faster. On a keyboard, tap A or D to slide or hold to spin.
 
-Hold **Grind** for a 50-50. Drag toward either side for a boardslide or lipslide. Up and down move weight to the nose and tail. Try the diagonals for nose and tail slides. The free hand, knees and hips follow the weight shift. On skis the feet and poles adjust to the slide.
+Hold **Grind** for a 50-50. Drag toward either side for a boardslide or lipslide. Up and down move weight to the nose and tail. Try the diagonals for nose and tail slides. Keep that thumb down while you rotate with the left stick, then center the stick to settle at the new angle. Change direction with either thumb independently.
 
 Try linking three moves on the first box. Pop just before it, steer sideways in the air and center as you come down onto it. Hold sideways along the box, load Jump and release before the end. Steer as you pop off and swipe Grab with the other thumb. Ride away to see the entry, rail spin and exit scored together.
 

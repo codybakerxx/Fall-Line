@@ -78,6 +78,8 @@ npm run play -- --script tools/carves.mjs --size landscape
 npm run play -- --script tools/powder.mjs --site 32 --size phone
 npm run play -- --script tools/rail-sweeps.mjs --site 31 --size phone
 npm run play -- --script tools/freestyle.mjs --site 31 --size phone
+npm run play -- --script tools/hold-turn.mjs --site 31 --size phone
+npm run play -- --script tools/hold-turn.mjs --site 31 --size landscape
 npm run play -- --script tools/contest.mjs --site 31 --size phone
 npm run play -- --script tools/arena.mjs --site 31 --size desktop --detail high
 npm run play -- --script tools/atlas.mjs --site 31 --size phone

@@ -309,7 +309,7 @@ export function posture(run) {
     brace = b.air ? smooth(0.34, 0.09, b.left ?? 1) * smooth(0.22, 0.5, b.air) : 0,
     // Draw the deck up under the rider on a straight air. Ease out of
     // the tweak for even a slow rotation and before extending to land.
-    free = b.air && !b.flipGoal ? smooth(0.48, 1.15, b.air + (b.left ?? 0)) *
+    free = b.air && !b.flipPeriod ? smooth(0.48, 1.15, b.air + (b.left ?? 0)) *
       smooth(1.8, 0.15, abs(b.spinning)) * smooth(0.55, 0, b.hand) : 0,
     straight = air * smooth(0.06, 0.36, b.air) * smooth(0.09, 0.48, b.left ?? 1) * follow('straight', free, 17)
   return {

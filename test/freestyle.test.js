@@ -85,6 +85,58 @@ test('grind direction moves the weight independently of the slide on either set 
   }
 })
 
+test('holding Grind leaves the steering thumb free to pivot, stop between angles and reverse', () => {
+  for (const gear of ['board', 'ski']) for (const [side, press] of [[0, 0], [0, -1], [-1, 0], [1, 1]]) {
+    const { b, step } = rail(gear)
+    b.grindInput = [side, press]
+    step({}, 80)
+    const start = b.aim
+    step({ x: .66 }, 72)
+    assert.ok(b.turn > start + 1.5)
+    assert.ok(Math.abs(b.press - press) < .01)
+    const target = b.aim
+    assert.ok(Math.abs(Math.sin(target * 2)) > .4, 'angle snapped to a quarter-turn')
+    step({}, 80)
+    assert.ok(Math.abs(b.turn - target) < .01)
+    step({ x: -1 }, 72)
+    assert.ok(b.turn < start - .5)
+    assert.ok(Math.abs(b.press - press) < .01)
+    const reversed = b.aim
+    b.grindInput = null
+    step({}, 80)
+    assert.ok(Math.abs(b.turn - reversed) < .01)
+    assert.ok(Math.abs(b.press) < .01)
+    b.grindInput = [side, press]
+    step({}, 50)
+    assert.ok(Math.abs(b.turn - reversed) < .01, 're-gripping changed the angle')
+  }
+})
+
+test('a full sweep from a held nose slide scores equally either way and carries its pressure', () => {
+  for (const gear of ['board', 'ski']) for (const dir of [-1, 1]) {
+    const { b, step } = rail(gear)
+    b.grindInput = [1, 1]
+    step({}, 80)
+    assert.equal(b.grind, 'Nose slide')
+    for (let i = 0; i <= 8; i++) {
+      const { x, y } = stick(140 + dir * 45 * i)
+      railSweep(b, x, y)
+      if (i === 4) step({ x, y }, 44)
+      assert.ok(b.press > .98)
+    }
+    railSweep(b, 0, 0)
+    step({}, 130)
+    assert.ok(Math.abs(b.turn - rad(90 + dir * 360)) < .01)
+    assert.equal(b.railSpin, 360)
+    assert.equal(b.grind, 'Nose slide')
+    b.grindInput = [0, -1]
+    step({}, 80)
+    assert.ok(Math.abs(b.turn - rad(dir * 360)) < .01)
+    assert.equal(b.grind, 'Tail press')
+    assert.ok(b.press < -.98)
+  }
+})
+
 function flight(gear, input, hz = 120, lift = 11) {
   const b = fresh(0, gear), ride = new Ride(flat)
   const sole = { x: 0, y: 0, z: 0, yaw: 0, b }
@@ -108,7 +160,7 @@ function flight(gear, input, hz = 120, lift = 11) {
 test('shallow, medium and full thumb pressure vary both rates on the same takeoff', () => {
   for (const gear of ['board', 'ski']) for (const [key, angle] of [['flip', 0], ['spin', 90]]) {
     const rates = [0.26, 0.52, 1].map(force => {
-      const { frames } = flight(gear, () => stick(angle, force))
+      const { frames } = flight(gear, b => b.air < 0.95 ? stick(angle, force) : {})
       return Math.abs(frames[84][key])
     })
     assert.ok(rates[0] > 0.3 && rates[1] > rates[0] * 1.2 && rates[2] > rates[1] * 1.25, key + ': ' + rates)
@@ -152,7 +204,7 @@ test('a light diagonal finishes its half turn without a last-second burst of twi
   for (const gear of ['board', 'ski']) for (const angle of [-25, -22, -20, 20, 22, 25]) {
     const at = stick(angle, .30)
     const [x,y] = snowStick(at.x, at.y)
-    const { b, frames } = flight(gear, () => ({ x, y }))
+    const { b, frames } = flight(gear, b => b.air < 1.48 ? { x, y } : {})
     assert.ok(Math.abs(b.spin - Math.sign(angle) * Math.PI) < 0.15)
     assert.ok(Math.min(...frames.map(f => f.flip)) < -6)
     const peak = Math.max(...frames.slice(1, -1).map((f, i) => Math.abs(f.spin - frames[i].spin) * 120))
@@ -180,7 +232,7 @@ test('20–25 degree nudges, including a flick between frames, pitch and turn to
 
 test('the rendered rotation axis ranges from flat spins through corks to straight flips', () => {
   const tilts = [90, 67, 50, 36, 22, 0].map(angle => {
-    const { frames, name } = flight('board', () => stick(angle, 0.75))
+    const { frames, name } = flight('board', b => b.air < 1.48 ? stick(angle, 0.75) : {})
     if (angle === 50 || angle === 36) assert.match(name, /Cork/)
     const tip = Math.max(...frames.map(f => f.bank))
     assert.ok(Math.abs(tip - 2 * rad(90 - angle)) < 0.12, angle + '° ' + tip)
@@ -225,7 +277,7 @@ test('the assisted line links alternating walls through the whole pipe while tri
 test('crossing from a twisting flip to a tilted spin preserves rotation at full reach', () => {
   for (const gear of ['board', 'ski']) for (const side of [-1, 1]) {
     for (const angle of [46.7, 46.8]) {
-      const { name, frames } = flight(gear, b => b.air > .025 ? stick(angle * side) : {}, 120, 9.81 * 1.2)
+      const { name, frames } = flight(gear, b => b.air > .025 && b.air < 1.57 ? stick(angle * side) : {}, 120, 9.81 * 1.2)
       assert.equal(name, 'Cork 720')
       assert.ok(Math.max(...frames.slice(1).map(f => f.delta)) < rad(7))
     }
@@ -246,7 +298,7 @@ test('a physical stick can request a slow cork without drift or changing camera 
     assert.deepEqual([pad.rx, pad.ry], camera)
     assert.ok(Math.abs(Math.atan2(pad.x, pad.y) - rad(side * 22)) < 1e-6)
     for (const gear of ['board', 'ski']) {
-      const { b, name } = flight(gear, () => pad)
+      const { b, name } = flight(gear, b => b.air < 1.48 ? pad : {})
       assert.equal(name, 'Cork 540')
       assert.ok(b.spin * side > 3)
     }

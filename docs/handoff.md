@@ -30,6 +30,7 @@ One mountain, 10 by 15 km, that opens in a browser. Cody plays it on an iPhone i
 ### Free rotation and saved controls on `codex/free-rotation`
 
 - Grind, Grab and Jump share one vertical layout on snow. The left stick sends rail sweeps even when the other thumb is holding a grind. A centered Grind no longer copies the steering direction.
+- A held flip or spin has no landing target until release. The available time and angular acceleration limit recovery. `tools/hold-turn.mjs` checks the last part of Big Air and two independent touches on a box and a rail. The recorded visitors were rebuilt with the new physics.
 
 ### Pull request 31, touch controls on `codex/controls`
 
