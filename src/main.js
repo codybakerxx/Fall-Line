@@ -1906,12 +1906,12 @@ function tick(dt) {
   }
   // Only a stick has a rim to push to. Keys sprint with Shift.
   const analog = !!(sx || sy || padState.x || padState.y)
+  const snow = run.mode === 'board'
   const grindKey = snow && keys.has('KeyG')
   const grindPad = snow && !!(padState.mask & 4)
   if (grindPad) grindStick = true
   else if (!padState.rx && !padState.ry) grindStick = false
   const modifier = padState.bumper || !!press('ShiftLeft', 'ShiftRight'),
-    snow = run.mode === 'board',
     swipe = snow && grabSwipe.sample(run.b),
     stunt = modifier || stuntTouch !== null || !!swipe,
     grabDirection = snow ? swipe || handControl.read(stunt, press('ArrowRight') - press('ArrowLeft'), press('ArrowUp') - press('ArrowDown'), padState) : null,
