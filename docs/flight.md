@@ -50,7 +50,9 @@ He runs that off whether or not he hit the target. On the target he first throws
 
 ## Tilt
 
-`tilt` lays the body over by up to 80° with a critically damped response and leaves everything else alone: heading, speed, sink and turning are the same to the last digit, which `test/tilt.test.js` checks. `bodyRoll` adds it to the bank for the rig, the helmet camera and the replay. Most of a bank fades out under a full tilt, so that a steered turn on edge does not put him on his back. A stunt and the canopy both take it back to level. Obstacles are tested at the middle of his body, so a tilt does not make a gap wider.
+Hold either tilt button on the right to lean about 72° in the wingsuit or 26° under the open canopy. Both use a critically damped response. Heading, speed, sink, steering and flare stay independent. A stunt or canopy deployment brings the pilot back to level. Release a held trigger or key and press again after inflation. Touch controls reappear once the canopy is ready.
+
+`bodyRoll` combines bank and lean for the pilot, collision checks, helmet camera and replay. Most of the bank fades at full wingsuit tilt to keep a turn from putting the pilot on his back. `test/tilt.test.js` checks both directions, canopy contact and playback.
 
 ## Stunts
 

@@ -35,7 +35,7 @@ The title screen shows the mountain itself, at the place where you would start, 
 - **Thread the arches.** 137 rocks and ice shapes have a hole you can fly through, from wide to tight, 13 of them on the green side. The game counts them, and the results show how many you made. The [route guide](docs/routes.md) has a line that links seven.
 - **Pull up.** After a long tuck, pull back and bank at the same time. The display switches from glide ratio to **m/s climb**. The results show **Biggest climb**.
 - **Checkpoint runs.** Hit glowing rings in the hardest gaps, one after another. The marker shows where the next one is and how far. In a time trial every ring also shows how far ahead or behind your best run you are.
-- **Tilt.** Hold a side to lie over on it, almost on edge, without leaving your line.
+- **Tilt.** Hold Left tilt or Right tilt to fly on edge in the wingsuit or lean in the harness under an open canopy. Steer and flare with the stick.
 - **Stunts.** Hold the stunt modifier and push a direction for rolls, flips and tornado dives. Keep holding to go round again, or move to another direction to chain tricks.
 - **Jump, flip, dive.** On foot, tap the big button three times: a jump, a flip and a dive off the edge in one go. Roll to stay low and keep your speed.
 - **Land on your feet.** Pull back just before the ground for a smooth landing. He runs it off, hauls in the canopy, packs it and walks on. Come in too fast, or turning hard, and it is a crash.
@@ -58,14 +58,14 @@ Use a mouse, a standard-layout gamepad or the touch controls. When using a contr
 | Action | PC | Gamepad | Touch |
 | --- | --- | --- | --- |
 | Walk any way you push | W A S D or arrows | Left stick | Left stick |
-| Sprint | Hold Shift | Push the stick all the way | Push the stick all the way |
+| Sprint | Hold Shift | Push the stick all the way | Push the stick to the edge, or pull Jump down and hold. Flick up to jump or lift to stop. |
 | Look around | Drag the scene | Right stick | Swipe the scene |
 | Center the view | F or double-click | Press right stick | Double-tap the scene |
 | Jump, flip in the air, dive, then deploy | Space | A | The big button |
 | Dive (anywhere) | X | Right trigger | Dive |
 | Roll | Q | B | Roll |
-| Board the gondola or a chairlift, step out, open a door | E, or click the door | X | The button above Dive, or tap the door |
-| Strap in on snow, walk again | B | X, B | The button above Dive |
+| Board the gondola or a chairlift, step out, open a door | E, or click the door | X | The named action beside the controls, or tap the door |
+| Strap in on snow, walk again | B | X, B | The named action beside the controls |
 | Revert 180° while riding on snow | Z | Circle the left stick | Circle the left stick |
 | Rotate along a rail | Tap or hold A / D | Left stick sideways | Stick sideways |
 | Hold a grind | G + arrows | X + right stick | Hold and drag Grind |
@@ -73,7 +73,7 @@ Use a mouse, a standard-layout gamepad or the touch controls. When using a contr
 | Trace a rail pivot | Hold A / D | Sweep the left stick clockwise or counterclockwise | Trace an arc on the stick |
 | Bank | A/D | Left stick sideways | Stick sideways |
 | Dive or pull up | W/S | Left stick up/down | Stick up/down |
-| Tilt, straight ahead | Hold Q / E | Hold a trigger | Hold Tilt on the left or right |
+| Tilt, straight ahead | Hold Q / E | Hold a trigger | Hold Left tilt or Right tilt in the suit or under canopy |
 | Rolls in suit or canopy | Hold Shift + A/D | Hold bumper + left/right | Hold Stunt + left/right |
 | Front flip | Hold Shift + W | Hold bumper + up | Hold Stunt + up |
 | Backflip in the suit | Hold Shift + S + A/D | Hold bumper + a lower corner | Hold Stunt + a lower corner |

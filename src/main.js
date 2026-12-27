@@ -271,6 +271,10 @@ function centerStick() {
     run.b.tapSide = 0
   }
 }
+function releaseTilts() {
+  tiltTouch.left = tiltTouch.right = null
+  for (const id of ['tiltLeft', 'tiltRight']) $(id).classList.remove('held')
+}
 function clear() {
   grindTouch = null
   grindStick = false
@@ -289,8 +293,9 @@ function clear() {
   $('jump').classList.remove('loading')
   $('grabName').hidden = true
   keys.clear()
-  stuntTouch = jumpTouch = tiltTouch.left = tiltTouch.right = null
-  for (const id of ['stunt', 'tiltLeft', 'tiltRight']) $(id).classList.remove('held')
+  stuntTouch = jumpTouch = null
+  $('stunt').classList.remove('held')
+  releaseTilts()
   mouse = pinch = null
 }
 function screen(name) {
@@ -982,18 +987,19 @@ function pause() {
             ['Sprint', 'Left stick to the edge'],
             ['Jump, flip, dive, deploy', 'A'],
             ['Dive / roll', 'RT / B'],
-            ...(canopy ? [] : [['Tilt, straight ahead', 'LT / RT']]),
+            ['Tilt, straight ahead', 'LT / RT'],
             ['View / center', 'Y / R3'],
             ...tricks('Bumper', canopy),
           ]
         : touch
           ? [
               ['Walk or fly', 'Left stick'],
-              ['Sprint', 'Stick to the edge'],
+              ['Sprint', 'Pull Jump down or push the stick to the edge'],
+              ['Running jump', 'Flick Jump up while sprinting'],
               ['Look around', 'Drag the view'],
               [canopy ? 'Dive, flare' : 'Dive, pull up', 'Stick up, down'],
               ['Jump, flip, dive, deploy', 'Orange button'],
-              ...(canopy ? [] : [['Tilt, straight ahead', 'Hold Tilt, left or right']]),
+              ['Tilt, straight ahead', 'Hold Left tilt or Right tilt'],
               ...tricks('Stunt', canopy),
             ]
           : [
@@ -1002,7 +1008,7 @@ function pause() {
               [canopy ? 'Dive, flare' : 'Dive, pull up', 'W, S'],
               ['Jump, flip, dive, deploy', 'Space'],
               ['Dive / roll', 'X / Q'],
-              ...(canopy ? [] : [['Tilt, straight ahead', 'Hold Q / E in the air']]),
+              ['Tilt, straight ahead', 'Hold Q / E in the air'],
               ['View / center / restart', 'C / F / R'],
               ...tricks('Shift', canopy),
             ],
@@ -1211,6 +1217,7 @@ function dive() {
     tape.reset(elapsed)
     tape.record(run, true)
   }
+  if (run.f.opening) releaseTilts()
   sound.event(run.f.opening ? 'deploy' : 'jump')
 }
 function roll() {
@@ -1652,14 +1659,16 @@ function controls() {
     if (!document.fullscreenElement) pause()
   })
   window.addEventListener('contextmenu', (e) => e.preventDefault())
-  const pad = $('stick')
+  const pad = $('stick'), pop = $('jump')
   // Nothing right at the middle, and no jump where it begins.
   const rest = (v, quiet) => (Math.abs(v) < quiet ? 0 : (Math.sign(v) * (Math.abs(v) - quiet)) / (1 - quiet))
   function move(e) {
     const box = stick.box
-    // The thumb has almost the whole pad to travel, and the knob goes with it.
-    const x = (e.clientX - box.left - box.width / 2) / (0.43 * box.width),
-      y = (e.clientY - box.top - box.height / 2) / (0.43 * box.height)
+    // Keep one fixed center for the gesture. Draw the actual displacement
+    // before applying the dead zone, clamped at the same rim as the input.
+    const radius = box.width * 0.43
+    const x = (e.clientX - box.left - box.width / 2) / radius,
+      y = (e.clientY - box.top - box.height / 2) / radius
     const len = Math.max(1, Math.hypot(x, y))
     if (mode === 'play' && run.mode === 'board' && !impact) {
       ;[sx, sy] = snowStick(x, -y)
@@ -1672,8 +1681,7 @@ function controls() {
       sx = rest(x / len, 0.08)
       sy = -rest(y / len, 0.07)
     }
-    knob.style.transform =
-      'translate(' + (x / len) * box.width * 0.34 + 'px,' + (y / len) * box.width * 0.34 + 'px)'
+    knob.style.transform = `translate(${x * radius / len}px, ${y * radius / len}px)`
   }
   pad.onpointerdown = (e) => {
     if (e.button || mode !== 'play') return
@@ -1710,7 +1718,9 @@ function controls() {
   // A system gesture may end the original touches without pointer events.
   // Touch targets stay where the fingers first landed, even after a drag.
   function checkTouches(e) {
-    if (stick?.touch && !Array.from(e.touches).some(t => pad.contains(t.target))) centerStick()
+    const touches = Array.from(e.touches)
+    if (stick?.touch && !touches.some(t => pad.contains(t.target))) centerStick()
+    if (jumpStroke.sprinting && !touches.some(t => pop.contains(t.target))) jumpStroke.clear()
   }
   for (const type of ['touchend', 'touchcancel'])
     addEventListener(type, checkTouches, { capture: true, passive: true })
@@ -1724,11 +1734,12 @@ function controls() {
   ]) {
     $(id).onpointerdown = (e) => {
       if (e.button) return
-      // On the board it is held: knees bend, and letting go is the jump.
-      if (id === 'jump' && run.mode === 'board' && !impact) {
+      // Only ground controls have a stroke. Flip, dive and deploy respond
+      // immediately on contact, even while the steering thumb is down.
+      if (id === 'jump' && (run.mode === 'board' || run.mode === 'walk') && !impact) {
         if (jumpStroke.id !== null) return
         e.preventDefault()
-        jumpStroke.start(run.b, e.pointerId, e.clientX, e.clientY, e.timeStamp)
+        jumpStroke.start(run.mode === 'walk' ? null : run.b, e.pointerId, e.clientX, e.clientY, e.timeStamp)
         $(id).setPointerCapture(e.pointerId)
         return
       }
@@ -1736,12 +1747,21 @@ function controls() {
     }
     $(id).onclick = (e) => e.detail || act()
   }
-  const pop = $('jump')
-  pop.onpointermove = (e) => jumpStroke.move(e.pointerId, e.clientX, e.clientY, e.timeStamp)
-  pop.onpointercancel = pop.onlostpointercapture = pop.onpointerup = (e) => {
-    if (e.type === 'pointerup') pop.onpointermove(e)
-    jumpStroke.end(e.pointerId, e.type !== 'pointerup')
+  pop.onpointermove = (e) => {
+    if (e.pointerId !== jumpStroke.id) return
+    // A fast down/up reversal can be batched into one display frame.
+    const samples = e.getCoalescedEvents?.()
+    for (const p of samples?.length ? samples : [e])
+      jumpStroke.move(e.pointerId, p.clientX, p.clientY, p.timeStamp)
+    if (jumpStroke.takeJump() && run.mode === 'walk') action()
   }
+  const endJump = (e) => {
+    if (e.pointerId !== jumpStroke.id) return
+    if (e.type === 'pointerup') pop.onpointermove(e)
+    if (jumpStroke.end(e.pointerId, e.type !== 'pointerup') && run.mode === 'walk') action()
+  }
+  pop.onlostpointercapture = endJump
+  for (const type of ['pointerup', 'pointercancel']) addEventListener(type, endJump, true)
   // A separate thumb can load a press before the rail without changing
   // the takeoff direction. Drag from wherever the thumb first touched.
   const grind = $('grind')
@@ -1750,8 +1770,8 @@ function controls() {
     e.preventDefault()
     grind.setPointerCapture(e.pointerId)
     grindTouch = { id: e.pointerId, x: e.clientX, y: e.clientY, dir: null }
-    grind.style.setProperty('--hand-x', '0px')
-    grind.style.setProperty('--hand-y', '22px')
+    grind.style.setProperty('--hand-x', 0)
+    grind.style.setProperty('--hand-y', 0.8)
     grind.classList.add('held')
   }
   grind.onpointermove = (e) => {
@@ -1760,8 +1780,8 @@ function controls() {
     if (length < 8) grindTouch.dir = null
     if (length > 13) grindTouch.dir = [x / length, y / length]
     const [u, v] = grindTouch.dir ?? [0, -0.8]
-    grind.style.setProperty('--hand-x', 26 * u + 'px')
-    grind.style.setProperty('--hand-y', -26 * v + 'px')
+    grind.style.setProperty('--hand-x', u)
+    grind.style.setProperty('--hand-y', -v)
   }
   const endGrind = (e) => {
     if (e.pointerId !== grindTouch?.id) return
@@ -1775,8 +1795,8 @@ function controls() {
     if (run.mode !== 'board' || e.pointerId !== stuntTouch) return
     grabSwipe.move(e.clientX, e.clientY)
     const [x, y] = grabSwipe.choice
-    trick.style.setProperty('--hand-x', 30 * x + 'px')
-    trick.style.setProperty('--hand-y', -30 * y + 'px')
+    trick.style.setProperty('--hand-x', x)
+    trick.style.setProperty('--hand-y', -y)
   }
   trick.onpointerdown = (e) => {
     e.preventDefault()
@@ -1798,27 +1818,26 @@ function controls() {
         stuntTouch = null
         trick.classList.remove('held')
       }
-  // One on either side of the screen, for as long as it is held.
+  // Each side releases only with the finger that pressed it.
   for (const [id, side] of [
     ['tiltLeft', 'left'],
     ['tiltRight', 'right'],
   ]) {
     const b = $(id)
     b.onpointerdown = (e) => {
-      if (e.button) return
+      if (e.button || tiltTouch[side] !== null) return
       e.preventDefault()
       tiltTouch[side] = e.pointerId
       b.setPointerCapture(e.pointerId)
       b.classList.add('held')
     }
-    b.onpointercancel =
-      b.onlostpointercapture =
-      b.onpointerup =
-        (e) => {
-          if (e.pointerId !== tiltTouch[side]) return
-          tiltTouch[side] = null
-          b.classList.remove('held')
-        }
+    const release = e => {
+      if (e.pointerId !== tiltTouch[side]) return
+      tiltTouch[side] = null
+      b.classList.remove('held')
+    }
+    b.onlostpointercapture = release
+    for (const type of ['pointerup', 'pointercancel']) addEventListener(type, release, true)
   }
   let lastTap = 0,
     pressed = 0,
@@ -2052,7 +2071,8 @@ function tick(dt) {
     if (run.b && impact.time > 3.2) upAgain()
     return
   }
-  // Only a stick has a rim to push to. Keys sprint with Shift.
+  if (jumpStroke.onFoot && run.mode !== 'walk') jumpStroke.clear()
+  const sprint = jumpStroke.sprinting
   const analog = !!(sx || sy || padState.x || padState.y)
   const snow = run.mode === 'board'
   const grindKey = snow && keys.has('KeyG')
@@ -2063,8 +2083,11 @@ function tick(dt) {
     swipe = snow && grabSwipe.sample(run.b),
     stunt = modifier || stuntTouch !== null || !!swipe,
     grabDirection = snow ? swipe || handControl.read(stunt, press('ArrowRight') - press('ArrowLeft'), press('ArrowUp') - press('ArrowDown'), padState) : null,
-    [turn, forward] = pushing(snow && (handControl.arrows || grindKey)),
+    [turn, inputY] = pushing(snow && (handControl.arrows || grindKey)),
     load = jumpTouch !== null || !!press('Space') || !!(padState.mask & 1)
+  // Holding Jump down runs straight with one thumb. A steering thumb
+  // immediately takes over the direction without changing the stick itself.
+  const forward = sprint && Math.hypot(turn, inputY) <= 0.05 ? 1 : inputY
   // Wherever the camera points when he sets off is the way he goes.
   if (run.onFoot && Math.hypot(turn, forward) > 0.05) run.rig += look.release()
   acc += dt
@@ -2083,7 +2106,7 @@ function tick(dt) {
       }
     }
     const steer = b ? readTurn(b, turn, forward) : turn
-    run.step(1 / 120, { turn: steer, forward, analog, run: modifier, stunt, reach: grabDirection, load: load || holding, tilt: tilting() })
+    run.step(1 / 120, { turn: steer, forward, analog, run: modifier || sprint, stunt, reach: grabDirection, load: load || holding, tilt: tilting() })
     const now = elapsed - acc + 1 / 120
     if (before === 'board' && run.mode === 'board') slopes.bump?.(from, run, now, sound)
     if (before === 'air' && (run.mode === 'air' || run.mode === 'crashed')) {
@@ -2537,7 +2560,7 @@ function hud(clearance) {
             : 'Find an edge to jump from, or open the map'
           : ''
         : touch
-          ? 'Push the stick all the way to sprint'
+          ? 'Pull Jump ↓ to sprint · Flick ↑ to jump'
           : 'Run to the cliff edge'
     : danger
       ? touch
@@ -2548,14 +2571,14 @@ function hud(clearance) {
         : elapsed - controlTime < 4.5
           ? open
             ? touch
-              ? 'Pull back to flare · Hold Stunt to flip'
+              ? 'Pull back to flare. Hold Stunt to flip.'
               : 'S to flare · Shift + S to flip'
             : touch
-              ? 'Stick up to dive · Down to pull up'
+              ? 'Push up to dive. Pull back to climb.'
               : 'W to tuck · S to climb'
           : !open && !tilted && f.time > 7 && f.time < 12
             ? touch
-              ? 'Hold Tilt to fly on your side'
+              ? 'Hold either tilt to fly on your side'
               : padState.connected
                 ? 'Hold a trigger to fly on your side'
                 : 'Hold Q or E to fly on your side'
@@ -2568,20 +2591,23 @@ function hud(clearance) {
   hint.classList.toggle('clear', !stuntsAvailable && !use && !run.onFoot)
   $('grind').hidden = !boarding
   $('stunt').hidden = !stuntsAvailable && !boarding
-  $('tiltLeft').hidden = $('tiltRight').hidden = !stuntsAvailable || open
+  $('tiltLeft').hidden = $('tiltRight').hidden = !stuntsAvailable
   const stuntButton = $('stunt')
   if (stuntButton.textContent !== (boarding ? 'Grab' : 'Stunt')) {
     stuntButton.textContent = boarding ? 'Grab' : 'Stunt'
     stuntButton.ariaLabel = boarding ? 'Hold or drag to grab' : 'Hold for stunts'
   }
   stage.classList.toggle('boarding', boarding)
+  stage.classList.toggle('onFoot', run.onFoot)
+  stage.classList.toggle('flying', air)
   if (touch) {
     const jumping = boarding && jumpStroke.active && !jumpStroke.trick,
       button = $('jump'), name = $('grabName')
-    button.classList.toggle('loading', jumping)
-    if (jumping) {
-      button.style.setProperty('--preload', Math.round(360 * run.b.load) + 'deg')
-      button.style.setProperty('--pull', Math.min(15, 0.45 * jumpStroke.down) + 'px')
+    const running = run.mode === 'walk' && jumpStroke.sprinting
+    button.classList.toggle('loading', jumping || running)
+    if (jumping || running) {
+      button.style.setProperty('--preload', (running ? 100 : Math.round(100 * run.b.load)) + '%')
+      button.style.setProperty('--pull', Math.min(19, 0.52 * jumpStroke.down) + 'px')
     }
     name.hidden = !boarding || !(grabSwipe.active || (grindTouch && !run.b.rail))
     if (!name.hidden) setText(name, grindTouch ? 'Hold to grind' : grabAt(run.b.gear, ...grabSwipe.choice, jumpStroke.active))
@@ -2624,7 +2650,7 @@ function hud(clearance) {
   setText($('dive').lastChild, exit ? 'Jump out' : sitting ? 'Jump off' : wings ? 'Wings' : 'Dive')
   // What the big button does next: jump, flip, dive, and later the canopy.
   const next = air ? 'Deploy' : !leap ? 'Jump' : leap.flips && (run.ready || run.clearance > 3) ? 'Dive' : 'Flip'
-  setText($('jump').lastElementChild, boarding && jumpStroke.active && !jumpStroke.trick ? 'Flick ↑' : next)
+  setText($('jump').lastElementChild, boarding && jumpStroke.active && !jumpStroke.trick ? 'Flick ↑' : jumpStroke.sprinting ? 'Sprint' : next)
   const icon = { Deploy: '#chute', Jump: '#hop', Flip: '#spin', Dive: '#wings' }[next],
     glyph = $('jump').querySelector('use')
   if (glyph.getAttribute('href') !== icon) glyph.setAttribute('href', icon)
@@ -2660,7 +2686,7 @@ function hud(clearance) {
           ]
     if (boarding) items.splice(0, 9, ['A D', 'Lean, spin'], ['W', 'Faster'], ['S', 'Brake'], ['Space', 'Jump, hold: higher'], ['Shift + arrows', 'Grab'], ['G + arrows', 'Grind'], ['F', 'Push'], ['B', 'Walk'])
     if (sitting) items.length = 0
-    if (stuntsAvailable) items.push(...(open ? [] : [['Q E', 'Tilt']]), ['Shift', 'Stunt'])
+    if (stuntsAvailable) items.push(['Q E', 'Tilt'], ['Shift', 'Stunt'])
     if (!open && !landed && !riding && !boarding && !sitting) items.push(['Space', air ? 'Deploy' : 'Jump'])
     if (riding) exit && items.push(['X', 'Jump out'])
     else if (sitting) items.push(['X', 'Jump off'])
@@ -2670,7 +2696,7 @@ function hud(clearance) {
     if (gamepad && !landed) {
       items.length = 0
       items.push(['L', air ? 'Fly' : 'Move'], ['R', 'Look'], ['Y', 'View'])
-      if (stuntsAvailable && !open) items.push(['LT RT', 'Tilt'])
+      if (stuntsAvailable) items.push(['LT RT', 'Tilt'])
       if (stuntsAvailable || boarding) items.push([boarding ? 'LB + right stick' : 'LB', boarding ? 'Grab' : 'Stunt'])
       if (!open && !sitting) items.push(['A', boarding ? 'Jump, hold: higher' : air ? 'Deploy' : 'Jump'])
       if (boarding) items.push(['B', 'Walk'])

@@ -2,12 +2,12 @@
 
 Where the game stands, for whoever carries on: Claude, Codex or Cody. The rules for working together are in [AGENTS.md](../AGENTS.md). **Update this page at the end of every change**, so that it always describes `main`.
 
-*Last updated 27 December 2026 for offline play.*
+*Last updated 27 December 2026 for touch controls.*
 
 ## Right now
 
-- Production at https://fall-line.bomberbot.workers.dev was verified on #29 (`2a59dbd`). The freestyle update is live. All 142 served files matched the tested build.
-- Offline play is in #30 on `codex/offline`. The installer at `/?download=1` runs without WebGL. Test in a real build with `npm run build` and `node tools/offline-check.mjs`.
+- Production at https://fall-line.bomberbot.workers.dev was verified on #30 (`65f98fc`). Offline play and freestyle are live. All 152 hosted files matched the build.
+- The installer at `/?download=1` runs without WebGL. Test in a real build with `npm run build` and `node tools/offline-check.mjs`.
 - In the live game, the return arrow calls the same restart as R. Hold Grind and drag on touch, G and arrows on keyboard, or X and the right stick on a controller. Resolve riding mode before sampling grind input. The extended park, banked link to the cliff, assisted pipe, varied skier traffic, patrol, buried firs, stick pressure and corks are integrated. Keep the joystick reference box fixed during a drag. The Trails and BASE maps use the survey. Diorama temporarily uses the same camera and terrain as the game. Close it and release its render targets before resuming. Playtest with tools/freestyle.mjs, contest.mjs, arena.mjs, atlas.mjs and visitors.mjs. See the open PR for test status.
 - The Low memory check in Chromium with the first animated audience measured 357 MB opening and 312 MB open, down from 372 MB and 326–327 MB. Limits are 380 and 330 MB. Keep the park mesh in chunks and repeat the check on its own after changing assets. Confirm the actual result on Safari.
 - **Not yet confirmed by Cody:** he reported on 26 December that the picture froze on skis. The cause was found and fixed before the merge (see below), but he has not said yet that it works on his iPhone.
@@ -26,6 +26,13 @@ One mountain, 10 by 15 km, that opens in a browser. Cody plays it on an iPhone i
 56 places to start, eight checkpoint runs, and six ways to play: Free play, Checkpoints, Time trial, Ski or board, Target landing, On foot.
 
 ## Latest changes
+
+### Pull request 31, touch controls on `codex/controls`
+
+- The smaller stick uses the same 43% radius for the white knob and the input. Keep its center fixed during each drag. Pull Jump down to sprint on foot or preload on snow. Flick up to jump. Release a sprint to stop.
+- On skis and snowboard, the right column is Grind, Grab, Jump from top to bottom. Keep the three centers aligned when Wings or Ride appears. On short screens the minimap sits to the left of the column with the gear switch underneath. Checked the snow controls at 31 viewport and safe area combinations. The flick test ends the upward swipe over Grab to check that it only jumps.
+- Both tilt buttons are on the right. They return after the canopy inflates. The harness lean is limited to about 26 degrees and leaves steering and flare independent. Clear a held tilt when deploying.
+- Test with `npm run play -- --script tools/thumbs.mjs --size phone --site 0`. Both portrait and landscape passed the flight and canopy checks. Also ran flick, freestyle and grab-wings for board and ski gestures. The layout check covered 17 viewport and safe area combinations. In the stick-release test, wait for the actual touchcancel event before fast-forwarding the clock. Check the latest preview result in #31. Physical iPhone testing remains open.
 
 ### Offline play
 

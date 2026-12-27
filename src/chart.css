@@ -160,6 +160,7 @@
 }
 /* What the stick does on the snow. */
 #stick b {
+  z-index: 1;
   display: none;
   position: absolute;
   left: 50%;
@@ -684,6 +685,21 @@ h4 + .found {
 .compact #swap {
   top: calc(var(--top) + 149px);
   min-width: 118px;
+}
+/* On short touch screens the snow controls reach up beside the map.
+   Keep the gear switch underneath it and clear of Restart. */
+@media (max-height: 650px) and (min-width: 480px) {
+  .touchDevice.boarding #corner, .touchDevice.boarding #swap {
+    right: calc(var(--side) + 92px);
+    width: 134px;
+  }
+  .touchDevice.boarding #corner {
+    top: calc(var(--top) + 50px);
+    height: 84px;
+  }
+  .touchDevice.boarding #swap {
+    top: calc(var(--top) + 142px);
+  }
 }
 
 /* Leave the rider and the start of the selected line visible between the

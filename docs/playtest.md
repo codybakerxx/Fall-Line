@@ -53,13 +53,16 @@ If no browser is found, run `npx playwright-core install chromium` once. To reac
 ### Stick, branches and balloon contact
 
 ```sh
+npm run play -- --script tools/thumbs.mjs --site 0 --size phone
 npm run play -- --script tools/stick-release.mjs --site 3 --size phone
+npm run play -- --script tools/stick-release.mjs --site 3 --size landscape
 npm run play -- --script tools/snow-boundary.mjs --site 55 --size phone
 npm run play -- --script tools/branches.mjs --site 55 --size landscape
 npm run play -- --script tools/balloon-hit.mjs --site 43 --size phone
 ```
 
-- Lift your steering thumb with a second finger down, cancel a gesture and switch apps. The stick should center when released, and the next touch should work.
+- Pull Jump down to sprint from a standstill. Lift to stop, or flick up to jump once. Test Left tilt and Right tilt in the wingsuit, deploy and repeat. Both sides should ease back to level when released.
+- Check that the white knob follows the steering finger from center to rim without clipping at full brake. Lift your steering thumb with a second finger down, cancel a gesture and switch apps. The stick should center when released, and the next touch should work.
 - Ride off each shoulder of the resort into the woods. Check the board stays on the surface where the snow is continuous, including on a steep traverse.
 - Pass the same spruce on a board and in flight. Listen on headphones for a brighter, shorter rustle at speed. A trunk hit should still cause a fall.
 - Jump out of the balloon through the door. Hit the envelope and then the basket from outside. Check the dent, rebound and gentle basket swing. Let the whole fall play. The two scripted runs end in the woods and in a pool below the falls. Scrub to the end of each replay and check that the camera clears the bank. Listen for the initial hit and the later splash. Try a drifting balloon too.
@@ -111,7 +114,7 @@ npm run play -- --script tools/carry.mjs --size desktop --site 32
 
 `rail-sweeps` uses touch on the first box and the next rail. The first half of each arc arrives between physics ticks. Check the rotation direction, the 180° and 360° labels, the score at dismount and the ride away. By hand, try a quarter turn, a brief pause, a reversal and a jump off the bar.
 
-`flick` taps to skate, drags Jump down, then flicks up without lifting. It sends two touches for a right spin through Indy, Melon and Nose grab before a switch landing. Inspect which boot lifts and check knee clearance as each grip changes.
+`flick` checks that Grind, Grab and Jump share a center line with space between them. It taps to skate, drags Jump down and flicks up onto Grab without lifting. Only the jump should trigger. It then sends two touches for a right spin through Indy, Melon and Nose grab before a switch landing. Inspect which boot lifts and check knee clearance as each grip changes.
 
 `grab-wings` remembers where Grab was just after takeoff on Big Air. When Wings appears, it presses that same spot, swipes across Wings, releases and grabs again. Check the snowboard landing and the held ski grab through the height threshold. Only the final direct tap on Wings should start flight.
 

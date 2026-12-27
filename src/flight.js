@@ -12,6 +12,8 @@ const CANOPY_DRAG = (G * SINK) / CANOPY_TRIM ** 3
 export const MAX_BANK = 1.23
 // Tilted by hand he lies on his side, close to upright on one wing.
 export const TILT = 1.26
+// A suspended pilot can shift weight, but the lines limit how far he can lean.
+const CANOPY_TILT = 0.45
 const REV = Math.PI * 2
 const limit = (x, min, max) => Math.max(min, Math.min(max, x))
 const smooth = (x) => {
@@ -224,6 +226,7 @@ export function launch(speed = 8) {
     bankRate: 0,
     tilt: 0,
     tiltRate: 0,
+    openingTilt: 0,
     roll: 0,
     loop: 0,
     tuck: 0,
@@ -278,7 +281,12 @@ export function stepFlight(f, dt, { turn = 0, pitch = 0, deploy = false, stunt =
     !f.command || f.command === 'unarmed' ? side * finesse(turn, 0.5 - 0.12 * canopy) : 0
   const bankLimit = MAX_BANK * f.spread + 0.96 * canopy + 0.19 * (1 - wings)
   bankToward(f, steer * bankLimit, s, dt)
-  tiltToward(f, limit(tilt, -1, 1) * TILT * f.spread * (f.stunt || f.opening ? 0 : 1), dt)
+  // The lines pull him upright on deployment. Don't carry a held wingsuit
+  // button through the opening, even when using a physical key or trigger.
+  if (f.opening && canopy < 1) f.openingTilt = Math.abs(tilt) > 0.06 ? Math.sign(tilt) : 0
+  else if (tilt * f.openingTilt <= 0.06) f.openingTilt = 0
+  const lean = f.opening ? (canopy === 1 && !f.openingTilt ? CANOPY_TILT : 0) : TILT * f.spread
+  tiltToward(f, f.stunt ? 0 : limit(tilt, -1, 1) * lean, dt)
 
   // Fabric inflation and the pilot pulling the limbs in are separate motions.
   // Use this same closure for silhouette, pressure and the drag polar.
