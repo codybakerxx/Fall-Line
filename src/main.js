@@ -61,7 +61,8 @@ import { addKit, poise } from './kit.js'
 
 const $ = (id) => document.getElementById(id)
 const stage = $('stage'),
-  canvas = $('view')
+  canvas = $('view'),
+  knob = $('stick').querySelector('i')
 const touch = navigator.maxTouchPoints > 0 || matchMedia('(pointer:coarse)').matches
 const look = new Orbit(),
   padState = new Pad()
@@ -256,24 +257,29 @@ function resize() {
   if (scene) renderer.getDrawingBufferSize((scene.userData.size ??= new T.Vector2()))
   camera.updateProjectionMatrix()
 }
-function clear() {
-  handControl.clear()
-  jumpStroke.clear()
-  grabSwipe.clear()
+function centerStick() {
+  stick = null
+  sx = sy = 0
+  knob.style.transform = ''
   touchCircle.reset()
   if (run?.b) {
     run.b.circle.reset()
     if (run.b.rail) railSweep(run.b, 0, 0)
-    run.b.revertRequest = run.b.tapSide = run.b.tapTime = 0
+    run.b.tapSide = 0
   }
+}
+function clear() {
+  handControl.clear()
+  jumpStroke.clear()
+  grabSwipe.clear()
+  centerStick()
+  if (run?.b) run.b.revertRequest = run.b.tapTime = 0
   $('jump').classList.remove('loading')
   $('grabName').hidden = true
   keys.clear()
   stuntTouch = jumpTouch = tiltTouch.left = tiltTouch.right = null
   for (const id of ['stunt', 'tiltLeft', 'tiltRight']) $(id).classList.remove('held')
-  sx = sy = 0
-  stick = mouse = pinch = null
-  $('stick').firstElementChild.style.transform = ''
+  mouse = pinch = null
 }
 function screen(name) {
   mode = stage.dataset.screen = name
@@ -313,6 +319,7 @@ function place(start = run.start, home = false, quiet = false) {
   resort.cabins.take(-1)
   slopes.take(null)
   slopes.reserve(lane?.key)
+  forest.brush.clear()
   kit.reset()
   combo = null
   eyeLevel = run.y
@@ -1481,6 +1488,7 @@ function controls() {
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) pause()
   })
+  addEventListener('pagehide', clear)
   addEventListener('blur', () => {
     clear()
     if (!document.fullscreenElement) pause()
@@ -1504,33 +1512,48 @@ function controls() {
       bufferTurn(b, sx, sy, jumpStroke.release || jumpStroke.active)
       if (b.rail) railSweep(b, sx, sy)
     }
-    pad.firstElementChild.style.transform =
+    knob.style.transform =
       'translate(' + (x / len) * box.width * 0.34 + 'px,' + (y / len) * box.width * 0.34 + 'px)'
   }
   pad.onpointerdown = (e) => {
-    if (stick !== null) return
+    if (e.button || mode !== 'play') return
+    // Ignore a second thumb, but allow a fresh press to reclaim the pad
+    // if the browser silently dropped the old capture.
+    if (stick && stick.id !== e.pointerId && pad.hasPointerCapture(stick.id)) return
+    if (stick) centerStick()
+    try {
+      pad.setPointerCapture(e.pointerId)
+    } catch {
+      // Already cancelled before the browser delivered pointerdown.
+      return
+    }
     run.b?.circle.reset()
     touchCircle.reset()
-    stick = e.pointerId
-    pad.setPointerCapture(stick)
+    stick = { id: e.pointerId, touch: e.pointerType === 'touch' }
     move(e)
   }
   pad.onpointermove = (e) => {
-    if (e.pointerId !== stick) return
+    if (e.pointerId !== stick?.id) return
+    if (e.pointerType === 'mouse' && !e.buttons) return centerStick()
     const samples = e.getCoalescedEvents?.()
     if (samples?.length) for (const sample of samples) move(sample)
     else move(e)
   }
-  pad.onlostpointercapture = (e) => {
-    if (stick !== e.pointerId) return
-    touchCircle.reset()
-    if (run.b) run.b.tapSide = 0
-    if (run.b?.rail) railSweep(run.b, 0, 0)
-    run.b?.circle.reset()
-    stick = null
-    sx = sy = 0
-    pad.firstElementChild.style.transform = ''
+  // A lift can arrive outside the pad without a lostpointercapture event.
+  // Only the finger driving the stick should release it.
+  function releaseStick(e) {
+    if (e.pointerId === stick?.id) centerStick()
   }
+  addEventListener('pointerup', releaseStick, true)
+  addEventListener('pointercancel', releaseStick, true)
+  pad.onlostpointercapture = releaseStick
+  // A system gesture may end the original touches without pointer events.
+  // Touch targets stay where the fingers first landed, even after a drag.
+  function checkTouches(e) {
+    if (stick?.touch && !Array.from(e.touches).some(t => pad.contains(t.target))) centerStick()
+  }
+  for (const type of ['touchend', 'touchcancel'])
+    addEventListener(type, checkTouches, { capture: true, passive: true })
   // A second finger never becomes a click while a thumb is on the stick, so
   // these answer the touch itself. Clicks without a pointer are key presses.
   for (const [id, act] of [
@@ -1848,6 +1871,8 @@ function tick(dt) {
     const b = before === 'board' && run.b
     const steer = b ? readTurn(b, turn, forward) : turn
     run.step(1 / 120, { turn: steer, forward, analog, run: modifier, stunt, reach: grabDirection, load: load || holding, tilt: tilting() })
+    if (run.mode === before && (before === 'board' || before === 'air'))
+      forest.brush.pass(from, run, elapsed - acc + 1 / 120, sound)
     if (run.b && run.mode === 'board') {
       if (run.told || run.b.parts.length) tally(run.told)
       kit.ride(run, elapsed - acc + 1 / 120, 1 / 120)
@@ -3017,6 +3042,7 @@ function testControls() {
     lifts: () => slopes.lifts.map(({ x0, z0, x1, z1, ux, uz, L }) => ({ x0, z0, x1, z1, ux, uz, L })),
     park: () => ({ jumps: park.pieces.filter((p) => p.jump && !p.big).map((p) => ({ size: p.size, x: p.x, z: p.z })), at: (s, u) => park.park(s, u) }),
     parkAt: (s, u) => park.park(s, u),
+    branches: () => [...forest.brush.sample(elapsed).values()],
     // Put him on the board somewhere, moving.
     board({ x, z, yaw, speed = 0 }) {
       kit.reset()
@@ -3250,11 +3276,15 @@ async function start() {
     const h = park.over(x, z)
     return Math.max(resort.level(x, z, feet), h > 0.04 ? world.height(x, z) + h : -Infinity)
   }
-  const outside = (x) => x < -3540 || x > -2800
-  run.ride = new Ride({ ground: (x, z) => Math.max(0, outside(x) ? world.height(x, z) : park.top(x, z)), powder: (x, z) => (air.fresh.value > 0 && park.over(x, z) < 0.03 ? park.loose.fresh(x, z) : park.loose(x, z)), park, blocked })
+  run.ride = new Ride({
+    ground: (x, z) => Math.max(0, park.top(x, z)),
+    powder: (x, z) => (air.fresh.value > 0 && park.over(x, z) < 0.03 ? park.loose.fresh(x, z) : park.loose(x, z)),
+    park,
+    blocked,
+  })
   // Snow under a roof is smooth, and so is what is drawn there.
   const snowline = (x, z) => (world.hollows.depth(x, z) > 0 ? world.height(x, z) : ground.drawn(x, z))
-  run.ripple = (x, z) => (outside(x) ? 0 : snowline(x, z) - world.base(x, z))
+  run.ripple = (x, z) => snowline(x, z) - world.base(x, z)
   kit = addKit(scene, resort.skins, { park, dust: slopes.dust, ink: slopes.ink }, snowline, tier < 1)
   shadow.add(kit.shades)
   book = runBook(resort.places, world.height, resort.lift.up.map((t) => [t.x, t.z]))

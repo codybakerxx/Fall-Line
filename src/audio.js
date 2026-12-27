@@ -189,6 +189,20 @@ export class Sound {
     }
   }
 
+  // Needles sliding over fabric, with a few separate twigs flicking free.
+  // A fast pass is brighter, louder and shorter, on the side that touched.
+  brush(speed, depth, side) {
+    if (!this.enabled || !this.ctx || this.ctx.state !== 'running') return
+    const v = unit(speed / 54) ** 0.65, pan = 0.79 * side
+    const strength = (0.15 + 0.47 * v) * (0.69 + 0.31 * depth)
+    const length = 0.44 - 0.25 * v
+    this.burst(strength, length, 1450 + 5100 * v, 390, 0, pan, false, length * 0.12)
+    for (let i = 0; i < 4; i++) {
+      this.burst(strength * 0.53 * vary(0.36), length * 0.29, (3700 + 4500 * v) * vary(0.22),
+        880 * vary(), length * (0.08 + 0.14 * i) * vary(), pan * vary(), false, 0.002)
+    }
+  }
+
   event(kind, strength = 1) {
     if (!this.ctx || !this.enabled) return
     const s = Math.min(1.5, strength) * vary(0.06)

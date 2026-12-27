@@ -8,7 +8,9 @@ import { planPark } from '../src/park.js'
 import { rider } from '../src/riders.js'
 import { Run } from '../src/run.js'
 import { runBook } from '../src/runs.js'
-import { places, scenery, world } from './mountain.js'
+import { brushwood } from '../src/branches.js'
+import { gunzip } from '../src/world.js'
+import { places, read, scenery, world } from './mountain.js'
 
 const { forest, blocked } = await scenery(3)
 const tree = (i) => forest.data.subarray(i * 8, i * 8 + 8)
@@ -111,5 +113,36 @@ test('both glade starts and map traces lead through the woods to a groomer on ei
       assert.equal(r.b.gear, gear)
       assert.ok(pilot.along >= pilot.long - 6, g.name + ' stalled')
     }
+  }
+})
+
+test('the same spruce bends for a rider or wingsuit and stops a direct trunk hit', async () => {
+  const brush = brushwood(forest, await gunzip(await read('boughs.bin')))
+  const x = -3457, z = -3637.75, y = 346.888
+  for (const mode of ['board', 'air']) for (const side of [-1, 1]) {
+    const speed = mode === 'board' ? 15 : 57
+    const r = { mode, x: x + side * 1.15, y: y + (mode === 'board' ? 1.35 : 7), z: z + 5, speed, f: { spread: 1 } }
+    assert.equal(forest.collide(x, r.y, z), true)
+    assert.equal(forest.collide(r.x, r.y, z), false)
+    const sounds = [], audio = { brush(...args) { sounds.push(args) } }
+    brush.clear()
+    let peak = 0, when = 0
+    for (let i = 0; r.z > z - 5; i++) {
+      const from = [r.x, r.y, r.z]
+      r.z -= speed / 120
+      brush.pass(from, r, i / 120, audio)
+      for (const b of brush.sample(i / 120).values()) if (-b.dz > peak) {
+        peak = -b.dz
+        when = i / 120
+      }
+    }
+    assert.equal(sounds.length, 1, mode + ' ' + side)
+    assert.equal(sounds[0][0], speed)
+    assert.equal(Math.sign(sounds[0][2]), -side)
+    assert.ok(peak > 0.1)
+    assert.equal(brush.sample(when + 2).size, 0)
+    assert.ok([...brush.sample(when).values()].some(b => -b.dz === peak), 'replay')
+    brush.clear()
+    assert.equal(brush.sample(when).size, 0)
   }
 })

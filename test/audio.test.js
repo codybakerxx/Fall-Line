@@ -168,3 +168,21 @@ test('Falls roar low, brooks run high, and both fade out behind a door', () => {
   sound.update(0, 0, true, 1 / 60, { roar: 1, brook: 0.6, indoors: 1 })
   assert.ok(fall.gain.gain.value < loud * 0.3)
 })
+
+test('a brush rustles on the side touched and becomes brighter, louder and shorter with speed', () => {
+  const { sound, sources } = record()
+  const notes = []
+  const burst = sound.burst.bind(sound)
+  sound.burst = (...args) => { notes.push(args); burst(...args) }
+  const n = sources.length
+  sound.brush(6, 0.5, -1)
+  sound.brush(53, 0.5, 1)
+  assert.equal(sources.length, n + 10)
+  const slow = notes[0], fast = notes[5]
+  assert.ok(fast[0] > slow[0] && fast[1] < slow[1] && fast[2] > slow[2])
+  assert.ok(slow[5] < 0 && fast[5] > 0)
+  assert.ok(sources.slice(n).every(s => s.stopTime > s.startTime && s.stopTime < 0.5))
+  sound.enabled = false
+  sound.brush(53, 1, 0)
+  assert.equal(sources.length, n + 10)
+})

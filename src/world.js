@@ -233,7 +233,10 @@ export async function openWorld(read, quality = 2) {
   }
   // The same without the hummocks: what a board and bent knees make of it.
   function base(x, z) {
-    return top(x, z) - (inside(x, z) ? hummock(x, z) * smooth(0, 80, edge(x, z)) : 0)
+    const t = top(x, z) - (inside(x, z) ? hummock(x, z) * smooth(0, 80, edge(x, z)) : 0)
+    // A board follows the same smooth survey all the way off-piste. Only
+    // real openings in the glacier cut through to the floor below.
+    return hollows.roofed(x, z) ? t : t - hollows.depth(x, z)
   }
   // The ground under anybody who is at height y. Beneath the roof of a tunnel
   // that is the floor of the tunnel, above it the snow on top.
