@@ -37,28 +37,45 @@ export function pipe({ long, tall }) {
 export function ridePipe(ride, r, p, dt, jump, was) {
   const b = r.b, u = (r.x - p.x) * p.c + (r.z - p.z) * p.s,
     q = (r.x - p.x) * p.s - (r.z - p.z) * p.c
-  if (q < 14 || q > p.to - 13 || Math.abs(u) > p.rim || b.revert || b.launch) return
+  const entering = q < 14 && q > -37 && b.pipeAssist
+  if ((!entering && q < 14) || q > p.to - 13 || Math.abs(u) > p.rim || b.revert || b.launch) return
   const downhill = b.vx * p.s - b.vz * p.c, cross = b.vx * p.c + b.vz * p.s
   if (downhill < 2) return
   const side = Math.sign(u), bank = Math.abs(u)
   const release = !jump && was > 0.02
-  if (release && (bank < 4 || cross * side < 0)) return
+  // Choose the first wall with the stick. From the pipe start an easy
+  // diagonal sets up that approach even if the player waits to steer.
+  // Riders coming from the upper jumps can still coast down the middle.
+  if (b.brake > 0.5) b.pipeTarget = 0
+  else if (!b.pipeTarget || entering) {
+    if (Math.abs(b.edge) > 0.18) b.pipeTarget = Math.sign(b.edge)
+    else if (b.pipeAssist && !b.pipeTarget) b.pipeTarget = 1
+  }
+  if (release && !b.pipeTarget && (bank < 4 || cross * side < 0)) return
   const grade = -(b.nx * p.s - b.nz * p.c) / b.ny,
     c = 1 / Math.hypot(1, grade), s = c * grade,
     wall = c * p.taper(q), k = p.slope(u) * wall,
     a = 1 / Math.hypot(1, k)
   let along = downhill * c + b.vy * s + 9.81 * -s * dt,
     round = (cross + k * (b.vy * c - downhill * s)) * a - 9.81 * c * k * a * dt
-  if (release) {
+  if (release && b.pipeTarget * side > 0 && cross * side > 0) {
     // Extend into the curve, saving the shoulder wind for the lip.
     round += side * (0.9 + 1.85 * was)
     b.pump = { wind: b.wind * was, load: was, at: b.time }
   }
-  // Roll onto the new edge across the base, then let the radius of the
-  // wall take over. Steering against the line checks the traverse.
+  // Roll over to the next edge as the transition flattens out. Trim
+  // the line with either edge, leave a straight runout at the bottom.
+  const runningOut = q > p.to - 46
+  let lineAngle = b.pipeTarget ? b.pipeTarget * 1.09 + b.edge * 0.06 : b.edge * 1.12
+  if (entering) {
+    const t = (q + 37) / 51, curve = Math.PI * t
+    const line = -2.5 * Math.sin(curve) * b.pipeTarget
+    lineAngle = Math.atan((line - u) / 6 - b.pipeTarget * 2.5 * Math.PI / 51 * Math.cos(curve))
+  } else if (runningOut) lineAngle = -Math.atan(u / 7)
   const drive = smooth(7.7, 3.6, bank), speed = Math.hypot(along, round),
     bearing = Math.atan2(round, along),
-    steering = clamp((clamp(b.edge * 1.28, -1.12, 1.12) - bearing) * 5.8, -1.85, 1.85) * drive * Math.abs(b.edge),
+    steering = clamp((lineAngle - bearing) * 5.8, -1.85, 1.85) * (entering ? 1 : drive) *
+      (b.pipeTarget || runningOut ? 1 : Math.abs(b.edge)),
     turn = bearing + steering * dt,
     drag = 0.20 + 0.006 * speed * speed + 1.4 * Math.max(0, speed - 16) + 8 * b.brake,
     v = Math.max(0, speed - drag * dt)
@@ -82,12 +99,13 @@ export function ridePipe(ride, r, p, dt, jump, was) {
   b.vy = along * s + round * sn * c
   const exit = Math.abs(next) >= p.rim - 0.15 && side * round > 0
   if (exit) {
+    b.pipeTarget = -side
     // Extend off the inside edge. Cross the lip nearly vertically and
     // touch down just inside the same wall, not on the service deck.
     horizontal = -side * 0.52
     // Check extension when the far wall starts to taper. Leave space
     // to land on the transition before the flat run-out underneath it.
-    const room = (p.to - 10 - q) / forward
+    const room = Math.max(0.15, (p.to - 21 - q) / forward)
     const high = Math.max(1, Math.min(12.6, 4.90 * room - 4 / room))
     b.vy = Math.min(b.vy + 0.7, high + forward * grade)
     reserve = high + forward * grade - b.vy

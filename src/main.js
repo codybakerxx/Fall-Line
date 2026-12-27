@@ -1510,7 +1510,7 @@ function controls() {
   // Nothing right at the middle, and no jump where it begins.
   const rest = (v, quiet) => (Math.abs(v) < quiet ? 0 : (Math.sign(v) * (Math.abs(v) - quiet)) / (1 - quiet))
   function move(e) {
-    const box = pad.getBoundingClientRect()
+    const box = stick.box
     // The thumb has almost the whole pad to travel, and the knob goes with it.
     const x = (e.clientX - box.left - box.width / 2) / (0.43 * box.width),
       y = (e.clientY - box.top - box.height / 2) / (0.43 * box.height)
@@ -1541,7 +1541,7 @@ function controls() {
     }
     run.b?.circle.reset()
     touchCircle.reset()
-    stick = { id: e.pointerId, touch: e.pointerType === 'touch' }
+    stick = { id: e.pointerId, box: pad.getBoundingClientRect(), touch: e.pointerType === 'touch' }
     move(e)
   }
   pad.onpointermove = (e) => {
@@ -1927,7 +1927,6 @@ function tick(dt) {
     const holding = before === 'board' && jumpStroke.sample(run.b)
     const b = before === 'board' && run.b
     if (b) {
-      b.analog = analog
       b.grindInput = null
       if (grindTouch || grindKey || grindPad) {
         const dir = grindTouch?.dir ?? (grindPad ? [padState.rx, -padState.ry] :
@@ -2301,7 +2300,7 @@ function hud(clearance) {
   }
   $('runName').hidden = $('pace').hidden = !boarding
   if (boarding) {
-    setText($('runName'), tour.name)
+    setText($('runName'), run.b.inPipe ? 'Superpipe' : tour.name)
     $('pace').style.setProperty('--k', clamp((run.speed * 3.6) / 110).toFixed(3))
   }
   cornerMap(boarding, air)
@@ -2331,7 +2330,7 @@ function hud(clearance) {
   document.querySelector('.glide').hidden = !boarding && (!air || f.time < 1)
   const hint = $('hint')
   use = air ? null : within()
-  const message = run.mode === 'flop' || (boarding && (elapsed < bannerUntil || run.b.held || run.b.load))
+  const message = run.mode === 'flop' || (boarding && (elapsed < bannerUntil || run.b.inPipe || run.b.held || run.b.load))
     ? ''
     : boarding
     ? wings

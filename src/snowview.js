@@ -58,23 +58,24 @@ export class SnowFollow {
     // frame. Settle on the new shot once, never on a redraw at rest.
     const cut = this.lastFrame === null || (!dt && this.lastFrame !== this.rider.time)
     this.lastFrame = this.rider.time
-    // Fly just outside an airborne rider, looking into the pipe. Show
-    // the rim and landing between the rider and the safety fence, and
-    // come back inside before touchdown. Yield to the player's orbit.
-    const b = this.rider, side = b.pipeSide && b.air && !roof
-      ? b.pipeSide * smooth(0, 0.76, b.air) * smooth(0.15, 0.91, b.left ?? 1) *
-        smooth(0.6, 1, Math.cos(yaw - b.way) * Math.cos(tilt))
-      : 0
+    // Keep the lens looking down the channel, a little inside the wall.
+    // The rider travels to the third of the screen nearest the lip. Follow
+    // the actual distance across the pipe all the way through touchdown.
+    const b = this.rider,
+      follow = roof ? 0 : smooth(0.6, 1, Math.cos(yaw - b.way) * Math.cos(tilt)),
+      side = (b.pipeSide || 0) * follow,
+      pipe = (b.pipeBlend || 0) * follow
+    reach *= 1 + 0.21 * pipe
     // A steep kicker points the lens at the sky. As the rider climbs,
     // reveal the landing beneath them, then hand back to the descent.
     // Keep the flight heading independent of the spinning board.
-    if (b.air && !b.pipeSide && !roof) {
+    if (b.air && !b.pipeBlend && !roof) {
       const reveal = smooth(0.08, 1.15, b.air) * smooth(0.16, 0.95, b.left ?? 1) *
         smooth(0.6, 1, Math.cos(yaw - b.way) * Math.cos(tilt))
       pitch -= reveal * Math.max(0, pitch - tilt + 0.56)
     }
-    yaw -= 0.33 * side
-    pitch -= 0.10 * Math.abs(side)
+    yaw += 0.095 * side
+    pitch += 0.11 * pipe
     if (!roof) {
       const dx = -Math.sin(yaw), dz = Math.cos(yaw)
       pivot.y = Math.max(pivot.y, floor(pivot.x, pivot.z) + 0.35)
@@ -114,7 +115,7 @@ export class SnowFollow {
     if (open < this.room || cut) this.room = open
     else this.room += (open - this.room) * ease(6, dt)
     if (this.room < open) camera.position.lerp(pivot, 1 - this.room / open)
-    if (side) camera.rotateY(0.078 * side)
+    if (side) camera.rotateY(Math.min(0.19, 0.22 * camera.aspect) * side)
     return this.room
   }
 }

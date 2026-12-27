@@ -28,9 +28,10 @@ export const fresh = (yaw = 0, gear = 'board') => ({
   // The board against the way it moves, how hard it scrapes, how deep it is in.
   slip: 0, scrape: 0, deep: 0, sink: 0,
   // Remember a held carve or tuck separately from new air input.
-  stale: null, edgeTime: 0, revert: null, circle: new StickCircle(), revertRequest: 0,
+  stale: null, edgeTime: 0, pitchTime: 0, revert: null, circle: new StickCircle(), revertRequest: 0,
   // Travel the camera follows, turning rate, and the ground under the board.
   way: yaw, base: yaw, rate: 0, nx: 0, ny: 1, nz: 0,
+  pipeAssist: false, pipeTarget: 0, pipeBlend: 0, pipeSide: 0,
   // In the air: time, turned so far, somersault so far, their speeds.
   air: 0, whole: 0, spin: 0, flip: 0, spinning: 0, flipping: 0, grab: '', compact: 0, hand: 0, folded: 0, held: 0, grabs: [], tweak: 0, tall: 0, from: 0,
   // On a bar: which one, how far along, angle of the board to it.
@@ -42,7 +43,6 @@ export const fresh = (yaw = 0, gear = 'board') => ({
 })
 
 const SPIN = 7.6,
-  FLIP = 6.6,
   WINDUP = 0.95 // seconds until his legs are bent as far as they go
 // Metres a second upwards. A tap is a hop of forty centimetres. All the way
 // down and up again is a man's height and a half.
@@ -112,6 +112,35 @@ function rotate(b, axis, target, stick, top, zero, time, dt) {
   return clamp(v + dt * clamp(accel, -limit, limit), -maxRate, maxRate)
 }
 
+// A pitch input commits the rider to one inversion when there's enough
+// hang time. Aim to open the body just before contact. Pulling the knees
+// back in can carry the rotation into another flip on a bigger takeoff.
+function invert(b, x, y, left, dt) {
+  const pitch = abs(y) > max(0.3, abs(x) * 0.85) ? -y : 0
+  const ready = !b.flipGoal || abs(b.flipGoal - b.flip) < 0.88
+  if (abs(pitch) >= 0.54 && ready && left >= 0.9 && pitch * b.flipGoal >= 0) {
+    b.flipGoal += sign(pitch) * TAU
+    b.flipEnd = b.air + min(left - 0.045, mix(1.28, 1.07, b.impulse))
+    // A real thumb 20° off centre is only ~0.28 after the dead zone.
+    // Carry that side through a half turn even on a short flick.
+    if (abs(x) > 0.17 && !b.intent && abs(b.spin) < 1.55) b.intent = sign(x)
+    b.cork = clamp(x * 0.76, -0.43, 0.43)
+  }
+  if (!b.flipGoal) {
+    // A deliberately light pull on a long flight still gives manual
+    // pitch control, including the ability to stall the rotation.
+    if (left >= 0.9 && pitch && abs(pitch) < 0.54 && b.air > 0.06) b.manualPitch = true
+    if (b.manualPitch) return rotate(b, 'flipping', 'upright', pitch, 6.6, 0, left, dt)
+    // A small hop only has time for a tweak. Never start an inversion
+    // just as the landing comes into reach.
+    const tweak = pitch * 0.32 * smooth(0.07, 0.4, left)
+    return b.flipping + (14 * (tweak - b.flip) - 2 * b.flipping) * 14 * dt
+  }
+  const t = max(0.09, min(b.flipEnd - b.air, left - 0.03))
+  const accel = (6 * (b.flipGoal - b.flip) / t - 4 * b.flipping) / t
+  return clamp(b.flipping + dt * clamp(accel, -49, 49), -11.1, 11.1)
+}
+
 // What he takes hold of, by where the stick points while the grab button is
 // down: nothing, up, up and right, right, and so on round. The last one is with
 // the jump button as well.
@@ -128,8 +157,7 @@ export function railSweep(b, x, y) {
   const arc = b.railArc
   const radius = hypot(x, y)
   // A digital diagonal is a slide plus a nose/tail press.
-  if (b.load || b.exitAim != null || radius < (arc ? 0.28 : 0.4) || radius > 1.2) {
-    if (arc?.active) b.aim = Math.round(b.aim * 2 / PI) * PI / 2
+  if (b.load || b.grindInput || b.exitAim != null || radius < (arc ? 0.28 : 0.4) || radius > 1.2) {
     b.railArc = null
     return
   }
@@ -138,7 +166,6 @@ export function railSweep(b, x, y) {
   // Crossing straight through the centre between samples starts a new
   // gesture. Never infer a half turn from two opposing points.
   if (!arc || abs(delta) > 2.3) {
-    if (arc?.active) b.aim = Math.round(b.aim * 2 / PI) * PI / 2
     b.railArc = { angle, start: b.aim, sweep: 0, last: b.time, began: b.time, active: false }
     return
   }
@@ -207,7 +234,7 @@ export class Ride {
   }
   // `r` has x, y, z (the snow under his boots), yaw and b. Returns what became
   // of it: '', 'air', 'land', 'rail', 'off', or a reason he fell.
-  step(r, dt, { x = 0, y = 0, jump = false, grab = false, reach = null } = {}) {
+  step(r, dt, { x = 0, y = 0, jump = false, grab = false, reach = null, grind = r.b.grindInput } = {}) {
     const b = r.b
     b.time += dt
     this.sweep(r, dt, x, y, jump)
@@ -235,6 +262,8 @@ export class Ride {
       // natural bump. An input sampled on the lip is still a new press.
       if (abs(x) < 0.2 || x * b.edgeTime < 0) b.edgeTime = 0
       if (abs(x) >= 0.2) b.edgeTime += sign(x) * dt
+      if (abs(y) < 0.43 || y * b.pitchTime < 0) b.pitchTime = 0
+      if (abs(y) >= 0.43) b.pitchTime += sign(y) * dt
     }
     // The first sampled button-down is a hop even on a fast display.
     const was = !jump && b.load ? max(0.035, b.load) : b.load
@@ -250,7 +279,7 @@ export class Ride {
     // A short lateral press during leg extension also counts, even if
     // the player centres the stick before the boots leave the snow.
     const launchTurn = (b.launch || (!jump && was > 0.02)) && abs(x) > 0.34 && (!grab || reach)
-    if (b.rail) out = this.slide(r, dt, x, y, jump, was)
+    if (b.rail) out = this.slide(r, dt, x, y, jump, was, grind)
     else if (b.air > 0) {
       // Let go a moment after the lip, and it still counts.
       if (!jump && was > 0.02 && !b.popped && b.air < 0.17) {
@@ -283,8 +312,10 @@ export class Ride {
     // convert an existing tuck or carve into an unintended trick.
     if (out === 'air' || out === 'off') {
       b.departX = out === 'off' || abs(b.edgeTime) > 0.04 ? x : 0
-      b.departY = y
-      b.edgeTime = 0
+      // A fresh push during extension belongs to the trick. A straight
+      // tuck held through takeoff still belongs to the approach.
+      b.departY = out === 'off' || abs(b.pitchTime) > (b.popped ? 0.18 : 0.04) ? y : 0
+      b.edgeTime = b.pitchTime = 0
     }
     if (!jump) {
       b.load = 0
@@ -520,11 +551,12 @@ export class Ride {
     let to = v > 1.2 ? atan2(b.vx, -b.vz) : cos(b.way - r.yaw) < 0 && v > 0.3 ? r.yaw + PI : v > 0.3 ? r.yaw : b.way
     const p = this.park?.superpipe
     b.inPipe = false
-    b.pipeSide = 0
+    b.pipeSide = b.pipeBlend = 0
     if (p && abs(r.x - p.x) < p.rim + 2) {
       const u = r.x - p.x, q = p.z - r.z,
         follow = smooth(-6, 4, q) * smooth(p.to + 9, p.to - 6, q) * smooth(p.rim + 2, p.rim, abs(u))
       b.inPipe = follow > 0.95
+      b.pipeBlend = follow
       b.pipeSide = follow * u / p.rim
       to += follow * wrap(p.yaw + 0.075 * u / p.rim - to)
     }
@@ -559,7 +591,9 @@ export class Ride {
     b.intent = abs(spin) > 0.22 ? sign(spin) : 0
     b.shortTurn = false
     b.finishing = 0
-    b.flipping = 0
+    b.flipping = b.flipGoal = b.cork = 0
+    b.manualPitch = false
+    b.impulse = smooth(6, 22, hypot(b.vx, b.vz) + max(0, b.vy) * 0.55)
     b.tall = 0
     b.from = r.y
     b.popped = popped
@@ -645,6 +679,13 @@ export class Ride {
     }
     if (b.stale[0] && (x * b.stale[0] < 0.15 || abs(x) > abs(b.departX) + 0.32 && !b.handSteering && !b.handLatch)) b.stale[0] = 0
     if (b.stale[1] && y * b.stale[1] < 0.25) b.stale[1] = 0
+    if (!shared && !b.handLatch && !b.offRail) {
+      if (b.pitchUntil > b.time && abs(y) < 0.48) [x, y] = b.pitchTap
+      // Tilting off an existing tuck is also a deliberate turning flip.
+      if (abs(x) > 0.17 && abs(y) > max(0.48, abs(x) * 1.35)) {
+        b.stale[0] = b.stale[1] = 0
+      }
+    }
     if (shared || b.stale[0]) x = 0
     if (shared || b.stale[1]) y = 0
     b.air += dt
@@ -671,17 +712,13 @@ export class Ride {
       // time to throw a fresh 180. Never damp an established rotation.
       late = !b.intent && abs(b.spin) < 0.45 && abs(b.spinning) < 2 && left < 0.36,
       turn = sign(x) * clamp((abs(x) - 0.15) / 0.57) * (late ? 0.27 * smooth(0.1, 0.36, left) : 1),
-      // On a short hop, pulling back tweaks the pitch instead of launching
-      // a full somersault. Committed flips keep all their authority.
-      room = smooth(0.65, 1.05, b.air + left),
-      pitch = b.air > 0.06 && abs(y) > max(0.3, abs(x) * 0.9) ? -y * mix(0.1, 1, room) : 0,
       travel = hypot(b.vx, b.vz) > 0.4 ? atan2(b.vx, -b.vz) : b.base
     b.lean *= exp(-dt * 3)
     b.bend *= exp(-dt * 8)
     b.spinning *= quick
     b.flipping *= quick
-    b.spinning = rotate(b, 'spinning', 'spot', turn, SPIN, travel - b.base, left, dt)
-    b.flipping = rotate(b, 'flipping', 'upright', pitch, FLIP, 0, left, dt)
+    b.flipping = invert(b, x, y, left, dt)
+    b.spinning = rotate(b, 'spinning', 'spot', b.flipGoal && left < 0.48 ? 0 : turn, SPIN, travel - b.base, left, dt)
     b.spin += b.spinning * dt
     b.flip += b.flipping * dt
     r.yaw = b.base + b.spin
@@ -819,11 +856,11 @@ export class Ride {
     if (flying) this.mount(r, b)
     b.air = 0
     const along = atan2(o.dx, -o.dz) + (v < 0 ? PI : 0)
-    // Select the nearest quarter turn just ahead of his incoming
-    // shoulders. Preserve the actual angle and angular speed at contact.
+    // Let the shoulders settle just ahead of the incoming rotation.
     b.turn = across(r.yaw - along)
     b.lap = Math.round((r.yaw - along - b.turn) / PI)
-    b.aim = Math.round((b.turn + 0.055 * b.pivot) * 2 / PI) * (PI / 2)
+    b.aim = b.turn + 0.055 * b.pivot
+    b.grindBase = null
     b.entry = b.aim
     b.spinning = 0
     b.flip = b.flipping = 0
@@ -841,7 +878,7 @@ export class Ride {
     if (held) b.parts.push({ name: held.name, points: 80 })
     b.spin = 0
   }
-  slide(r, dt, x, y, jump, was) {
+  slide(r, dt, x, y, jump, was, grind) {
     const b = r.b,
       bar = b.rail,
       o = this.park.on(bar, b.s)
@@ -860,7 +897,20 @@ export class Ride {
     b.slid += abs(b.s - prev)
     const p = this.park.on(bar, b.s),
       left = (dir > 0 ? bar.long - b.s : b.s) / max(0.5, abs(b.pace))
-    railSweep(b, x, y)
+    if (grind) {
+      // Lock the shoulders to the nearest forward stance once, then
+      // blend the stance and the weight shift independently. A diagonal
+      // puts the bar directly under the leading or trailing binding.
+      b.grindBase ??= Math.round(b.turn / PI) * PI
+      b.aim = b.grindBase + sign(grind[0]) * smooth(0.1, 0.65, abs(grind[0])) * PI / 2
+      y = sign(grind[1]) * smooth(0.1, 0.65, abs(grind[1]))
+      x = b.swap = b.holdTurn = b.tapTime = 0
+      b.rotating = false
+      b.railArc = null
+    } else {
+      b.grindBase = null
+      railSweep(b, x, y)
+    }
     // A sweep starting at the side can go either way. Reserve the first
     // few samples for direction, a little longer for a slow moving thumb.
     // A tap still commits immediately on lift.
@@ -873,28 +923,29 @@ export class Ride {
     const sweeping = arc?.active && (settling || b.time - arc.last < 0.16)
     if (arc?.active) x = 0
     if (sweeping || (deciding && abs(b.press) < 0.1)) y = 0
-    // A tap sets a slide. Keep leaning to continue rotating in either
-    // direction. Pressing or loading an ollie holds the current stance.
-    const sideInput = abs(x) > 0.43 ? sign(x) : 0
-    const spinning = !jump && abs(y) < 0.48 && sideInput
+    // Analogue pressure controls angular speed. Only digital keys have
+    // a tap-to-slide shortcut. On release both settle at the exact angle.
+    const sideInput = abs(x) > (b.analog ? 0.15 : 0.43) ? sign(x) : 0
+    const spinning = !jump && !was && abs(y) < 0.48 && sideInput
     if (abs(x) < 0.22 || b.swap * x < 0) {
-      if (b.holdTurn > 0.43) b.aim = Math.round(b.aim * 2 / PI) * PI / 2
       b.swap = b.holdTurn = 0
     }
-    if (sideInput && !jump && !was && !b.swap && left > 0.21) {
-      b.aim += sideInput * PI / 2
+    if (!b.analog && sideInput && !jump && !was && !b.swap && left > 0.21) {
+      b.aim = (Math.round(b.aim * 2 / PI) + sideInput) * PI / 2
       b.swap = sideInput
     }
-    if (spinning) {
+    if (b.analog) {
+      if (spinning && !deciding && left > 0.23)
+        b.aim += sideInput * 8.7 * clamp((abs(x) - 0.15) / 0.85) * dt
+    } else if (spinning) {
       b.holdTurn += dt
-      // Move the target continuously once past the first slide. Only
-      // quantize when he releases, so speed stays even through each 90.
       if (b.holdTurn > 0.43 && left > 0.23) b.aim += sideInput * mix(4.7, 8.7, abs(x)) * dt
     } else {
-      if (b.holdTurn > 0.43) b.aim = Math.round(b.aim * 2 / PI) * PI / 2
+      // Keyboard players can wind an ollie from the nearest slide.
+      if (jump && b.holdTurn > 0.43) b.aim = Math.round(b.aim * 2 / PI) * PI / 2
       b.holdTurn = 0
     }
-    b.rotating = !!sweeping || b.holdTurn > 0.43 || (b.rotating && settling)
+    b.rotating = !!sweeping || (b.analog ? !!spinning && !deciding : b.holdTurn > 0.43) || (b.rotating && settling)
     if (left <= 0.23 && b.exitAim == null) {
       // In motion, finish forward through the pivot instead of reversing
       // to the last stance. A held slide unwinds to the previous 50-50.

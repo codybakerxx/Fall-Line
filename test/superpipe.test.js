@@ -12,7 +12,7 @@ const park = planPark(places, world.base), p = park.superpipe
 const ride = new Ride({ ground: park.top, park, powder: snowOf(places, world), blocked: touchWall(world) })
 
 test('both pipe walls make a smooth transition from the floor to the decks', () => {
-  assert.equal(p.to, 220)
+  assert.equal(p.to, 440)
   for (const side of [-1, 1]) {
     const lip = side * p.rim
     assert.equal(p.h(0, lip), 0)
@@ -37,10 +37,10 @@ function session(gear, side, pump, observe) {
   b.vz = -4.5
   b.vy = -b.nz * b.vz / b.ny
   const airs = []
-  for (let i = 0; i < 28 * 120; i++) {
+  for (let i = 0; i < 55 * 120; i++) {
     const q = p.z - r.z, u = r.x - p.x
     if (q >= p.to + 8) return airs
-    const steer = q > 22 && q < 193 && !b.air ? side : 0
+    const steer = q > 22 && q < p.to - 27 && !b.air ? side : 0
     const result = ride.step(r, 1 / 120, {
       x: steer, jump: pump === 'late' ? q > 22 && side * u > 0 && b.air < 0.06 : pump && steer * u > 0 && Math.abs(u) < 7,
       grab: b.air > 0.1 && b.air < 0.8, reach: [0, 1],

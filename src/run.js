@@ -509,6 +509,7 @@ export class Run {
   }
   step(dt, { turn = 0, forward = 0, run = false, brake = false, stunt = false, reach = null, analog = false, load = false, tilt = 0 } = {}) {
     if (this.mode === 'board') {
+      this.b.analog = analog
       // The extra curve is for the edges. Applying it to spins as well
       // makes the middle of the stick disappear after the pad dead zone.
       const free = this.b.air || this.b.rail || this.b.launch || (!load && this.b.load > 0)

@@ -234,7 +234,12 @@ export function poise(run, q, at) {
     up.set(0, 1, 0).applyQuaternion(q)
     const pivot = 0.85 * smooth(0, 0.18, b.air)
     at.set(sole.x, sole.y, sole.z).addScaledVector(up, pivot)
-    q.multiply(turn.setFromAxisAngle(X, b.flip)).multiply(turn.setFromAxisAngle(Y, -(sole.yaw - way)))
+    // A diagonal takeoff tilts the flip axis towards the leading
+    // shoulder. Conjugate the pitch so a complete turn still lands flat.
+    const cork = b.cork ?? 0
+    q.multiply(turn.setFromAxisAngle(Y, -cork))
+      .multiply(turn.setFromAxisAngle(X, b.flip))
+      .multiply(turn.setFromAxisAngle(Y, cork - (sole.yaw - way)))
     q.multiply(turn.setFromAxisAngle(Z, -lean * (1 - smooth(0, 0.28, b.air))))
     up.set(0, HIPS - pivot, 0).applyQuaternion(q)
     return at.add(up)
@@ -289,7 +294,10 @@ export function posture(run) {
     squash: b.squash ?? 0,
     absorb,
     crouch: max(follow('crouch', b.crouch, 25), 0.27 * brace, 0.84 * absorb),
-    press: b.rail ? b.press || 0 : 0,
+    press: follow('press', b.rail ? b.press || 0 : 0, 27),
+    rail: follow('rail', b.rail ? 1 : 0, 18),
+    slideSide: follow('slideSide', b.rail ? sin(b.turn) : 0, 18),
+    inversion: follow('inversion', b.air ? air * smooth(1.8, 7.1, abs(b.flipping)) : 0, 20),
     edge: b.rail ? 0 : b.edge * (back ? -1 : 1),
     lean: b.rail ? 0 : b.lean * (1 - smooth(0, 0.28, b.air)),
     rel,
@@ -306,7 +314,7 @@ export function posture(run) {
     wind: follow('wind', b.air ? 0 : b.wind * b.load, 16),
     spin: follow('spin', b.air ? b.spinning : b.rail ? b.pivot ?? 0 : b.revert ? b.rate : 0, 24),
     brake: b.brake,
-    slide: b.rail ? smooth(0.2, 0.95, abs(sin(b.turn))) : 0,
+    slide: follow('slide', b.rail ? smooth(0.2, 0.95, abs(sin(b.turn))) : 0, 23),
     wobble: b.wobble,
     tuck: b.tuck,
     time: b.time,

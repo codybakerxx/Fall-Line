@@ -1,0 +1,54 @@
+// npm run play -- --script tools/freestyle.mjs --site 31 --size phone
+// Use the actual touch targets. Include one-frame pairs in the contact sheet.
+import assert from 'node:assert/strict'
+
+export default async function freestyle(g) {
+  const { page } = g
+  const cdp = await page.context().newCDPSession(page)
+  const touch = async selector => {
+    await page.evaluate(() => fallLineTest.draw())
+    const box = await page.locator(selector).boundingBox()
+    const move = async (x, y, type = 'touchMove') => {
+      const p = { id: 1, x: box.x + box.width / 2 + x, y: box.y + box.height / 2 - y }
+      await cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [p] })
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+    }
+    await move(0, 0, 'touchStart')
+    return { move, end: () => move(0, 0, 'touchEnd'), radius: box.width * 0.43 }
+  }
+  const ride = async (seconds, until, label) => {
+    const s = await g.run(seconds, until)
+    assert.equal(s.phase, 'board', s.reason)
+    if (label) await g.shot(label)
+    return s.board
+  }
+  await g.click('[data-lane="pipe"]')
+  await g.launchpad()
+  await ride(9, s => s.z <= -1750, 'drop')
+  await ride(4, s => s.board.air > 0, 'lip')
+  for (const side of [-1, 1]) {
+    const tilt = side * 22 * Math.PI / 180
+    const stick = await touch('#stick')
+    await stick.move(Math.sin(tilt) * stick.radius, Math.cos(tilt) * stick.radius)
+    await ride(0.14)
+    await stick.end()
+    const b = await ride(0.39, null, 'inverted ' + side)
+    assert.ok(b.flip < -1 && b.spin * side > 0.3)
+    if (side < 0) await ride(1 / 60, null, 'inverted next frame')
+    await ride(3, s => !s.board.air, 'reentry ' + side)
+    await ride(4, s => s.board.air > 0)
+  }
+  await g.pause()
+  await page.getByText('Start at rails', { exact: true }).click()
+  for (const [dx, dy, label] of [[1, 1, 'Nose slide'], [-1, 0, 'Lipslide'], [0, -1, 'Tail press']]) {
+    assert.ok((await ride(16, s => s.board?.rail)).rail)
+    const button = await touch('#grind')
+    await button.move(dx * 34, dy * 34)
+    const b = await ride(0.66, null, label)
+    assert.equal(b.grind, label)
+    if (dy > 0) await ride(1 / 60, null, 'nose next frame')
+    await button.end()
+    await ride(8, s => !s.board?.rail)
+  }
+  await cdp.detach()
+}
