@@ -18,8 +18,11 @@ export default async function flick(g) {
   const grind = await page.locator('#grind').boundingBox()
   const grab = await page.locator('#stunt').boundingBox()
   const jump = await page.locator('#jump').boundingBox()
-  assert.ok(Math.abs(grind.x - grab.x) < 1 && grab.y - grind.y - grind.height >= 15)
-  assert.ok(jump.height >= jump.width * 1.7 && jump.x > grab.x + grab.width + 10)
+  for (const [upper, lower] of [[grind, grab], [grab, jump]]) {
+    assert.ok(Math.abs(upper.x + upper.width / 2 - lower.x - lower.width / 2) < 1, 'snow buttons out of line')
+    assert.ok(lower.y - upper.y - upper.height >= 15, 'snow buttons too close')
+  }
+  assert.ok(jump.height >= jump.width * 1.7)
   const j = await centre('#jump', 3)
   const send = async (type, ...touchPoints) => {
     await cdp.send('Input.dispatchTouchEvent', { type, touchPoints })
@@ -32,9 +35,11 @@ export default async function flick(g) {
   await send('touchMove', { ...j, y: j.y + 38 })
   assert.equal((await g.run(0.26)).board.load, 1)
   await g.shot('preload')
-  await send('touchMove', { ...j, y: j.y - 20 })
+  // A long upward flick can finish over Grab without activating it.
+  await send('touchMove', { ...j, y: grab.y + grab.height / 2 })
   const popped = (await g.run(0.21)).board
   assert.ok(popped.air > 0)
+  assert.ok(!popped.grab)
   await send('touchEnd')
   const l = await centre('#stick', 1), r = await centre('#stunt', 2)
   await send('touchStart', l, r)

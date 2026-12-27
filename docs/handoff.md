@@ -29,7 +29,8 @@ One mountain, 10 by 15 km, that opens in a browser. Cody plays it on an iPhone i
 
 ### Pull request 31, touch controls on `codex/controls`
 
-- The smaller stick uses the same 43% radius for the white knob and the input. Keep its center fixed during each drag. Grind sits above Grab beside a vertical Jump button. Pull down to sprint on foot or preload on snow. Flick up to jump. Release a sprint to stop.
+- The smaller stick uses the same 43% radius for the white knob and the input. Keep its center fixed during each drag. Pull Jump down to sprint on foot or preload on snow. Flick up to jump. Release a sprint to stop.
+- On skis and snowboard, the right column is Grind, Grab, Jump from top to bottom. Keep the three centers aligned when Wings or Ride appears. On short screens the minimap sits to the left of the column with the gear switch underneath. Checked the snow controls at 31 viewport and safe area combinations. The flick test ends the upward swipe over Grab to check that it only jumps.
 - Both tilt buttons are on the right. They return after the canopy inflates. The harness lean is limited to about 26 degrees and leaves steering and flare independent. Clear a held tilt when deploying.
 - Test with `npm run play -- --script tools/thumbs.mjs --size phone --site 0`. Both portrait and landscape passed the flight and canopy checks. Also ran flick, freestyle and grab-wings for board and ski gestures. The layout check covered 17 viewport and safe area combinations. In the stick-release test, wait for the actual touchcancel event before fast-forwarding the clock. Check the latest preview result in #31. Physical iPhone testing remains open.
 

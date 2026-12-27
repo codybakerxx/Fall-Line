@@ -114,7 +114,7 @@ npm run play -- --script tools/carry.mjs --size desktop --site 32
 
 `rail-sweeps` uses touch on the first box and the next rail. The first half of each arc arrives between physics ticks. Check the rotation direction, the 180° and 360° labels, the score at dismount and the ride away. By hand, try a quarter turn, a brief pause, a reversal and a jump off the bar.
 
-`flick` taps to skate, drags Jump down, then flicks up without lifting. It sends two touches for a right spin through Indy, Melon and Nose grab before a switch landing. Inspect which boot lifts and check knee clearance as each grip changes.
+`flick` checks that Grind, Grab and Jump share a center line with space between them. It taps to skate, drags Jump down and flicks up onto Grab without lifting. Only the jump should trigger. It then sends two touches for a right spin through Indy, Melon and Nose grab before a switch landing. Inspect which boot lifts and check knee clearance as each grip changes.
 
 `grab-wings` remembers where Grab was just after takeoff on Big Air. When Wings appears, it presses that same spot, swipes across Wings, releases and grabs again. Check the snowboard landing and the held ski grab through the height threshold. Only the final direct tap on Wings should start flight.
 

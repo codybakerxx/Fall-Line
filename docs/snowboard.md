@@ -12,7 +12,7 @@ Use long jumps for slow flips. A short hop may only leave time for a tweak. The 
 
 ## Riding
 
-The stick is his body, the jump button is his knees, and what comes of it is speed, timing and the shape of the snow.
+On touchscreens, the right-hand buttons run from **Grind** at the top through **Grab** to **Jump** at the bottom. You can flick Jump up past Grab safely. Lift your thumb and press Grab to start a trick.
 
 | What | PC | Gamepad | Touch |
 | --- | --- | --- | --- |
@@ -30,7 +30,7 @@ The stick is his body, the jump button is his knees, and what comes of it is spe
 | Preload and jump | Hold Space and release | Hold A and release | Pull Jump down and flick up, or hold and release |
 | Grab Indy on the board or Safety on skis | Hold Shift | Hold LB | Hold Grab |
 | Choose a grab while still steering a spin | Shift and arrow keys | LB and right stick | Hold Grab for the center grip or swipe it in eight directions |
-| Open the wings with 14 m of air below | X | RT | Tap Wings above Jump, or left of Grab on short screens |
+| Open the wings with 14 m of air below | X | RT | Tap Wings to the left of the three buttons |
 
 | Grab direction | Snowboard | Skis |
 | --- | --- | --- |

@@ -732,7 +732,7 @@ kbd {
     touch-action: pan-y;
   }
 }
-/* A fixed thumb column leaves the vertical Jump stroke unobstructed. */
+/* Secondary actions default to the left of Jump. */
 #stunt, #grind, #dive, #roll, #ride {
   position: absolute;
   bottom: var(--bottom);
@@ -750,7 +750,7 @@ kbd {
   font-size: .8rem;
 }
 #dive svg { width: 32px; height: 17px }
-#grind, .onFoot #dive {
+.onFoot #dive {
   bottom: calc(var(--bottom) + var(--secondary) + var(--gap));
 }
 #ride, .boarding #dive {
@@ -763,6 +763,37 @@ kbd {
 }
 .boarding #dive { flex-direction: row; gap: 6px }
 .boarding #dive svg { width: 24px }
+
+/* Anchor both circles to the centre of Jump. Wings and lift prompts
+   come and go beside them without moving any of the three targets. */
+.boarding .touch {
+  --grab-bottom: calc(var(--bottom) + var(--column) + var(--gap));
+}
+.boarding #stunt, .boarding #grind {
+  right: calc(var(--edge) + (var(--primary) - var(--secondary)) / 2);
+  bottom: var(--grab-bottom);
+}
+.boarding #grind {
+  bottom: calc(var(--grab-bottom) + var(--secondary) + var(--gap));
+}
+.boarding #ride, .boarding #dive {
+  right: var(--inner);
+  bottom: var(--bottom);
+  padding: 0 12px;
+}
+@media (max-width: 479px) {
+  /* Between the thumbs, below the board even in a deep tuck. */
+  .boarding #ride, .boarding #dive {
+    width: var(--secondary);
+    height: var(--secondary);
+    border-radius: 50%;
+    flex-direction: column;
+    gap: 2px;
+    padding: 0 4px;
+    font-size: .78rem;
+    line-height: 1.15;
+  }
+}
 
 /* The two tilt buttons keep their places when the canopy opens. */
 .tilt {
@@ -828,11 +859,27 @@ kbd {
   }
   #tiltLeft { bottom: calc(var(--bottom) + var(--secondary) + var(--gap)) }
   #tiltRight { bottom: var(--bottom) }
-  #ride, .boarding #dive {
+  #ride {
     right: calc(var(--inner) + var(--secondary) + 14px);
     bottom: var(--bottom);
     padding: 0 12px;
   }
+}
+@media (max-height: 650px) {
+  /* Jump is two circles and a gap tall. Leave space for the gear
+     switch in portrait or the toolbar when the map sits to the left. */
+  .boarding .touch {
+    --gap: 16px;
+    --stack-top: calc(var(--top) + 204px);
+    --secondary: clamp(46px, (100dvh - var(--stack-top) - var(--bottom) - 3 * var(--gap)) / 4, 60px);
+    --primary: calc(var(--secondary) + 12px);
+  }
+  .boarding #grind, .boarding #stunt {
+    font-size: .78rem;
+  }
+}
+@media (max-height: 650px) and (min-width: 480px) {
+  .boarding .touch { --stack-top: calc(var(--top) + 62px) }
 }
 #counter {
   pointer-events: none;
@@ -1385,7 +1432,7 @@ button:focus-visible {
 #grabName {
   position: absolute;
   right: var(--inner);
-  bottom: calc(var(--bottom) + var(--column) + 14px);
+  bottom: var(--grab-bottom);
   padding: 7px 12px;
   border-radius: 20px;
   background: #10202cd9;
@@ -1394,10 +1441,8 @@ button:focus-visible {
   font-weight: 800;
   pointer-events: none;
 }
-.boarding:has(#dive:not([hidden])) #grabName { right: calc(var(--edge) + 113px) }
-@media (max-height: 520px) {
-  #grabName, .boarding:has(#dive:not([hidden])) #grabName {
-    right: calc(var(--inner) + var(--secondary) + 10px);
+@media (max-height: 650px) and (min-width: 480px) {
+  #grabName {
     bottom: calc(var(--bottom) + var(--secondary) + 12px);
   }
 }
