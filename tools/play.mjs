@@ -1007,9 +1007,9 @@ function player(page, scene, shots) {
     },
     // Look from anywhere: [x, y, z], [x, y, z], field of view.
     view: (...args) => call('view', ...args),
-    async still(label) {
+    async still(label, state) {
       await page.evaluate(() => new Promise(requestAnimationFrame))
-      return save(label, await g.state())
+      return save(label, state ?? await g.state())
     },
     // Drag the view with a finger or the mouse.
     async look(dx, dy) {

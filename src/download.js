@@ -104,14 +104,25 @@ export async function saved() {
     const record = await caches.match(key, { cacheName: stateName })
     return record ? record.json() : null
   }))
-  return { ready, pending }
+  // The page may have closed between committing and clearing the pending receipt.
+  return { ready, pending: pending?.version === ready?.version ? null : pending }
+}
+
+async function present(cache, files) {
+  const keys = new Set((await cache.keys()).map(req => req.url))
+  return new Set(files.filter(f => keys.has(urlFor(f.path))))
+}
+
+function sizeOf(files) {
+  let size = 0
+  for (const f of files) size += f.bytes
+  return size
 }
 
 export async function inventory(catalog) {
   if (!catalog || !(await caches.has(prefix + catalog.version))) return 0
   const cache = await caches.open(prefix + catalog.version)
-  const keys = new Set((await cache.keys()).map(req => req.url))
-  return catalog.files.reduce((n, f) => n + (keys.has(urlFor(f.path)) ? f.bytes : 0), 0)
+  return sizeOf(await present(cache, catalog.files))
 }
 
 const lock = async task => navigator.locks
@@ -147,12 +158,16 @@ export function download(catalog, signal, report) {
     const dest = await caches.open(prefix + version)
     const previous = ready && ready.version !== version ? await caches.open(prefix + ready.version) : null
     const old = new Map(ready?.files.map(f => [f.path, f.sha256]))
-    let verified = 0
+    // Count finished files while they are rechecked so Resume doesn't
+    // appear to start over. Only verified bytes can complete the install.
+    const cached = await present(dest, files)
+    let remaining = sizeOf(cached), verified = 0
     // One large terrain tile at a time. Parallelize the many small photos.
     const live = new Map()
     const progress = (f, n) => {
-      live.set(f, n)
-      report(verified + Array.from(live.values()).reduce((a, b) => a + b, 0), bytes, f.path)
+      if (n) live.set(f, n)
+      else live.delete(f)
+      report(verified + remaining + Array.from(live.values()).reduce((a, b) => a + b, 0), bytes, f.path)
     }
     const stop = new AbortController()
     const cancel = () => stop.abort()
@@ -171,6 +186,7 @@ export function download(catalog, signal, report) {
           stored = true
         } else if (prior) await dest.delete(url)
       }
+      if (cached.has(f)) remaining -= f.bytes
       if (!stored) {
         stop.signal.throwIfAborted()
         const [data, headers] = await transfer(url, f, stop.signal, n => progress(f, n))
@@ -184,9 +200,8 @@ export function download(catalog, signal, report) {
           headers: { 'Content-Type': headers.get('content-type') || 'application/octet-stream' },
         }))
       }
-      live.delete(f)
       verified += f.bytes
-      report(verified, bytes, f.path)
+      progress(f, 0)
     }
     try {
       const small = files.filter(f => f.bytes <= 512 * 1024)
@@ -205,8 +220,9 @@ export function download(catalog, signal, report) {
       signal.throwIfAborted()
       if (!navigator.serviceWorker.controller) throw Error('Offline mode is unavailable in this browser.')
       await state.put(catalogURL, receipt())
-      await state.delete(pendingURL)
-      await prune([version])
+      // An interruption during cleanup must not mark the committed copy as failed.
+      await state.delete(pendingURL).catch(() => {})
+      await prune([version]).catch(() => {})
     } finally {
       signal.removeEventListener('abort', cancel)
     }

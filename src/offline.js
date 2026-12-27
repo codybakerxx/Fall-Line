@@ -3,7 +3,7 @@ import { download, inventory, latest, removePack, saved, supported } from './dow
 const $ = id => document.getElementById(id)
 const pane = $('downloads'), action = $('packAction'), play = $('packPlay'), remove = $('packRemove')
 const mb = size => (size / 1e6).toFixed(1)
-let active, installed, target, usable, removeTimer
+let active, installed, target, usable, removeTimer, checks = 0
 const url = new URL(location.href)
 url.searchParams.delete('download')
 const home = () => location.replace(url)
@@ -13,11 +13,15 @@ pane.hidden = false
 document.title = 'Offline play · Fall Line'
 const app = navigator.standalone || matchMedia('(display-mode: standalone)').matches
 const apple = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
-$('packTip').textContent = app ? 'Open this icon to play. Test it once in airplane mode before you leave.'
-  : apple ? 'For a Home Screen icon, use Safari’s Share menu and Add to Home Screen first. Open the icon, then download there.'
-  : 'Open this same site in this browser to play. Test it once in airplane mode before you leave.'
+const tip = $('packTip')
+if (apple && !app) document.querySelector('.packButtons').before(tip)
 
 function show(state, status, help, button = '', icon = 'download') {
+  if (app) tip.textContent = 'Open this icon to play. Test it once in airplane mode before you leave.'
+  else if (!apple) tip.textContent = 'Reopen this address in this browser to play. Test it once in airplane mode before you leave.'
+  else tip.textContent = state === 'idle'
+    ? 'Want a Home Screen icon? In Safari, tap Share → Add to Home Screen first. Open the icon, then download there.'
+    : 'This copy stays in this browser. A Home Screen icon needs its own download.'
   pane.dataset.state = state
   $('packStatus').textContent = status
   $('packHelp').textContent = help
@@ -58,6 +62,7 @@ async function check() {
     show('unsupported', 'Offline play unavailable', 'Open this link in a regular Safari or Chrome window over HTTPS.')
     return
   }
+  const current = ++checks
   action.hidden = play.hidden = remove.hidden = true
   pane.dataset.state = 'checking'
   $('packStatus').textContent = 'Checking downloads…'
@@ -65,11 +70,16 @@ async function check() {
     const { ready: existing, pending } = await saved()
     installed = existing
     usable = !!existing && !!navigator.serviceWorker.controller && await inventory(existing) === existing.bytes
-    if (!navigator.onLine && usable && !pending) return ready()
+    // On flaky Wi-Fi let a saved copy launch while we check for an update.
+    if (usable && !pending) {
+      ready()
+      if (!navigator.onLine) return
+    }
     let remote
     if (navigator.onLine) {
       try { remote = await latest() } catch { /* A complete local copy still works. */ }
     }
+    if (current !== checks) return
     target = remote || pending || existing
     if (!target) {
       meter(0, 0)
@@ -99,6 +109,7 @@ action.onclick = async () => {
     action.disabled = true
     return
   }
+  resetRemove()
   if (!target || pane.dataset.state === 'unavailable') return check()
   active = new AbortController()
   navigator.storage?.persist?.().catch(() => {})
@@ -134,7 +145,8 @@ remove.onclick = async () => {
     return
   }
   resetRemove()
-  action.disabled = remove.disabled = true
+  ++checks
+  action.disabled = remove.disabled = play.disabled = true
   try {
     await removePack()
     installed = target = null
@@ -144,7 +156,7 @@ remove.onclick = async () => {
   } catch (e) {
     show('error', 'Could not remove download', failure(e), 'Retry')
   } finally {
-    remove.disabled = false
+    action.disabled = remove.disabled = play.disabled = false
   }
 }
 function resetRemove() {

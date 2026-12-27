@@ -1,7 +1,10 @@
 // npm run build && node tools/offline-check.mjs
 // Test the public build. No harness hooks, network routes or cached HTTP responses.
 import assert from 'node:assert/strict'
-import { readFile } from 'node:fs/promises'
+import { createHash } from 'node:crypto'
+import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { chromium } from 'playwright-core'
 import { preview } from 'vite'
 
@@ -9,7 +12,12 @@ const catalog = JSON.parse(await readFile('dist/offline.json', 'utf8'))
 const damaged = '/world/stone.json'
 const corrupt = await readFile('dist' + damaged)
 corrupt[0] ^= 1 // Same length, wrong digest. This must never be reported as ready.
-let broken = true, offline = false
+const update = structuredClone(catalog)
+const digest = data => createHash('sha256').update(data).digest('hex')
+const replacement = update.files.find(f => '/' + f.path === damaged)
+replacement.sha256 = digest(corrupt)
+update.version = digest(JSON.stringify(update.files))
+let broken = true, offline = false, updating = false
 const requests = new Map(), leaks = []
 const server = await preview({
   logLevel: 'error',
@@ -27,6 +35,11 @@ const server = await preview({
           return res.end()
         }
         requests.set(path, (requests.get(path) ?? 0) + 1)
+        if (updating && path === '/offline.json') {
+          res.setHeader('Content-Type', 'application/json')
+          res.setHeader('Cache-Control', 'no-store')
+          return res.end(JSON.stringify(update))
+        }
         if (broken && path === damaged) {
           res.setHeader('Content-Type', 'application/json')
           res.setHeader('Cache-Control', 'no-store')
@@ -40,12 +53,19 @@ const server = await preview({
 const origin = 'http://127.0.0.1:' + server.httpServer.address().port
 const download = origin + '/?download=1&site=31&line=pipe&detail=0'
 const args = ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist']
-let browser
+const profile = await mkdtemp(join(tmpdir(), 'fall-line-offline-'))
+async function openBrowser() {
+  const ctx = await chromium.launchPersistentContext(profile, {
+    ...(process.env.CHROME ? { executablePath: process.env.CHROME } : { channel: 'chromium' }),
+    args, viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true,
+  })
+  ctx.setDefaultTimeout(120000)
+  return ctx
+}
+let ctx
 try {
-  browser = await chromium.launch(process.env.CHROME ? { executablePath: process.env.CHROME, args } : { channel: 'chromium', args })
-  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
-  ctx.setDefaultTimeout(180000)
-  const install = await ctx.newPage()
+  ctx = await openBrowser()
+  const install = ctx.pages()[0] ?? await ctx.newPage()
   await install.goto(download)
   await install.locator('#packAction').tap()
   await install.locator('#downloads[data-state=error]').waitFor()
@@ -67,11 +87,34 @@ try {
   assert.deepEqual(saved.filter(path => requests.has(path)), [], 'Redownloaded completed terrain files')
   console.log('Resumed after a corrupted response, reusing %d terrain files.', saved.length)
 
-  await install.close()
-  assert.equal(ctx.pages().length, 0)
+  // Simulate eviction of one cached file and restore just that resource.
+  await install.evaluate(async ({ version, path }) => {
+    const cache = await caches.open('fall-line:pack:' + version)
+    if (!await cache.delete(path)) throw Error('Missing test fixture')
+  }, { version: catalog.version, path: damaged })
+  await install.reload()
+  await install.locator('#downloads[data-state=repair]').waitFor()
+  requests.clear()
+  await install.locator('#packAction').tap()
+  await install.locator('#downloads[data-state=ready]').waitFor()
+  assert.deepEqual([...requests.keys()].filter(f => f.startsWith('/world/')), [damaged])
+  console.log('Detected and repaired a missing terrain file.')
+
+  // Advertise a different release but keep serving the original terrain file.
+  // The failed update must leave the previous version playable after a restart.
+  updating = true
+  await install.reload()
+  await install.locator('#downloads[data-state=update]').waitFor()
+  requests.clear()
+  await install.locator('#packAction').tap()
+  await install.locator('#downloads[data-state=error]').waitFor()
+  assert.ok(await install.locator('#packPlay').isVisible())
+  assert.deepEqual([...requests.keys()].filter(f => f.startsWith('/world/')), [damaged])
+  await ctx.close()
   offline = true
+  ctx = await openBrowser()
   await ctx.setOffline(true)
-  const page = await ctx.newPage()
+  const page = ctx.pages()[0] ?? await ctx.newPage()
   const cdp = await ctx.newCDPSession(page)
   await cdp.send('Network.enable')
   await cdp.send('Network.clearBrowserCache')
@@ -93,7 +136,9 @@ try {
   })
   const response = await page.goto(download)
   assert.ok(response.fromServiceWorker(), 'Offline launch did not use the installed service worker')
-  await page.locator('#downloads[data-state=ready]').waitFor()
+  await page.locator('#downloads[data-state=paused]').waitFor()
+  assert.ok(await page.locator('#packPlay').isVisible())
+  console.log('Previous version available after failed update and full browser restart.')
 
   // Verify even the high-detail models, workers, fonts and thumbnails that
   // a single run on Low might never ask for. Keep one body at a time.
@@ -124,10 +169,21 @@ try {
   await page.locator('#enter').tap()
   await page.locator('#stage.boarding #hud').waitFor()
   await page.waitForFunction(() => Number(document.querySelector('#spd').textContent) > 0)
+  console.log('Cold offline start, Places, Superpipe and moving rider passed.')
+
+  // Open the exact Home Screen start URL without any preset or query string.
+  const launch = await page.goto(origin + '/')
+  assert.ok(launch.fromServiceWorker())
+  await page.locator('#enter').tap()
+  await page.locator('#stage:not(.boarding) #hud').waitFor()
+  await page.keyboard.down('w')
+  await page.waitForFunction(() => Number(document.querySelector('#spd').textContent) > 0)
+  await page.keyboard.up('w')
   assert.deepEqual(errors, [])
   assert.deepEqual(leaks, [])
-  console.log('Cold offline start, Places, Superpipe and moving rider passed.')
+  console.log('Offline Home Screen URL and movement at the summit passed.')
 } finally {
-  await browser?.close()
+  await ctx?.close()
   await server.close()
+  await rm(profile, { recursive: true, force: true })
 }

@@ -1,5 +1,17 @@
 # Fall Line flight checks
 
+## Play without a network
+
+```sh
+npm run play -- --site 31 --size phone --script tools/downloads.mjs
+npm run build
+node tools/offline-check.mjs
+```
+
+The first command photographs the title button, installer and ready screen. The second and third use the public build and a temporary Chromium profile. They corrupt a terrain response, resume, remove and repair a file, then interrupt a different release. After a full browser restart with HTTP caching disabled and the server refusing all game requests, the test checks every file, opens Places, rides the Superpipe and opens the normal Home Screen address.
+
+On iPhone, add the icon first, launch it and download there. Pause, rotate and resume. Check the percentage in portrait and landscape. At **Ready offline**, quit the app, enable airplane mode with Wi-Fi off and launch from the icon. Try a BASE start and a park run. Repeat in Safari if testing the browser copy too. Check that **Remove download** takes two taps and preserves records.
+
 ## Play it automatically
 
 `npm run play` builds a private copy of the game with test controls, plays it in a headless browser and saves pictures to `shots/`. Open `shots/sheet.png` for all of them on one page and `shots/shots.json` for the speed, height and flight state behind each picture. It needs no graphics card. Flights are simulated without drawing, so all the scenes take a few minutes on two CPU cores on Low and longer on High. The command fails if the page logs an error or a scene does not end as expected.
