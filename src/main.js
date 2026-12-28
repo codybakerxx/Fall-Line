@@ -70,7 +70,7 @@ const touch = navigator.maxTouchPoints > 0 || matchMedia('(pointer:coarse)').mat
 const look = new Orbit(),
   rear = new RearView(),
   padState = new Pad()
-let rearPointer = null, rearKey = null
+let rearPointer = null, rearKey = null, rearHintUntil = 0
 const profiles = [
   ['Low', 'Smaller textures, simpler trees, no live shadows'],
   ['Medium', 'Full forest, grass and near shadows'],
@@ -309,6 +309,7 @@ function releaseTilts() {
 }
 function clear() {
   rearPointer = rearKey = null
+  rearHintUntil = 0
   rear.reset()
   $('lookBack').setAttribute('aria-pressed', 'false')
   grindTouch = null
@@ -793,15 +794,16 @@ let chart = null,
   pinned = null
 // The same three steps on the small moving map and the full-screen atlas.
 const nextHud = { full: 'small', small: 'hidden', hidden: 'full' }
-function sizeMapHud(view, button, name, size) {
+function sizeMapHud(view, button, name, size, symbol) {
   const verb = { full: 'Minimize', small: 'Hide', hidden: 'Show' }[size]
   view.dataset.hud = size
   button.title = verb + ' ' + name
   button.setAttribute('aria-label', button.title)
-  button.querySelector('use').setAttribute('href', '#' + verb.toLowerCase() + 'Map')
+  button.querySelector('use').setAttribute('href', '#' + (symbol ?? verb.toLowerCase() + 'Map'))
 }
 function cornerSize(size) {
-  sizeMapHud($('corner'), $('cornerMode'), 'corner map', size)
+  const symbol = { full: 'shrinkCorner', small: 'hideMap', hidden: 'restoreCorner' }[size]
+  sizeMapHud($('corner'), $('cornerMode'), 'corner map', size, symbol)
   save('corner', size === 'full' ? '1' : size === 'hidden' ? '0' : 'small')
   drawnAt = -9
 }
@@ -1739,6 +1741,20 @@ function pollPad(dt) {
     }
   }
 }
+// The OS can cancel a touch before its pointerdown reaches the game.
+function captureHudPointer(e) {
+  if (e.button || mode !== 'play' || impact) return false
+  try {
+    e.currentTarget.setPointerCapture(e.pointerId)
+    return true
+  } catch {
+    return false
+  }
+}
+function releasedOver(e, button) {
+  const b = button.getBoundingClientRect()
+  return e.clientX >= b.left && e.clientX < b.right && e.clientY >= b.top && e.clientY < b.bottom
+}
 function controls() {
   keepScale()
   stage.classList.toggle('touchDevice', touch)
@@ -1789,7 +1805,15 @@ function controls() {
   $('mapListClose').onclick = () => seekOnMap(false)
   const savedCorner = preference('corner', '1')
   cornerSize(savedCorner === '0' ? 'hidden' : savedCorner === 'small' ? 'small' : 'full')
-  $('cornerMode').onclick = () => cornerSize(nextHud[$('corner').dataset.hud])
+  // The second thumb may never fire a click while the first steers. Commit
+  // on release over the same button. A cancelled press has no effect.
+  const cornerButton = $('cornerMode')
+  const cycleCorner = () => cornerSize(nextHud[$('corner').dataset.hud])
+  cornerButton.onpointerdown = captureHudPointer
+  cornerButton.onpointerup = e => {
+    if (cornerButton.hasPointerCapture(e.pointerId) && releasedOver(e, cornerButton)) cycleCorner()
+  }
+  cornerButton.onclick = e => { if (!e.detail) cycleCorner() }
   $('cornerOpen').onclick = () => openMap()
   $('swap').onclick = () => choose.gear(run.gear === 'ski' ? 'board' : 'ski')
   // A tap on the needle puts north up again. Dragged, it turns the map.
@@ -1821,13 +1845,16 @@ function controls() {
   $('cam').onclick = switchCam
   const glance = $('lookBack')
   glance.onpointerdown = e => {
-    if (e.button || rearPointer !== null) return
+    if (rearPointer || !captureHudPointer(e)) return
     e.preventDefault()
-    glance.setPointerCapture(e.pointerId)
-    rearPointer = e.pointerId
+    rearPointer = { id: e.pointerId, start: e.timeStamp, touch: e.pointerType === 'touch' }
+    rearHintUntil = 0
   }
   const endGlance = e => {
-    if (e.pointerId === rearPointer) rearPointer = null
+    if (e.pointerId !== rearPointer?.id) return
+    if (e.type === 'pointerup' && e.timeStamp - rearPointer.start < 200 && rear.amount < 1 && releasedOver(e, glance))
+      rearHintUntil = elapsed + 1.8
+    rearPointer = null
   }
   glance.onlostpointercapture = endGlance
   for (const type of ['pointerup', 'pointercancel']) addEventListener(type, endGlance, true)
@@ -2001,7 +2028,7 @@ function controls() {
   function checkTouches(e) {
     const touches = Array.from(e.touches)
     if (stick?.touch && !touches.some(t => pad.contains(t.target))) centerStick()
-    if (rearPointer !== null && !touches.some(t => glance.contains(t.target))) rearPointer = null
+    if (rearPointer?.touch && !touches.some(t => glance.contains(t.target))) rearPointer = null
     if (typeof jumpStroke.id === 'number' && !touches.some(t => pop.contains(t.target)))
       releaseJump(jumpStroke.id, true)
   }
@@ -2944,7 +2971,7 @@ function hud(clearance) {
               : ''
           : null
     : null
-  const displayedHint = danger ? padHint || message : padHint || controlsHint
+  const displayedHint = danger ? padHint || message : elapsed < rearHintUntil ? 'Hold the eye to look back' : padHint || controlsHint
   const maneuvering = f?.stunt || (touch && Math.abs(f?.tilt ?? 0) > 0.1)
   setText(
     hint,
@@ -3107,6 +3134,7 @@ function beacon() {
 const snowline = (x, z) => Math.max(floor(x, z), park.top(x, z))
 function follow(dt) {
   const glance = mode === 'play' && !impact && (rearPointer !== null || rearKey !== null || keys.has('KeyL') || padState.lookBack)
+  if (glance) rearHintUntil = 0
   if (glance !== rear.held) $('lookBack').setAttribute('aria-pressed', String(glance))
   rear.update(dt, glance)
   look.update(dt, rear.amount > 0 || !!mouse || run.mode === 'ride' || run.mode === 'chair', run.onFoot && run.push > 0.05)

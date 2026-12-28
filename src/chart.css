@@ -89,29 +89,33 @@
 #cornerMode {
   position: absolute;
   top: 0;
-  right: 0;
-  width: 40px;
-  height: 40px;
+  /* Leave the centre of the smallest map free for the Open map tap. */
+  right: -6px;
+  width: 44px;
+  height: 44px;
+  -webkit-touch-callout: none;
 }
 #cornerMode svg {
   position: absolute;
-  top: 5px;
-  right: 5px;
-  width: 28px;
-  height: 28px;
+  top: 4px;
+  right: 10px;
+  width: 30px;
+  height: 30px;
   padding: 5px;
   background: #12222ee0;
-  border-radius: 9px;
+  border: 1px solid #ffffff54;
+  border-radius: 10px;
 }
 #hud #corner[data-hud="small"] { width: 84px; height: 64px; }
-#hud #corner[data-hud="hidden"] { width: 40px; height: 40px; }
+#hud #corner[data-hud="hidden"] { width: 44px; height: 44px; }
 #corner[data-hud="hidden"] #cornerOpen { display: none; }
+#corner[data-hud="hidden"] #cornerMode { right: 0; }
 #corner[data-hud="hidden"] svg {
   top: 0;
   right: 0;
-  width: 36px;
-  height: 36px;
-  padding: 8px;
+  width: 44px;
+  height: 44px;
+  padding: 10px;
   border-radius: 50%;
   background: #12222e90;
 }

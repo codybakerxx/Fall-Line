@@ -8,7 +8,8 @@
 }
 #lookBack[aria-pressed='true'] {
   color: #10202c;
-  background: #fff;
+  background: #f0faffda;
+  border-color: white;
 }
 
 /* Six 44px targets fit even a 320px screen. Reserve the space next to

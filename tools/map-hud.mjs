@@ -46,14 +46,48 @@ export default async function mapHud(g) {
   await g.run(1)
   await g.shot('corner')
   const full = await page.locator('#corner').boundingBox()
+  const size = () => page.getAttribute('#corner', 'data-hud')
+  const target = await page.locator('#cornerMode').boundingBox()
+  assert.ok(target.width >= 44 && target.height >= 44)
   await g.click('#cornerMode')
   await g.shot('small')
+  assert.equal(await size(), 'small')
   assert.ok((await page.locator('#corner').boundingBox()).width < full.width)
+  assert.ok(await page.locator('#cornerOpen').evaluate(button => {
+    const { x, y, width, height } = button.getBoundingClientRect()
+    return button.contains(document.elementFromPoint(x + width / 2, y + height / 2))
+  }), 'The size control covered the centre of the small map')
   await g.click('#cornerMode')
+  assert.equal(await size(), 'hidden')
   assert.equal(await visible('#cornerOpen'), false)
   await g.still('off')
   await g.click('#cornerMode')
+  assert.equal(await size(), 'full')
   assert.equal(await visible('#cornerOpen'), true)
+  if (g.touch) {
+    // Keep the steering finger down as the second thumb shrinks, hides and
+    // restores the map. Letting go outside must not change its size.
+    const cdp = await page.context().newCDPSession(page)
+    const send = (type, ...touchPoints) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints })
+    const pad = await page.locator('#stick').boundingBox()
+    const steer = { id: 1, x: pad.x + pad.width / 2, y: pad.y + pad.height * .2 }
+    const button = { id: 2, x: target.x + 22, y: target.y + 22 }
+    await send('touchStart', steer)
+    await send('touchStart', steer, button)
+    await send('touchMove', steer, { ...button, y: button.y + 70 })
+    await send('touchEnd', { ...button, y: button.y + 70 })
+    assert.equal(await size(), 'full')
+    for (const next of ['small', 'hidden', 'full']) {
+      await send('touchStart', steer, button)
+      await send('touchEnd', button)
+      assert.equal(await size(), next)
+      assert.equal((await g.state()).screen, 'play')
+      assert.ok(await page.locator('#stick i').evaluate(knob => knob.style.transform !== ''), 'Lost steering')
+    }
+    assert.ok((await g.run(.3)).kmh > 0)
+    await send('touchEnd')
+    await cdp.detach()
+  }
   await g.click('#cornerOpen')
   for (const layer of ['trails', 'base']) {
     await g.click('[data-atlas="' + layer + '"]')
