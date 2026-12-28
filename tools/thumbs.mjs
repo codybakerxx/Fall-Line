@@ -6,18 +6,18 @@ export default async function thumbs(g) {
   const { page } = g
   const cdp = await page.context().newCDPSession(page)
   const frame = () => page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
-  const send = async (type, point) => {
-    await cdp.send('Input.dispatchTouchEvent', { type, touchPoints: point ? [{ id: 1, ...point }] : [] })
+  const send = async (type, ...touchPoints) => {
+    await cdp.send('Input.dispatchTouchEvent', { type, touchPoints })
     if (type === 'touchMove') await frame()
   }
   async function press(selector) {
     const box = await page.locator(selector).boundingBox()
     assert.ok(box, selector + ' is missing')
     const x = box.x + box.width / 2, y = box.y + box.height / 2
-    await send('touchStart', { x, y })
-    return dy => send('touchMove', { x, y: y + dy })
+    await send('touchStart', { id: 1, x, y })
+    return dy => send('touchMove', { id: 1, x, y: y + dy })
   }
-  async function layout(flying) {
+  async function layout(flying, onLeft = false) {
     const boxes = await page.evaluate(() => {
       const buttons = document.querySelectorAll('#stick, #hud .touch button, #corner, #swap')
       return [...buttons].filter(el => el.getClientRects().length).map(el => ({
@@ -37,7 +37,44 @@ export default async function thumbs(g) {
     const left = byId('tiltLeft'), right = byId('tiltRight')
     assert.equal(left?.text, 'Left tilt')
     assert.equal(right?.text, 'Right tilt')
-    assert.ok(left.left >= width / 2 && left.bottom < right.top && Math.abs(left.left - right.left) < 1)
+    assert.ok(onLeft ? left.right <= width / 2 : left.left >= width / 2)
+    assert.ok(left.bottom < right.top && Math.abs(left.left - right.left) < 1)
+    return byId
+  }
+
+  async function swap(onLeft) {
+    await g.pause()
+    await g.click('#buttons button:has-text("Settings")')
+    const selected = () => page.getAttribute('#tiltSide', 'aria-checked')
+    assert.equal(await selected(), String(!onLeft))
+    await g.click('#tiltSide')
+    assert.equal(await selected(), String(onLeft))
+    assert.equal(await page.evaluate(() => localStorage.getItem('fall-line.tiltSide')), onLeft ? 'left' : 'right')
+    if (onLeft) await g.still('tilt setting')
+    await g.click('#buttons .hot')
+    await g.click('#buttons .hot')
+    assert.equal((await g.state()).screen, 'play')
+  }
+
+  // Steering with a second contact must not move the pad or release a tilt.
+  async function holdAndSteer(button, stick) {
+    const center = (id, box) => ({ id, x: box.x + box.width / 2, y: box.y + box.height / 2 })
+    const tilt = center(1, button), start = center(2, stick)
+    const moved = { id: 2, x: start.x + stick.width * .24, y: start.y - stick.height * .21 }
+    const follows = async point => {
+      const knob = center(2, await page.locator('#stick i').boundingBox())
+      assert.ok(Math.hypot(knob.x - point.x, knob.y - point.y) < 1, 'Joystick missed the steering finger')
+    }
+    await send('touchStart', tilt)
+    await send('touchStart', tilt, start)
+    await send('touchMove', tilt, moved)
+    await follows(moved)
+    // Visual travel reaches the rim even after the steering input saturates.
+    const rim = { ...start, x: start.x + stick.width * .49 }
+    await send('touchMove', tilt, rim)
+    await follows(rim)
+    await send('touchEnd', rim)
+    await follows(start)
   }
 
   await g.launchpad()
@@ -64,25 +101,30 @@ export default async function thumbs(g) {
   await g.click('#restart')
   await g.takeoff()
   await g.run(2)
-  for (const mode of ['wingsuit', 'canopy']) {
-    if (mode === 'canopy') {
-      await g.action()
-      assert.equal((await g.run(2)).canopy, 1)
-    }
+  async function checkTilts(mode, onLeft) {
     for (const side of [-1, 1]) {
       const dir = side < 0 ? 'Left' : 'Right'
       await page.setViewportSize(side < 0 ? { width: 390, height: 844 } : { width: 844, height: 390 })
       await frame()
       await page.evaluate(() => fallLineTest.step())
-      await layout(true)
-      await press('#tilt' + dir)
+      const byId = await layout(true, onLeft)
+      await holdAndSteer(byId('tilt' + dir), byId('stick'))
       const held = await g.run(1)
       assert.equal(held.phase, 'air')
       assert.ok(Math.abs(held.tilt * side - (mode === 'canopy' ? 0.45 : 1.26)) < 0.04, mode + ' ' + dir)
-      await g.shot(mode + ' ' + dir + ' tilt')
+      await g.shot(mode + ' ' + dir + ' tilt' + (onLeft ? ' on left' : ''))
       await send('touchEnd')
       assert.ok(Math.abs((await g.run(1)).tilt) < 0.02, 'tilt did not return to level')
     }
   }
+  // Keep the left stack through deployment, then switch back.
+  await checkTilts('wingsuit', false)
+  await swap(true)
+  await checkTilts('wingsuit', true)
+  await g.action()
+  assert.equal((await g.run(2)).canopy, 1)
+  await checkTilts('canopy', true)
+  await swap(false)
+  await checkTilts('canopy', false)
   await cdp.detach()
 }

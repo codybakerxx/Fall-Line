@@ -108,6 +108,7 @@ let lens,
   shadows,
   statsVisible = preference('perf', '0') === '1',
   cornerOn = preference('corner', '1') === '1'
+stage.classList.toggle('tiltOnLeft', preference('tiltSide', 'right') === 'left')
 const counter = $('counter')
 counter.hidden = !statsVisible
 function togglePerf() {
@@ -117,6 +118,10 @@ function togglePerf() {
 }
 const sound = new Sound()
 sound.onStateChange = syncSound
+sound.onPreviewChange = id => {
+  document.querySelector('#mixChannels .previewing')?.classList.remove('previewing')
+  if (id) $('level-' + id)?.parentElement.classList.add('previewing')
+}
 // Browsers may withhold audio until a gesture. Accept touch release on
 // Safari as well as pointer and keyboard input. The speaker handles its
 // own first tap, so unlocking cannot turn it straight back off.
@@ -127,7 +132,10 @@ function unlockSound(event) {
 }
 for (const name of ['pointerdown', 'pointerup', 'touchend', 'keydown'])
   addEventListener(name, unlockSound, { capture: true, passive: true })
-function silenceGame() { sound.update(0, 0, false, 0) }
+function silenceGame() {
+  sound.stopPreview()
+  sound.update(0, 0, false, 0)
+}
 function titleAudio() {
   return mode === 'home' || (overlayOrigin === 'home' && (mode === 'settings' || mode === 'select'))
 }
@@ -319,6 +327,7 @@ function clear() {
   mouse = pinch = null
 }
 function screen(name) {
+  if (mode === 'settings') sound.stopPreview()
   if (mode === 'map' && name !== 'map') model?.close()
   mode = stage.dataset.screen = name
   if (camera?.view && name !== 'result') camera.clearViewOffset()
@@ -449,6 +458,7 @@ function settings() {
         (pending === tier ? '' : overlayOrigin === 'home' ? ' Reloads the level.' : ' This flight ends, and the level reloads.') +
         '</p>' +
         '<h4>Camera</h4>' + segments('view', [['chase', 'Behind him'], ['eyes', 'Through his eyes']], preference('view', 'chase')) +
+        (touch ? lever('tiltSide', 'Tilt buttons on left', stage.classList.contains('tiltOnLeft')) : '') +
         lever('cornerMap', 'Map in the corner', cornerOn) +
         (document.fullscreenEnabled ? lever('full', 'Full screen', document.fullscreenElement) : '') +
         lever('perf', 'Show frame rate', statsVisible) +
@@ -470,6 +480,11 @@ function settings() {
     document.querySelectorAll('[data-tier]').forEach((b) => (b.onclick = () => ((pending = +b.dataset.tier), draw())))
     $('perf').onclick = () => (togglePerf(), draw())
     bindMixer()
+    if (touch) $('tiltSide').onclick = () => {
+      const left = stage.classList.toggle('tiltOnLeft')
+      save('tiltSide', left ? 'left' : 'right')
+      $('tiltSide').setAttribute('aria-checked', left)
+    }
     $('cornerMap').onclick = () => (save('corner', (cornerOn = !cornerOn) ? 1 : 0), draw())
     document.querySelectorAll('[data-view]').forEach((b) => (b.onclick = () => (save('view', b.dataset.view), (head = b.dataset.view === 'eyes'), draw())))
     if ($('full'))
@@ -494,7 +509,13 @@ function mixer() {
     ).join('') + '</div>'
 }
 function bindMixer() {
+  let lastChannel = 'wind'
+  const preview = id => {
+    if (sound.level(id)) lastChannel = id
+    sound.preview(id)
+  }
   const tab = (mixing) => {
+    if (!mixing) sound.stopPreview()
     $('gameSettings').setAttribute('aria-pressed', !mixing)
     $('soundSettings').setAttribute('aria-pressed', mixing)
     $('deviceSettings').hidden = mixing
@@ -506,16 +527,25 @@ function bindMixer() {
   $('mixVolume').oninput = () => {
     sound.volume = $('mixVolume').valueAsNumber / 100
     if (sound.enabled && sound.volume && sound.ctx?.state !== 'running') sound.start()
+    // The title has its own live soundtrack. A paused run is otherwise silent.
+    if (!titleAudio()) {
+      const id = sound.mix[lastChannel] ? lastChannel : channels.find(([key]) => sound.mix[key])?.[0]
+      if (id) preview(id)
+    }
   }
   $('mixChannels').onclick = (event) => {
     const key = event.target.closest('[data-channel]')?.dataset.channel
     if (key) sound.setChannel(key, !sound.mix[key])
   }
-  for (const slider of $('mixChannels').querySelectorAll('input')) bindChannel(slider)
+  for (const slider of $('mixChannels').querySelectorAll('input')) bindChannel(slider, preview)
   syncSound()
 }
-function bindChannel(slider) {
+function bindChannel(slider, preview) {
   const key = slider.dataset.levelKey
+  const adjust = level => {
+    sound.setLevel(key, level)
+    preview(key)
+  }
   // Some browsers seek as soon as a finger lands on the track, even
   // when the next event is a scroll. Wait for a tap or horizontal drag.
   let touch
@@ -531,13 +561,13 @@ function bindChannel(slider) {
   }
   slider.onpointerup = e => {
     if (touch?.id !== e.pointerId) return
-    if (!touch.scroll && touch.level != null) sound.setLevel(key, touch.level)
+    if (!touch.scroll) adjust(touch.level ?? sound.level(key))
     touch = null
   }
   slider.onpointercancel = slider.onlostpointercapture = () => { touch = null }
   slider.oninput = () => {
     const level = slider.valueAsNumber / 100
-    if (!touch) return sound.setLevel(key, level)
+    if (!touch) return adjust(level)
     touch.level = level
     slider.value = Math.round(sound.level(key) * 100)
   }
@@ -1812,24 +1842,25 @@ function controls() {
   const rest = (v, quiet) => (Math.abs(v) < quiet ? 0 : (Math.sign(v) * (Math.abs(v) - quiet)) / (1 - quiet))
   function move(e) {
     const box = stick.box
-    // Keep one fixed center for the gesture. Draw the actual displacement
-    // before applying the dead zone, clamped at the same rim as the input.
+    // The input still reaches full strength just before the edge. The
+    // knob follows the finger all the way to the rim, even in the dead zone.
     const radius = box.width * 0.43
-    const x = (e.clientX - box.left - box.width / 2) / radius,
-      y = (e.clientY - box.top - box.height / 2) / radius
-    const len = Math.max(1, Math.hypot(x, y))
+    const dx = e.clientX - box.left - box.width / 2, dy = e.clientY - box.top - box.height / 2
+    const distance = Math.hypot(dx, dy)
     if (mode === 'play' && run.mode === 'board' && !impact) {
-      ;[sx, sy] = snowStick(x, -y)
+      ;[sx, sy] = snowStick(dx / radius, -dy / radius)
       const b = run.b
       if (b.air || b.rail || b.launch || b.revert) touchCircle.reset()
       else b.revertRequest ||= touchCircle.sample(sx, sy, e.timeStamp / 1000)
       bufferTurn(b, sx, sy, jumpStroke.release || jumpStroke.active)
       if (b.rail) railSweep(b, sx, sy)
     } else {
-      sx = rest(x / len, 0.08)
-      sy = -rest(y / len, 0.07)
+      const range = Math.max(distance, radius)
+      sx = rest(dx / range, 0.08)
+      sy = -rest(dy / range, 0.07)
     }
-    knob.style.transform = `translate(${x * radius / len}px, ${y * radius / len}px)`
+    const limit = Math.max(1, distance / (box.width / 2))
+    knob.style.transform = `translate3d(${dx / limit}px, ${dy / limit}px, 0)`
   }
   pad.onpointerdown = (e) => {
     if (e.button || mode !== 'play') return
@@ -3460,7 +3491,7 @@ function testControls() {
       range: model.range, fingers: model.fingers.size,
     } : null,
     listen(dt = 1 / 60) {
-      if (mode === 'home') sound.update(0, 0, true, dt, { menu: true })
+      if (titleAudio()) sound.update(0, 0, true, dt, { menu: true })
       if (mode === 'play') playSound(dt, run, aboveLedges(run.x, run.y, run.z))
     },
     // The engine of the first train in sight at a time.

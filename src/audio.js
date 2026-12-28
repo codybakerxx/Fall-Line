@@ -3,6 +3,7 @@ import { airflow } from './airflow.js'
 import { footstep } from './footing.js'
 import { Recordings } from './recordings.js'
 import { Ambience } from './ambience.js'
+import { Audition } from './audition.js'
 export { channels }
 
 const groups = {
@@ -41,6 +42,7 @@ export class Sound extends Mixer {
   }
 
   build(c) {
+    this.stopPreview()
     this.on = this.active = false
     this.recordings = new Recordings(this)
     this.ambience = new Ambience()
@@ -51,7 +53,9 @@ export class Sound extends Mixer {
 
     const master = (this.master = c.createGain())
     master.gain.value = 0
-    this.connectChannels(c, master)
+    this.scene = c.createGain()
+    this.scene.gain.value = 0
+    this.connectChannels(c, this.scene)
     const depth = (this.depth = c.createBiquadFilter())
     depth.frequency.value = Math.min(c.sampleRate * 0.45, 17000)
     depth.Q.value = -3
@@ -73,8 +77,9 @@ export class Sound extends Mixer {
       const above = Math.abs(x) - 0.46
       return above < 0 ? x : Math.sign(x) * (0.46 + 0.35 * Math.tanh(above / 0.35))
     })
-    master
+    this.scene
       .connect(depth)
+      .connect(master)
       .connect(rumbleCut)
       .connect(compressor)
       .connect(safety)
@@ -145,7 +150,29 @@ export class Sound extends Mixer {
     })
   }
 
+  preview(id) {
+    if (!this.enabled || !this.volume || !Object.hasOwn(this.mix, id) || !this.mix[id])
+      return this.stopPreview()
+    if (this.ctx?.state !== 'running') this.start()
+    if (!this.ctx || this.ctx.state === 'closed') return
+    if (this.audition?.id === id) return this.audition.extend()
+    this.stopPreview()
+    this.audition = new Audition(this, id)
+    this.balance()
+    this.onPreviewChange?.(id)
+    this.audition.start()
+  }
+
+  stopPreview() {
+    if (!this.audition) return
+    this.audition.stop()
+    this.audition = null
+    this.balance()
+    this.onPreviewChange?.(null)
+  }
+
   route(c, node, pan, destination = this.master) {
+    if (this.sampling) destination = this.sampling.gain
     if (pan && c.createStereoPanner) {
       const p = c.createStereoPanner()
       p.pan.value = pan
@@ -186,7 +213,7 @@ export class Sound extends Mixer {
   }
 
   track(src, group) {
-    const hits = this.hits
+    const hits = this.sampling?.hits ?? this.hits
     this.groupOf.set(src, group)
     hits.add(src)
     src.onended = () => hits.delete(src)
@@ -421,6 +448,7 @@ export class Sound extends Mixer {
   update(speed, walk, active, dt, params = {}) {
     const c = this.ctx
     if (!c) return
+    if (this.audition && !params.menu) this.stopPreview()
     if (this.active !== active) {
       this.active = active
       this.output()

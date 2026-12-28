@@ -16,7 +16,7 @@
   --accent: #ff572d;
   --top: max(22px, env(safe-area-inset-top));
   --bottom: max(24px, env(safe-area-inset-bottom));
-  --stick: clamp(136px, 63px + 21vw, 152px);
+  --stick: clamp(124px, 58px + 19.5vw, 140px);
   --in: clamp(12px, 5vw, 30px);
   --side: max(3vw, env(safe-area-inset-left), env(safe-area-inset-right), 18px);
   -webkit-user-select: none;
@@ -380,6 +380,11 @@ kbd {
   --inner: calc(var(--edge) + var(--primary) + 16px);
   --tilt-height: 54px;
 }
+.touchDevice {
+  /* Include the handle at full deflection, beyond the edge of the pad. */
+  --stick-bottom: max(var(--bottom), 26px, var(--stick) * .2 + 4px);
+  --stick-reach: calc(var(--stick) * 1.2);
+}
 #stick,
 #jump {
   position: absolute;
@@ -391,8 +396,7 @@ kbd {
   justify-content: center;
 }
 #stick {
-  /* Allow for the knob extending past the pad at full deflection. */
-  bottom: max(var(--bottom), 24px);
+  bottom: var(--stick-bottom);
   left: calc(var(--side) + var(--in));
   width: var(--stick);
   height: var(--stick);
@@ -404,12 +408,16 @@ kbd {
 #stick i {
   pointer-events: none;
   will-change: transform;
-  width: 40%;
-  height: 40%;
-  background: #f5faffc2;
+  width: max(44px, 40%);
+  height: max(44px, 40%);
+  background: #f5faffda;
   border: 1px solid white;
   box-shadow: 0 1px 12px #0012273d;
   border-radius: 50%;
+}
+#stick:active i {
+  background: white;
+  box-shadow: 0 0 0 4px #ffffff45, 0 2px 12px #00122755;
 }
 #jump {
   right: var(--edge);
@@ -486,8 +494,8 @@ kbd {
 }
 @media (max-height: 520px) {
   :root {
-    --stick: clamp(118.5px, 52.5px + 20vh, 131.5px);
-    --in: 30px;
+    --stick: clamp(110px, min(20vw, 48px + 18.5vh), 121px);
+    --in: clamp(8px, 50vw - 248px, 30px);
     --top: max(11px, env(safe-area-inset-top));
     --bottom: max(14px, env(safe-area-inset-bottom));
   }
@@ -811,22 +819,31 @@ kbd {
   padding-left: 11px;
   gap: 8px;
   border-radius: 22px;
-  border: 1px solid #ffffff70;
-  background: #0b1d2c69;
+  border: 1px solid #ffffff59;
+  background: #0b1d2c52;
   font-size: .84rem;
-  text-shadow: 0 1px 4px #08131fe0;
+  text-shadow: 0 1px 3px #08131f, 0 0 7px #08131f91;
 }
 #tiltLeft { bottom: calc(var(--bottom) + var(--primary) + var(--tilt-height) + 28px) }
-.tilt svg { width: 28px; height: 28px }
+.tilt svg { width: 28px; height: 28px; filter: drop-shadow(0 1px 2px #08131f8a) }
 #tiltRight svg { transform: scaleX(-1) }
 #stunt.held, #grind.held, .tilt.held {
   background: #e54920e0;
   border-color: white;
 }
 @media (min-height: 521px), (max-width: 479px) {
+  .tiltOnLeft .touch {
+    --above-stick: calc(var(--stick-bottom) + var(--stick-reach) + 14px);
+  }
+  .tiltOnLeft .tilt {
+    left: var(--edge);
+    right: auto;
+    bottom: var(--above-stick);
+  }
+  .tiltOnLeft #tiltLeft { bottom: calc(var(--above-stick) + var(--tilt-height) + 12px) }
   /* Keep flight hints beside the tilt buttons, clear of the pilot. */
   .touchDevice.flying #hint {
-    bottom: calc(var(--bottom) + var(--stick) + 21px);
+    bottom: calc(var(--stick-bottom) + var(--stick-reach) + 14px);
     left: var(--side);
     transform: none;
     max-width: min(300px, 100% - 2 * var(--side) - 140px);
@@ -834,6 +851,7 @@ kbd {
     border-radius: 16px;
     text-wrap: balance;
   }
+  .touchDevice.flying.tiltOnLeft #hint { left: auto; right: var(--side) }
 }
 @media (max-width: 359px) {
   .touch {
@@ -841,11 +859,40 @@ kbd {
     --secondary: 58px;
     --inner: calc(var(--edge) + var(--primary) + 12px);
   }
+  .touchDevice.flying #corner { width: clamp(84px, 100vw - 236px, 118px) }
+  .touchDevice.flying #stats strong { font-size: 1.75rem }
 }
 @media (max-height: 520px) and (min-width: 480px) {
   /* Keep both columns below the minimap. Leave Stunt in place while
      the parachute opens, even though Deploy disappears. */
-  .flying .touch { --primary: 82px }
+  .touchDevice.flying {
+    --action-size: clamp(46px, (100dvh - var(--top) - var(--bottom) - 160px) / 2, 60px);
+    --tilt-width: clamp(68px, 50vw - 175px, 82px);
+    --pad-end: calc(var(--side) + var(--in) + var(--stick-reach) + 12px);
+    --action-end: calc(var(--side) + 4px + var(--action-size) + 12px);
+    --tilt-space: calc(var(--tilt-width) + 16px);
+    --hint-left: var(--pad-end);
+    --hint-right: calc(var(--action-end) + var(--tilt-space));
+  }
+  .touchDevice.flying.tiltOnLeft {
+    --hint-left: calc(var(--pad-end) + var(--tilt-space));
+    --hint-right: var(--action-end);
+  }
+  .touchDevice.flying #hint {
+    bottom: calc(var(--bottom) + 10px);
+    left: var(--hint-left);
+    right: var(--hint-right);
+    transform: none;
+    margin-inline: auto;
+    max-width: calc(100% - var(--hint-left) - var(--hint-right));
+    padding: 7px 10px;
+    border-radius: 16px;
+    text-wrap: balance;
+  }
+  .flying .touch {
+    --primary: var(--tilt-width);
+    --secondary: var(--action-size);
+  }
   .flying #jump, .flying #stunt {
     right: var(--inner);
     width: var(--secondary);
@@ -853,6 +900,8 @@ kbd {
     font-size: .8rem;
   }
   .flying #stunt { bottom: calc(var(--bottom) + var(--secondary) + var(--gap)) }
+  .flying.tiltOnLeft :is(#jump, #stunt) { right: var(--edge) }
+  .tiltOnLeft .tilt { right: auto; left: var(--pad-end) }
   .tilt {
     width: var(--primary);
     height: var(--secondary);
@@ -1454,6 +1503,6 @@ button:focus-visible {
 @media (max-width: 400px) {
   .touchDevice {
     --in: 8px;
-    --stick: clamp(114px, 50vw - var(--side) - 24px, 141px);
+    --stick: clamp(106px, 46vw - var(--side) - 24px, 130px);
   }
 }

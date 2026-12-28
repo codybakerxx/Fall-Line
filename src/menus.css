@@ -864,6 +864,12 @@ h2 {
   margin-bottom: 10px;
 }
 #mixChannels button svg { width: 20px; height: 20px }
+#mixChannels .previewing button[aria-checked='true'] {
+  background: var(--accent);
+  color: white;
+  box-shadow: 0 0 0 3px #ff582527;
+}
+.channel.previewing output { color: white }
 #mixChannels button[aria-checked='false'] { color: #ffb29c; background: #ff58251a }
 .channel:has([aria-checked='false']) { color: var(--haze) }
 @media (min-width: 770px) and (min-height: 521px) {
