@@ -6,6 +6,7 @@
 npm run play -- --script tools/activity.mjs --size phone
 npm run play -- --script tools/activity.mjs --size landscape
 npm run play -- --script tools/map-hud.mjs --size phone
+npm run play -- --script tools/pipe-jump.mjs --site 31 --size landscape
 npm run play -- --script tools/rear-view.mjs --site 0 --size phone
 npm run play -- --script tools/rear-view.mjs --site 31 --size landscape
 ```

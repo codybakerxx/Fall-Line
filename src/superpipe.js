@@ -51,7 +51,9 @@ export function ridePipe(ride, r, p, dt, jump, was) {
     if (Math.abs(b.edge) > 0.18) b.pipeTarget = Math.sign(b.edge)
     else if (b.pipeAssist && !b.pipeTarget) b.pipeTarget = 1
   }
-  if (release && !b.pipeTarget && (bank < 4 || cross * side < 0)) return
+  // Until the walls reach full height, a release is a normal jump.
+  // Let the legs extend, then resume the assisted line after landing.
+  if (release && (entering || (!b.pipeTarget && (bank < 4 || cross * side < 0)))) return
   const grade = -(b.nx * p.s - b.nz * p.c) / b.ny,
     c = 1 / Math.hypot(1, grade), s = c * grade,
     wall = c * p.taper(q), k = p.slope(u) * wall,
