@@ -1148,6 +1148,10 @@ h2 {
 }
 #buttons > button { flex: none }
 #buttons > .soft { font-size: .9rem; color: #d1dfeb; background: transparent; box-shadow: inset 0 0 0 1px var(--line) }
+[data-screen="pause"] #back {
+  background: #11273dbf;
+  box-shadow: inset 0 0 0 1px #cbeaff42;
+}
 [data-screen="pause"] .dialog:not(:has(.open)) #details { display: none }
 [data-screen="pause"] .dialog:not(:has(.open)) #buttons { margin-top: clamp(20px,4dvh,38px) }
 @media (min-height: 700px) and (max-width: 899px) {

@@ -26,35 +26,9 @@ jobs:
       - name: Mute, Melon and Wings on both sets of gear
         if: success() || failure()
         run: npm run play -- --script tools/grab-wings.mjs --site 31 --size phone --out shots/grabs
-      - name: Make small previews of game captures for review
+      - name: Steer while holding each tilt, deploy and fly under canopy
         if: success() || failure()
-        run: |
-          node --input-type=module <<'JS'
-          import {chromium} from 'playwright-core'
-          import {readFileSync, readdirSync, existsSync} from 'node:fs'
-          const b = await chromium.launch()
-          const p = await b.newPage()
-          for (const dir of ['shots/trial','shots/grabs']) {
-            if (!existsSync(dir)) continue
-            for (const name of readdirSync(dir).filter(n=>n.includes('-script-') && n.endsWith('.png'))) {
-              const data = readFileSync(dir+'/'+name).toString('base64')
-              const preview = await p.evaluate(async data=>{
-                const im = new Image()
-                im.src = 'data:image/png;base64,'+data
-                await im.decode()
-                const c = document.createElement('canvas')
-                c.width = Math.min(im.width,430)
-                c.height = im.height*c.width/im.width
-                c.getContext('2d').drawImage(im,0,0,c.width,c.height)
-                return c.toDataURL('image/jpeg',.8)
-              },data)
-              console.log('::group::'+name)
-              console.log('GamePreview '+name+' '+preview)
-              console.log('::endgroup::')
-            }
-          }
-          await b.close()
-          JS
+        run: npm run play -- --script tools/thumbs.mjs --site 0 --size phone --out shots/tilt
       - uses: actions/upload-artifact@v4
         if: success() || failure()
         with:
@@ -62,3 +36,4 @@ jobs:
           path: shots/*/*.png
           retention-days: 14
       - run: npm run check:cloudflare
+        if: success() || failure()

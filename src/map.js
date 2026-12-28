@@ -648,6 +648,9 @@ export class CornerMap {
       g.stroke()
     }
     g.setLineDash([])
+    // Quiet the village markers as the view widens. Keep the target and
+    // heading arrow prominent even over a group of buildings.
+    const size = 2.4 - 1.08 * clamp((wide - 1200) / 2000)
     for (const d of goal ? [...this.dots, { ...goal, kind: 'goal' }] : this.dots) {
       let u = X(d.x),
         v = Y(d.z)
@@ -668,9 +671,9 @@ export class CornerMap {
       }
       if (u < -5 || v < -5 || u > w + 5 || v > h + 5) continue
       g.fillStyle = '#fff'
-      g.fillRect(u - 3.4, v - 3.4, 6.8, 6.8)
+      g.fillRect(u - size - 1, v - size - 1, 2 * size + 2, 2 * size + 2)
       g.fillStyle = d.color
-      g.fillRect(u - 2.4, v - 2.4, 4.8, 4.8)
+      g.fillRect(u - size, v - size, 2 * size, 2 * size)
     }
     // Him.
     g.save()

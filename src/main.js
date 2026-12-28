@@ -1266,6 +1266,7 @@ function pause() {
   if (mode !== 'play') return
   const canopy = !!run.f?.opening
   const parkOptions = !course && inPark(run.start)
+  const placeLabel = run.mode === 'board' && tour.name ? (run.b?.inPipe ? 'Superpipe' : tour.name) : run.start.name
   const cameraLabel = () => {
     $('pauseView').querySelector('span').textContent = head ? 'Helmet view' : 'Chase view'
     $('pauseView').setAttribute('aria-pressed', head)
@@ -1273,7 +1274,7 @@ function pause() {
   dialog(
     'pause',
     course ? course.def.name + (course.timed ? ' · Time trial' : ' · Checkpoints')
-      : run.start.name + (run.mode === 'board' ? (run.gear === 'ski' ? ' · Skiing' : ' · Snowboarding') : ''),
+      : placeLabel + (run.mode === 'board' ? (run.gear === 'ski' ? ' · Skiing' : ' · Snowboarding') : ''),
     'Paused',
     '<div class="keys" hidden>' + rows(
       run.mode === 'board'
@@ -1319,7 +1320,7 @@ function pause() {
     ) + rows([['Look back', padState.connected ? 'Hold L3' : touch ? 'Hold the eye button' : 'Hold L']]) + '</div>',
     [
       ['Resume', resume, 'play'],
-      [course ? 'Start over' : 'Restart', () => (course ? race(courses.indexOf(course.def), course.timed) : place()), 'reset', 'Current run'],
+      ['Restart', () => (course ? race(courses.indexOf(course.def), course.timed) : place()), 'reset', 'Current run'],
       ...(tape.duration > 0 ? [['Replay', startReplay, 'film', 'Current run']] : []),
       ...(parkOptions ? [['Park lines', () => pauseDetail('lines'), 'flag', 'Current run']] : []),
       ['Map', openMap, 'chartIcon', 'Mountain'],
@@ -3068,10 +3069,13 @@ function hud(clearance) {
     button.classList.toggle('loading', load > 0)
     if (load > 0) button.style.setProperty('--preload', Math.round(100 * load) + '%')
   }
-  // Give the rider's hands and board a clear silhouette during a trick.
-  const gripHint = touch && boarding && (grabSwipe.active || (grindTouch && !run.b.rail))
-    ? grindTouch ? 'Hold to grind' : grabAt(run.b.gear, ...grabSwipe.choice, jumpStroke.active)
-    : ''
+  // Preview a grip before takeoff. In the air the dot tracks the thumb
+  // immediately, and the status names the hold once the hand reaches it.
+  let gripHint
+  if (touch && boarding) {
+    if (grindTouch && !run.b.rail) gripHint = 'Hold to grind'
+    else if (grabSwipe.active) gripHint = run.b.air ? '' : grabAt(run.b.gear, ...grabSwipe.choice, jumpStroke.active)
+  }
   const gamepad = padState.connected
   const controlsHint =
     stuntsAvailable && stuntHeld && !f.stunt
@@ -3096,7 +3100,7 @@ function hud(clearance) {
               : ''
           : null
     : null
-  const displayedHint = danger ? padHint || message : elapsed < rearHintUntil ? 'Hold the eye to look back' : gripHint || padHint || controlsHint
+  const displayedHint = danger ? padHint || message : elapsed < rearHintUntil ? 'Hold the eye to look back' : gripHint ?? (padHint || controlsHint)
   const maneuvering = f?.stunt || (touch && Math.abs(f?.tilt ?? 0) > 0.1)
   setText(
     hint,
