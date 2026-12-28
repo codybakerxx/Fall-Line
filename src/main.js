@@ -1,9 +1,12 @@
 import './chart.css'
+import './launch.css'
+import './rear.css'
+import { launchMenu, launches, previousStep } from './launch.js'
 import { keepScale } from './scale.js'
 import { StickCircle } from './revert.js'
 import { JumpStroke, GrabSwipe, bufferTurn, readTurn, snowStick } from './snowtouch.js'
 import { SnowFollow, GrabControl } from './snowview.js'
-import { Orbit, Pad, chase, canopyFocus } from './view.js'
+import { Orbit, RearView, Pad, chase, canopyFocus } from './view.js'
 import { optics } from './finish.js'
 import { cascades, shade } from './cascades.js'
 import { createDebris } from './debris.js'
@@ -45,8 +48,8 @@ import { addTurf } from './turf.js'
 import { createPilot } from './pilot.js'
 import { rings } from './target.js'
 import { Course, LATE, courses, gateLights, hang } from './checkpoints.js'
-import { areaOf, areas, kinds, levels, medal, modeOf } from './levels.js'
-import { chips, clock, descent, face, found, headline, hours, icon, lever, runCard, rows, segments, shelf, splits, tabs, tiles, ways } from './menus.js'
+import { areaOf, kinds, levels, medal, modeOf } from './levels.js'
+import { chips, clock, descent, face, found, headline, hours, icon, lever, runCard, rows, segments, shelf, splits, tabs, tiles } from './menus.js'
 import { festivities } from './cheer.js'
 import { loadOutfit, snowsuit, tailor } from './outfit.js'
 import { MAX_BANK, TILT, bodyPitch, bodyRoll, stuntReady, turnsSoFar } from './flight.js'
@@ -65,7 +68,9 @@ const stage = $('stage'),
   knob = $('stick').querySelector('i')
 const touch = navigator.maxTouchPoints > 0 || matchMedia('(pointer:coarse)').matches
 const look = new Orbit(),
+  rear = new RearView(),
   padState = new Pad()
+let rearPointer = null, rearKey = null
 const profiles = [
   ['Low', 'Smaller textures, simpler trees, no live shadows'],
   ['Medium', 'Full forest, grass and near shadows'],
@@ -106,8 +111,7 @@ let lens,
   mirror,
   forest,
   shadows,
-  statsVisible = preference('perf', '0') === '1',
-  cornerOn = preference('corner', '1') === '1'
+  statsVisible = preference('perf', '0') === '1'
 stage.classList.toggle('tiltOnLeft', preference('tiltSide', 'right') === 'left')
 const counter = $('counter')
 counter.hidden = !statsVisible
@@ -304,6 +308,9 @@ function releaseTilts() {
   for (const id of ['tiltLeft', 'tiltRight']) $(id).classList.remove('held')
 }
 function clear() {
+  rearPointer = rearKey = null
+  rear.reset()
+  $('lookBack').setAttribute('aria-pressed', 'false')
   grindTouch = null
   grindStick = false
   $('grind').classList.remove('held')
@@ -328,7 +335,10 @@ function clear() {
 }
 function screen(name) {
   if (mode === 'settings') sound.stopPreview()
-  if (mode === 'map' && name !== 'map') model?.close()
+  if (mode === 'map' && name !== 'map') {
+    chart.resetInput()
+    model?.close()
+  }
   mode = stage.dataset.screen = name
   if (camera?.view && name !== 'result') camera.clearViewOffset()
   clear()
@@ -349,7 +359,7 @@ function screen(name) {
   $('chart').hidden = name !== 'play' || !!impact
   $('settings').hidden = $('sky').hidden = $('offline').hidden = name !== 'home'
   $('menu').hidden = name !== 'play'
-  $('cam').hidden = name !== 'play' || !!impact
+  $('lookBack').hidden = $('cam').hidden = name !== 'play' || !!impact
   $('loading').hidden = !lost
   frozen = false
 }
@@ -385,7 +395,17 @@ function place(start = run.start, home = false, quiet = false) {
   look.reset()
   zoom = 0
   controlTime = elapsed
-  if (home && !quiet) front(levels(picked.mode).find((l) => l.start === run.start && (!shown?.course || l.name === shown.name)) ?? offer())
+  if (home && !quiet) {
+    // A direct link describes a specific place, independent of the last activity.
+    const l = levels('free').find(l => l.start === run.start)
+    if (l) {
+      picked.mode = l.kind === 'board' || l.kind === 'foot' ? l.kind : 'free'
+      shown = l
+    } else shown = offer()
+    picked.area = shown.area
+    quick = { ...picked, shown }
+    front(step)
+  }
   $('award').hidden = true
   party?.stop()
   if (run.mode === 'air') {
@@ -430,7 +450,7 @@ function conditions() {
       [['Done', back]],
     )
     document.querySelectorAll('[data-time]').forEach((b) => (b.onclick = () => (choose.time(b.dataset.time), draw(), still())))
-    document.querySelectorAll('[data-gear]').forEach((b) => (b.onclick = () => (choose.gear(b.dataset.gear), draw(), still())))
+    $('details').querySelectorAll('[data-gear]').forEach((b) => (b.onclick = () => (choose.gear(b.dataset.gear), draw(), still())))
     document.querySelectorAll('[data-snow]').forEach((b) => (b.onclick = () => (choose.snow(b.dataset.snow), draw(), still())))
     $('safe').onclick = () => (choose.safe(!run.ride.safe), draw())
   }
@@ -459,7 +479,7 @@ function settings() {
         '</p>' +
         '<h4>Camera</h4>' + segments('view', [['chase', 'Behind him'], ['eyes', 'Through his eyes']], preference('view', 'chase')) +
         (touch ? lever('tiltSide', 'Tilt buttons on left', stage.classList.contains('tiltOnLeft')) : '') +
-        lever('cornerMap', 'Map in the corner', cornerOn) +
+        lever('cornerMap', 'Map in the corner', $('corner').dataset.hud !== 'hidden') +
         (document.fullscreenEnabled ? lever('full', 'Full screen', document.fullscreenElement) : '') +
         lever('perf', 'Show frame rate', statsVisible) +
         '</div>' + mixer(),
@@ -485,7 +505,10 @@ function settings() {
       save('tiltSide', left ? 'left' : 'right')
       $('tiltSide').setAttribute('aria-checked', left)
     }
-    $('cornerMap').onclick = () => (save('corner', (cornerOn = !cornerOn) ? 1 : 0), draw())
+    $('cornerMap').onclick = () => {
+      cornerSize($('corner').dataset.hud === 'hidden' ? 'full' : 'hidden')
+      draw()
+    }
     document.querySelectorAll('[data-view]').forEach((b) => (b.onclick = () => (save('view', b.dataset.view), (head = b.dataset.view === 'eyes'), draw())))
     if ($('full'))
       $('full').onclick = () => (document.fullscreenElement ? document.exitFullscreen() : stage.requestFullscreen()).then(draw, () => {})
@@ -651,71 +674,76 @@ function remembered(list, area) {
 function offer(list = levels(picked.mode)) {
   return remembered(list, picked.area) ?? remembered(list, list[0].area)
 }
-function front(l = offer()) {
-  const list = levels(picked.mode)
-  shown = l
-  picked.area = l.area
-  save('mode', picked.mode)
-  save('area', l.area)
-  $('current').textContent = l.name
-  const choosingLine = inPark(l.start)
-  $('home').classList.toggle('park', choosingLine)
-  $('currentNote').textContent = choosingLine
-    ? parkLine.note
-    : l.note
-  const ground = profile(l),
-    { far } = wayDown.get(l.course ?? l.start)
-  $('descent').hidden = l.kind === 'foot'
-  $('descent').innerHTML = descent(ground, [fmt(ground[0]) + ' m', fmt(ground[0] - ground.at(-1)) + ' m down, ' + (far / 1000).toFixed(1) + ' km out'])
-  // Whoever looks at the winter side will soon need something warm.
-  if (l.area === 'ice' && pilot && !held) snowGear()
-  // Skis or a board, wherever he starts on one.
-  const outfit = $('outfit')
-  outfit.hidden = l.kind !== 'board'
-  if (!outfit.hidden) {
-    outfit.innerHTML = segments('gear', [['board', icon('snowboard') + 'Snowboard'], ['ski', icon('ski') + 'Skis']], run.gear)
-    if (inPark(l.start)) outfit.innerHTML += segments('lane', parkLines.map(({ key, label }) => [key, label]), parkLine.key)
-    outfit.querySelectorAll('[data-gear]').forEach((b) => (b.onclick = () => (choose.gear(b.dataset.gear), front(l))))
-    outfit.querySelectorAll('[data-lane]').forEach((b) => (b.onclick = () => changeLine(b.dataset.lane, true)))
+let step = 'activity', quick
+function previewProfile(l) {
+  const ground = profile(l), { far } = wayDown.get(l.course ?? l.start)
+  return '<div id="descent">' + descent(ground, [fmt(ground[0]) + ' m', fmt(ground[0] - ground.at(-1)) + ' m down, ' + (far / 1000).toFixed(1) + ' km out']) + '</div>'
+}
+function front(next) {
+  const root = $('launch'), scroll = root.querySelector('.starts')?.scrollTop ?? 0
+  const same = step === next
+  step = $('home').dataset.step = next
+  if (step === 'activity') {
+    shown = quick.shown
+    picked.mode = quick.mode
+    picked.area = quick.area
   }
-  $('sides').innerHTML = tabs(list, l.area)
-  $('modes').innerHTML = ways(picked.mode)
-  $('modes').querySelector('[aria-pressed=true]').scrollIntoView?.({ block: 'nearest', inline: 'center' })
-  $('sides').querySelectorAll('button').forEach((b) => (b.onclick = () => travel(remembered(list, b.dataset.area))))
-  $('modes').querySelectorAll('button').forEach((b) => {
-    b.onclick = () => {
-      picked.mode = b.dataset.mode
-      travel(offer())
-    }
+  $('prevStep').hidden = step === 'activity'
+  root.innerHTML = launchMenu({
+    step, ...picked, shown, equipment: run.gear, height: heightOf, best: bestOf,
+    profile: previewProfile, line: inPark(shown.start) ? parkLine : null, lines: parkLines,
   })
+  if (!same) root.scrollTop = 0
+  else if (root.querySelector('.starts')) root.querySelector('.starts').scrollTop = scroll
 }
-// Dark for a moment, and he stands somewhere else on the mountain.
-let going = 0
-function travel(l) {
-  if (!l) return
-  const mine = ++going,
-    veil = $('veil')
-  front(l)
-  if (run.start === l.start) return
-  veil.classList.add('blink')
-  setTimeout(() => {
-    if (mine !== going) return
-    if (mode === 'home') {
-      place(l.start, true, true)
-      render(0)
+function launchClick(e) {
+  const b = e.target.closest('button')
+  if (!b || mode !== 'home') return
+  const { activity, mode: way, area, start, gear, lane } = b.dataset
+  if (b.id === 'enter') return go(shown)
+  if (b.id === 'places') return select()
+  if (b.id === 'homeMap' || b.id === 'homeModel') return menuMap(b.id === 'homeModel')
+  if (activity === 'flight') return front('mode')
+  if (way || activity) {
+    picked.mode = way || activity
+    if (picked.mode === 'board') {
+      picked.area = 'ice'
+      return front('starts')
     }
-    last = performance.now()
-    veil.classList.remove('blink')
-  }, held ? 0 : 190)
+    return front('maps')
+  }
+  if (area) {
+    picked.area = area
+    return front('starts')
+  }
+  if (start !== undefined) {
+    shown = launches(picked.mode).filter(l => l.area === picked.area)[+start]
+    if (shown.area === 'ice' && !held) snowGear()
+    if (shown.start !== run.start) place(shown.start, true, true)
+    return front('ready')
+  }
+  if (gear || lane) {
+    if (gear) choose.gear(gear)
+    else {
+      selectLine(lane)
+      place(shown.start, true, true)
+    }
+    front(step)
+    if (!e.detail) $('launch').querySelector(gear ? '[data-gear][aria-pressed=true]' : '[data-lane][aria-pressed=true]')?.focus()
+  }
 }
-// The next side to the left or right.
-function sideways(by) {
-  const list = levels(picked.mode),
-    has = areas.filter((a) => list.some((l) => l.area === a.id)),
-    i = has.findIndex((a) => a.id === picked.area)
-  if (has.length > 1) travel(remembered(list, has[(i + by + has.length) % has.length].id))
+function menuMap(model) {
+  let target = null
+  if (mode === 'select') target = remembered(levels(picked.mode), picked.area)?.start
+  else if (step === 'starts') target = remembered(launches(picked.mode), picked.area)?.start
+  else if (step === 'ready' && !model) target = run
+  const flight = (mode === 'home' && step === 'mode') || !['foot', 'board'].includes(picked.mode)
+  const atlas = flight ? 'base' : 'trails'
+  openMap(model ? 'model' : atlas, target)
 }
 function go(l) {
+  save('mode', picked.mode)
+  save('area', l.area)
   save('at.' + picked.mode + '.' + l.area, nameOf(l))
   // He stands there already, so there is nothing to hide.
   if (mode === 'home' && run.start === l.start && !l.course) return place(l.start)
@@ -741,7 +769,7 @@ function select(way) {
   $('shelf').scrollTop = 0
   $('areas').querySelectorAll('button').forEach((b) => (b.onclick = () => ((picked.area = b.dataset.area), select())))
   $('sorts').querySelectorAll('button').forEach((b) => (b.onclick = () => ((picked.sort = b.dataset.sort), select())))
-  document.querySelectorAll('[data-level]').forEach((b) => (b.onclick = () => go(list[+b.dataset.level])))
+  $('shelf').querySelectorAll('[data-level]').forEach((b) => (b.onclick = () => go(list[+b.dataset.level])))
 }
 // What the cards say about a place: how high it is, and how well he has done.
 const heightOf = ({ start: s, course: c }) => (c ? '' : (s.foot && !s.board ? 'At ' : 'Starts at ') + fmt(s.altitude ?? world.surface(s.x, s.z, s.inside ? -Infinity : Infinity) + (s.air ?? 0)) + ' m')
@@ -763,36 +791,66 @@ let chart = null,
   chartFrom = 'home',
   drop = 800,
   pinned = null
-function openMap() {
+// The same three steps on the small moving map and the full-screen atlas.
+const nextHud = { full: 'small', small: 'hidden', hidden: 'full' }
+function sizeMapHud(view, button, name, size) {
+  const verb = { full: 'Minimize', small: 'Hide', hidden: 'Show' }[size]
+  view.dataset.hud = size
+  button.title = verb + ' ' + name
+  button.setAttribute('aria-label', button.title)
+  button.querySelector('use').setAttribute('href', '#' + verb.toLowerCase() + 'Map')
+}
+function cornerSize(size) {
+  sizeMapHud($('corner'), $('cornerMode'), 'corner map', size)
+  save('corner', size === 'full' ? '1' : size === 'hidden' ? '0' : 'small')
+  drawnAt = -9
+}
+function atlasSize(size) {
+  sizeMapHud($('map'), $('mapHud'), 'map controls', size)
+  chart.stale = true
+}
+function showMapStyle(open) {
+  $('mapStyle').hidden = !open
+  $('mapLook').setAttribute('aria-expanded', open)
+  chart.stale = true
+  if (open) mapStyle()
+}
+function openMap(layer, target = null) {
   if (mode === 'map') return
-  chartFrom = mode === 'select' ? overlayOrigin : mode
+  chartFrom = mode
   if (!chart) drawChart()
   screen('map')
   sound.update(0, 0, false, 0)
   chosen(null)
   seekOnMap(false)
-  $('mapStyle').hidden = true
   const { x, z } = run,
     cold = frostland(x, z) > 0.5
   chart.you.style.setProperty('--turn', (run.b?.way ?? run.yaw) + 'rad')
   chart.move(chart.here, x, z)
-  chart.here.off = chartFrom === 'home'
-  atlasLayer(cold || run.b || run.start?.foot ? 'trails' : 'base', true)
+  chart.here.off = chartFrom === 'home' || (chartFrom === 'select' && overlayOrigin === 'home')
+  if (typeof layer !== 'string') layer = cold || run.b || run.start?.foot ? 'trails' : 'base'
+  chart.explored = false
+  atlasLayer(layer, true, target)
 }
-function atlasLayer(key, opening = false) {
+function atlasLayer(key, opening = false, target = null) {
   const panel = $('map'), base = key === 'base', miniature = key === 'model'
   if (!opening && panel.dataset.layer === key) return
+  chart.resetInput()
+  if (opening) atlasSize('full')
   panel.classList.toggle('model', miniature)
   panel.querySelectorAll('[data-atlas]').forEach(b => b.setAttribute('aria-pressed', b.dataset.atlas === key))
   panel.dataset.layer = key
   seekOnMap(false)
-  $('mapStyle').hidden = true
+  showMapStyle(false)
   $('mapFind').lastElementChild.textContent = base ? 'Find a flight, launch or place' : 'Find a run, lift or place'
   const gestures = touch
-    ? 'Drag to pan · Pinch to zoom · Two fingers to rotate or tilt'
+    ? 'Drag to pan · Pinch to zoom\nTwo fingers to rotate or tilt'
     : 'Drag to pan · Scroll to zoom · Right-drag to rotate or tilt'
-  setText($('mapHint'), miniature ? gestures : base ? 'Pick a flight path or a launch point' : 'Tap a run or choose your own start')
+  const hint = miniature ? gestures : base ? 'Pick a flight path or a launch point' : 'Tap a run or choose your own start'
+  const zoomHint = miniature ? '\nDouble tap to zoom in\nTriple tap to zoom out' : '\nDouble tap to zoom in · Triple tap to zoom out'
+  setText($('mapHint'), hint + (touch ? zoomHint : ''))
   if (miniature) {
+    if (target) return model.open(target.x, target.z, null, target.yaw, 1250)
     const mid = pinned?.points?.[pinned.points.length >> 1]
     const [x, z] = mid ? [mid[0], mid[2]] : pinned ? [pinned.x, pinned.z] :
       chart.explored ? chart.worldOf(innerWidth / 2, innerHeight / 2) : [run.x, run.z]
@@ -804,12 +862,13 @@ function atlasLayer(key, opening = false) {
   model.close()
   chosen(null)
   const snow = frostland(run.x, run.z) > .5 && run.x > -3900
-  if (base) {
+  if (target) chart.look(target.x, target.z, 3200, base ? 0 : Math.PI * .95, LEAN)
+  else if (base) {
     if (opening && chartFrom !== 'home') chart.look(run.x, run.z, 3600, 0, .62)
     else chart.look(180, 300, Math.min(14300, Math.max(9950, 8200 * innerWidth / innerHeight)), 0, .35)
   } else if (snow || !opening) chart.look(-3300, -2600, 2180, Math.PI * .95, LEAN)
   else chart.look(run.x, run.z, 3400, 0, LEAN)
-  chart.explored = false
+  chart.explored = !!target
   for (const m of chart.marks) {
     const cls = m.node.classList
     if (m.layer) m.off = m.layer !== key
@@ -820,7 +879,8 @@ function atlasLayer(key, opening = false) {
   paintRuns()
 }
 function closeMap() {
-  if (chartFrom === 'play') resume()
+  if (chartFrom === 'select') screen('select')
+  else if (chartFrom === 'play') resume()
   else if (chartFrom === 'pause') {
     screen('play')
     pause()
@@ -839,7 +899,8 @@ function drawChart() {
       finally { pilot.root.visible = visible }
     })
   for (const event of ['wheel','pointerdown']) chart.el.addEventListener(event, e => {
-    if (!model.display && !e.target.closest('button,.card,input')) chart.explored = true
+    if (model.display) model.taps.cancel()
+    else if (!e.target.closest('button:not(.mark),.card,input')) chart.explored = true
   })
   chart.topo = preference('map', 'topo') === 'topo'
   const node = (cls, html, tag = 'div') => {
@@ -935,12 +996,13 @@ function mapStyle() {
 }
 // Everything that has a name, and what he types narrows it down.
 function seekOnMap(open) {
+  chart.stale = true
   $('mapList').hidden = !open
   $('mapFind').hidden = open || !!pinned
   if (!open) return $('mapSearch').blur()
   chosen(null)
   $('mapFind').hidden = true
-  $('mapStyle').hidden = true
+  showMapStyle(false)
   const list = [...chart.paths, ...book.runs, ...book.lifts, ...starts.map((s) => ({ kind: 'place', name: s.name, note: s.route, start: s }))]
   const show = () => {
     const words = $('mapSearch').value.trim().toLowerCase()
@@ -961,19 +1023,20 @@ function seekOnMap(open) {
   show()
 }
 function pin(x, z) {
+  if (!$('mapStyle').hidden) return showMapStyle(false)
   const far = Math.min(x - X0, X0 + SPAN - x, z - Z0, Z0 + DEEP - z) < 60
   setText($('mapHint'), far ? 'That is past the edge. Pick a place closer in' : 'Tap anywhere to pick a drop point')
   if (far) return chosen(null)
   const spot = standing(world, blocked, (a, b, y) => resort.level(a, b, y), x, z)
-  if (!$('mapStyle').hidden) return void ($('mapStyle').hidden = true)
   chosen({ name: 'Drop point', x, z, spot, pin: true })
 }
 // The card at the foot of the map: what is picked, and ways to begin there.
 function chosen(place_) {
   pinned = place_
-  const card = $('mapCard'),
+  if (pinned && $('map').dataset.hud === 'small') atlasSize('full')
+  const card = $('mapSelection'),
     p = place_
-  card.hidden = !p
+  $('mapCard').hidden = !p
   $('mapFind').hidden = !!p || !$('mapList').hidden
   chart.move(chart.spot, p?.pin ? p.x : 1e7, p?.pin ? p.z : 0)
   // Fade the other courses while inspecting a flight through its gates.
@@ -1146,7 +1209,8 @@ function pause() {
         ? [
             ['Move / look', 'Left / right stick'],
             ['Sprint', 'Left stick to the edge'],
-            ['Jump, flip, dive, deploy', 'A'],
+            ['Jump · hold for height', 'A'],
+            ['Flip, dive, deploy', 'A'],
             ['Dive / roll', 'RT / B'],
             ['Tilt, straight ahead', 'LT / RT'],
             ['View / center', 'Y / R3'],
@@ -1159,7 +1223,8 @@ function pause() {
               ['Running jump', 'Flick Jump up while sprinting'],
               ['Look around', 'Drag the view'],
               [canopy ? 'Dive, flare' : 'Dive, pull up', 'Stick up, down'],
-              ['Jump, flip, dive, deploy', 'Orange button'],
+              ['Jump · hold for height', 'Orange button'],
+              ['Flip, dive, deploy', 'Orange button'],
               ['Tilt, straight ahead', 'Hold Left tilt or Right tilt'],
               ...tricks('Stunt', canopy),
             ]
@@ -1167,13 +1232,14 @@ function pause() {
               ['Move', 'W A S D'],
               ['Sprint / look', 'Shift / drag'],
               [canopy ? 'Dive, flare' : 'Dive, pull up', 'W, S'],
-              ['Jump, flip, dive, deploy', 'Space'],
+              ['Jump · hold for height', 'Space'],
+              ['Flip, dive, deploy', 'Space'],
               ['Dive / roll', 'X / Q'],
               ['Tilt, straight ahead', 'Hold Q / E in the air'],
               ['View / center / restart', 'C / F / R'],
               ...tricks('Shift', canopy),
             ],
-    ) + '</div>',
+    ) + rows([['Look back', padState.connected ? 'Hold L3' : touch ? 'Hold the eye button' : 'Hold L']]) + '</div>',
     [
       ['Resume', resume],
       [course ? 'Start over' : 'Restart', () => (course ? race(courses.indexOf(course.def), course.timed) : place()), 'reset'],
@@ -1190,6 +1256,7 @@ function pause() {
 }
 // From a place of his own choice it is the start on that side of the mountain.
 function home() {
+  step = 'activity'
   if (run.index >= 0) return place(run.start, true)
   picked.area = areaOf(run)
   place(offer().start, true)
@@ -1204,7 +1271,11 @@ function resume() {
   last = performance.now()
 }
 function back() {
-  if (mode === 'map') closeMap()
+  if (mode === 'home' && step !== 'activity') {
+    const prev = previousStep(step, picked.mode)
+    if (prev === 'activity' && run.start !== quick.shown.start) place(quick.shown.start, true, true)
+    front(prev)
+  } else if (mode === 'map') closeMap()
   else if (mode === 'select' || mode === 'settings') {
     if (overlayOrigin === 'pause') {
       screen('play')
@@ -1212,7 +1283,8 @@ function back() {
     } else if (overlayOrigin === 'result') result()
     else {
       screen('home')
-      front(shown)
+      if (step === 'ready') picked.area = shown.area
+      front(step)
     }
   } else if (mode === 'pause') $('details').classList.contains('open') ? legend(false) : resume()
 }
@@ -1315,7 +1387,7 @@ function result() {
       'camera',
     ])
   actions.push([course ? 'Other runs' : 'Places', () => select(course ? (course.timed ? 'clock' : 'rings') : undefined), 'gridIcon'])
-  actions.push(['Main menu', () => place(run.index < 0 ? 0 : run.start, true), 'house'])
+  actions.push(['Main menu', home, 'house'])
   dialog(
     'result',
     course ? course.def.name + (course.timed ? ', time trial' : '') : run.start.name,
@@ -1340,10 +1412,14 @@ function countUp(el) {
     }
   requestAnimationFrame(step)
 }
-function action() {
+function releaseJump(id, cancelled = false) {
+  const power = jumpStroke.power
+  if (jumpStroke.end(id, cancelled) && mode === 'play' && run.mode === 'walk' && !impact) action(power)
+}
+function action(power = 0) {
   if (mode === 'play' && run.b && !impact) return
   if (mode === 'home') {
-    place()
+    $('enter')?.click()
     return
   }
   if (mode === 'result') {
@@ -1362,7 +1438,7 @@ function action() {
     const { flips, spin } = run.leap
     if (flips && (run.ready || run.clearance > 3)) dive()
     else if (!spin && run.flip(...pushing())) sound.event('flip')
-  } else if (run.jump()) {
+  } else if (run.jump(power)) {
     controlTime = elapsed
     sound.event('hop', 0.7 + run.speed * 0.05)
   } else if (run.mode === 'air') dive()
@@ -1610,7 +1686,10 @@ function pollPad(dt) {
     /* A gamepad may be disabled by the embedding page. */
   }
   padState.read(active, mode === 'play' && run.mode === 'board')
-  if (!active) return
+  if (!active) {
+    if (jumpStroke.id === 'pad') jumpStroke.clear()
+    return
+  }
   const p = padState
   if (mode === 'play' || mode === 'replay') {
     const dx = 3.65 * dt * p.rx,
@@ -1622,9 +1701,12 @@ function pollPad(dt) {
       if (p.pressed(1) || p.pressed(9)) closeReplay()
       return
     }
-    if (run.mode !== 'board' || (!p.bumper && !handControl.pad && !(p.mask & 4) && !grindStick)) look.drag(dx, dy)
+    if (!rear.amount && (run.mode !== 'board' || (!p.bumper && !handControl.pad && !(p.mask & 4) && !grindStick))) look.drag(dx, dy)
     if (p.pressed(11)) look.center()
-    if (p.pressed(0)) action()
+    if (p.pressed(0)) {
+      if (run.mode === 'walk' && !impact) jumpStroke.start(null, 'pad')
+      else action()
+    } else if (!(p.mask & 1) && jumpStroke.id === 'pad') releaseJump('pad')
     if (p.pressed(1)) run.mode === 'board' ? strap() : roll()
     // In the wings the triggers lay him over.
     if (p.pressed(7) && run.mode !== 'air') dive()
@@ -1635,7 +1717,7 @@ function pollPad(dt) {
     if (!p.down) return
     const buttons = Array.from(
       document.querySelectorAll(mode === 'home' ? '#home button,.tools button' : mode === 'map' ? '#map button' : mode === 'select' ? '#levels button' : '#overlay button, #overlay .fader'),
-    ).filter((b) => !b.hidden && b.offsetHeight)
+    ).filter((b) => !b.disabled && !b.hidden && b.offsetHeight)
     const volume = document.activeElement
     if (volume?.matches('.fader') && (p.pressed(14) || p.pressed(15))) {
       volume.stepUp(p.pressed(14) ? -5 : 5)
@@ -1652,25 +1734,10 @@ function pollPad(dt) {
       if (buttons.includes(document.activeElement)) document.activeElement.click()
       else if (mode === 'pause') resume()
       else if (mode === 'settings') buttons.find((b) => b.id !== 'back')?.click()
-      else if (mode === 'select') document.querySelector('[data-level]')?.click()
+      else if (mode === 'select') document.querySelector('#shelf [data-level]')?.click()
       else action()
     }
   }
-}
-// A finger drawn across the picture turns to the next side of the mountain.
-function swipes(el) {
-  let from = null
-  el.onpointerdown = (e) => {
-    from = [e.clientX, e.clientY]
-    el.setPointerCapture(e.pointerId)
-  }
-  el.onpointerup = (e) => {
-    if (!from) return
-    const dx = e.clientX - from[0]
-    if (Math.abs(dx) > 34 && Math.abs(dx) > 1.3 * Math.abs(e.clientY - from[1])) sideways(dx < 0 ? 1 : -1)
-    from = null
-  }
-  el.onpointercancel = () => (from = null)
 }
 function controls() {
   keepScale()
@@ -1680,14 +1747,20 @@ function controls() {
     if (mode === 'play' && !impact) place()
   }
   $('skip').onclick = () => place()
-  $('enter').onclick = () => go(shown)
-  $('places').onclick = () => select()
-  swipes($('swipe'))
+  $('launch').onclick = launchClick
+  $('prevStep').onclick = back
   $('results').onclick = () => impact?.finished && result()
   $('leave').onclick = back
   $('stand').onclick = standAgain
-  $('chart').onclick = $('homeMap').onclick = $('openMap').onclick = openMap
+  $('chart').onclick = () => openMap()
+  $('openMap').onclick = () => menuMap(false)
+  $('openModel').onclick = () => menuMap(true)
   $('closeMap').onclick = closeMap
+  $('mapHud').onclick = () => {
+    seekOnMap(false)
+    showMapStyle(false)
+    atlasSize(nextHud[$('map').dataset.hud])
+  }
   $('mapModes').querySelectorAll('button').forEach(b => b.onclick = () => atlasLayer(b.dataset.atlas))
   // Towards the pin, if there is one.
   const closer = (k) => {
@@ -1697,10 +1770,7 @@ function controls() {
     else chart.go(...chart.worldOf(chart.el.clientWidth / 2, chart.el.clientHeight / 2), chart.span * k)
   }
   $('lean').onclick = () => chart.lean(chart.goal ? chart.goal.tilt < 0.2 : undefined)
-  $('mapLook').onclick = () => {
-    $('mapStyle').hidden = !$('mapStyle').hidden
-    mapStyle()
-  }
+  $('mapLook').onclick = () => showMapStyle($('mapStyle').hidden)
   $('findMe').onclick = () => {
     if (model.display) {
       model.turn = run.yaw
@@ -1715,8 +1785,12 @@ function controls() {
     chart.go(run.x, run.z, Math.min(chart.span, 930))
   }
   $('mapFind').onclick = () => seekOnMap(true)
+  $('clearMapCard').onclick = () => chosen(null)
   $('mapListClose').onclick = () => seekOnMap(false)
-  $('corner').onclick = openMap
+  const savedCorner = preference('corner', '1')
+  cornerSize(savedCorner === '0' ? 'hidden' : savedCorner === 'small' ? 'small' : 'full')
+  $('cornerMode').onclick = () => cornerSize(nextHud[$('corner').dataset.hud])
+  $('cornerOpen').onclick = () => openMap()
   $('swap').onclick = () => choose.gear(run.gear === 'ski' ? 'board' : 'ski')
   // A tap on the needle puts north up again. Dragged, it turns the map.
   let needle = null
@@ -1745,6 +1819,28 @@ function controls() {
   $('back').onclick = back
   $('menu').onclick = pause
   $('cam').onclick = switchCam
+  const glance = $('lookBack')
+  glance.onpointerdown = e => {
+    if (e.button || rearPointer !== null) return
+    e.preventDefault()
+    glance.setPointerCapture(e.pointerId)
+    rearPointer = e.pointerId
+  }
+  const endGlance = e => {
+    if (e.pointerId === rearPointer) rearPointer = null
+  }
+  glance.onlostpointercapture = endGlance
+  for (const type of ['pointerup', 'pointercancel']) addEventListener(type, endGlance, true)
+  // The focused button can also be held with Enter or Space, without jumping.
+  glance.onkeydown = e => {
+    if (e.code !== 'Enter' && e.code !== 'Space') return
+    e.preventDefault()
+    e.stopPropagation()
+    if (!e.repeat) rearKey = e.code
+  }
+  glance.onkeyup = glance.onblur = e => {
+    if (e.type === 'blur' || e.code === rearKey) rearKey = null
+  }
   addEventListener('keydown', (e) => {
     if (e.metaKey || e.ctrlKey || e.altKey || e.repeat) return
     const k = e.code
@@ -1788,12 +1884,15 @@ function controls() {
       place()
       return
     }
-    if (mode === 'home' && (k === 'ArrowLeft' || k === 'ArrowRight')) {
-      sideways(k === 'ArrowLeft' ? -1 : 1)
+    if (mode === 'home' && k.startsWith('Arrow')) {
+      const buttons = Array.from(document.querySelectorAll('#home button, .tools button')).filter(b => !b.disabled && b.offsetHeight)
+      const i = buttons.indexOf(document.activeElement)
+      const by = k === 'ArrowLeft' || k === 'ArrowUp' ? -1 : 1
+      buttons[i < 0 ? 0 : (i + by + buttons.length) % buttons.length]?.focus()
       return
     }
     if (k === 'KeyM' && ['play', 'home', 'pause', 'map'].includes(mode)) {
-      mode === 'map' ? closeMap() : openMap()
+      mode === 'map' ? closeMap() : mode === 'home' ? menuMap(false) : openMap()
       return
     }
     if (mode === 'map') return
@@ -1806,6 +1905,8 @@ function controls() {
     if (k === 'KeyZ' && mode === 'play' && run.mode === 'board' && !impact)
       run.b.revertRequest = Math.sign(pushing()[0]) || run.b.last
     if (k === 'KeyQ') roll()
+    if (k === 'Space' && mode === 'play' && run.mode === 'walk' && !impact)
+      return jumpStroke.start(null, k)
     if ((k === 'Space' || k === 'Enter') && !(k === 'Space' && mode === 'play' && run.mode === 'board' && !impact)) {
       action()
       return
@@ -1822,6 +1923,7 @@ function controls() {
     keys.add(k)
   })
   addEventListener('keyup', (e) => {
+    if (e.code === 'Space' && jumpStroke.id === e.code) return releaseJump(e.code)
     if (!keys.delete(e.code) || mode !== 'play' || run.mode !== 'board' || impact) return
     const b = run.b
     if (e.code === 'Space' && !b.load && !b.launch && !b.revert && !b.twoHands &&
@@ -1899,7 +2001,9 @@ function controls() {
   function checkTouches(e) {
     const touches = Array.from(e.touches)
     if (stick?.touch && !touches.some(t => pad.contains(t.target))) centerStick()
-    if (jumpStroke.sprinting && !touches.some(t => pop.contains(t.target))) jumpStroke.clear()
+    if (rearPointer !== null && !touches.some(t => glance.contains(t.target))) rearPointer = null
+    if (typeof jumpStroke.id === 'number' && !touches.some(t => pop.contains(t.target)))
+      releaseJump(jumpStroke.id, true)
   }
   for (const type of ['touchend', 'touchcancel'])
     addEventListener(type, checkTouches, { capture: true, passive: true })
@@ -1918,8 +2022,13 @@ function controls() {
       if (id === 'jump' && (run.mode === 'board' || run.mode === 'walk') && !impact) {
         if (jumpStroke.id !== null) return
         e.preventDefault()
+        try {
+          pop.setPointerCapture(e.pointerId)
+        } catch {
+          // The OS cancelled this touch before dispatch. Never arm a jump.
+          return
+        }
         jumpStroke.start(run.mode === 'walk' ? null : run.b, e.pointerId, e.clientX, e.clientY, e.timeStamp)
-        $(id).setPointerCapture(e.pointerId)
         return
       }
       act()
@@ -1932,12 +2041,12 @@ function controls() {
     const samples = e.getCoalescedEvents?.()
     for (const p of samples?.length ? samples : [e])
       jumpStroke.move(e.pointerId, p.clientX, p.clientY, p.timeStamp)
-    if (jumpStroke.takeJump() && run.mode === 'walk') action()
+    if (jumpStroke.onFoot && jumpStroke.release) releaseJump(e.pointerId)
   }
   const endJump = (e) => {
     if (e.pointerId !== jumpStroke.id) return
     if (e.type === 'pointerup') pop.onpointermove(e)
-    if (jumpStroke.end(e.pointerId, e.type !== 'pointerup') && run.mode === 'walk') action()
+    releaseJump(e.pointerId, e.type !== 'pointerup')
   }
   pop.onlostpointercapture = endJump
   for (const type of ['pointerup', 'pointercancel']) addEventListener(type, endJump, true)
@@ -2059,7 +2168,7 @@ function controls() {
     const dx = (e.clientX - mouse.x) * gain,
       dy = (e.clientY - mouse.y) * gain
     if (mode === 'replay') player.rotate(dx, dy)
-    else look.drag(dx, dy)
+    else if (!rear.amount) look.drag(dx, dy)
     mouse.x = e.clientX
     mouse.y = e.clientY
   }
@@ -2252,6 +2361,7 @@ function tick(dt) {
   }
   if (jumpStroke.onFoot && run.mode !== 'walk') jumpStroke.clear()
   const sprint = jumpStroke.sprinting
+  if (jumpStroke.onFoot && !sprint) jumpStroke.held += dt
   const analog = !!(sx || sy || padState.x || padState.y)
   const snow = run.mode === 'board'
   const grindKey = snow && keys.has('KeyG')
@@ -2286,7 +2396,8 @@ function tick(dt) {
       }
     }
     const steer = b ? readTurn(b, turn, forward) : turn
-    run.step(1 / 120, { turn: steer, forward, analog, run: modifier || sprint, stunt, reach: grabDirection, load: load || holding, tilt: tilting() })
+    run.step(1 / 120, { turn: steer, forward, analog, run: modifier || sprint, stunt, reach: grabDirection,
+      load: load || holding, preload: sprint ? 0 : jumpStroke.power, tilt: tilting() })
     const now = elapsed - acc + 1 / 120
     if (before === 'board' && run.mode === 'board') slopes.bump?.(from, run, now, sound)
     if (before === 'air' && (run.mode === 'air' || run.mode === 'crashed')) {
@@ -2570,15 +2681,15 @@ function freshTour() {
 let drawnAt = -9
 function cornerMap(boarding, air) {
   const box = $('corner'),
-    shown_ = cornerOn && indoors < 0.5 && !impact && !run.touch && !(ice.shade(run.x, run.y, run.z) > 0.3)
+    shown_ = indoors < 0.5 && !impact && !run.touch && !(ice.shade(run.x, run.y, run.z) > 0.3)
   if (box.hidden === shown_) box.hidden = !shown_
-  if (!shown_ || (Math.abs(elapsed - drawnAt) < 0.05 && !held)) return
+  if (!shown_ || box.dataset.hud === 'hidden' || (Math.abs(elapsed - drawnAt) < 0.05 && !held)) return
   drawnAt = elapsed
   const goal = course ? course.def.gates[course.i] && course.gates[course.i] : air ? goalOf(run.start) : null
   corner.draw(run.x, run.z, boarding ? run.b.way : run.yaw, air ? 3600 : boarding ? 1150 : run.mode === 'chair' || run.mode === 'ride' ? 1500 : 760, goal && { x: goal.x, z: goal.z, color: course ? '#e0a520' : undefined })
 }
 function drawCorner() {
-  corner = new CornerMap(renderer, atlas, ground.uniforms, $('corner').firstElementChild)
+  corner = new CornerMap(renderer, atlas, ground.uniforms, $('cornerOpen').firstElementChild)
   const { roads, trails, stream, river, creeks, melt, buildings, cabins, lodge, high } = resort.places
   for (const w of [stream, river, ...creeks, ...melt]) corner.line(w, '#5aa9cb', 1.2)
   for (const w of roads) corner.line(w, '#b59c69', 1.4)
@@ -2728,7 +2839,7 @@ function hud(clearance) {
         ? touch || padState.connected ? 'Circle the stick to revert' : 'Z to revert'
       : elapsed - controlTime < 3.6 && !run.b.air
         ? touch
-          ? 'Pull Jump ↓ then flick ↑'
+          ? 'Hold Jump for height · Release to pop'
           : 'A D lean · S brake · Hold Space longer to jump higher'
         : ''
     : sitting
@@ -2750,8 +2861,8 @@ function hud(clearance) {
       ? use.hint && use.hint + (touch ? 'tap ' + use.label : padState.connected ? 'press X' : 'press E')
       : run.ready
       ? touch
-        ? 'Tap Jump, or flip off the edge'
-        : 'Space to jump, again to flip'
+        ? 'Hold Jump for height · Tap again to flip'
+        : 'Hold Space for height · Tap again to flip'
       : run.exploring
         ? elapsed - controlTime < 4
           ? resort.homes.homes.some((H) => Math.hypot(H.x - run.x, H.z - run.z) < 260)
@@ -2761,7 +2872,7 @@ function hud(clearance) {
             : 'Find an edge to jump from, or open the map'
           : ''
         : touch
-          ? 'Pull Jump ↓ to sprint · Flick ↑ to jump'
+          ? 'Hold Jump for height · Pull ↓ to sprint'
           : 'Run to the cliff edge'
     : danger
       ? touch
@@ -2802,14 +2913,10 @@ function hud(clearance) {
   stage.classList.toggle('onFoot', run.onFoot)
   stage.classList.toggle('flying', air)
   if (touch) {
-    const jumping = boarding && jumpStroke.active && !jumpStroke.trick,
-      button = $('jump'), name = $('grabName')
-    const running = run.mode === 'walk' && jumpStroke.sprinting
-    button.classList.toggle('loading', jumping || running)
-    if (jumping || running) {
-      button.style.setProperty('--preload', (running ? 100 : Math.round(100 * run.b.load)) + '%')
-      button.style.setProperty('--pull', Math.min(19, 0.52 * jumpStroke.down) + 'px')
-    }
+    const button = $('jump'), name = $('grabName')
+    const load = boarding ? run.b.load : run.mode === 'walk' && !jumpStroke.sprinting ? jumpStroke.power : 0
+    button.classList.toggle('loading', load > 0)
+    if (load > 0) button.style.setProperty('--preload', Math.round(100 * load) + '%')
     name.hidden = !boarding || !(grabSwipe.active || (grindTouch && !run.b.rail))
     if (!name.hidden) setText(name, grindTouch ? 'Hold to grind' : grabAt(run.b.gear, ...grabSwipe.choice, jumpStroke.active))
   }
@@ -2852,7 +2959,7 @@ function hud(clearance) {
   setText($('dive').lastChild, exit ? 'Jump out' : sitting ? 'Jump off' : wings ? 'Wings' : 'Dive')
   // What the big button does next: jump, flip, dive, and later the canopy.
   const next = air ? 'Deploy' : !leap ? 'Jump' : leap.flips && (run.ready || run.clearance > 3) ? 'Dive' : 'Flip'
-  setText($('jump').lastElementChild, boarding && jumpStroke.active && !jumpStroke.trick ? 'Flick ↑' : jumpStroke.sprinting ? 'Sprint' : next)
+  setText($('jump').lastElementChild, jumpStroke.sprinting ? 'Sprint' : next)
   const icon = { Deploy: '#chute', Jump: '#hop', Flip: '#spin', Dive: '#wings' }[next],
     glyph = $('jump').querySelector('use')
   if (glyph.getAttribute('href') !== icon) glyph.setAttribute('href', icon)
@@ -2999,7 +3106,10 @@ function beacon() {
 // Camera easing that carries over from one frame to the next.
 const snowline = (x, z) => Math.max(floor(x, z), park.top(x, z))
 function follow(dt) {
-  look.update(dt, !!mouse || run.mode === 'ride' || run.mode === 'chair', run.onFoot && run.push > 0.05)
+  const glance = mode === 'play' && !impact && (rearPointer !== null || rearKey !== null || keys.has('KeyL') || padState.lookBack)
+  if (glance !== rear.held) $('lookBack').setAttribute('aria-pressed', String(glance))
+  rear.update(dt, glance)
+  look.update(dt, rear.amount > 0 || !!mouse || run.mode === 'ride' || run.mode === 'chair', run.onFoot && run.push > 0.05)
   if (run.mode === 'ride') rideSounds(run.car)
   kick *= Math.exp(-dt * 7)
   // Uneven ground moves the boots, not the camera, and a jump lifts him up the
@@ -3079,6 +3189,7 @@ function render(dt, clearance = aboveLedges(run.x, run.y, run.z)) {
     spring: run.spring,
     fall: leap ? -leap.vy / 6 : 0.4,
     side: leap?.side ?? 0,
+    preload: run.preload,
     squash: run.squash,
     footing: f || leap || run.tumble ? null : footing,
     exitTime: f?.time,
@@ -3106,14 +3217,17 @@ function render(dt, clearance = aboveLedges(run.x, run.y, run.z)) {
   const snowChase = boarding && !head && !home,
     lead = snowChase ? snowFollow.lead * (0.5 + 0.16 * narrow) : 0,
     steep = boarding ? snowFollow.pitch : 0
-  const yaw = run.rig - lead * 0.23 + look.yaw + aside + 0.2 * (f?.tilt || 0) + introSwing - (home ? 0.18 * narrow : 0) - (sitting ? 0.62 : 0)
-  const dy = home
+  const offset = -lead * 0.23 + look.yaw + aside + 0.2 * (f?.tilt || 0) + introSwing - (home ? 0.18 * narrow : 0) - (sitting ? 0.62 : 0)
+  const yaw = run.rig + rear.yaw(offset), tilt = rear.tilt(look.pitch)
+  const front = home
     ? -0.378 - 0.078 * narrow + Math.sin(elapsed * 0.17) * 0.012
     : (head ? -0.16 : -0.39) +
       pitch * (head ? 0.91 : 0.71 + 0.18 * smooth(0.2, 1.15, -pitch)) -
       0.105 * fly +
-      look.pitch +
       (boarding ? (head ? 0.06 : 0.195) + 0.84 * steep + 0.22 * Math.min(0, steep + 0.48) : sitting ? 0.3 : 0)
+  // Look up the slope behind the rider, or back along the flight path.
+  const back = (head ? -0.1 : -0.22) - (boarding ? 0.84 * steep : 0.76 * pitch)
+  const dy = mix(front, back, rear.amount) + (home ? 0 : tilt)
   if (!home) pos.y = eyeLevel
   camera.fov = snowChase ? 56 + 13 * narrow + 6 * snowFollow.speed + 2 * snowFollow.float : home ? 66 + 9 * narrow : (head ? 79 : tight ? 71 : 63) + zoom * 19 + 14 * narrow + 5 * hurry
   camera.updateProjectionMatrix()
@@ -3141,10 +3255,10 @@ function render(dt, clearance = aboveLedges(run.x, run.y, run.z)) {
         afoot = run.mode !== 'air' && !riding && !boarding,
         reach = dist * (1 - 0.36 * indoors) * look.range + (riding ? 3.6 : 0)
       if (boarding) {
-        boom = snowFollow.chase(camera, target, yaw, dy, reach, burrow ? floor : snowline, enclosed, dt, look.pitch, burrow)
+        boom = snowFollow.chase(camera, target, yaw, dy, reach, burrow ? floor : snowline, enclosed, dt, tilt, burrow)
         // Pan through the turn without moving the pivot into a bank on
         // the uphill side. Cap the pan on a tight zoom or while orbiting.
-        const ahead = lead * Math.min(1, look.range) * Math.max(0, Math.cos(look.pitch)) * Math.max(0, Math.cos(look.yaw))
+        const ahead = lead * (1 - rear.amount) * Math.min(1, look.range) * Math.max(0, Math.cos(look.pitch)) * Math.max(0, Math.cos(look.yaw))
         camera.rotateY(-Math.atan2(ahead, reach))
       } else {
         const room = chase(camera, target, yaw, dy, reach, floor, afoot ? enclosed : contact)
@@ -3785,12 +3899,9 @@ async function start() {
   book = runBook(resort.places, world.height, resort.lift.up.map((t) => [t.x, t.z]))
   drawCorner()
   controls()
-  place(
-    starts[Number(presetURL.searchParams.get('site'))]
-      ? Number(presetURL.searchParams.get('site'))
-      : 0,
-    true,
-  )
+  const site = Number(presetURL.searchParams.get('site'))
+  if (inPark(starts[site])) step = 'ready'
+  place(starts[site] ? site : 0, true)
   if (run.snowy) await Promise.race([snowGear(), new Promise((r) => setTimeout(r, 6000))])
   render(0)
   opened()

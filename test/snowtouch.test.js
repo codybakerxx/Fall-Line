@@ -134,14 +134,27 @@ test('on foot a tap jumps, but releasing or cancelling a downward sprint stops i
   }
 })
 
+test('a tap keeps the normal spring, a hold adds power, cancellation clears it', () => {
+  const stroke = new JumpStroke()
+  stroke.start(null, 2)
+  stroke.held = 0.08
+  assert.equal(stroke.power, 0)
+  stroke.held = 0.35
+  assert.ok(Math.abs(stroke.power - 0.5) < 1e-6)
+  stroke.held = 3
+  assert.equal(stroke.power, 1)
+  assert.ok(!stroke.end(2, true))
+  assert.equal(stroke.power, 0)
+})
+
 test('a running flick jumps once and cannot preload the next ride', () => {
   const stroke = new JumpStroke()
   stroke.start(null, 2, 40, 100, 0)
   stroke.move(2, 40, 140, 60)
   assert.ok(stroke.sprinting)
   stroke.move(2, 40, 100, 100)
-  assert.ok(stroke.takeJump())
-  assert.ok(!stroke.takeJump())
+  assert.ok(stroke.release && stroke.end(2))
+  assert.ok(!stroke.release)
   assert.ok(!stroke.sprinting)
   assert.ok(!stroke.end(2))
   const board = fresh()

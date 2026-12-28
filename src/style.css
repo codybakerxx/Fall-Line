@@ -374,7 +374,7 @@ kbd {
   display: none;
   --primary: 78px;
   --secondary: 68px;
-  --gap: 18px;
+  --gap: 28px;
   --column: calc(2 * var(--secondary) + var(--gap));
   --edge: calc(var(--side) + 4px);
   --inner: calc(var(--edge) + var(--primary) + 16px);
@@ -502,7 +502,7 @@ kbd {
   .touch {
     --primary: 72px;
     --secondary: 60px;
-    --gap: 16px;
+    --gap: 22px;
     --tilt-height: 46px;
   }
   .touchDevice #hint,
@@ -812,20 +812,21 @@ kbd {
 .tilt {
   position: absolute;
   right: var(--edge);
-  width: 122px;
+  width: var(--primary);
   height: var(--tilt-height);
-  bottom: calc(var(--bottom) + var(--primary) + 16px);
-  justify-content: flex-start;
-  padding-left: 11px;
-  gap: 8px;
+  bottom: calc(var(--bottom) + var(--primary) + var(--gap));
+  flex-direction: column;
+  justify-content: center;
+  padding: 0;
+  gap: 1px;
   border-radius: 22px;
   border: 1px solid #ffffff59;
   background: #0b1d2c52;
-  font-size: .84rem;
+  font-size: .78rem;
   text-shadow: 0 1px 3px #08131f, 0 0 7px #08131f91;
 }
-#tiltLeft { bottom: calc(var(--bottom) + var(--primary) + var(--tilt-height) + 28px) }
-.tilt svg { width: 28px; height: 28px; filter: drop-shadow(0 1px 2px #08131f8a) }
+#tiltLeft { bottom: calc(var(--bottom) + var(--primary) + var(--tilt-height) + 2 * var(--gap)) }
+.tilt svg { width: 24px; height: 24px; filter: drop-shadow(0 1px 2px #08131f8a) }
 #tiltRight svg { transform: scaleX(-1) }
 #stunt.held, #grind.held, .tilt.held {
   background: #e54920e0;
@@ -840,7 +841,7 @@ kbd {
     right: auto;
     bottom: var(--above-stick);
   }
-  .tiltOnLeft #tiltLeft { bottom: calc(var(--above-stick) + var(--tilt-height) + 12px) }
+  .tiltOnLeft #tiltLeft { bottom: calc(var(--above-stick) + var(--tilt-height) + var(--gap)) }
   /* Keep flight hints beside the tilt buttons, clear of the pilot. */
   .touchDevice.flying #hint {
     bottom: calc(var(--stick-bottom) + var(--stick-reach) + 14px);
@@ -852,18 +853,6 @@ kbd {
     text-wrap: balance;
   }
   .touchDevice.flying.tiltOnLeft #hint { left: auto; right: var(--side) }
-}
-/* Keep the wingtip visible at full tilt on a narrow portrait screen. */
-@media (max-width: 479px) {
-  .tilt {
-    width: 82px;
-    flex-direction: column;
-    justify-content: center;
-    padding: 0;
-    gap: 1px;
-    font-size: .78rem;
-  }
-  .tilt svg { width: 24px; height: 24px }
 }
 @media (max-width: 359px) {
   .touch {
@@ -877,6 +866,13 @@ kbd {
 @media (max-height: 520px) and (min-width: 480px) {
   /* Keep both columns below the minimap. Leave Stunt in place while
      the parachute opens, even though Deploy disappears. */
+  .touchDevice.onFoot {
+    --hint-left: calc(var(--side) + var(--in) + var(--stick-reach) + 12px);
+    --hint-right: calc(var(--side) + 164px);
+  }
+  .onFoot .touch {
+    --secondary: clamp(46px, (100dvh - var(--top) - var(--bottom) - 164px) / 2, 60px);
+  }
   .touchDevice.flying {
     --action-size: clamp(46px, (100dvh - var(--top) - var(--bottom) - 160px) / 2, 60px);
     --tilt-width: clamp(68px, 50vw - 175px, 82px);
@@ -890,6 +886,7 @@ kbd {
     --hint-left: calc(var(--pad-end) + var(--tilt-space));
     --hint-right: var(--action-end);
   }
+  .touchDevice.onFoot #hint,
   .touchDevice.flying #hint {
     bottom: calc(var(--bottom) + 10px);
     left: var(--hint-left);
@@ -914,15 +911,7 @@ kbd {
   .flying #stunt { bottom: calc(var(--bottom) + var(--secondary) + var(--gap)) }
   .flying.tiltOnLeft :is(#jump, #stunt) { right: var(--edge) }
   .tiltOnLeft .tilt { right: auto; left: var(--pad-end) }
-  .tilt {
-    width: var(--primary);
-    height: var(--secondary);
-    flex-direction: column;
-    justify-content: center;
-    padding: 0;
-    gap: 2px;
-    font-size: .78rem;
-  }
+  .tilt { height: var(--secondary) }
   #tiltLeft { bottom: calc(var(--bottom) + var(--secondary) + var(--gap)) }
   #tiltRight { bottom: var(--bottom) }
   #ride {
@@ -932,12 +921,12 @@ kbd {
   }
 }
 @media (max-height: 650px) {
-  /* Jump is two circles and a gap tall. Leave space for the gear
-     switch in portrait or the toolbar when the map sits to the left. */
+  /* Fit three circles (Jump is 12px larger) between the toolbar and
+     the bottom safe area. Leave room for the gear switch in portrait. */
   .boarding .touch {
-    --gap: 16px;
+    --gap: 22px;
     --stack-top: calc(var(--top) + 204px);
-    --secondary: clamp(46px, (100dvh - var(--stack-top) - var(--bottom) - 3 * var(--gap)) / 4, 60px);
+    --secondary: clamp(46px, (100dvh - var(--stack-top) - var(--bottom) - 2 * var(--gap) - 12px) / 3, 60px);
     --primary: calc(var(--secondary) + 12px);
   }
   .boarding #grind, .boarding #stunt {
@@ -1179,9 +1168,9 @@ button:focus-visible {
   line-height: 1.05;
   text-align: center;
 }
-@media (max-height: 520px) {
+@media (max-height: 520px) and (min-width: 480px) {
   .touchDevice #hint.above {
-    bottom: calc(var(--bottom) + 12px);
+    bottom: calc(var(--bottom) + 58px);
   }
 }
 /* The map. The canvas behind draws the ground; everything here lies on it. */
@@ -1454,37 +1443,22 @@ button:focus-visible {
   transform: translate(calc(var(--hand-x, 0) * var(--reach)), calc(var(--hand-y, 1) * var(--reach)));
 }
 
-/* The button stays still under the finger. Its border fills from the
-   bottom up while the rider compresses, following the actual load. */
+/* Keep the glyph fixed under the thumb. The arc tracks the strength
+   of the jump that releasing now would produce. */
 :is(.boarding, .onFoot) #jump {
-  height: var(--column);
-  border-radius: 999px;
-  gap: 6px;
   box-shadow: 0 4px 14px #15274335, inset 0 0 0 1px #fff7;
 }
-:is(.boarding, .onFoot) #jump::after {
-  content: '';
-  position: absolute;
-  bottom: 17px;
-  width: 9px;
-  height: 9px;
-  border: solid #fffc;
-  border-width: 0 2px 2px 0;
-  transform: rotate(45deg);
-}
-#jump.loading::after { opacity: 0 }
 #jump.loading::before {
   content: '';
   position: absolute;
   inset: -6px;
   border: 3px solid transparent;
   border-radius: inherit;
-  background: linear-gradient(to top, white var(--preload), #15273c45 0) border-box;
+  background: conic-gradient(white var(--preload), #15273c66 0) border-box;
   -webkit-mask: linear-gradient(black 0 0) padding-box, linear-gradient(black 0 0);
   -webkit-mask-composite: xor;
   mask-composite: exclude;
 }
-#jump.loading svg, #jump.loading strong { transform: translateY(var(--pull)) }
 .boarding #grind::before,
 .boarding #stunt::before {
   content: '';

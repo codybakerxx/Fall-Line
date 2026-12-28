@@ -16,14 +16,17 @@ export class JumpStroke {
   clear() {
     this.owner = null
     this.id = null
-    this.down = this.pull = this.spin = this.boost = 0
+    this.held = this.pull = this.spin = this.boost = 0
     this.active = this.release = false
   }
   // On foot there is no board. A deliberate pull runs until release, and
   // the same upswing jumps. A tap without a pull is still a normal jump.
   get onFoot() { return this.id !== null && !this.owner }
   get sprinting() { return this.onFoot && this.active && this.pull >= 0.4 }
-  start(b, id, x, y, t) {
+  // Leave the first 100 ms for a normal tap. Count simulation time so
+  // pausing or losing focus can never charge a jump in the background.
+  get power() { return Math.min(1, Math.max(0, (this.held - 0.1) / 0.5)) }
+  start(b, id, x = 0, y = 0, t = 0) {
     if (this.id !== null) return
     this.clear()
     this.owner = b
@@ -39,8 +42,7 @@ export class JumpStroke {
   move(id, x, y, t) {
     if (id !== this.id || !this.active || this.trick) return
     if (y >= this.low) this.low = y
-    this.down = Math.max(0, y - this.origin)
-    this.pull = Math.max(this.pull, Math.min(1, (this.down - 4) / 32))
+    this.pull = Math.max(this.pull, Math.min(1, (y - this.origin - 4) / 32))
     // A sideways wobble or a slow return to centre is not a flick. Measure
     // the upswing locally, even after a long stationary hold at the bottom.
     if (y >= this.prev || (t - this.prevAt > 145 && this.prev - y < 23)) {
@@ -57,12 +59,6 @@ export class JumpStroke {
     this.boost = Math.min(1, Math.max(0.70, this.pull + 0.22))
     this.active = false
     this.release = true
-  }
-  // Consume a walking jump once, even if the flick and lift arrive together.
-  takeJump() {
-    if (!this.onFoot || !this.release) return false
-    this.clear()
-    return true
   }
   end(id, cancelled = false) {
     if (id !== this.id) return

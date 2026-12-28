@@ -125,3 +125,30 @@ test('the bases follow the wall and the chase view clears the fence on both side
   })
   assert.ok(frames > 90)
 })
+
+test('tap and held jumps both leave the snow on the assisted approach and rejoin the first wall', () => {
+  function approach(gear, ticks) {
+    const b = fresh(p.yaw, gear), x = p.x, z = p.z + 36
+    const r = { x, y: park.top(x, z), z, yaw: p.yaw, b }
+    ride.normal(b, x, z)
+    Object.assign(b, { pipeAssist: true, vz: -4.5, vy: b.nz * 4.5 / b.ny })
+    let peak = 0, landed = false
+    for (let i = 0; i < 12 * 120; i++) {
+      const event = ride.step(r, 1 / 120, { jump: i < ticks })
+      assert.ok(Math.abs(r.x - p.x) < p.rim)
+      if (event === 'air' && landed) {
+        assert.ok(Math.abs(r.x - p.x) > p.rim - .4)
+        return peak
+      }
+      if (event === 'land') landed = true
+      if (i === ticks + 24) assert.ok(b.air > 0, gear + ' ignored jump release on the drop-in')
+      if (!landed) peak = Math.max(peak, r.y - park.top(r.x, r.z))
+    }
+    assert.fail(gear + ' never rejoined the wall')
+  }
+  for (const gear of ['board','ski']) {
+    const tap = approach(gear, 4)
+    const charged = approach(gear, 76)
+    assert.ok(tap > .2 && charged > tap + .7)
+  }
+})

@@ -1,0 +1,309 @@
+/* Leave the launch itself in view. The map and the diorama stay together
+   below the current choice, including when the list of exits scrolls. */
+#home {
+  --gap: clamp(9px, 1.7vh, 18px);
+  --row: clamp(76px, 13vh, 142px);
+  --tray: #0b2134cf;
+  background: linear-gradient(90deg, #051321ed, #06182b82 39%, transparent 75%),
+              linear-gradient(#07142552, transparent 25%, transparent 70%, #05182955);
+}
+#home:not([data-step='activity']) .wordmark { display:none }
+#prevStep {
+  position:absolute;
+  top:var(--top);
+  left:var(--side);
+  height:44px;
+  gap:4px;
+  font-size:.88rem;
+  padding:0 15px 0 9px;
+  background:var(--tray);
+  border:1px solid var(--line);
+  border-radius:25px;
+}
+[data-screen='home'] #settings {
+  width:auto;
+  border-radius:24px;
+  padding:0 15px;
+  gap:7px;
+  font-size:.88rem;
+}
+[data-screen='home'] .tools button {
+  background-color:#091e30ae;
+  border-color:#ffffff40;
+}
+#launch {
+  position:absolute;
+  inset:calc(var(--top) + 54px) auto var(--bottom) var(--side);
+  width:min(100% - 2 * var(--side), clamp(380px, 36vw, 554px));
+  display:flex;
+  flex-direction:column;
+  gap:var(--gap);
+  overflow:auto;
+  overscroll-behavior:contain;
+  scrollbar-width:none;
+  pointer-events:auto;
+}
+#launch, #launch * { touch-action:pan-y }
+#launch :focus-visible { outline-offset:-4px }
+.launchBody, #launch nav { display:grid; gap:var(--gap) }
+.launchBody { margin-top:auto }
+#launch nav { margin-bottom:auto }
+#launch h1 {
+  font-size:clamp(2.25rem, min(6.4vh, 11vw), 4.125rem);
+  line-height:1;
+  letter-spacing:-.015em;
+  text-shadow:0 2px 16px #02101e50;
+}
+#launch p {
+  margin:0;
+  color:#eef6ff;
+  line-height:1.45;
+  font-size:clamp(.91rem, 1.9vh, 1.1rem);
+  font-weight:600;
+  text-shadow:0 1px 7px #041321;
+}
+#launch .stepTitle small, .soon small {
+  display:block;
+  font-size:.7rem;
+  font-weight:800;
+  line-height:1.3;
+  letter-spacing:.15em;
+  text-transform:uppercase;
+  color:#d5e4f2;
+}
+#launch .stepTitle small { color:#ffbb9e; margin:0 0 5px; text-shadow:0 1px 4px #021221,0 0 14px #061521cc }
+#launch #descent { margin-inline:9px }
+#launch #descent b { font-size:clamp(.69rem, 3.2vw, .84rem); text-shadow:0 1px 5px #051728 }
+#launch #descent .goal { box-shadow:0 0 0 2px #fff }
+#launch #descent .way { filter:drop-shadow(0 1px 2px #03162490) }
+.sports, .choices, .regions { display:grid; gap:clamp(8px,1.25vh,13px) }
+.sports button, .regions button, .choices button {
+  justify-content:flex-start;
+  position:relative;
+  background:var(--tray);
+  overflow:hidden;
+  text-align:left;
+  isolation:isolate;
+  border-radius:16px;
+  gap:14px;
+  padding:0 clamp(12px,1.5vw,22px);
+}
+.sports button, .regions button { height:var(--row) }
+.sports button::after, .choices button::after, .regions button::after {
+  content:'';
+  position:absolute;
+  inset:0;
+  border:1px solid #ffffff40;
+  border-radius:inherit;
+  pointer-events:none;
+}
+.sports img, .regions img, .sports button::before, .regions button::before {
+  position:absolute;
+  inset:0;
+  width:100%;
+  height:100%;
+  object-fit:cover;
+  z-index:-2;
+  transition:transform .35s;
+}
+.sports img { object-position:50% 58%; width:58%; left:auto }
+.sports [data-activity='board'] img { object-position:50% 68% }
+.sports button::before, .regions button::before {
+  content:'';
+  z-index:-1;
+  background:linear-gradient(90deg,#0c263a 42%,#071a2fc2 56%,transparent 76%,#0618298c);
+}
+.sports button > svg:not(.next), .choices button > svg:not(.next) { width:29px; height:29px; flex:none }
+.sports button:first-child svg:first-of-type, .choices [data-mode='free'] svg:first-of-type { stroke:none }
+#launch .next { margin-left:auto; transform:rotate(180deg); flex:none; color:white; width:18px }
+#launch button b { color:white; display:block; font:700 clamp(1.4rem,3.1vh,2rem)/1.12 'Barlow Condensed',sans-serif }
+.sports b, .regions b { text-shadow:0 1px 5px #071f30aa }
+#launch .sports b { font-size:clamp(1.45rem,min(3.55vh,6.4vw),2.25rem); max-width:52%; text-wrap:balance }
+.soon { margin:4px 0 }
+#launch .soon small { display:flex; gap:12px; align-items:center }
+.soon small::after { content:''; height:1px; flex:1; background:var(--line) }
+.soon ul { padding:0; margin:12px 0 0; display:grid; grid-template-columns:repeat(3,1fr); gap:10px }
+.soon li {
+  color:#e1eaf1;
+  display:flex;
+  align-items:center;
+  font-size:clamp(.74rem,1vw,.9rem);
+  font-weight:700;
+  text-wrap:balance;
+  gap:8px;
+  line-height:1.25;
+  text-shadow:0 1px 5px #08192c;
+}
+.soon svg { width:24px; height:24px; flex:none; stroke-width:1.6 }
+#launch nav { grid-auto-flow:column; grid-auto-columns:1fr; gap:8px }
+#home[data-step='activity'] nav { grid-auto-columns:auto; grid-template-columns:1fr auto auto }
+#launch nav button {
+  min-width:0;
+  padding:0 14px;
+  gap:7px;
+  background:var(--tray);
+  border:1px solid var(--line);
+  border-radius:15px;
+  height:52px;
+  font-size:.9rem;
+}
+#launch nav svg { width:19px; flex:none }
+#launch nav #enter { background:#f1f7fb; color:#0b2030; line-height:1.15; text-align:left; font-size:.83rem }
+#launch nav #enter span, #launch nav #enter b { overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+#launch nav #enter b { display:block; font:.72rem/1.4 Manrope,sans-serif; color:#42586a }
+#launch nav #enter svg { color:var(--accent); width:16px }
+.choices button, .regions button {
+  color:#c3d4e1;
+  font-size:.865rem;
+  font-weight:600;
+  line-height:1.42;
+  padding-top:12px;
+  padding-bottom:12px;
+}
+.choices button > svg { color:#ff9877 }
+.choices b, .regions b { margin-bottom:4px }
+.choices.starts {
+  overflow:auto;
+  overscroll-behavior:contain;
+  scrollbar-color:#ffffff50 transparent;
+  scrollbar-width:thin;
+  min-height:144px;
+  grid-auto-rows:min-content;
+}
+.starts button { padding:6px 14px 6px 6px }
+.starts img { width:26%; height:clamp(55px,8vh,80px); object-fit:cover; border-radius:11px }
+#home[data-step='starts'] .launchBody { grid-template-rows:auto minmax(0,1fr); min-height:0 }
+#home[data-step='starts'] .launchBody:has(.segments) { grid-template-rows:auto auto minmax(0,1fr) }
+.regions { grid-template-columns:1fr 1fr }
+.regions button { align-items:end; height:clamp(108px,19vh,214px); color:#e2ecf5; gap:0 }
+.regions button::before { background:linear-gradient(transparent 5%, #06182ad9 85%) }
+.regions .next { align-self:center }
+#launch .segments { background:var(--tray); border:1px solid var(--line) }
+#launch .segments button { height:44px; font-size:.9rem; border-radius:13px; gap:7px }
+#launch .segments [aria-pressed='true'] { color:#0c2335; background:white }
+#launch .segments:has([data-lane]) {
+  margin-top:8px;
+  grid-auto-flow:row;
+  grid-template-columns:repeat(3, minmax(0, 1fr));
+}
+#launch [data-lane] { font-size:clamp(.76rem,3.5vw,.9rem); white-space:nowrap }
+#launch .hot { height:57px; border-radius:16px; font-size:1.07rem }
+#home[data-step='ready'] #launch { gap:10px }
+#home[data-step='ready'] .launchBody { gap:clamp(13px,2.4vh,24px) }
+#home[data-step='ready'] nav { margin-bottom:0 }
+@media (hover:hover) {
+  #launch button:hover::after { border:2px solid white }
+  .sports button:hover img, .regions button:hover img { transform:scale(1.06) }
+  #launch nav button:hover, .choices button:hover, #prevStep:hover, [data-screen='home'] .tools button:hover { background-color:#294761 }
+}
+@media (min-width:378px) and (max-width:539px) {
+  [data-screen='home'] #mute { width:44px }
+  [data-screen='home'] #mute::after { content:none }
+  #home .wordmark { gap:4px; font-size:1.13rem }
+  [data-screen='home'] #settings { padding:0 10px; font-size:.78rem; gap:5px }
+}
+@media (max-width:386px), (min-width:540px) and (max-width:770px) {
+  [data-screen='home'] #settings { padding:0; width:44px }
+  #settings span { display:none }
+}
+@media (max-aspect-ratio:1/1) {
+  #home {
+    background:linear-gradient(#02162d88, #04172944 16%, #0318299e 44%, #041424eb);
+    --row:clamp(76px,12vh,157px);
+    --gap:clamp(10px,2vh,20px);
+  }
+  #launch { left:50%; transform:translateX(-50%); width:min(100% - 2 * var(--side),530px) }
+  #launch nav { margin-bottom:0 }
+  #home[data-step='ready'] { background:linear-gradient(#041424aa,transparent 30%,#02152845 52%,#041424ef) }
+}
+@media (max-width:460px) {
+  #launch nav button { gap:5px; padding:0 10px; font-size:.815rem }
+  .sports button, .choices button { gap:10px }
+  .soon li { font-size:.71rem; gap:5px }
+  .soon svg { width:20px }
+  .regions button { padding:10px }
+  .regions .next { display:none }
+  #levels header { gap:7px }
+  #levels #openMap, #levels #openModel { gap:5px; padding:0 10px; font-size:.79rem }
+  #levels h2 { font-size:1.32rem }
+}
+@media (max-width:359px) {
+  #launch nav button { padding:0 6px }
+  #launch .sports b { max-width:65% }
+  #launch nav button:not(#enter) svg, #levels #openMap svg, #levels #openModel svg { display:none }
+  .soon li { flex-direction:column; text-align:center }
+  #launch .sports b { font-size:1.32rem }
+  #launch .segments button { font-size:.78rem }
+  #home[data-step='mode'] .choices button { gap:7px; padding:7px 10px }
+  #home[data-step='mode'] .choices .next { display:none }
+}
+@media (max-height:640px) {
+  #home { --gap:9px; --row:68px }
+  #launch h1 { font-size:2rem }
+  .soon ul { margin-top:6px }
+  #launch .sports b { font-size:1.32rem }
+  #launch nav button, #launch .hot { height:44px }
+  .choices:not(.starts) button { padding:8px 12px; font-size:.8rem }
+  #launch .choices b { font-size:1.2rem; margin-bottom:1px }
+  #home[data-step='ready'] .launchBody { gap:9px }
+}
+@media (max-height:520px) and (min-width:480px) {
+  #launch { width:calc(100% - 2 * var(--side)); inset-block-start:calc(var(--top) + 49px) }
+  #home { background:linear-gradient(#06182b80, #06182b4a 33%, #051424aa); --row:clamp(49px,16.8vh,78px) }
+  #home:is([data-step='activity'],[data-step='mode'],[data-step='maps'],[data-step='ready']) #launch {
+    display:grid;
+    grid-template-columns:1fr 1fr;
+    column-gap:4vw;
+    grid-template-rows:min-content;
+    align-content:safe center;
+  }
+  #home .launchBody, #home nav { margin:0 }
+  #home:not([data-step='starts']) .launchBody { display:contents }
+  #launch h1, .stepTitle { grid-area:1 / 1 }
+  .sports, .choices:not(.starts), .regions { grid-area:2 / 1 / 4 / 2 }
+  .soon, #launch p { grid-area:2 / 2; align-self:end }
+  #launch nav { grid-area:3 / 2; align-self:end }
+  #home[data-step='activity'] nav { grid-template-columns:1.2fr .82fr 1fr }
+  #launch nav button { font-size:.8rem; padding:0 4px; gap:4px }
+  #launch nav svg { width:15px }
+  #launch nav #enter b, #launch nav #enter svg { display:none }
+  .soon li { flex-direction:column; text-align:center; gap:6px }
+  #home[data-step='mode'] .choices { grid-column:1 / 3; grid-row:2; grid-template-columns:1fr 1fr }
+  #home[data-step='mode'] nav { grid-area:1 / 2 }
+  #home[data-step='mode'] .stepTitle, #launch p { align-self:center }
+  .regions button { height:clamp(74px,22vh,110px); padding:8px 10px }
+  #home[data-step='starts'] .launchBody, #home[data-step='starts'] .launchBody:has(.segments) { grid-template-rows:auto minmax(0,1fr); grid-template-columns:1fr 1fr; align-items:center }
+  #home[data-step='starts'] .starts { grid-column:1 / 3; grid-template-columns:1fr 1fr; min-height:0; align-self:stretch }
+  #home[data-step='ready'] .stepTitle { align-self:end }
+  #home[data-step='ready'] p { grid-area:2 / 1; align-self:start }
+  #outfit, #descent { grid-area:1 / 2 / 3; align-self:center }
+  .launchBody:has(#outfit) #descent { display:none }
+  #launch .hot { grid-area:3 / 1; align-self:end }
+  #home[data-step='ready']:has(.medals) p { display:none }
+  #home[data-step='ready'] .medals { grid-area:2 / 1; align-self:end }
+  #launch .segments button { height:38px }
+}
+@media (max-height:360px) and (min-width:480px) {
+  #launch h1 { font-size:1.65rem }
+  #launch .stepTitle small { font-size:.62rem; margin-bottom:1px }
+  #launch .choices button { font-size:.72rem; padding-block:5px }
+  #launch .choices b { font-size:1.1rem }
+  #launch nav button:not(#enter) svg, .sports button>svg:not(.next) { display:none }
+  #launch #descent b { font-size:.68rem }
+  #launch .sports b { font-size:1.15rem; max-width:62% }
+  #launch .segments button[data-lane] { font-size:.66rem }
+  .regions .next { display:none }
+  #launch .regions b { font-size:1.15rem }
+  #launch .segments button { height:34px; font-size:.74rem }
+  #launch nav #enter { font-size:.75rem }
+  #home[data-step='mode'] .choices button { gap:6px; padding-inline:8px }
+  #home[data-step='mode'] .choices .next { display:none }
+}
+
+@media (max-height:520px) and (max-width:479px) {
+  #home { --row:60px; --gap:7px }
+  #launch .choices:not(.starts) button { padding:6px 9px; gap:7px; font-size:.74rem }
+  #launch .choices:not(.starts) .next { display:none }
+  #launch .sports b { font-size:1.22rem }
+  #launch .soon { margin:0 }
+}

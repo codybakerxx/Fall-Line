@@ -33,12 +33,19 @@ export default async function thumbs(g) {
       }
     }
     const byId = id => boxes.find(b => b.id === id)
-    if (!flying) return assert.ok(byId('jump').height > byId('jump').width * 1.4)
+    const jump = byId('jump')
+    if (jump) assert.equal(jump.height, jump.width, 'Jump must be round')
+    if (!flying) return
     const left = byId('tiltLeft'), right = byId('tiltRight')
     assert.equal(left?.text, 'Left tilt')
     assert.equal(right?.text, 'Right tilt')
     assert.ok(onLeft ? left.right <= width / 2 : left.left >= width / 2)
-    assert.ok(left.bottom < right.top && Math.abs(left.left - right.left) < 1)
+    const gap = right.top - left.bottom
+    assert.ok(gap >= 20 && Math.abs(left.left - right.left) < 1)
+    if (jump && !onLeft && height > width) {
+      assert.ok(Math.abs(jump.top - right.bottom - gap) < 1)
+      assert.ok(Math.abs(jump.left - left.left) < 1)
+    }
     return byId
   }
 
@@ -80,6 +87,30 @@ export default async function thumbs(g) {
   await g.launchpad()
   await g.shot('walk')
   await layout(false)
+  await press('#jump')
+  await send('touchEnd')
+  const tap = await g.run(0.5)
+  assert.equal(tap.phase, 'hop')
+  await g.run(1)
+  await press('#jump')
+  assert.equal((await g.run(0.8)).phase, 'walk')
+  await g.shot('full charge')
+  assert.equal(await page.locator('#jump.loading').evaluate(b => b.style.getPropertyValue('--preload')), '100%')
+  await send('touchEnd')
+  const full = await g.run(0.5)
+  assert.equal(full.phase, 'hop')
+  assert.ok(full.y - tap.y > 0.6, 'a held jump should take the rider higher')
+  await g.run(1)
+  await g.hold('Space')
+  assert.equal((await g.run(0.35)).phase, 'walk')
+  await g.release('Space')
+  const half = await g.run(0.5)
+  assert.ok(tap.y < half.y && half.y < full.y)
+  await g.run(1)
+  await press('#jump')
+  await g.run(0.7)
+  await send('touchCancel')
+  assert.equal((await g.run(0.2)).phase, 'walk')
   const pull = await press('#jump')
   await pull(36)
   assert.ok((await g.run(1.35)).kmh > 17, 'pulling Jump did not sprint')

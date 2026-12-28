@@ -1,0 +1,70 @@
+// npm run play -- --script tools/activity.mjs --size phone
+import assert from 'node:assert/strict'
+
+export default async function activity(g) {
+  const {page} = g
+  const step = async expected => assert.equal(await page.getAttribute('#home','data-step'), expected)
+  const tap = g.click
+  const photo = async name => {
+    await page.locator('#launch img').evaluateAll(images => Promise.all(images.map(i => i.decode())))
+    await g.still(name)
+  }
+  await step('activity')
+  await g.shot('Activity home')
+  await tap('[data-activity=flight]')
+  await photo('Flight modes')
+  for (const mode of ['free','clock','target','rings']) {
+    await tap('[data-mode=' + mode + ']')
+    await step('maps')
+    assert.equal(await page.locator('#launch [data-area]').count(), 4)
+    assert.ok((await page.textContent('#launch p')).length > 25)
+    await photo(mode + ' maps')
+    await tap('#launch [data-area=red]')
+    await step('starts')
+    await photo(mode + ' starts')
+    await tap('[data-start="0"]')
+    await step('ready')
+    if (mode === 'free') {
+      await g.shot('At the Red Rim')
+      await tap('#places')
+      await photo('Places')
+      await tap('#openModel')
+      assert.equal(await page.getAttribute('#map','data-layer'),'model')
+      await tap('#closeMap')
+      assert.equal((await g.state()).screen,'select')
+      await tap('#leave')
+      await step('ready')
+    }
+    await tap('#prevStep')
+    await tap('#prevStep')
+    await tap('#prevStep')
+    await step('mode')
+  }
+  await g.press('Escape')
+  await step('activity')
+  await tap('[data-activity=foot]')
+  await tap('#launch [data-area=high]')
+  await photo('Explore')
+  await tap('#homeModel')
+  assert.equal(await page.getAttribute('#map','data-layer'),'model')
+  await g.shot('High peaks diorama')
+  await tap('#closeMap')
+  await step('starts')
+  await tap('#prevStep')
+  await tap('#prevStep')
+  await tap('[data-activity=board]')
+  await tap('#launch [data-gear=ski]')
+  await photo('Choose a run')
+  await tap('#launch button:has-text("Terrain park")')
+  await tap('[data-lane=pipe]')
+  await g.shot('Superpipe start')
+  await tap('#settings')
+  await tap('#back')
+  await step('ready')
+  assert.equal(await page.getAttribute('#launch [data-gear=ski]','aria-pressed'),'true')
+  assert.equal(await page.getAttribute('[data-lane=pipe]','aria-pressed'),'true')
+  await tap('#enter')
+  const s = await g.run(.25)
+  assert.deepEqual([s.screen,s.phase,s.site],['play','board','Terrain park'])
+  await g.shot('Skiing')
+}

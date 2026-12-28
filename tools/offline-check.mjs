@@ -245,11 +245,14 @@ try {
   const controls = await page.locator('.snowActions button').evaluateAll(buttons =>
     buttons.map(b => {
       const { x, width, top, bottom } = b.getBoundingClientRect()
-      return { id: b.id, center: x + width / 2, top, bottom }
+      return { id: b.id, center: x + width / 2, width, top, bottom }
     }))
   assert.deepEqual(controls.map(b => b.id), ['grind', 'stunt', 'jump'])
+  const gap = controls[1].top - controls[0].bottom
+  assert.ok(gap >= 20)
   assert.ok(controls.every((b, i) => Math.abs(b.center - controls[0].center) < 1 &&
-    (!i || b.top - controls[i - 1].bottom >= 15)))
+    Math.abs(b.bottom - b.top - b.width) < 1 &&
+    (!i || Math.abs(b.top - controls[i - 1].bottom - gap) < 1)))
   console.log('Cold offline start, Places, Superpipe and moving rider passed.')
 
   // Open the exact Home Screen start URL without any preset or query string.

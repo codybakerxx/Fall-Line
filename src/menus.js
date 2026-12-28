@@ -1,12 +1,11 @@
 import { sorts } from './runs.js'
-import { areas, goals, kinds, medal, modes } from './levels.js'
+import { areas, goals, kinds, medal } from './levels.js'
 
 // What the menus look like, as markup. main.js fills them in and listens.
 export const icon = (name) => '<svg aria-hidden="true"><use href="#' + name + '" /></svg>'
 const picture = (name) => '<img src="./places/' + name + '.webp" alt="" loading="lazy" decoding="async" draggable="false" />'
 
 export const chips = (list, chosen, key) => list.map(([id, name, sign]) => '<button data-' + key + '="' + id + '" aria-pressed="' + (id === chosen) + '">' + (sign ? icon(sign) : '') + name + '</button>').join('')
-export const ways = (chosen) => chips(modes.map((m) => [m.id, m.name, m.icon]), chosen, 'mode')
 
 // One tab for every side of the mountain. They keep their places, and those with
 // nothing to offer are dim.

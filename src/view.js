@@ -60,6 +60,38 @@ export class Orbit {
     this.pitch += (this.y - this.pitch) * alpha
   }
 }
+// Keep the glance separate from Orbit. A walker inherits the free camera's
+// yaw when moving off, so turning Orbit itself would reverse the controls.
+export class RearView {
+  constructor() {
+    this.reset()
+  }
+  reset() {
+    this.held = false
+    this.time = this.amount = 0
+    this.back = null
+  }
+  update(dt, held) {
+    this.held = held
+    this.time = Math.max(0, Math.min(1, this.time + dt * (held ? 5 : -6)))
+    this.amount = this.time ** 2 * (3 - 2 * this.time)
+    if (!this.time) this.back = null
+  }
+  yaw(offset) {
+    if (!this.amount) return offset
+    // Pick the nearer shoulder once. A change of edge during the turn must
+    // not send the camera back round the other side.
+    // Starting to walk can transfer several complete turns to the rig.
+    if (this.back === null || Math.abs(offset - this.back) > 1.5 * Math.PI)
+      this.back = Math.PI + 2 * Math.PI * Math.floor(offset / (2 * Math.PI))
+    return offset + (this.back - offset) * this.amount
+  }
+  tilt(pitch) {
+    // Orbit can have made several full turns. Unwind only the last part.
+    const turn = 2 * Math.PI
+    return pitch + (Math.round(pitch / turn) * turn - pitch) * this.amount
+  }
+}
 const ray = new Vector3()
 export function chase(camera, pivot, yaw, pitch, range, floor, rockContact, radius = 0.8) {
   camera.rotation.set(pitch, -yaw, 0, 'YXZ')
@@ -122,6 +154,7 @@ export class Pad {
     this.down = bits & ~this.mask
     this.mask = bits
     this.bumper = !!(bits & 48)
+    this.lookBack = !!(bits & (1 << 10))
     this.connected = !!gamepad
   }
   pressed(button) {

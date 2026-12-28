@@ -89,6 +89,7 @@ export default async function dioramaTouch(g) {
     panOnly(twist, back, -1)
     const [u, v] = await page.evaluate(p => fallLineTest.spot(p), [rider.x, rider.y, rider.z])
     await page.touchscreen.tap(u, v)
+    await page.waitForFunction(range => fallLineTest.diorama().range < range, back.range)
     const focus = await view()
     assert.ok(focus.range < 0.9 * back.range, 'Tap did not refocus on the terrain')
     assert.ok(Math.hypot(focus.pivot[0] - rider.x, focus.pivot[2] - rider.z) < 2, 'Tap missed the rider')

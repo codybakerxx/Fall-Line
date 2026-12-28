@@ -2,11 +2,11 @@
 
 Where the game stands, for whoever carries on: Claude, Codex or Cody. The rules for working together are in [AGENTS.md](../AGENTS.md). **Update this page at the end of every change**, so that it always describes `main`.
 
-*Last updated 27 December 2026 for the mixer previews and flight controls in #35.*
+*Last updated 28 December 2026 for the activity menu, jump controls, rear view and maps in #36.*
 
 ## Right now
 
-- The production URL is https://fall-line.bomberbot.workers.dev. Production at branch creation was #34 (`0f343b3`, offline version `89929a583523`). The sound previews and flight controls are on `codex/sound-preview-tilt` for review. Check the version in `/offline.json` against `b85c56926a29` after merge. An older saved copy may need a second launch.
+- The production URL is https://fall-line.bomberbot.workers.dev. The baseline for #36 was #35 (`f5e725a`, offline version `b85c56926a29`). The #36 build on `codex/activity-home` has offline version `d0c516f7582a`. Check the prefix in `/offline.json` after Workers Builds finishes. A saved installation may offer Reload on its first online launch.
 - The installer at `/?download=1` runs without WebGL. Test in a real build with `npm run build` and `node tools/offline-check.mjs`.
 - In the live game, the return arrow calls the same restart as R. Hold Grind and drag on touch, G and arrows on keyboard, or X and the right stick on a controller. Resolve riding mode before sampling grind input. The extended park, banked link to the cliff, assisted pipe, varied skier traffic, patrol, buried firs, stick pressure and corks are integrated. Keep the joystick reference box fixed during a drag. The Trails and BASE maps use the survey. Diorama temporarily uses the same camera and terrain as the game. Close it and release its render targets before resuming. Playtest with tools/freestyle.mjs, contest.mjs, arena.mjs, atlas.mjs and visitors.mjs. See the open PR for test status.
 - The Low memory check in Chromium with the first animated audience measured 357 MB opening and 312 MB open, down from 372 MB and 326–327 MB. Limits are 380 and 330 MB. Keep the park mesh in chunks and repeat the check on its own after changing assets. Confirm the actual result on Safari.
@@ -23,9 +23,16 @@ One mountain, 10 by 15 km, that opens in a browser. Cody plays it on an iPhone i
 | North Icefall (west) | Glacier, ice tunnels, the ski resort with two chairlifts, a terrain park and a lodge |
 | Fourteeners (south) | High Rockies: rivers, aspens, flower meadows, trails, a steam train, balloons |
 
-56 places to start, eight checkpoint runs, and six ways to play: Free play, Checkpoints, Time trial, Ski or board, Target landing, On foot.
+The home screen now starts with an activity. There are 28 free flight launches, 5 snow starts and 23 walking starts. Checkpoints and time trials share eight courses. The landing challenge has eight starts. The three upcoming sports are labels only.
 
 ## Latest changes
+
+### Activity home and controls on `codex/activity-home`
+
+- Launching at the root opens the activity menu. `?site=31&line=pipe` still opens the park ready screen. Preserve `#enter` on both screens for quick start, and the six lane buttons for deep links. Scope shared selectors such as `[data-gear]` and `[data-area]` to the active menu. The real pilot stands at the selected start on the ready screen.
+- Tap for a hop or hold and release to jump higher. The walk charge starts after 100 ms and reaches full strength at 600 ms. Keep the snow load and the sprint flick separate. Round Jump, Grab and Grind need equal edge gaps. Hold the eye arrow, L or L3 to glance back. Never write the glance into steering or the saved free look.
+- Open Map or Diorama from setup or Places. Closing either restores that step. The corner map remembers full, small or hidden. The full map restores its controls when reopened. `MapTaps` waits for a potential third tap before committing zoom. Cancel the pending gesture on a drag, pinch, layer change or close.
+- The first 384 tests, production build and Cloudflare dry run passed. A landscape playthrough then caught a dropped jump on the Superpipe approach. The new regression failed before the fix and all six Superpipe tests passed afterward. Keep the ordinary leg extension on the approach. Once on a wall, pump into the transition as before. Checked activity and Places screens, the jump and tilt script, rear camera and helmet, and map layers including zoom while controls are hidden. The #35 offline test fetched seven changed files (3.83 MB uncompressed) without downloading terrain or audio again. Use the commands in `docs/playtest.md`. Run software WebGL sessions sequentially to avoid memory pressure and slow tap delivery. Physical iPhone frame pacing, comfort and hardware controller feel remain unverified.
 
 ### Sound previews and tilt placement on `codex/sound-preview-tilt`
 

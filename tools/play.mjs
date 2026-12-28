@@ -39,8 +39,11 @@ const scenes = {
     await settle()
     await g.shot('title')
     for (const [mode, label] of [['free', 'free play'], ['rings', 'checkpoints'], ['clock', 'time trial'], ['board', 'snowboard'], ['target', 'target landing'], ['foot', 'on foot']]) {
-      // The title shows the place itself, for every way to play.
-      await g.click('[data-mode=' + mode + ']')
+      const flight = !['board','foot'].includes(mode)
+      await g.click('[data-activity=' + (flight ? 'flight' : mode) + ']')
+      if (flight) await g.click('[data-mode=' + mode + ']')
+      if (mode !== 'board') await g.click('#launch [data-area=fjord]')
+      await g.click('[data-start="0"]')
       await settle()
       await g.shot(label)
       await g.click('#places')
@@ -64,15 +67,17 @@ const scenes = {
       }
       await g.click('#leave')
       assert.equal((await g.state()).screen, 'home')
+      for (let i = 0; i < (flight ? 4 : mode === 'foot' ? 3 : 2); i++) await g.click('#prevStep')
     }
     await g.click('#settings')
     await g.shot('settings')
     await g.click('[data-tier="2"]')
     await g.shot('settings changed')
     await g.click('#back')
+    await g.click('[data-activity=flight]')
     await g.click('[data-mode=free]')
-    // From side to side, and off.
-    await g.click('#sides [data-area=ice]')
+    await g.click('#launch [data-area=ice]')
+    await g.click('[data-start="0"]')
     await settle()
     await g.shot('icefall')
     await g.click('#enter')
@@ -250,7 +255,10 @@ const scenes = {
   },
   // The ridge line, ring by ring, with the automatic pilot.
   async checkpoints(g) {
+    await g.click('[data-activity=flight]')
     await g.click('[data-mode=rings]')
+    await g.click('#launch [data-area=fjord]')
+    await g.click('[data-start="0"]')
     await g.shot('choose a run')
     await g.click('#enter')
     await g.page.waitForTimeout(200)
@@ -473,7 +481,10 @@ const scenes = {
       await button('Places')
       await card(name, from)
     }
+    await g.click('[data-activity=flight]')
     await g.click('[data-mode=free]')
+    await g.click('#launch [data-area=fjord]')
+    await g.click('[data-start="0"]')
     await g.click('#places')
     await card('Ridge hut', 'the home screen')
     await g.start('Storegg')

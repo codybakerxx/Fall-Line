@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js'
 import { X0, Z0, SPAN, DEEP, clamp } from './world.js'
+import { MapTaps } from './mapTaps.js'
 
 // Inspect exactly the world that was paused, including animated instances
 // and procedural snow. Its depth buffer is also the picking surface. This
@@ -110,6 +111,7 @@ export class Diorama {
   }
   close() {
     if (!this.display) return
+    this.taps.cancel()
     this.display.release()
     this.display = null
     this.fingers.clear()
@@ -206,6 +208,15 @@ export class Diorama {
   }
   bind() {
     const { el, fingers } = this
+    this.taps = new MapTaps((count, x, y) => {
+      if (count === 3) return this.zoom(2)
+      const hit = this.hit(x, y)
+      if (count === 2) return this.zoom(.5, hit)
+      if (hit) {
+        this.pivot.copy(hit)
+        this.zoom(.74)
+      }
+    })
     el.oncontextmenu = e => e.preventDefault()
     el.onpointerdown = e => {
       if (fingers.size >= 2) return
@@ -213,6 +224,8 @@ export class Diorama {
       const point = { x: e.clientX, y: e.clientY, orbit: e.shiftKey || e.button === 2 }
       fingers.set(e.pointerId, point)
       this.tap = fingers.size === 1 && !point.orbit
+      if (this.tap) this.taps.begin(point.x, point.y)
+      else this.taps.cancel()
       if (fingers.size === 2) this.beginPair()
     }
     el.onpointermove = e => {
@@ -239,17 +252,14 @@ export class Diorama {
       fingers.delete(e.pointerId)
       // Dropping a finger leaves a fresh one-finger drag, never a tap.
       for (const other of fingers.values()) other.dragging = false
-      if (!allowTap || !this.tap || Math.hypot(e.clientX - point.x, e.clientY - point.y) > 4) return
-      const hit = this.hit(e.clientX, e.clientY)
-      if (hit) {
-        this.pivot.copy(hit)
-        this.zoom(.74)
-      }
+      if (!allowTap || !this.tap || Math.hypot(e.clientX - point.x, e.clientY - point.y) > 4) return this.taps.cancel()
+      this.taps.end()
     }
     el.onpointerup = e => end(e, true)
     el.onlostpointercapture = el.onpointercancel = e => end(e, false)
     el.addEventListener('wheel', e => {
       e.preventDefault()
+      this.taps.cancel()
       this.zoom(Math.exp(clamp(e.deltaY,-170,170)*.0028), this.hit(e.clientX, e.clientY))
     }, { passive: false })
     for (const event of ['pointerdown','pointermove','pointerup','pointercancel','wheel'])

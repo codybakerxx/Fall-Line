@@ -6,13 +6,14 @@ import { LineMaterial } from 'three/addons/lines/LineMaterial.js'
 import { DEEP, FAR_CELLS, ROWS, SPAN, X0, Z0, clamp } from './world.js'
 import { surveyGLSL } from './ground.js'
 import { redGLSL, frostGLSL, uniforms as air } from './air.js'
+import { MapTaps } from './mapTaps.js'
 
 // A map of the mountain, drawn from the survey itself: ground colour or paper,
 // relief lit from the north-west as maps are, contour lines, water. Seen from
 // straight above, or from the side at a slant like the trail map at the foot of
 // a ski lift, and turned any way he likes.
-// Drag to move, pinch, wheel or double tap to zoom, twist or drag the compass to
-// turn, tap to put down a pin.
+// Drag to move, pinch, wheel or tap twice (in) or three times (out) to zoom,
+// twist or drag the compass to turn, tap once to put down a pin.
 const { sin, cos, tan, hypot, exp, max, min, PI } = Math
 const num = (v) => v.toFixed(4)
 // How far it leans over: enough to see a mountain, not so far that it hides
@@ -252,15 +253,30 @@ export class MountainMap {
     this.aim(x, z)
     this.hold()
   }
+  resetInput() {
+    this.taps.cancel()
+    this.fingers.clear()
+  }
   listen() {
     const { el, fingers } = this
+    this.taps = new MapTaps((count, x, y, mark) => {
+      if (count > 1) return this.zoom(count === 2 ? .5 : 2, x, y)
+      if (el.dataset.hud === 'hidden') return
+      if (mark) mark.click()
+      else this.onPick(...this.worldOf(x, y))
+    })
+    // Route signs are also part of the touch surface. Defer only pointer
+    // clicks on them, preserving direct keyboard and assistive activation.
+    el.addEventListener('click', e => {
+      if (e.detail && e.target.closest('button.mark')) e.stopPropagation()
+    }, true)
     const at = (e) => {
       const b = el.getBoundingClientRect()
       return [e.clientX - b.left, e.clientY - b.top]
     }
     let still = true,
       since = 0,
-      tapped = -9999,
+      mark,
       last = [0, 0],
       twist = 0
     const slide = (dx, dy) => {
@@ -271,7 +287,7 @@ export class MountainMap {
       this.z -= rz * a - uz * b
     }
     el.addEventListener('pointerdown', (e) => {
-      if (e.target.closest('button,.card,input')) return
+      if (e.target.closest('button:not(.mark),.card,input')) return this.taps.cancel()
       el.setPointerCapture?.(e.pointerId)
       fingers.set(e.pointerId, at(e))
       this.goal = null
@@ -279,8 +295,11 @@ export class MountainMap {
         still = true
         since = e.timeStamp
         last = at(e)
+        mark = e.target.closest('button.mark')
+        this.taps.begin(...last)
       } else {
         still = false
+        this.taps.cancel()
         twist = 0
       }
     })
@@ -316,25 +335,22 @@ export class MountainMap {
       fingers.set(e.pointerId, now)
     })
     const up = (e) => {
-      if (!fingers.delete(e.pointerId) || fingers.size || !still || e.type === 'pointercancel') return
-      if (e.timeStamp - since > 500) return
+      if (!fingers.delete(e.pointerId)) return
       const p = at(e)
-      if (e.timeStamp - tapped < 300) {
-        // Twice in the same place: closer.
-        this.go(...this.worldOf(...p), this.span * 0.4)
-        tapped = -9999
-        return
-      }
-      tapped = e.timeStamp
-      this.onPick(...this.worldOf(...p))
+      if (fingers.size || !still || e.type !== 'pointerup' || e.button > 0 ||
+        e.timeStamp - since > 500 || hypot(p[0] - last[0], p[1] - last[1]) >= 7)
+        return this.taps.cancel()
+      this.taps.end(mark)
     }
     el.addEventListener('pointerup', up)
     el.addEventListener('pointercancel', up)
+    el.addEventListener('lostpointercapture', up)
     el.addEventListener(
       'wheel',
       (e) => {
         if (e.target.closest('.card')) return
         e.preventDefault()
+        this.taps.cancel()
         this.goal = null
         this.zoom(exp(clamp(e.deltaY, -160, 160) * 0.0022), ...at(e))
       },
@@ -364,15 +380,14 @@ export class MountainMap {
   // Names that would lie on top of each other or on a button wait until he
   // zooms in. The chosen one comes first, then in the order they were added.
   tidy() {
-    const w = this.el.clientWidth, h = this.el.clientHeight, short = h <= 520
-    const taken = [
-      { l: 0, r: w, t: 0, b: short ? 52 : 91 },
-      { l: 0, r: 310, t: 0, b: short ? 77 : 133 },
-      { l: w - (short ? 126 : 70), r: w, t: 0, b: short ? 234 : 425 },
-      { l: w - 128, r: w, t: short ? 0 : 245, b: short ? 230 : 304 },
-    ]
-    if (!this.el.querySelector('#mapFind').hidden) {
-      taken.push({ l: 0, r: w/h > 1.25 ? 358 : w, t:h-113, b:h })
+    const w = this.el.clientWidth, h = this.el.clientHeight
+    if (this.el.dataset.hud === 'hidden') return
+    // The toolbar changes shape with aspect ratio and HUD size. Keep
+    // labels out of the actual controls instead of reserving empty space.
+    const taken = []
+    for (const node of this.el.querySelectorAll('#mapModes, .mapHead h2, #mapHint, .mapTools button, .card, #ruler')) {
+      const { left, top, right, bottom, width } = node.getBoundingClientRect()
+      if (width) taken.push({ l: left - 6, r: right + 6, t: top - 6, b: bottom + 6 })
     }
     const box = (m,x,y,r,v) => ({ m,l:x-r,r:x+r,t:y-v,b:y+v })
     const free = a => a.l > 0 && a.r < w && a.t > 0 && a.b < h &&
@@ -666,6 +681,7 @@ export class CornerMap {
     g.fill()
     g.restore()
     // And a ruler.
+    if (h < 70) return
     const long = [50, 100, 200, 500, 1000, 2000].find((m) => m * k > 24) ?? 2000
     g.fillStyle = '#12222e'
     g.font = '600 8.5px Manrope Variable, sans-serif'

@@ -42,6 +42,32 @@ test('a jump leaves the ground, keeps its speed and ends on his feet', () => {
   }
 })
 
+test('a longer preload raises the apex and preserves the landing', () => {
+  const heights = [0, 0.5, 1, 2].map(load => {
+    const run = start()
+    let peak = run.y
+    run.jump(load)
+    go(run, 2, {}, r => { peak = Math.max(peak, r.y) })
+    assert.equal(run.mode, 'walk')
+    return peak
+  })
+  assert.ok(heights[0] + 0.3 < heights[1])
+  assert.ok(heights[1] + 0.3 < heights[2])
+  assert.equal(heights[2], heights[3])
+})
+
+test('preloaded legs extend through takeoff, or ease back after cancellation', () => {
+  for (const release of [false, true]) {
+    const run = go(start(), 0.6, { preload: 1 })
+    assert.equal(run.preload, 1)
+    if (release) run.jump(1)
+    go(run, 0.05)
+    assert.ok(run.preload > 0 && run.preload < 1)
+    go(run, 0.1)
+    assert.equal(run.preload, 0)
+  }
+})
+
 test('one tap in the air is a whole flip, the way the stick points', () => {
   for (const [stick, axis, sign] of [[[0, 0], 'loop', -1], [[0, 1], 'loop', -1], [[0, -1], 'loop', 1], [[1, 0], 'roll', 1], [[-1, 0], 'roll', -1]]) {
     const run = start()
