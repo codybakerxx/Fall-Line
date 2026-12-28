@@ -6,8 +6,9 @@ import { createServer } from 'vite'
 
 const screens = [
   // Width, height, horizontal safe inset, top, bottom. Include Safari with its bars open.
+  [320, 460], [320, 480], [375, 520], [375, 521], [375, 700], [375, 701], [390, 700], [390, 701], [844, 260, 47, 0, 21],
   [320, 568], [375, 554], [375, 620], [390, 658], [430, 725], [390, 844, 0, 47, 34], [430, 932, 0, 59, 34],
-  [568, 320], [568, 320, 0, 0, 20], [667, 375], [812, 375, 44, 0, 21], [844, 390, 47, 0, 21], [932, 430, 59, 0, 21],
+  [568, 260], [568, 320], [568, 320, 0, 0, 20], [667, 375], [812, 375, 44, 0, 21], [844, 390, 47, 0, 21], [932, 430, 59, 0, 21],
   [480, 640], [512, 720], [768, 1024, 0, 24, 20], [1024, 768, 0, 24, 20],
 ]
 const server = await createServer({
@@ -47,7 +48,12 @@ function check({ side, top, bottom }) {
   for (const mode of ['flying', 'left tilt setting', 'boarding', 'ski stop', 'on foot']) {
     const left = mode === 'left tilt setting', stopped = mode === 'ski stop', snow = stopped || mode === 'boarding'
     const walk = mode === 'on foot', flight = !snow && !walk
-    $('swap').hidden = !stopped
+    $('swap').hidden = $('ride').hidden = !stopped && !walk
+    $('ride').textContent = 'Ride the lift'
+    $('thread').hidden = !flight
+    $('thread').firstElementChild.textContent = '+5 s'
+    $('thread').lastElementChild.textContent = 'ring missed · 7 to go'
+    $('hint').classList.toggle('above', walk || stopped)
     $('roll').hidden = $('dive').hidden = !walk
     $('stunt').hidden = document.querySelector('.glide').hidden = walk
     stage.classList.toggle('onFoot', walk)
@@ -62,11 +68,13 @@ function check({ side, top, bottom }) {
     $('ratio').textContent = snow ? '240' : '2.8'
     $('ratioUnit').textContent = snow ? 'points' : 'glide'
     $('jump').lastElementChild.textContent = flight ? 'Deploy' : 'Jump'
-    $('stunt').textContent = snow ? 'Grab' : 'Stunt'
-    $('hint').textContent = stopped ? 'Tap the picture to push off' : snow ? 'Hold Jump for height · Release to pop' : 'Hold the eye to look back'
+    $('stunt').lastElementChild.textContent = snow ? 'Grab' : 'Stunt'
+    $('hint').textContent = stopped ? 'Tap the picture to push off' : snow ? 'Hold Jump for height · Release to pop' : '← → Roll · ↑ ↙ ↘ Flips · ↗ Tornado · ↓ Upside down'
     const actions = walk ? ['dive', 'roll', 'jump'] : snow ? ['grind', 'stunt', 'jump'] : ['tiltRight', 'tiltLeft', 'stunt', 'jump']
     const ids = [...tools, ...actions, 'corner', 'stick', 'hint', 'stats', snow ? 'runName' : 'tally']
-    if (stopped) ids.push('swap')
+    if (walk) $('hint').textContent = 'To go up, tap Ride the lift'
+    if (stopped || walk) ids.push('swap', 'ride')
+    if (flight) ids.push('thread')
     const fail = msg => errors.add(mode + ' · ' + msg)
     for (const map of ['full', 'small', 'hidden']) {
       if ($('corner').dataset.hud !== map) fail('Map did not cycle to ' + map)

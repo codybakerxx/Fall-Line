@@ -3043,8 +3043,10 @@ function hud(clearance) {
   $('stunt').hidden = !stuntsAvailable && !boarding
   $('tiltLeft').hidden = $('tiltRight').hidden = !stuntsAvailable
   const stuntButton = $('stunt')
-  if (stuntButton.textContent !== (boarding ? 'Grab' : 'Stunt')) {
-    stuntButton.textContent = boarding ? 'Grab' : 'Stunt'
+  const labelText = boarding ? 'Grab' : 'Stunt'
+  if (stuntButton.lastElementChild.textContent !== labelText) {
+    stuntButton.lastElementChild.textContent = labelText
+    stuntButton.querySelector('use').setAttribute('href', boarding ? '#handGrab' : '#spin')
     stuntButton.ariaLabel = boarding ? 'Hold or drag to grab' : 'Hold for stunts'
   }
   stage.classList.toggle('boarding', boarding)
@@ -3249,6 +3251,11 @@ function beacon() {
   // What matters is large: the clock in a race, the ring otherwise.
   setText(tally.firstElementChild, course.timed ? clock(course.time) : ring)
   setText(tally.lastElementChild, course.timed ? progress : clock(course.time))
+  const step = course.i + '/' + course.gates.length
+  if (tally.dataset.step !== step) {
+    tally.dataset.step = step
+    tally.style.setProperty('--completed', 100 * course.i / course.gates.length + '%')
+  }
 }
 // Camera easing that carries over from one frame to the next.
 const snowline = (x, z) => Math.max(floor(x, z), park.top(x, z))
