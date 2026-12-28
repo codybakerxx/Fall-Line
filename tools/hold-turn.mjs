@@ -79,7 +79,7 @@ export default async function holdTurn(g) {
   await g.shot('ride out')
 
   await g.pause()
-  await page.getByText('Start at rails', { exact: true }).click()
+  await g.parkLine('rails')
   for (const [dx, dy, name] of [[1, 1, 'Nose slide'], [0, -1, 'Tail press']]) {
     const mount = await ride(16, s => s.board.rail)
     assert.ok(mount.board.rail)

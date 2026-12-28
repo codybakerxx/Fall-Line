@@ -581,7 +581,14 @@ h2 {
   margin: 9px 0;
   overflow: hidden;
 }
-/* The controls have the panel to themselves: the cross leads back to the tiles. */
+/* Controls and alternate park lines share this space. */
+[data-screen='pause'] .dialog:has(#parkLines) { display:flex; flex-direction:column }
+#details:has(#parkLines) { min-height:0; overflow:auto; overscroll-behavior:contain }
+#details:has(#parkLines) + #buttons { flex:none }
+#parkLines button { padding:11px 5px; border-bottom-color:var(--line); outline-offset:-3px }
+#parkLines button:last-child { border-bottom:none }
+#parkLines button svg { color:#ff9874; flex:none }
+#parkLines button:hover { background:#ffffff0e }
 [data-screen='pause'] #details.open + #buttons .soft {
   display: none;
 }
@@ -603,9 +610,27 @@ h2 {
   height: 23px;
 }
 /* Six stand three by three, seven as four and three. */
-[data-screen='pause'] #buttons:has(.soft:last-child:nth-child(7)) .soft,
-[data-screen='pause'] #buttons:has(.soft:last-child:nth-child(8)) .soft:nth-child(n + 6) {
-  grid-column: span 4;
+@media (max-height: 520px) {
+  [data-screen='pause'] #buttons:has(.soft:last-child:nth-child(7)) .soft,
+  [data-screen='pause'] #buttons:has(.soft:last-child:nth-child(8)) .soft:nth-child(n + 6) {
+    grid-column: span 4;
+  }
+}
+@media (min-height: 521px) {
+  [data-screen='pause'] #buttons .soft {
+    grid-column: span 6;
+    flex-direction: row;
+    justify-content: flex-start;
+    padding: 0 clamp(10px, 4vw, 22px);
+    gap: 10px;
+    height: 52px;
+    font-size: .9rem;
+  }
+  [data-screen='pause'] #buttons .soft:last-child:nth-child(even) {
+    grid-column: 1 / -1;
+    justify-content: center;
+  }
+  [data-screen='pause'] #buttons .soft svg { width: 20px; color: #cbddeb }
 }
 .keys {
   max-height: 56vh;
@@ -710,6 +735,7 @@ h2 {
 #settingsTabs svg { width: 18px; height: 18px }
 #worldSettings { padding: 4px; margin: -4px }
 #worldSettings .segments { margin-bottom: 12px }
+#worldSettings .hours span { white-space: normal; line-height: 1.15 }
 @media (max-width: 400px), (max-height: 520px) {
   #settingsTabs svg { display: none }
   #details #worldSettings .segments button { font-size: .8rem }

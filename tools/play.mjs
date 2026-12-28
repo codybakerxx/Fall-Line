@@ -678,7 +678,7 @@ const scenes = {
     await g.shot('powder')
     await g.start('Terrain park')
     await g.pause()
-    await g.page.getByText('Start at jumps', { exact: true }).click()
+    await g.parkLine('jumps')
     // The old diagonal approach could graze a jump and take the flip
     // picture on the ground. Ride the large kicker and verify the trick.
     s = await g.run(25, s => s.z < -1708 && s.board?.air > 0.12)
@@ -1045,6 +1045,10 @@ function player(page, scene, shots) {
       await cdp.detach()
     },
     pause: () => g.click('#menu'),
+    async parkLine(key) {
+      await g.click('#buttons button:has-text("Park lines")')
+      await g.click('#parkLines [data-line=' + key + ']')
+    },
     // Begin at a place by its name, on the board where that is how it starts.
     async start(name) {
       const k = starts.findIndex((s) => s.name === name)

@@ -11,7 +11,13 @@ npm run play -- --script tools/rear-view.mjs --site 0 --size phone
 npm run play -- --script tools/rear-view.mjs --site 31 --size landscape
 ```
 
-Try all four flight modes. Check the objective, regional choices and individual starts. Open the Diorama from a launch list and return to the same list. Verify that a triple tap zooms out without briefly zooming in. Cycle the full, compact and hidden controls. On foot and on snow compare a tap with a hold and release. Keep moving while holding the eye arrow, then release outside its bounds. The view should come back without changing your course.
+Try all four flight modes. Check the objective, regional choices and individual starts. Use the arrow keys and Enter to choose a mode, then Escape to return to the same choice. Pick the last start on a long list and return to it. Check that the list stays scrolled to that start.
+
+Switch between Game, World and Sound. Change equipment and snow, then return to the selected park line. After starting, open Park lines and back out. Open Controls and back out. Choose a different line and check the next pause opens the main choices.
+
+Keep one thumb on the stick while the other taps **−** on the corner map. Hide and restore the map with that same thumb. Drag outside the size button before releasing to cancel. Tap the eye next to Camera for a hint, then hold it and release. Check the hint disappears while looking back and that the other thumb keeps steering.
+
+Open the Diorama from a launch list and return to the same list. Verify that a triple tap zooms out without briefly zooming in. Cycle the full, compact and hidden controls. On foot and on snow compare a tap with a hold and release. Keep moving while holding the eye arrow, then release outside its bounds. The view should come back without changing your course.
 
 ## Play without a network
 

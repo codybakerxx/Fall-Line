@@ -422,6 +422,8 @@ function dialog(name, kicker, title, html, actions) {
   $('kicker').textContent = kicker
   $('kicker').hidden = !kicker
   $('headline').textContent = title
+  $('details').classList.remove('open')
+  $('back').setAttribute('aria-label', 'Close')
   $('details').innerHTML = html
   $('details').scrollTop = 0
   $('buttons').replaceChildren()
@@ -764,7 +766,7 @@ function launchClick(e) {
 function menuMap(model) {
   let target = null
   if (mode === 'select') target = remembered(levels(picked.mode), picked.area)?.start
-  else if (step === 'starts') target = remembered(launches(picked.mode), picked.area)?.start
+  else if (step === 'starts') target = trail.has('starts') ? shown.start : remembered(launches(picked.mode), picked.area)?.start
   else if (step === 'ready' && !model) target = run
   const flight = (mode === 'home' && step === 'mode') || !['foot', 'board'].includes(picked.mode)
   const atlas = flight ? 'base' : 'trails'
@@ -1224,11 +1226,12 @@ function pause() {
   }
   if (mode !== 'play') return
   const canopy = !!run.f?.opening
+  const parkOptions = !course && inPark(run.start)
   dialog(
     'pause',
     course ? course.def.name : run.start.name,
     'Paused',
-    '<div class="keys">' + rows(
+    '<div class="keys" hidden>' + rows(
       run.mode === 'board'
         ? padState.connected
           ? boardHelp('Left stick sideways', 'Stick up', 'Stick down', 'A', 'LB', 'B')
@@ -1273,12 +1276,12 @@ function pause() {
     [
       ['Resume', resume],
       [course ? 'Start over' : 'Restart', () => (course ? race(courses.indexOf(course.def), course.timed) : place()), 'reset'],
-      ...(!course && inPark(run.start) ? parkLines.filter(l => l !== parkLine).map(l => ['Start at ' + l.label.toLowerCase(), () => changeLine(l.key, false), 'flag']) : []),
+      ...(parkOptions ? [['Park lines', () => pauseDetail('lines'), 'flag']] : []),
       ['Map', openMap, 'chartIcon'],
       ['Places', () => select(course ? (course.timed ? 'clock' : 'rings') : undefined), 'gridIcon'],
       ...(tape.duration > 0 ? [['Replay', startReplay, 'film']] : []),
       ['Settings', settings, 'gear'],
-      ['Controls', () => legend(true), 'keysIcon'],
+      ['Controls', () => pauseDetail('controls'), 'keysIcon'],
       ['Main menu', home, 'house'],
     ],
   )
@@ -1290,9 +1293,38 @@ function home() {
   picked.area = areaOf(run)
   place(offer().start, true)
 }
-function legend(open) {
-  $('details').classList.toggle('open', open)
-  $('headline').textContent = open ? 'Controls' : 'Paused'
+// Keep five alternate drop-ins off the main pause menu. Build the list
+// only on request, so hidden lines never take a keyboard or gamepad press.
+let pauseOpener
+function pauseDetail(panel = null) {
+  const details = $('details')
+  if (panel) {
+    const focus = document.activeElement
+    pauseOpener = $('buttons').contains(focus) && (padState.connected || focus.matches(':focus-visible')) ? focus : null
+  }
+  details.classList.toggle('open', !!panel)
+  details.querySelector('.keys').hidden = panel !== 'controls'
+  $('parkLines')?.remove()
+  $('headline').textContent = panel === 'controls' ? 'Controls' : panel === 'lines' ? 'Park lines' : 'Paused'
+  $('back').setAttribute('aria-label', panel ? 'Back to pause menu' : 'Close')
+  if (panel === 'lines') {
+    const list = document.createElement('div')
+    list.id = 'parkLines'
+    for (const line of parkLines) {
+      if (line === parkLine) continue
+      const b = document.createElement('button')
+      b.dataset.line = line.key
+      b.innerHTML = '<span>' + line.label + '<small>' + line.note + '</small></span>' + icon('play')
+      b.onclick = () => changeLine(line.key, false)
+      list.append(b)
+    }
+    details.append(list)
+  }
+  details.closest('.dialog').scrollTop = 0
+  if (pauseOpener) {
+    if (panel) (details.querySelector('button') ?? $('back')).focus()
+    else pauseOpener.focus()
+  }
 }
 function resume() {
   sound.start()
@@ -1315,7 +1347,7 @@ function back() {
       if (step === 'ready') picked.area = shown.area
       front(step)
     }
-  } else if (mode === 'pause') $('details').classList.contains('open') ? legend(false) : resume()
+  } else if (mode === 'pause') $('details').classList.contains('open') ? pauseDetail() : resume()
 }
 // Keeps the higher of a stored number and a new one.
 function record(name, value) {
@@ -3091,7 +3123,8 @@ function hud(clearance) {
     (!air && run.exploring && highland(run.x, run.z) > 0.5) ||
     riding ||
     sitting ||
-    (boarding && run.speed > 3) ||
+    // On a short screen the lift diamond can land on the top riding hint.
+    (boarding && (run.speed > 3 || (hint.textContent && (0.5 - 0.5 * landing.y) * canvas.clientHeight < 110))) ||
     indoors > 0.5 ||
     dist < (air ? 71 : 26) ||
     landing.z >= 1 ||

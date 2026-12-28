@@ -60,7 +60,7 @@ On touchscreens, the right-hand buttons run from **Grind** at the top through **
 
 ## Time and snow
 
-The sun button on the title screen, or **Pause → Sky, snow**.
+Choose **Settings → World** from the activity screen or pause menu.
 
 - **Time of day:** Day, Morning, Golden hour, Dusk, Night, or a day that passes into night in eleven minutes. After dark there are a moon, stars and northern lights, lamps along the blue runs and in the park, lit windows, and a lamp on his helmet.
 - **Snow:** Groomed; New snow, a foot of it on every run; Hard and fast, where edges hold less and it runs further.
@@ -68,7 +68,7 @@ The sun button on the title screen, or **Pause → Sky, snow**.
 
 ## The maps
 
-Tap the corner map or the map button to pause and explore. The small control in the corner cycles between full, compact and hidden. Hold the eye arrow beside Camera to look behind you without turning.
+Tap the corner map or the map button to pause and explore. Tap **−** to shrink the corner map, the crossed-out eye to hide it or the map with **+** to restore it. Hold the eye arrow beside Camera to look behind you without turning.
 
 - **Trails** shows runs, lifts, park features and powder routes. Search, change the trail colors to show steepness, or tap to set a drop point. Select Terrain Park to choose a lane.
 - **BASE** shows flights from their exits through the gates to each landing field. Select a flight for checkpoints or a time trial. Zoom in for individual exits.
@@ -94,7 +94,7 @@ You can ride past the branches. They bend, rustle and settle behind you. Watch t
 
 ### Terrain park
 
-Choose a start on the [park card](https://fall-line.bomberbot.workers.dev/?site=31). Switch lines in Pause. Restart keeps the line you selected.
+Choose a start on the [park card](https://fall-line.bomberbot.workers.dev/?site=31). To switch lines, open **Pause → Park lines** and choose a new starting point. Restart keeps the line you selected.
 
 | Drop-in | What to try |
 | --- | --- |
