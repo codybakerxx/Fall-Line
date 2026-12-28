@@ -61,10 +61,11 @@ export function launchMenu({ step, mode, area, shown, height, best, profile, equ
       }).join('') + '</div>'
   } else if (step === 'starts') {
     const ride = mode === 'board'
-    body = title(ride ? region.name : modeName(mode) + ' · ' + region.name,
+    const list = launches(mode).filter(l => l.area === area)
+    body = title(ride ? region.name + ' · ' + list.length + ' runs' : modeName(mode) + ' · ' + region.name,
       ride ? 'Choose a run' : mode === 'foot' ? 'Choose a start' : mode === 'clock' || mode === 'rings' ? 'Choose a course' : 'Choose a launch') +
       (ride ? gear(equipment) : '') + '<div class="choices starts">' +
-      launches(mode).filter(l => l.area === area).map((l, i) => {
+      list.map((l, i) => {
         const fact = l.course ? l.course.gates.length + ' rings' : height(l)
         return '<button data-start="' + i + '">' + photo(l.picture) + '<span><b>' + l.name + '</b>' +
           [fact, best(l)].filter(Boolean).join(' · ') + '</span>' + next + '</button>'
@@ -73,7 +74,7 @@ export function launchMenu({ step, mode, area, shown, height, best, profile, equ
     const l = shown
     const badge = mode === 'board' ? (equipment === 'ski' ? 'Skiing' : 'Snowboarding') : modeName(mode)
     const times = mode === 'clock' && l.course ? '<div class="medals">' + goals(l.course.par).map((t, i) => '<span class="m' + i + '">' + clock(t).replace(/\.0$/, '') + '</span>').join('') + '</div>' : ''
-    body = title(region.name + ' · ' + badge, l.name) +
+    body = title(l.name === region.name ? badge : region.name + ' · ' + badge, l.name) +
       '<p>' + (line?.note ?? l.note) + '</p>' +
       (line || l.kind === 'foot' ? '' : profile(l)) + times +
       (l.kind === 'board' ? '<div id="outfit">' + gear(equipment) +

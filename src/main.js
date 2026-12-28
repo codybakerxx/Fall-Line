@@ -1,7 +1,7 @@
 import './chart.css'
 import './launch.css'
-import { launchMenu, launches, previousStep } from './launch.js'
 import './rear.css'
+import { launchMenu, launches, previousStep } from './launch.js'
 import { keepScale } from './scale.js'
 import { StickCircle } from './revert.js'
 import { JumpStroke, GrabSwipe, bufferTurn, readTurn, snowStick } from './snowtouch.js'
@@ -729,13 +729,16 @@ function launchClick(e) {
       place(shown.start, true, true)
     }
     front(step)
-    if (!e.detail) $(b.id || 'launch').querySelector(gear ? '[data-gear="' + gear + '"]' : '[data-lane="' + lane + '"]')?.focus()
+    if (!e.detail) $('launch').querySelector(gear ? '[data-gear][aria-pressed=true]' : '[data-lane][aria-pressed=true]')?.focus()
   }
 }
 function menuMap(model) {
-  const local = mode === 'select' || step === 'starts'
-  const target = local ? remembered(mode === 'select' ? levels(picked.mode) : launches(picked.mode), picked.area)?.start : null
-  const atlas = step === 'mode' || !['foot', 'board'].includes(picked.mode) ? 'base' : 'trails'
+  let target = null
+  if (mode === 'select') target = remembered(levels(picked.mode), picked.area)?.start
+  else if (step === 'starts') target = remembered(launches(picked.mode), picked.area)?.start
+  else if (step === 'ready' && !model) target = run
+  const flight = (mode === 'home' && step === 'mode') || !['foot', 'board'].includes(picked.mode)
+  const atlas = flight ? 'base' : 'trails'
   openMap(model ? 'model' : atlas, target)
 }
 function go(l) {
@@ -841,10 +844,11 @@ function atlasLayer(key, opening = false, target = null) {
   showMapStyle(false)
   $('mapFind').lastElementChild.textContent = base ? 'Find a flight, launch or place' : 'Find a run, lift or place'
   const gestures = touch
-    ? 'Drag to pan · Pinch to zoom · Two fingers to rotate or tilt'
+    ? 'Drag to pan · Pinch to zoom\nTwo fingers to rotate or tilt'
     : 'Drag to pan · Scroll to zoom · Right-drag to rotate or tilt'
   const hint = miniature ? gestures : base ? 'Pick a flight path or a launch point' : 'Tap a run or choose your own start'
-  setText($('mapHint'), hint + (touch ? '\nDouble tap to zoom in · Triple tap to zoom out' : ''))
+  const zoomHint = miniature ? '\nDouble tap to zoom in\nTriple tap to zoom out' : '\nDouble tap to zoom in · Triple tap to zoom out'
+  setText($('mapHint'), hint + (touch ? zoomHint : ''))
   if (miniature) {
     if (target) return model.open(target.x, target.z, null, target.yaw, 1250)
     const mid = pinned?.points?.[pinned.points.length >> 1]
@@ -858,13 +862,13 @@ function atlasLayer(key, opening = false, target = null) {
   model.close()
   chosen(null)
   const snow = frostland(run.x, run.z) > .5 && run.x > -3900
-  if (target) chart.look(target.x, target.z, 3200, 0, LEAN)
+  if (target) chart.look(target.x, target.z, 3200, base ? 0 : Math.PI * .95, LEAN)
   else if (base) {
     if (opening && chartFrom !== 'home') chart.look(run.x, run.z, 3600, 0, .62)
     else chart.look(180, 300, Math.min(14300, Math.max(9950, 8200 * innerWidth / innerHeight)), 0, .35)
   } else if (snow || !opening) chart.look(-3300, -2600, 2180, Math.PI * .95, LEAN)
   else chart.look(run.x, run.z, 3400, 0, LEAN)
-  chart.explored = false
+  chart.explored = !!target
   for (const m of chart.marks) {
     const cls = m.node.classList
     if (m.layer) m.off = m.layer !== key
@@ -1235,7 +1239,7 @@ function pause() {
               ['View / center / restart', 'C / F / R'],
               ...tricks('Shift', canopy),
             ],
-    ) + '</div>',
+    ) + rows([['Look back', padState.connected ? 'Hold L3' : touch ? 'Hold the eye button' : 'Hold L']]) + '</div>',
     [
       ['Resume', resume],
       [course ? 'Start over' : 'Restart', () => (course ? race(courses.indexOf(course.def), course.timed) : place()), 'reset'],
@@ -1383,7 +1387,7 @@ function result() {
       'camera',
     ])
   actions.push([course ? 'Other runs' : 'Places', () => select(course ? (course.timed ? 'clock' : 'rings') : undefined), 'gridIcon'])
-  actions.push(['Main menu', () => place(run.index < 0 ? 0 : run.start, true), 'house'])
+  actions.push(['Main menu', home, 'house'])
   dialog(
     'result',
     course ? course.def.name + (course.timed ? ', time trial' : '') : run.start.name,

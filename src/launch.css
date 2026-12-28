@@ -71,8 +71,11 @@
   text-transform:uppercase;
   color:#d5e4f2;
 }
-.stepTitle small { margin:0 0 5px }
-#launch .stepTitle small { color:#ffae90 }
+#launch .stepTitle small { color:#ffbb9e; margin:0 0 5px; text-shadow:0 1px 4px #021221,0 0 14px #061521cc }
+#launch #descent { margin-inline:9px }
+#launch #descent b { font-size:clamp(.69rem, 3.2vw, .84rem); text-shadow:0 1px 5px #051728 }
+#launch #descent .goal { box-shadow:0 0 0 2px #fff }
+#launch #descent .way { filter:drop-shadow(0 1px 2px #03162490) }
 .sports, .choices, .regions { display:grid; gap:clamp(8px,1.25vh,13px) }
 .sports button, .regions button, .choices button {
   justify-content:flex-start;
@@ -104,23 +107,18 @@
   transition:transform .35s;
 }
 .sports img { object-position:50% 58%; width:58%; left:auto }
-.sports button::before {
-  background:linear-gradient(90deg,#071b2e 10%,#0c263a 42%,#0a1d2e8a 65%,#07152818 79%,#06182985);
-}
 .sports [data-activity='board'] img { object-position:50% 68% }
 .sports button::before, .regions button::before {
   content:'';
   z-index:-1;
-  background:linear-gradient(90deg,#051729ec,#06132488 55%,#03162522 78%,#02172c66);
+  background:linear-gradient(90deg,#0c263a 42%,#071a2fc2 56%,transparent 76%,#0618298c);
 }
 .sports button > svg:not(.next), .choices button > svg:not(.next) { width:29px; height:29px; flex:none }
 .sports button:first-child svg:first-of-type, .choices [data-mode='free'] svg:first-of-type { stroke:none }
 #launch .next { margin-left:auto; transform:rotate(180deg); flex:none; color:white; width:18px }
-#launch b { color:white; display:block; font:700 clamp(1.4rem,3.1vh,2rem)/1.12 'Barlow Condensed',sans-serif }
+#launch button b { color:white; display:block; font:700 clamp(1.4rem,3.1vh,2rem)/1.12 'Barlow Condensed',sans-serif }
 .sports b, .regions b { text-shadow:0 1px 5px #071f30aa }
-#launch .sports b { font-size:clamp(1.45rem,min(3.55vh,6.4vw),2.25rem); max-width:57%; text-wrap:balance }
-.sports button:before { z-index:-1 }
-#launch .sports button:before { background:linear-gradient(90deg,#0c263a 42%,#071a2fc2 56%,transparent 76%,#0618298c) }
+#launch .sports b { font-size:clamp(1.45rem,min(3.55vh,6.4vw),2.25rem); max-width:52%; text-wrap:balance }
 .soon { margin:4px 0 }
 #launch .soon small { display:flex; gap:12px; align-items:center }
 .soon small::after { content:''; height:1px; flex:1; background:var(--line) }
@@ -152,7 +150,7 @@
 #launch nav svg { width:19px; flex:none }
 #launch nav #enter { background:#f1f7fb; color:#0b2030; line-height:1.15; text-align:left; font-size:.83rem }
 #launch nav #enter span, #launch nav #enter b { overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
-#launch nav #enter b { font:.72rem/1.4 Manrope,sans-serif; color:#42586a }
+#launch nav #enter b { display:block; font:.72rem/1.4 Manrope,sans-serif; color:#42586a }
 #launch nav #enter svg { color:var(--accent); width:16px }
 .choices button, .regions button {
   color:#c3d4e1;
@@ -201,9 +199,10 @@
 @media (min-width:378px) and (max-width:539px) {
   [data-screen='home'] #mute { width:44px }
   [data-screen='home'] #mute::after { content:none }
+  #home .wordmark { gap:4px; font-size:1.13rem }
   [data-screen='home'] #settings { padding:0 10px; font-size:.78rem; gap:5px }
 }
-@media (max-width:377px), (min-width:540px) and (max-width:770px) {
+@media (max-width:386px), (min-width:540px) and (max-width:770px) {
   [data-screen='home'] #settings { padding:0; width:44px }
   #settings span { display:none }
 }
@@ -230,6 +229,7 @@
 }
 @media (max-width:359px) {
   #launch nav button { padding:0 6px }
+  #launch .sports b { max-width:65% }
   #launch nav button:not(#enter) svg, #levels #openMap svg, #levels #openModel svg { display:none }
   .soon li { flex-direction:column; text-align:center }
   #launch .sports b { font-size:1.32rem }
@@ -289,7 +289,8 @@
   #launch .choices button { font-size:.72rem; padding-block:5px }
   #launch .choices b { font-size:1.1rem }
   #launch nav button:not(#enter) svg, .sports button>svg:not(.next) { display:none }
-  #launch .sports b { font-size:1.15rem }
+  #launch #descent b { font-size:.68rem }
+  #launch .sports b { font-size:1.15rem; max-width:62% }
   #launch .segments button[data-lane] { font-size:.66rem }
   .regions .next { display:none }
   #launch .regions b { font-size:1.15rem }
@@ -297,4 +298,12 @@
   #launch nav #enter { font-size:.75rem }
   #home[data-step='mode'] .choices button { gap:6px; padding-inline:8px }
   #home[data-step='mode'] .choices .next { display:none }
+}
+
+@media (max-height:520px) and (max-width:479px) {
+  #home { --row:60px; --gap:7px }
+  #launch .choices:not(.starts) button { padding:6px 9px; gap:7px; font-size:.74rem }
+  #launch .choices:not(.starts) .next { display:none }
+  #launch .sports b { font-size:1.22rem }
+  #launch .soon { margin:0 }
 }

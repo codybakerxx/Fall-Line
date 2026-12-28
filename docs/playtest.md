@@ -1,5 +1,17 @@
 # Fall Line flight checks
 
+## Activity selection and controls
+
+```sh
+npm run play -- --script tools/activity.mjs --size phone
+npm run play -- --script tools/activity.mjs --size landscape
+npm run play -- --script tools/map-hud.mjs --size phone
+npm run play -- --script tools/rear-view.mjs --site 0 --size phone
+npm run play -- --script tools/rear-view.mjs --site 31 --size landscape
+```
+
+Try all four flight modes. Check the objective, regional choices and individual starts. Open the Diorama from a launch list and return to the same list. Verify that a triple tap zooms out without briefly zooming in. Cycle the full, compact and hidden controls. On foot and on snow compare a tap with a hold and release. Keep moving while holding the eye arrow, then release outside its bounds. The view should come back without changing your course.
+
 ## Play without a network
 
 ```sh

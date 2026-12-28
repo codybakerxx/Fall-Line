@@ -7,10 +7,6 @@ export default async function glance(g) {
   const { page } = g, button = page.getByRole('button', { name: 'Hold to look back' })
   const cdp = await page.context().newCDPSession(page)
   const send = (type, ...touchPoints) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints })
-  const frame = async label => {
-    await page.evaluate(() => fallLineTest.step())
-    return g.still(label)
-  }
   const level = async held => {
     await g.run(0.3)
     assert.equal(await button.getAttribute('aria-pressed'), String(held))
@@ -25,14 +21,14 @@ export default async function glance(g) {
   const point = { x: b.x + b.width / 2, y: b.y + b.height / 2, id: 1 }
   await send('touchStart', point)
   await level(true)
-  const back = await frame('over the shoulder')
+  const back = await g.shot('over the shoulder')
   assert.ok(alignment(back) > 0)
   assert.equal(back.look, start.look)
   if (start.phase === 'walk') assert.equal(back.yaw, start.yaw)
   await send('touchMove', { ...point, y: point.y + 100 })
   await send('touchEnd')
   await level(false)
-  const end = await frame('released outside')
+  const end = await g.shot('released outside')
   assert.ok(alignment(end) < 0)
   if (start.phase === 'walk') assert.deepEqual(end.eye, start.eye)
 
@@ -63,12 +59,12 @@ export default async function glance(g) {
   }
   await g.hold('KeyL', 'KeyW')
   await level(true)
-  const moving = await frame('moving')
+  const moving = await g.shot('moving')
   assert.ok(moving.kmh > 0)
   assert.ok(alignment(moving) > 0)
   await g.press('KeyC')
-  await frame('helmet')
+  await g.shot('helmet')
   await g.release('KeyW', 'KeyL')
   await level(false)
-  await frame('helmet released')
+  await g.shot('helmet released')
 }

@@ -737,7 +737,11 @@ h4 + .found {
   font-weight: 600;
   font-size: 13px;
 }
-#map.model #mapHint { text-wrap: balance; }
+#map.model #mapHint {
+  /* Find me sits higher beside the Diorama's shorter toolbar. */
+  max-width: calc(100% - 116px);
+  text-wrap: balance;
+}
 #map .mapHead { background: linear-gradient(#061724c9, #0b2135a8 calc(100% - 34px), #0b1c2800); }
 .mapTools { align-items: flex-end; pointer-events: none; }
 .mapActions { display: flex; gap: 8px; }

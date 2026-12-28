@@ -1,6 +1,6 @@
 # Fall Line
 
-**A single-player, open-world wingsuit game for the web.** One big mountain, Langeggen, falls 2,400 metres from a summit cliff to a fjord. Jump, dive down its long ridge, thread the rock arches and land under canopy by the village. Fly any line you like, or follow the orange diamond to the landing field. A safe landing unlocks **Explore on foot**, and the gondola takes you back up.
+**A single-player, open-world wingsuit game for the web.** One big mountain, Langeggen, falls 2,400 metres from a summit cliff to a fjord. Jump, dive down its long ridge, thread the rock arches and land under canopy by the village. Fly any line you like, or follow the orange diamond to the landing field. Go straight to **Explore on foot** or keep walking after a safe landing. The gondola takes you back up.
 
 [Set up Cloudflare hosting](docs/cloudflare.md) · [Collaborate on the game](AGENTS.md)
 
@@ -17,7 +17,7 @@ Automatic downloads skip connections marked cellular or data saver. Some browser
 
 ## Sound
 
-Tap **Sound** on the title screen to hear *First Light* with birds, trees and a stream. Music fades out when you start playing. Browsers may wait for your first tap before playing anything.
+Tap the speaker on the activity screen to hear *First Light* with birds, trees and a stream. Music fades out when you start playing. Browsers may wait for your first tap before playing anything.
 
 Tap the speaker during play or press **U** to mute or restore sound without pausing. Open **Settings → Sound** from the title or pause menu. **Master** sets the overall volume. Each of the 18 sounds has a 0–100% slider, so you can soften the steam whistle and keep the train wheels loud. Move a slider to hear a short preview, even while paused. The speaker lights up while the preview plays. Tap the speaker to mute that sound and tap again to restore its previous level. The game saves your mix on this device.
 
@@ -25,20 +25,22 @@ Try **Blue Fork** for the creek crossing and waterfall, **Ski lodge** for the fi
 
 ## First flight
 
-Press **Quick start**, or choose **Free play** and press **Start here** under Storegg. Run forward until the jump prompt appears, then jump. Hold forward for a few seconds to tuck and build speed, then let go and glide. The mountain keeps falling away in front of you, so steer for whatever looks fun: arches, dips, the trees along the gully, the gondola. Watch the clearance readout and open the parachute when the game suggests it, or earlier if you want to steer in to the rings by the village.
+Press **Quick start** or follow **Wingsuit BASE jumping → Free flight → Fjord side → Storegg → Start here**. Run forward until the jump prompt appears, then jump. Hold forward for a few seconds to tuck and build speed, then let go and glide. The mountain keeps falling away in front of you, so steer for whatever looks fun: arches, dips, the trees along the gully, the gondola. Watch the clearance readout and open the parachute when the game suggests it, or earlier if you want to steer in to the rings by the village.
 
 ## Ways to play
 
 | | |
 | --- | --- |
-| **Free play** | Fly, walk or ride from any of the fifty-six starts |
+| **Free flight** | Choose from 28 cliff and sky starts across four regions |
 | **Checkpoints** | Hit every ring on the way down, for points |
 | **Time trial** | The same eight runs against the clock, with medals and your best time. A missed ring costs 5 seconds, a missed target 10 |
-| **Ski or board** | Resort summit, Terrain park, The Bowl, Fir Glades, Raven Glades and Ski village |
+| **Snowboarding & skiing** | Resort summit, Terrain park, The Bowl, Fir Glades and Raven Glades |
 | **Target landing** | Out of a plane above a target, or off a short cliff near one |
-| **Explore on foot** | Villages, canyons, ice halls and the ski lodge |
+| **Explore on foot** | Villages, canyons, ice halls, Ski village and the ski lodge |
 
-The title screen shows the mountain itself, at the place where you would start, and under its name the true profile of the way down. Swipe, or tap a side, to go to **Fjord side**, **Red Rim**, **North Icefall** or **Fourteeners**. The row below picks the way to play. **Start here** takes you there, **Places** lists every start with a picture, and **Map** opens the whole mountain. **Start here** works from the pause menu, a crash, the results or a replay just as well.
+Choose an activity first. Each wingsuit mode explains its objective before you pick a region and a starting point. Snow sports take you directly to North Icefall. Pick skis or a snowboard, then choose a run. **Terrain park** offers six lines including the Superpipe. Nordic ski jumping, mountain biking and ski paragliding are marked **Coming soon**.
+
+Choose **Map** or **Diorama** at any step. Close the map to return to your selection. **Places** on the final screen lets you browse the other starts. **Back** or Escape takes you up one step.
 
 ## Things to try
 
@@ -47,7 +49,7 @@ The title screen shows the mountain itself, at the place where you would start, 
 - **Checkpoint runs.** Hit glowing rings in the hardest gaps, one after another. The marker shows where the next one is and how far. In a time trial every ring also shows how far ahead or behind your best run you are.
 - **Tilt.** Hold Left tilt or Right tilt to fly on edge in the wingsuit or lean in the harness under an open canopy. Steer and flare with the stick. The two tilt buttons sit on the right by default. On a touchscreen, choose **Settings → Game → Tilt buttons on left** to move both to the left. The game remembers your choice.
 - **Stunts.** Hold the stunt modifier and push a direction for rolls, flips and tornado dives. Keep holding to go round again, or move to another direction to chain tricks.
-- **Jump, flip, dive.** On foot, tap the big button three times: a jump, a flip and a dive off the edge in one go. Roll to stay low and keep your speed.
+- **Jump, flip, dive.** Tap the round **Jump** button for a small jump or hold to fill the white ring and release for more height. Space and controller A work the same way. In the air, tap again to flip, then dive. Roll to stay low and keep your speed.
 - **Land on your feet.** Pull back just before the ground for a smooth landing. He runs it off, hauls in the canopy, packs it and walks on. Come in too fast, or turning hard, and it is a crash.
 - **Hit the target.** The rings by the village pay 100, 80, 60, 40, 20 and 10 points from the middle out. The ring lights up, he cheers and packs the parachute, then the points come up. **Walk around** in the results sets him back on his feet right there.
 - **Walk around.** After landing, explore the village and the shore. After a crash on ground he can stand on, **Get up** does the same.
@@ -58,6 +60,7 @@ The title screen shows the mountain itself, at the place where you would start, 
 - **Ride the resort.** Two chairlifts carry you 1,800 metres up from the frozen bay. Choose from eleven groomed runs, six powder fields, two glades and a terrain park. Put on skis or a snowboard anywhere on the snow. Circle the stick to skid round 180° and ride backwards. Drop into three rail lanes, a progressive jump line, Big Air or the 440 m Superpipe. The Pro Line connects three rail sets to four competition jumps. Take the banked connector to the cliff launch over the frozen bay. Spin onto a box, keep turning along it and grab on the way off. Halfway up stands North Fall Lodge, with a fire, a bar and a sun deck. The [ski and snowboard guide](docs/snowboard.md) has the controls, the grabs and the runs.
 - **Pick the hour.** The sun button on the title screen, or **Pause → Sky, snow**, sets morning, day, golden hour, dusk or night with northern lights, or lets the day pass into night. It also sets the snow: groomed, a foot of it fresh, or hard and fast.
 - **Start anywhere.** Open the map from the title screen, the pause menu, the button at the top or with M. It stands up in 3D: drag to move, pinch or scroll to zoom from the whole mountain down to single houses, twist or drag the compass to turn it. Search for a run, a lift or a place by name. Tap to put down a pin, then stand there or drop in from 300, 800 or 2,000 m above it. The marked starts cover cliffs, places on foot or on the board, and jumps from a plane or a balloon.
+- **Map controls.** Double-tap to zoom in and triple-tap to zoom out on Trails, BASE and Diorama. The inward corners minimize the controls. Tap again to hide them and use the eye to restore them. The small map in the game has its own size control that remembers your choice.
 - **Explore the Diorama.** Drag with one finger to pan and pinch to zoom. Slide two fingers together sideways to rotate or up and down to tilt. You can also twist to rotate. Tap a spot to focus on it. With a mouse, drag to pan, scroll to zoom and use the right button or Shift while dragging to rotate and tilt.
 - **Go into the houses.** Every home in the valley and the hut on the ridge has a front door. Tap it, or press the button. Downstairs a fire is burning, upstairs a door leads out to a balcony that looks up at the mountain, and no two households care about the same things.
 - **Ride the gondola.** Walk up the ramp of a station and into an open cabin, or press the button. Look out of the windows, get off at any platform, skip ahead, or jump out halfway.
@@ -71,6 +74,7 @@ Use a mouse, a standard-layout gamepad or the touch controls. When using a contr
 | Walk any way you push | W A S D or arrows | Left stick | Left stick |
 | Sprint | Hold Shift | Push the stick all the way | Push the stick to the edge, or pull Jump down and hold. Flick up to jump or lift to stop. |
 | Look around | Drag the scene | Right stick | Swipe the scene |
+| Look back while steering | Hold L | Hold the left stick button (L3) | Hold the eye arrow beside Camera |
 | Center the view | F or double-click | Press right stick | Double-tap the scene |
 | Jump, flip in the air, dive, then deploy | Space | A | The big button |
 | Dive (anywhere) | X | Right trigger | Dive |
