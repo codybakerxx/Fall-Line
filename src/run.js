@@ -83,6 +83,7 @@ export class Run {
       nudge: 0,
       curl: 0,
       spring: 0,
+      preload: 0,
       squash: null,
       roaming: foot,
       // In the snow gear, not in the wingsuit. A walk in the winter country starts in it.
@@ -440,10 +441,12 @@ export class Run {
     return true
   }
   // Up and forward with whatever speed he has. Off an edge he pushes harder.
-  jump() {
+  jump(power = 0) {
     if (this.mode !== 'walk' && !(this.mode === 'tumble' && this.tumble.age > 0.5)) return false
     if (this.ready) this.speed = 8 + this.speed * 0.45
-    this.airborne(SPRING)
+    // A full preload adds about 70 cm at the apex without changing
+    // forward speed or the trajectory of a tap.
+    this.airborne(SPRING + 1.35 * clamp(power))
     return true
   }
   airborne(vy) {
@@ -507,7 +510,9 @@ export class Run {
     this.exitStride = this.exitPace = 0
     return true
   }
-  step(dt, { turn = 0, forward = 0, run = false, brake = false, stunt = false, reach = null, analog = false, load = false, tilt = 0 } = {}) {
+  step(dt, { turn = 0, forward = 0, run = false, brake = false, stunt = false, reach = null, analog = false, load = false, tilt = 0, preload = 0 } = {}) {
+    // Let the legs extend through takeoff or relax after a cancelled hold.
+    this.preload = Math.max(this.mode === 'walk' ? preload : 0, this.preload - dt * 10)
     if (this.mode === 'board') {
       this.b.analog = analog
       // The extra curve is for the edges. Applying it to spins as well

@@ -125,10 +125,6 @@ h2 {
   #stage.boarding.touchDevice #hud #hint:not(:empty) { font-size: .65rem; padding: 3px 4px }
 }
 
-/* --- Home: the mountain is the picture, everything else sits at the thumb --- */
-#home {
-  background: linear-gradient(#06142159, transparent 20%, transparent 38%, #06121d8c 62%, #06121deb);
-}
 .wordmark {
   position: absolute;
   top: calc(var(--top) + 9px);
@@ -144,35 +140,6 @@ h2 {
 .wordmark .brand {
   width: 38px;
   color: var(--accent);
-}
-#swipe {
-  position: absolute;
-  inset: 0;
-  pointer-events: auto;
-}
-.front {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  padding: 0 var(--side) calc(var(--bottom) + 2px);
-  display: grid;
-  gap: 14px;
-  pointer-events: none;
-}
-.front h1 {
-  font-size: clamp(2.9rem, 14.5vw, 4.4rem);
-  line-height: 0.86;
-  text-shadow: 0 2px 24px #06142199;
-}
-.front p {
-  margin: 9px 0 0;
-  max-width: 34ch;
-  font-size: 0.95rem;
-  line-height: 1.35;
-  font-weight: 600;
-  color: #e6edf2;
-  text-shadow: 0 1px 9px #061421b3;
 }
 /* The line he will fly: the true profile from the edge to the target. */
 .descent {
@@ -236,7 +203,6 @@ h2 {
   left: auto;
   right: -5px;
 }
-#sides,
 #areas {
   display: flex;
   gap: clamp(13px, 4.4vw, 26px);
@@ -246,7 +212,6 @@ h2 {
   touch-action: pan-x;
   pointer-events: auto;
 }
-#sides button,
 #areas button {
   position: relative;
   flex: none;
@@ -256,16 +221,13 @@ h2 {
   color: var(--haze);
   touch-action: pan-x;
 }
-#sides :disabled,
 #areas :disabled {
   opacity: 0.35;
   cursor: default;
 }
-#sides [aria-selected='true'],
 #areas [aria-selected='true'] {
   color: #fff;
 }
-#sides [aria-selected='true']::after,
 #areas [aria-selected='true']::after {
   content: '';
   position: absolute;
@@ -287,7 +249,6 @@ h2 {
   pointer-events: auto;
 }
 .chips::-webkit-scrollbar,
-#sides::-webkit-scrollbar,
 #areas::-webkit-scrollbar {
   display: none;
 }
@@ -313,41 +274,6 @@ h2 {
   background: #fff;
   color: #0f1f2b;
 }
-/* All six ways to play at once: nothing hides past the edge. */
-#modes {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  margin: 0;
-  padding: 0;
-}
-#modes button {
-  justify-content: flex-start;
-  padding: 0 4px 0 10px;
-  gap: 6px;
-  height: 44px;
-  border-radius: 14px;
-  font-size: clamp(0.72rem, 3.3vw, 0.86rem);
-  white-space: nowrap;
-}
-.quick {
-  display: grid;
-  grid-template-columns: 1.6fr 1fr 0.9fr;
-  gap: 8px;
-}
-.quick button {
-  height: 58px;
-  padding: 0;
-  border-radius: 18px;
-  font-size: 0.95rem;
-  gap: 8px;
-}
-.quick .hot {
-  font-size: 1.08rem;
-}
-.quick .hot svg {
-  width: 17px;
-}
-
 /* --- Where to start --- */
 #levels {
   position: absolute;
@@ -374,6 +300,7 @@ h2 {
   border-radius: 50%;
   flex: none;
 }
+#openModel,
 #openMap {
   height: 46px;
   padding: 0 17px;
@@ -1109,51 +1036,6 @@ h2 {
 
 /* --- Wide screens --- */
 @media (min-aspect-ratio: 1/1) {
-  #home {
-    background: linear-gradient(#06142159, transparent 24%), linear-gradient(80deg, #06121dd9, #06121d73 36%, transparent 62%), linear-gradient(transparent 60%, #06121db3);
-  }
-  .front {
-    grid-template-columns: minmax(0, 1fr) auto;
-    grid-template-areas: 'where .' 'sides sides' 'modes quick';
-    align-items: center;
-    column-gap: 20px;
-    gap: clamp(9px, 2.6vh, 22px) 20px;
-  }
-  .where {
-    grid-area: where;
-    width: min(46vw, 620px);
-  }
-  .front h1 {
-    font-size: clamp(2.6rem, 13vh, 6.4rem);
-  }
-  .front p {
-    max-width: 52ch;
-    font-size: clamp(0.85rem, 2.2vh, 1.1rem);
-  }
-  #descent {
-    height: clamp(40px, 13vh, 120px);
-    margin-top: clamp(9px, 2.4vh, 22px);
-  }
-  #sides {
-    grid-area: sides;
-  }
-  #modes {
-    grid-area: modes;
-    grid-template-columns: repeat(auto-fit, minmax(118px, max-content));
-    align-self: end;
-  }
-  .quick {
-    grid-area: quick;
-    grid-template-columns: auto auto auto;
-    order: 9;
-  }
-  .quick button {
-    height: 54px;
-    padding: 0 22px;
-  }
-  .quick .hot {
-    padding: 0 32px;
-  }
   #overlay {
     place-items: center;
     padding: 14px;
@@ -1225,35 +1107,9 @@ h2 {
   .wordmark {
     font-size: 1.3rem;
   }
-  .front {
-    padding-bottom: calc(var(--bottom) + 1px);
-  }
-  .front h1 {
-    font-size: 2.9rem;
-  }
-  .quick button {
-    height: 46px;
-    padding: 0 15px;
-    border-radius: 15px;
-    font-size: 0.88rem;
-  }
-  .quick .hot {
-    padding: 0 22px;
-    font-size: 0.98rem;
-  }
   .chips button {
     height: 40px;
   }
-  #modes {
-    grid-template-columns: repeat(3, max-content);
-    gap: 6px;
-  }
-  #modes button {
-    height: 36px;
-    padding-right: 13px;
-    font-size: 0.8rem;
-  }
-  #sides button,
   #areas button {
     height: 38px;
   }

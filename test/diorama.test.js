@@ -119,7 +119,8 @@ test('twisting across the angle wrap takes the short way around', () => {
   near(model.elevation, .71)
 })
 
-test('jitter, cancellation, capture loss and third fingers cannot turn into a focus tap', () => {
+test('jitter, cancellation, capture loss and third fingers cannot turn into a focus tap', t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
   const { model, down, move, up, cancel } = map()
   down(1, 100, 400)
   down(2, 200, 400)
@@ -137,8 +138,35 @@ test('jitter, cancellation, capture loss and third fingers cannot turn into a fo
   assert.equal(model.fingers.size, 0)
   down(4, 200, 400)
   up(4, 201, 402)
+  t.mock.timers.tick(300)
   near(model.range, 80 * .74)
   near(model.pivot.x, 20)
+})
+
+test('two taps zoom in, three zoom out with no intermediate jump, and leaving cancels a tap', t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const { model, down, up } = map()
+  const tap = id => {
+    down(id, 200 + id, 400)
+    up(id, 200 + id, 400)
+    t.mock.timers.tick(115)
+  }
+  tap(1)
+  tap(2)
+  near(model.range, 80)
+  tap(3)
+  t.mock.timers.tick(300)
+  near(model.range, 160)
+  near(model.pivot.x, 0)
+  tap(4)
+  tap(5)
+  t.mock.timers.tick(300)
+  near(model.range, 80)
+  near(model.pivot.x, 10)
+  tap(6)
+  model.close()
+  t.mock.timers.tick(300)
+  near(model.range, 80)
 })
 
 test('Shift and secondary mouse drags still orbit and never focus', () => {

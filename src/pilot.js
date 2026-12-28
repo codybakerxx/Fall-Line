@@ -508,6 +508,7 @@ export async function createPilot(tier = 0) {
     spring = 0,
     fall = 0,
     side = 0,
+    preload = 0,
     squash = null,
     hop = false,
     exitTime = 0,
@@ -590,8 +591,10 @@ export async function createPilot(tier = 0) {
         pose.boot[i][0] = mix(pose.boot[i][0], 0.02, near * chute)
       }
     }
-    if (feet > 0 && !flop)
-      blend(pose, onFoot(ground, { cycle: phase, pace, walk, lean, time, loaded: cloth.off, ground: footing, crouch: squash ? absorb(squash) : 0 }), feet)
+    if (feet > 0 && !flop) {
+      const crouch = max(squash ? absorb(squash) : 0, preload * (0.24 - 0.12 * walk))
+      blend(pose, onFoot(ground, { cycle: phase, pace, walk, lean, time, loaded: cloth.off, ground: footing, crouch }), feet)
+    }
     if (!flop && !touch) {
       springing(pose, spring * (1 - chute), { fall, pace, side, time })
       curled(pose, curl * (1 - chute) * (1 - 0.35 * spread))

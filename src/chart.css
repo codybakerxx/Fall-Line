@@ -47,6 +47,10 @@
   right: var(--side);
   width: 128px;
   height: 92px;
+}
+#cornerOpen {
+  width: 100%;
+  height: 100%;
   padding: 0;
   overflow: hidden;
   border-radius: 14px;
@@ -63,7 +67,7 @@
 #corner b {
   position: absolute;
   top: 5px;
-  right: 5px;
+  left: 5px;
   width: 19px;
   height: 19px;
   border-radius: 6px;
@@ -81,6 +85,35 @@
   border: 3px solid transparent;
   border-bottom-color: #12222ee0;
   border-top: 0;
+}
+#cornerMode {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 40px;
+  height: 40px;
+}
+#cornerMode svg {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 28px;
+  height: 28px;
+  padding: 5px;
+  background: #12222ee0;
+  border-radius: 9px;
+}
+#hud #corner[data-hud="small"] { width: 84px; height: 64px; }
+#hud #corner[data-hud="hidden"] { width: 40px; height: 40px; }
+#corner[data-hud="hidden"] #cornerOpen { display: none; }
+#corner[data-hud="hidden"] svg {
+  top: 0;
+  right: 0;
+  width: 36px;
+  height: 36px;
+  padding: 8px;
+  border-radius: 50%;
+  background: #12222e90;
 }
 #swap {
   position: absolute;
@@ -519,6 +552,15 @@ h4 + .found {
 #mapCard .segments {
   margin-top: 13px;
 }
+#clearMapCard {
+  position: absolute;
+  right: 4px;
+  top: 4px;
+  width: 44px;
+  height: 44px;
+}
+#clearMapCard svg { width: 18px; height: 18px; }
+#mapSelection > :is(.runHead, strong, small) { padding-right: 32px; }
 @media (min-aspect-ratio: 5/4) {
   #mapFind,
   #mapList {
@@ -606,45 +648,6 @@ h4 + .found {
 .hours i {
   display: none;
 }
-#outfit {
-  width: min(100%, 300px);
-}
-#outfit .segments {
-  background: #10202c9e;
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-}
-#outfit .segments + .segments {
-  margin-top: 6px;
-}
-#outfit .segments button {
-  height: 42px;
-  gap: 8px;
-  border-radius: 13px;
-  font-size: 0.88rem;
-  font-weight: 700;
-}
-#home.park #outfit {
-  width: min(100%, 364px);
-}
-#outfit .segments:has([data-lane]) {
-  grid-auto-flow: row;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-}
-#outfit .segments button[data-lane] {
-  font-size: clamp(12px, 3.5vw, 14px);
-  white-space: nowrap;
-  min-width: 0;
-  padding: 0 2px;
-}
-#outfit .segments svg {
-  width: 18px;
-  height: 18px;
-}
-#outfit .segments [aria-pressed='true'] {
-  background: #fff;
-  color: #0f1f2b;
-}
 [data-screen='settings'] #details h4 {
   margin: 15px 0 8px;
 }
@@ -702,40 +705,6 @@ h4 + .found {
   }
 }
 
-/* Leave the rider and the start of the selected line visible between the
-   title and controls. There is no useful descent graph for a park lap. */
-#home.park #descent {
-  display: none;
-}
-@media (orientation: portrait) {
-  #home.park .where {
-    position: fixed;
-    top: calc(var(--top) + 78px);
-    left: var(--side);
-    right: var(--side);
-  }
-  #home.park #outfit {
-    width: 100%;
-  }
-  #home.park {
-    background: linear-gradient(#06142194, #06142142 24%, transparent 45%, #06121dd9 85%);
-  }
-}
-@media (orientation: portrait) and (max-height: 720px) {
-  #home.park .front {
-    gap: 8px;
-  }
-  #home.park .where {
-    top: calc(var(--top) + 56px);
-  }
-  #home.park .where h1 {
-    font-size: 2.3rem;
-  }
-  #home.park .where p {
-    margin-top: 4px;
-  }
-}
-
 /* Switch between the printed trail sheets and the frozen scene. */
 #mapModes {
   display: inline-flex;
@@ -760,10 +729,26 @@ h4 + .found {
 }
 #mapModes svg { width: 17px; height: 17px; }
 #mapModes [aria-pressed="true"] { color: #132937; background: #f6fbff; }
-#mapHint { display: block; font-weight: 600; font-size: 13px; max-width: calc(100vw - 100px); }
+#mapHint {
+  display: block;
+  width: fit-content;
+  max-width: calc(100% - 56px);
+  white-space: pre-line;
+  font-weight: 600;
+  font-size: 13px;
+}
 #map.model #mapHint { text-wrap: balance; }
-#map .mapHead { background: linear-gradient(#061724c9, #0b21359e 55%, #0b1c2800); }
-.mapTools { align-items: flex-end; }
+#map .mapHead { background: linear-gradient(#061724c9, #0b2135a8 calc(100% - 34px), #0b1c2800); }
+.mapTools { align-items: flex-end; pointer-events: none; }
+.mapActions { display: flex; gap: 8px; }
+#map #closeMap { margin: 0; }
+#map[data-hud="small"] :is(h2, #mapHint, .card, #nearer, #farther, #lean, #compass, #mapLook, #ruler, output),
+#map[data-hud="hidden"] :is(.mapHead, .mapTools > button, #closeMap, #marks, .card, #ruler, output) {
+  display: none;
+}
+#map[data-hud="small"] .mapHead { background: none; }
+#map[data-hud="small"] #mapModes { margin-top: 0; }
+#map[data-hud="hidden"] #mapHud { background: #12222e90; }
 #findMe {
   width: auto;
   font-size: 13px;
@@ -793,9 +778,18 @@ h4 + .found {
   #map .mapHead h2 { display: none; }
   #mapModes { margin-top: 0; }
   #findMe { width: 100px; }
+  #mapHint { max-width: calc(100% - 116px); }
 }
-@media(max-width:358px) {
-  #mapModes button { font-size: 13px; gap: 3px; padding: 0 6px; }
+@media(max-width:462px) {
+  #mapModes { margin-top: 22px; }
+  #mapModes button { font-size: 13px; gap: 4px; padding: 0 7px; }
+  #map[data-hud="small"] #mapModes svg { display: none; }
+}
+@media(max-width:374px) {
+  #mapModes svg { display: none; }
+  #mapModes button { padding: 0 6px; }
+  #map[data-hud="small"] #mapModes button { padding: 0 5px; font-size: 12px; }
+  #mapHint { font-size: 12px; }
 }
 .mark.run > span::before {
   content: '';
@@ -836,6 +830,4 @@ h4 + .found {
 #findMe { white-space: nowrap; }
 @media (orientation: landscape) and (max-height: 520px) {
   #findMe { font-size: 12px; padding: 0 8px; }
-  #home.park #outfit { width: min(39vw, 336px); justify-self: end; margin-left: auto; }
-  #home.park #outfit button { height: 38px; }
 }

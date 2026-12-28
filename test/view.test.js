@@ -1,7 +1,56 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { PerspectiveCamera, Vector3 } from 'three'
-import { Pad, Orbit, chase } from '../src/view.js'
+import { Pad, Orbit, RearView, chase } from '../src/view.js'
+
+test('looking back turns smoothly, chooses a shoulder once and follows a changing heading', () => {
+  const rear = new RearView()
+  rear.update(0.1, true)
+  assert.equal(rear.amount, 0.5)
+  assert.ok(rear.yaw(0.01) > Math.PI / 2)
+  assert.ok(rear.yaw(-0.01) > 1.5)
+  rear.update(0.1, true)
+  assert.equal(rear.yaw(-0.01), Math.PI)
+  rear.update(2, true)
+  assert.equal(rear.yaw(0.5), Math.PI)
+  rear.update(0.2, false)
+  assert.equal(rear.yaw(0.5), 0.5)
+  rear.update(0.1, true)
+  assert.ok(rear.yaw(-0.01) < -Math.PI / 2)
+})
+
+test('a brief glance is reversible, even after multiple orbits, without changing the walking axis', () => {
+  const o = new Orbit(), rear = new RearView()
+  o.drag(6 * Math.PI + 0.3, -4 * Math.PI - 0.2)
+  o.update(2, true)
+  const { yaw, pitch } = o
+  rear.update(0.1, true)
+  const half = rear.yaw(yaw)
+  assert.ok(half > yaw && half - yaw < Math.PI / 2)
+  rear.update(0.05, false)
+  assert.ok(rear.yaw(yaw) < half && rear.yaw(yaw) > yaw)
+  rear.update(0.2, true)
+  assert.equal(rear.tilt(pitch), 4 * Math.PI)
+  assert.equal(rear.yaw(yaw), 7 * Math.PI)
+  assert.equal(o.release(), yaw)
+  rear.update(0.08, false)
+  assert.ok(Math.abs(rear.yaw(o.yaw)) < Math.PI)
+  rear.reset()
+  assert.equal(rear.tilt(pitch), pitch)
+  assert.equal(rear.yaw(o.yaw), o.yaw)
+})
+
+test('L3 is a hold and releases if the controller disconnects', () => {
+  const pad = new Pad(), buttons = []
+  buttons[10] = { pressed: true }
+  for (let i = 0; i < 2; i++) {
+    pad.read({ axes: [0, -1], buttons })
+    assert.ok(pad.lookBack)
+    assert.equal(pad.y, 1)
+  }
+  pad.read(null)
+  assert.equal(pad.lookBack, false)
+})
 
 test('two orbits in each axis, continuous orientation through both poles', () => {
   const c = new PerspectiveCamera(),

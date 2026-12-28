@@ -60,6 +60,9 @@
       </symbol>
       <symbol id="ring" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" /><path d="M12 .8v4.4M12 18.8v4.4M.8 12h4.4M18.8 12h4.4" /></symbol>
       <symbol id="chartIcon" viewBox="0 0 24 24"><path d="M3 6.5 9 4l6 2.5L21 4v13.5L15 20l-6-2.5L3 20zM9 4v13.5M15 6.5V20" /></symbol>
+      <symbol id="minimizeMap" viewBox="0 0 24 24"><path d="M3 9h6V3m6 0v6h6M3 15h6v6m6 0v-6h6"/></symbol>
+      <symbol id="hideMap" viewBox="0 0 24 24"><path d="M3 3l18 18M9.8 5.3A11 11 0 0 1 12 5q6 0 10 7a19 19 0 0 1-3.1 4.1M6 6.9A19 19 0 0 0 2 12q4 7 10 7a11 11 0 0 0 5-1.2M10 10a3 3 0 0 0 4 4"/></symbol>
+      <symbol id="showMap" viewBox="0 0 24 24"><path d="M2 12q4-7 10-7t10 7q-4 7-10 7T2 12"/><circle cx="12" cy="12" r="3"/></symbol>
       <symbol id="pin" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M12 23.5S4.2 14.4 4.2 8.6a7.8 7.8 0 0 1 15.6 0C19.8 14.4 12 23.5 12 23.5zM12 11.6a3 3 0 1 0 0-6 3 3 0 0 0 0 6z" /></symbol>
       <symbol id="boot" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M7 3h7v8.4c0 1.6 6.5 1.7 6.5 5.1V18H7zM7 19.4h13.5V21H7z" /></symbol>
       <symbol id="hop" viewBox="0 0 24 24"><path stroke-width="2.4" d="M12 15V3.5M6.5 9 12 3.5 17.5 9M4 20.5h16" /></symbol>
@@ -100,27 +103,14 @@
       </div>
       <section id="home" hidden aria-label="Fall Line">
         <div class="wordmark"><svg class="brand"><use href="#wings" /></svg>Fall Line</div>
-        <div id="swipe"></div>
-        <div class="front">
-          <div class="where">
-            <h1 id="current"></h1>
-            <p id="currentNote"></p>
-            <div id="descent"></div>
-          </div>
-          <div id="outfit" hidden></div>
-          <nav id="sides" role="tablist" aria-label="Sides of the mountain"></nav>
-          <nav id="modes" class="chips" aria-label="Ways to play"></nav>
-          <div class="quick">
-            <button class="hot" id="enter"><svg><use href="#play" /></svg>Start here</button>
-            <button class="glass" id="places"><svg><use href="#gridIcon" /></svg>Places</button>
-            <button class="glass" id="homeMap"><svg><use href="#chartIcon" /></svg>Map</button>
-          </div>
-        </div>
+        <button id="prevStep" hidden><svg><use href="#backIcon"/></svg>Back</button>
+        <div id="launch" aria-live="polite"></div>
       </section>
       <section id="levels" hidden aria-label="Choose where to start">
         <header>
           <button id="leave" class="glass" aria-label="Back"><svg><use href="#backIcon" /></svg></button>
           <h2 id="levelMode"></h2>
+          <button id="openModel" class="glass"><svg><use href="#layers"/></svg>Diorama</button>
           <button id="openMap" class="glass"><svg><use href="#chartIcon" /></svg>Map</button>
         </header>
         <div id="areas" role="tablist" aria-label="Sides of the mountain"></div>
@@ -139,7 +129,7 @@
           <svg><use href="#day" /></svg>
         </button>
         <button title="Settings" aria-label="Settings" id="settings">
-          <svg><use href="#gear" /></svg>
+          <svg><use href="#gear" /></svg><span>Settings</span>
         </button>
         <button title="Return to start (R)" aria-label="Return to start" id="restart" hidden>
           <svg><use href="#reset" /></svg>
@@ -149,6 +139,13 @@
         </button>
         <button title="Switch view (C)" aria-label="Switch view" id="cam" hidden>
           <svg><use href="#camera" /></svg>
+        </button>
+        <button id="lookBack" title="Hold to look back (L)" aria-label="Hold to look back" aria-keyshortcuts="L" aria-pressed="false" hidden>
+          <svg aria-hidden="true" viewBox="0 0 24 24">
+            <path d="M2 14Q12 2 22 14Q12 26 2 14Z" />
+            <circle cx="12" cy="14" r="2.8" />
+            <path d="M6 5Q13 1 20 6M7 2 5 5l3 1" />
+          </svg>
         </button>
         <button title="Pause (Esc)" aria-label="Pause" id="menu" hidden>
           <svg><use href="#pause" /></svg>
@@ -165,7 +162,10 @@
           <div class="glide"><strong id="ratio">0</strong><small id="ratioUnit">Glide</small></div>
         </div>
         <div id="pace" hidden><i></i></div>
-        <button id="corner" hidden aria-label="Open the map"><canvas></canvas><b>N</b></button>
+        <div id="corner" hidden>
+          <button id="cornerOpen" aria-label="Open the map"><canvas></canvas><b>N</b></button>
+          <button id="cornerMode" aria-label="Minimize corner map"><svg><use href="#minimizeMap" /></svg></button>
+        </div>
         <button id="swap" hidden class="blur"><svg><use href="#ski" /></svg><span></span></button>
         <div id="hint"></div>
         <div id="thread"><strong></strong><small></small></div>
@@ -221,7 +221,10 @@
           <small id="mapHint">Tap anywhere to pick a drop point</small>
         </div>
         <div class="mapTools">
-          <button class="blur" id="closeMap" aria-label="Close map"><svg><use href="#close" /></svg></button>
+          <div class="mapActions">
+            <button class="blur" id="mapHud" aria-label="Minimize map controls"><svg><use href="#minimizeMap" /></svg></button>
+            <button class="blur" id="closeMap" aria-label="Close map"><svg><use href="#close" /></svg></button>
+          </div>
           <button class="blur" id="lean" aria-label="Tilt the map">3D</button>
           <button class="blur" id="compass" aria-label="Turn north up, or drag to turn"><svg viewBox="0 0 24 24"><path fill="#ff5427" stroke="none" d="M12 1.5 16 12H8z" /><path fill="#fff" stroke="none" d="M12 22.5 8 12h8z" /></svg></button>
           <button class="blur" id="mapLook" aria-label="Look of the map" aria-expanded="false"><svg><use href="#layers" /></svg></button>
@@ -232,7 +235,10 @@
         <div id="ruler"><i></i><span></span></div>
         <div id="mapStyle" class="card blur" hidden></div>
         <button id="mapFind" class="card blur"><svg><use href="#search" /></svg><span>Find a run, lift or place</span></button>
-        <div id="mapCard" class="card blur" hidden></div>
+        <div id="mapCard" class="card blur" hidden>
+          <button id="clearMapCard" aria-label="Clear selection"><svg><use href="#close" /></svg></button>
+          <div id="mapSelection"></div>
+        </div>
         <div id="mapList" class="card blur" hidden>
           <div class="seek"><svg><use href="#search" /></svg><input id="mapSearch" type="search" placeholder="Run, lift or place" autocomplete="off" enterkeyhint="search" aria-label="Find a run, lift or place" /><button id="mapListClose" aria-label="Close the list"><svg><use href="#close" /></svg></button></div>
           <div id="mapFound" class="scroll"></div>
