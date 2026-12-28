@@ -57,10 +57,13 @@ export default async function trialInterface(g) {
     await page.evaluate(() => fallLineTest.draw())
   }
   await g.fly(gate.airtime + .25)
-  for (let i = 0; i < 8 && !(await checkMap()); i++) {
-    await page.evaluate(() => new Promise(requestAnimationFrame))
-    await page.evaluate(() => fallLineTest.draw())
+  const settleMap = async () => {
+    for (let i = 0; i < 8 && !(await checkMap()); i++) {
+      await page.evaluate(() => new Promise(requestAnimationFrame))
+      await page.evaluate(() => fallLineTest.draw())
+    }
   }
+  await settleMap()
   await g.shot('Ridge line time trial')
   assert.ok(await checkMap(), 'Map did not finish painting the contours')
   const a = await controls()
@@ -115,8 +118,18 @@ export default async function trialInterface(g) {
   await g.click('#launch button:has-text("Terrain park")')
   await g.click('[data-lane=jumps]')
   await g.launchpad()
+  // In normal play the jacket loads behind the transition. The harness
+  // skips that transition, so wait for the real winter model before capture.
   await g.run(1)
+  await page.evaluate(() => fallLineTest.draw())
+  await page.waitForFunction(() => fallLineTest.dressed())
+  for (let i = 0; i < 4; i++) {
+    await g.run(.3)
+    await page.evaluate(() => fallLineTest.draw())
+  }
+  await settleMap()
   await g.shot('Terrain park')
+  assert.ok(await checkMap(), 'Missing terrain around the park')
   await g.pause()
   await checkHeader('terrain-park')
   await g.still('Pause park')
