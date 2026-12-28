@@ -17,9 +17,10 @@ On iPhone, add the icon first, launch it and download there. Pause, rotate and r
 ```sh
 npm run play -- --script tools/sound-controls.mjs --site 31 --size phone
 npm run play -- --script tools/listen.mjs --site 19 --size phone
+npm run play -- --script tools/sound-preview.mjs --site 0 --size phone
 ```
 
-The first pass checks the first tap, all 18 channel mutes, slider drags, scrolling from a slider, audio gain, keyboard adjustments, screen rotation, the master, pause settings and a full reload. The second checks the real decoders and sound sources at Blue Fork, in the lodge and by the railway. The offline test above measures output before and after mute for the menu and Superpipe.
+The first pass checks the first tap, all 18 channel mutes, slider drags, scrolling from a slider, audio gain, keyboard adjustments, screen rotation, the master, pause settings and a full reload. The second checks the real decoders and sound sources at Blue Fork, in the lodge and by the railway. The third meters all 18 previews from pause, checks master mute, switches between channels and tests for silence on exit. The offline test above measures output before and after mute for the menu and Superpipe.
 
 On a phone, tap the speaker first on the title screen. Leave the score playing while browsing Places, then start a run. Listen for a smooth fade to the local environment. Compare the speaker and headphones, return from the lock screen and try a cold start in airplane mode. Check that the game remembers your choices. Compare a fast close pass by a conifer with a direct brush. In flight, roll left and right, deploy and glide low over trees in daylight. At Old mill listen for the double whistle. Turn off only Steam whistle and check the wheels still sound.
 
@@ -72,7 +73,7 @@ npm run play -- --script tools/branches.mjs --site 55 --size landscape
 npm run play -- --script tools/balloon-hit.mjs --site 43 --size phone
 ```
 
-- Pull Jump down to sprint from a standstill. Lift to stop, or flick up to jump once. Test Left tilt and Right tilt in the wingsuit, deploy and repeat. Both sides should ease back to level when released.
+- Pull Jump down to sprint from a standstill. Lift to stop, or flick up to jump once. Test Left tilt and Right tilt in the wingsuit while steering. Switch on **Tilt buttons on left** in Settings → Game and turn the phone sideways. Deploy, let the canopy inflate fully, repeat the tilts and switch back to the right. Both sides should ease back to level when released.
 - Check that the white knob follows the steering finger from center to rim without clipping at full brake. Lift your steering thumb with a second finger down, cancel a gesture and switch apps. The stick should center when released, and the next touch should work.
 - Ride off each shoulder of the resort into the woods. Check the board stays on the surface where the snow is continuous, including on a steep traverse.
 - Pass the same spruce on a board and in flight. Listen on headphones for a brighter, shorter rustle at speed. A trunk hit should still cause a fall.

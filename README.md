@@ -19,7 +19,7 @@ Automatic downloads skip connections marked cellular or data saver. Some browser
 
 Tap **Sound** on the title screen to hear *First Light* with birds, trees and a stream. Music fades out when you start playing. Browsers may wait for your first tap before playing anything.
 
-Tap the speaker during play or press **U** to mute or restore sound without pausing. Open **Settings → Sound** from the title or pause menu. **Master** sets the overall volume. Each of the 18 sounds has a 0–100% slider, so you can soften the steam whistle and keep the train wheels loud. Tap a sound’s speaker to mute it and tap again to restore its previous level. The game saves your mix on this device.
+Tap the speaker during play or press **U** to mute or restore sound without pausing. Open **Settings → Sound** from the title or pause menu. **Master** sets the overall volume. Each of the 18 sounds has a 0–100% slider, so you can soften the steam whistle and keep the train wheels loud. Move a slider to hear a short preview, even while paused. The speaker lights up while the preview plays. Tap the speaker to mute that sound and tap again to restore its previous level. The game saves your mix on this device.
 
 Try **Blue Fork** for the creek crossing and waterfall, **Ski lodge** for the fire and doors, or **Old mill** for the railway. In flight, listen for the difference between a fast dive and an open canopy. All the audio travels with the offline download.
 
@@ -45,7 +45,7 @@ The title screen shows the mountain itself, at the place where you would start, 
 - **Thread the arches.** 137 rocks and ice shapes have a hole you can fly through, from wide to tight, 13 of them on the green side. The game counts them, and the results show how many you made. The [route guide](docs/routes.md) has a line that links seven.
 - **Pull up.** After a long tuck, pull back and bank at the same time. The display switches from glide ratio to **m/s climb**. The results show **Biggest climb**.
 - **Checkpoint runs.** Hit glowing rings in the hardest gaps, one after another. The marker shows where the next one is and how far. In a time trial every ring also shows how far ahead or behind your best run you are.
-- **Tilt.** Hold Left tilt or Right tilt to fly on edge in the wingsuit or lean in the harness under an open canopy. Steer and flare with the stick.
+- **Tilt.** Hold Left tilt or Right tilt to fly on edge in the wingsuit or lean in the harness under an open canopy. Steer and flare with the stick. The two tilt buttons sit on the right by default. On a touchscreen, choose **Settings → Game → Tilt buttons on left** to move both to the left. The game remembers your choice.
 - **Stunts.** Hold the stunt modifier and push a direction for rolls, flips and tornado dives. Keep holding to go round again, or move to another direction to chain tricks.
 - **Jump, flip, dive.** On foot, tap the big button three times: a jump, a flip and a dive off the edge in one go. Roll to stay low and keep your speed.
 - **Land on your feet.** Pull back just before the ground for a smooth landing. He runs it off, hauls in the canopy, packs it and walks on. Come in too fast, or turning hard, and it is a crash.

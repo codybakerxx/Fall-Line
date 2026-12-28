@@ -68,6 +68,10 @@ export class Mixer {
     if (this.ctx) {
       this.bus[id].gain.setTargetAtTime(gainFor(level), this.ctx.currentTime, 0.016)
       if (!level) this.stopHits(id)
+      if (this.audition?.id === id) {
+        if (level) this.audition.gain.gain.setTargetAtTime(gainFor(level), this.ctx.currentTime, 0.016)
+        else this.stopPreview()
+      }
     }
     this.persist(id)
   }
@@ -93,16 +97,27 @@ export class Mixer {
     }
   }
 
+  // A preview joins the normal mix after the underwater filter, before
+  // master volume and limiting. Never wake the paused world to hear it.
+  balance() {
+    const t = this.ctx.currentTime, sample = this.audition
+    const audible = this.on || sample
+    this.master.gain.setTargetAtTime(audible ? gainFor(this.volume) : 0, t, audible ? 0.022 : 0.012)
+    this.scene.gain.setTargetAtTime(this.on && !sample?.solo ? 1 : 0, t, sample ? 0.012 : 0.04)
+    if (sample) sample.gain.gain.setTargetAtTime(gainFor(this.level(sample.id)), t, 0.008)
+  }
+
   output() {
     if (!this.ctx) return
     const on = this.active && this.enabled && this.volume > 0
-    this.master.gain.setTargetAtTime(on ? gainFor(this.volume) : 0, this.ctx.currentTime, on ? 0.037 : 0.012)
+    if (this.audition && (!this.enabled || !this.volume)) this.stopPreview()
     if (!on) {
       this.step = null
       this.stopHits()
-      this.recordings?.silence()
+      if (this.on) this.recordings?.silence()
     }
     this.on = !!on
+    this.balance()
   }
 
   // All components of a cue go to the same fader. Nested sounds like a

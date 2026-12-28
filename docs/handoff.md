@@ -2,11 +2,11 @@
 
 Where the game stands, for whoever carries on: Claude, Codex or Cody. The rules for working together are in [AGENTS.md](../AGENTS.md). **Update this page at the end of every change**, so that it always describes `main`.
 
-*Last updated 27 December 2026 for the sound sliders and Diorama controls.*
+*Last updated 27 December 2026 for the mixer previews and flight controls in #35.*
 
 ## Right now
 
-- The production URL is https://fall-line.bomberbot.workers.dev. Production at branch creation was #33 (`ef6934b`, offline version `30af89a67ec1`). The slider and Diorama changes are on `codex/volume-and-map` for review. Check the deployed version in `/offline.json` against `89929a583523` after merge. An older saved copy may need a second launch.
+- The production URL is https://fall-line.bomberbot.workers.dev. Production at branch creation was #34 (`0f343b3`, offline version `89929a583523`). The sound previews and flight controls are on `codex/sound-preview-tilt` for review. Check the version in `/offline.json` against `b85c56926a29` after merge. An older saved copy may need a second launch.
 - The installer at `/?download=1` runs without WebGL. Test in a real build with `npm run build` and `node tools/offline-check.mjs`.
 - In the live game, the return arrow calls the same restart as R. Hold Grind and drag on touch, G and arrows on keyboard, or X and the right stick on a controller. Resolve riding mode before sampling grind input. The extended park, banked link to the cliff, assisted pipe, varied skier traffic, patrol, buried firs, stick pressure and corks are integrated. Keep the joystick reference box fixed during a drag. The Trails and BASE maps use the survey. Diorama temporarily uses the same camera and terrain as the game. Close it and release its render targets before resuming. Playtest with tools/freestyle.mjs, contest.mjs, arena.mjs, atlas.mjs and visitors.mjs. See the open PR for test status.
 - The Low memory check in Chromium with the first animated audience measured 357 MB opening and 312 MB open, down from 372 MB and 326–327 MB. Limits are 380 and 330 MB. Keep the park mesh in chunks and repeat the check on its own after changing assets. Confirm the actual result on Safari.
@@ -26,6 +26,12 @@ One mountain, 10 by 15 km, that opens in a browser. Cody plays it on an iPhone i
 56 places to start, eight checkpoint runs, and six ways to play: Free play, Checkpoints, Time trial, Ski or board, Target landing, On foot.
 
 ## Latest changes
+
+### Sound previews and tilt placement on `codex/sound-preview-tilt`
+
+- Moving any of the 18 sound sliders previews it through the master. The orange speaker identifies the active sound. Keep previews outside the scene gain and underwater filter so nothing else wakes up during pause. Cancel on mute, screen changes and page hide. A late recording must never play after switching channels. Check short effects after a slow drag too.
+- The touch switch in Settings → Game moves both tilt buttons. The default is right. `fall-line.tiltSide` also applies under canopy. A wingsuit tilt must be released during deployment. The smaller joystick reaches full input at 43% of pad width and the knob tracks the finger out to 50%. Keep the measurement centered on the fixed pad.
+- All 370 tests and the Cloudflare dry run passed. The #34 offline copy updated six files without fetching new terrain or audio. Phone-sized Storegg checks cover the title and pause previews, both layouts, simultaneous steering and tilting, and deployment. Use `tools/sound-preview.mjs` and `tools/thumbs.mjs`. See #35 for final results. Confirm loudness, reach and frame rate on a physical iPhone.
 
 ### Volume sliders and Diorama on `codex/volume-and-map`
 

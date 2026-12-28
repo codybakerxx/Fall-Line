@@ -1,6 +1,10 @@
 # Mountain sound
 
-Tap **Sound** to start the title score or use any normal first interaction. Tap the speaker again or press **U** for instant mute. **Settings → Sound** saves the master volume, the 18 channel levels and their mute states in `fall-line.audio`. Both menus and gameplay share one audio context. A paused run stays quiet while adjusting settings. Settings reached from the title keep playing so you can hear your changes.
+Tap **Sound** to start the title score or use any normal first interaction. Tap the speaker again or press **U** for instant mute. **Settings → Sound** saves the master volume, the 18 channel levels and their mute states in `fall-line.audio`. Both menus and gameplay share one audio context. Slide a channel to hear it at the chosen volume. The orange speaker marks the active preview. The preview stops when you switch tabs, dismiss settings or leave the page.
+
+During pause, the mountain stays silent and the rider stays still. Moving **Master** there previews the last selected sound that is still enabled, starting with Wind. From the title, **Master** adjusts the live menu mix. The score continues in place when you adjust Menu music. Other previews fade the menu out briefly so you can hear the effect on its own.
+
+Previews reuse local recordings and game sounds. Each one represents a typical moment, such as footsteps in snow, a closing door or passing train wheels. In play, speed, location and distance still affect the final volume.
 
 Each slider scales its channel from silence to the original mix at 100%. The master and channel sliders share the same volume curve. The speaker button mutes a channel and restores its last positive setting, even after a reload. Moving the slider away from zero also unmutes the channel. Existing on/off preferences carry over, with each previously enabled channel at 100%.
 

@@ -340,3 +340,99 @@ test('woodland near misses, snow, water and cloth use their own faders', () => {
   sound.brush(52, 0.2, -1)
   assert.equal(sources.length, after)
 })
+
+test('all 18 sliders can be heard from pause without waking the world or changing the rider', async () => {
+  const { sound, c } = record()
+  sound.update(21, 0, true, 1 / 60, { underwater: true, material: 'wood' })
+  sound.update(0, 0, false, 0)
+  const before = [sound.foot, sound.material, sound.speed, sound.depth.frequency.value]
+  sound.recordings.load = () => ({ buffer: { duration: 14 } })
+  sound.volume = 0.72
+  for (const [id] of channels) {
+    sound.setLevel(id, 0.64)
+    sound.preview(id)
+    await new Promise(resolve => setImmediate(resolve))
+    const sample = sound.audition
+    assert.equal(sample.id, id)
+    assert.ok(sample.hits.size, id)
+    assert.equal(sample.gain.gain.value, 0.64 ** 1.65)
+    assert.equal(sample.gain.to, sound.master)
+    assert.equal(sound.master.gain.value, 0.72 ** 1.65)
+    assert.equal(sound.scene.gain.value, 0)
+    assert.equal(sound.hits.size, 0)
+    assert.equal(sound.on, false)
+    for (const src of sample.hits) {
+      let node = src.to
+      while (node && node !== sample.gain) node = node.to
+      assert.equal(node, sample.gain, id)
+      assert.equal(sound.groupOf.get(src), id)
+    }
+    sound.stopPreview()
+    assert.equal(sound.master.gain.value, 0)
+    assert.equal(sample.gain.gain.value, 0)
+    for (const src of sample.hits) assert.ok(src.stopTime <= c.currentTime + 0.05)
+  }
+  assert.deepEqual([sound.foot, sound.material, sound.speed, sound.depth.frequency.value], before)
+})
+
+test('previews follow the faders, ignore late decodes and never stack or escape mute', async () => {
+  const { sound, sources } = record({ stereo: false })
+  const changes = []
+  sound.onPreviewChange = id => changes.push(id)
+  let finish
+  const ready = new Promise(resolve => { finish = resolve })
+  sound.recordings.load = () => ({ ready, buffer: { duration: 14 } })
+  sound.preview('music')
+  sound.preview('wind')
+  const sample = sound.audition, count = sources.length
+  finish()
+  await new Promise(resolve => setImmediate(resolve))
+  for (let i = 1; i <= 60; i++) {
+    sound.setLevel('wind', i / 100)
+    sound.preview('wind')
+  }
+  assert.equal(sources.length, count)
+  assert.equal(sample.gain.gain.value, 0.6 ** 1.65)
+  sound.setLevel('wind', 0)
+  assert.equal(sound.audition, null)
+  assert.deepEqual(changes, ['music', null, 'wind', null])
+  sound.preview('wind')
+  assert.equal(sound.audition, null)
+  sound.preview('snow')
+  sound.enabled = false
+  sound.preview('boots')
+  assert.equal(sound.audition, null)
+  sound.enabled = true
+  sound.preview('boots')
+  sound.volume = 0
+  assert.equal(sound.audition, null)
+  assert.equal(sound.master.gain.value, 0)
+})
+
+test('a short effect plays once more at the settled level and the title mix fades back in', t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const { sound, sources } = record()
+  sound.update(0, 0, true, 0, { menu: true })
+  sound.setLevel('boots', 0.12)
+  sound.preview('boots')
+  assert.equal(sound.scene.gain.value, 0)
+  const count = sources.length
+  for (const src of sound.audition.hits) src.onended()
+  sound.setLevel('boots', 0.62)
+  sound.preview('boots')
+  t.mock.timers.tick(75)
+  sound.setLevel('boots', 0.83)
+  sound.preview('boots')
+  t.mock.timers.tick(75)
+  assert.equal(sources.length, count)
+  t.mock.timers.tick(75)
+  assert.ok(sources.length > count)
+  assert.equal(sound.audition.gain.gain.value, 0.83 ** 1.65)
+  for (const src of sound.audition.hits) src.onended()
+  t.mock.timers.tick(200)
+  assert.equal(sound.audition, null)
+  assert.equal(sound.scene.gain.value, 1)
+  sound.preview('snow')
+  t.mock.timers.tick(2000)
+  assert.equal(sound.audition, null)
+})
