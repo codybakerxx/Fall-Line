@@ -374,12 +374,10 @@ kbd {
   display: none;
   --primary: 88px;
   --secondary: 68px;
-  --gap: 40px;
+  --gap: clamp(30px, 5dvh, 42px);
   --across: var(--gap);
-  --column: calc(2 * var(--secondary) + var(--gap));
   --edge: calc(var(--side) + 4px);
   --inner: calc(var(--edge) + var(--primary) + var(--across));
-  --tilt-height: 56px;
   --center: calc(var(--edge) + (var(--primary) - var(--secondary)) / 2);
 }
 .touchDevice {
@@ -505,7 +503,6 @@ kbd {
     --primary: clamp(74px, 12dvh + 36px, 82px);
     --secondary: clamp(50px, 18dvh - 7px, 60px);
     --gap: clamp(24px, 15dvh - 22px, 36px);
-    --tilt-height: var(--secondary);
   }
   .touchDevice #hint,
   #hint {
@@ -742,42 +739,62 @@ kbd {
     touch-action: pan-y;
   }
 }
-/* The rim is the edge of the hit target. In particular, the preload arc
-   and the trick direction marks must never extend it into a gap. */
+/* Keep the clear air between the buttons out of their hit areas. Reflect
+   a little sky on the upper rim, and darken just behind the glyphs. */
 .touch button, .touchDevice #swap {
   -webkit-appearance: none;
   appearance: none;
   color: white;
-  background: linear-gradient(155deg, #ffffff38, transparent 42%, #bdeaff0c 78%, #ffffff23) #081e345c;
-  border: 1px solid #ffffffa6;
-  box-shadow: inset 0 1px 2px #ffffff52, inset 0 -1px 3px #001d3333, 0 2px 9px #001d332b;
-  backdrop-filter: blur(7px) saturate(115%);
-  -webkit-backdrop-filter: blur(7px) saturate(115%);
-  text-shadow: 0 1px 3px #00152a, 0 0 5px #00152aa8;
-  transition: transform .12s, background-color .12s, border-color .12s;
+  border: 1px solid #f1faff94;
+  background:
+    radial-gradient(95% 54% at 30% -8%, #fff9, #ffffff28 46%, transparent 78%),
+    radial-gradient(100% 50% at 76% 115%, #bbecff7a, transparent 73%),
+    linear-gradient(146deg, #f4fbff1c, #04152b1f 58%, #cdefff12) #0a213b6b;
+  box-shadow: inset 1px 1.5px 1px #ffffff9c, inset -1px -1px 1px #d1f3ff82,
+    inset 0 -3px 7px #07284147, 0 0 0 .6px #041c3342, 0 4px 12px #02192d26;
+  -webkit-backdrop-filter: blur(9px) saturate(135%);
+  backdrop-filter: blur(9px) saturate(135%);
+  text-shadow: 0 1px 2px #001129d9, 0 0 5px #00152aa6;
+  transition: transform .12s, background-color .12s, box-shadow .12s;
 }
 .touch button:is(:active, .held, .loading), .touchDevice #swap:active {
   border-color: white;
-  background-color: #0a405f85;
-  box-shadow: inset 0 0 0 1px #fff9, inset 0 0 14px #b8eeff66, 0 2px 10px #001d333b;
+  background-color: #09456792;
+  box-shadow: inset 0 0 0 1px white, inset 0 0 16px #a5edff72,
+    0 0 0 5px #ffffff4d, 0 2px 15px #002e5370;
 }
 .touch button > *, .touch button::before, .touch button::after { pointer-events: none }
 .touch button svg, .touchDevice #swap svg { filter: drop-shadow(0 1px 2px #00152abd) }
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .touch button, .touchDevice #swap { background: #132d43ee; border-color: white }
+}
+@media (prefers-reduced-motion: reduce) {
+  .touch button { transition: none }
+}
 
-/* Anchor Jump, Flip, Deploy and lift exits to the same circle. */
-#stunt, #grind, #dive, #roll, #ride {
+/* Fixed slots measured up from the primary action. Hiding Deploy during
+   opening must not bring Stunt, or either tilt, down under that finger. */
+.touch {
+  --base: max(var(--bottom) + 34px, min(10dvh, 104px));
+  --step: calc(var(--secondary) + var(--gap));
+  --second: calc(var(--base) + var(--primary) + var(--gap));
+  --tilts: calc(var(--second) + var(--step));
+}
+#jump { bottom: var(--base) }
+#stunt, #grind, #dive, #roll, #ride, .tilt {
   position: absolute;
-  bottom: var(--bottom);
+  bottom: var(--base);
   right: var(--inner);
   border-radius: 50%;
   width: var(--secondary);
   height: var(--secondary);
   font-size: .87rem;
 }
-#dive, #roll {
+#dive, #roll, .tilt {
   flex-direction: column;
   gap: 2px;
-  font-size: .8rem;
+  font-size: .79rem;
+  line-height: 1.1;
 }
 #dive svg { width: 32px; height: 17px }
 #stage:not(.onFoot, .boarding) #dive {
@@ -785,13 +802,19 @@ kbd {
   width: var(--primary);
   height: var(--primary);
 }
-.onFoot :is(#roll, #dive) {
+.onFoot :is(#roll, #dive), .flying #stunt, .flying .tilt {
   right: var(--center);
-  bottom: calc(var(--bottom) + var(--primary) + var(--gap));
+  bottom: var(--second);
 }
-.onFoot #dive {
-  bottom: calc(var(--bottom) + var(--primary) + var(--secondary) + 2 * var(--gap));
+.onFoot #dive { bottom: calc(var(--second) + var(--step)) }
+.flying #tiltLeft { bottom: var(--tilts) }
+.flying #tiltRight { bottom: calc(var(--tilts) + var(--step)) }
+.tilt svg { width: 24px; height: 24px }
+#tiltRight svg { transform: scaleX(-1) }
+.tiltOnLeft .touch {
+  --tilts: calc(var(--stick-bottom) + var(--stick-reach) + 24px);
 }
+.tiltOnLeft .tilt { left: var(--edge); right: auto }
 #ride, .boarding #dive {
   width: auto;
   height: 50px;
@@ -801,13 +824,12 @@ kbd {
 .boarding #dive { flex-direction: row; gap: 6px }
 .boarding #dive svg { width: 24px }
 
-/* One column on snow. Keep Wings outside it so a high jump can't
-   rearrange the controls under either thumb. */
+/* Wings and lift prompts stay outside the right column. */
 .snowActions { display: contents }
 .boarding .snowActions {
   position: absolute;
   right: var(--edge);
-  bottom: var(--bottom);
+  bottom: var(--base);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -818,14 +840,12 @@ kbd {
   inset: auto;
   flex: none;
 }
-/* On phones reserve space for a fully deflected joystick, including
-   the handle. Lift, door, Wings and Stunt share this inside position. */
 @media (max-width: 479px) {
   .touch {
     --inside-size: clamp(56px, 26vw - 39px, 68px);
-    --across: clamp(24px, 30vw - 83px, var(--gap));
+    --across: clamp(22px, 30vw - 83px, var(--gap));
   }
-  #ride, .boarding #dive, .flying #stunt {
+  #ride, .boarding #dive {
     width: var(--inside-size);
     height: var(--inside-size);
     border-radius: 50%;
@@ -836,44 +856,16 @@ kbd {
     line-height: 1.12;
     text-wrap: balance;
   }
-  /* A station name needs a wider label than the ordinary Ride prompt. */
   #stage:not(.onFoot, .boarding) #ride {
     right: var(--edge);
-    bottom: calc(var(--bottom) + var(--primary) + var(--gap));
+    bottom: var(--second);
     width: 138px;
     height: 50px;
     padding: 0 10px;
     border-radius: 25px;
   }
 }
-
-/* The two tilt buttons keep their places when the canopy opens. */
-.tilt {
-  position: absolute;
-  right: var(--edge);
-  width: var(--primary);
-  height: var(--tilt-height);
-  bottom: calc(var(--bottom) + var(--primary) + var(--gap));
-  flex-direction: column;
-  justify-content: center;
-  padding: 0;
-  gap: 1px;
-  border-radius: 22px;
-  font-size: .78rem;
-}
-#tiltLeft { bottom: calc(var(--bottom) + var(--primary) + var(--tilt-height) + 2 * var(--gap)) }
-.tilt svg { width: 24px; height: 24px; }
-#tiltRight svg { transform: scaleX(-1) }
 @media (min-height: 521px), (max-width: 479px) {
-  .tiltOnLeft .touch {
-    --above-stick: calc(var(--stick-bottom) + var(--stick-reach) + 24px);
-  }
-  .tiltOnLeft .tilt {
-    left: var(--edge);
-    right: auto;
-    bottom: var(--above-stick);
-  }
-  .tiltOnLeft #tiltLeft { bottom: calc(var(--above-stick) + var(--tilt-height) + var(--gap)) }
   .touchDevice:is(.flying, .onFoot) #hint {
     bottom: calc(var(--stick-bottom) + var(--stick-reach) + 14px);
     left: var(--side);
@@ -883,77 +875,61 @@ kbd {
     border-radius: 16px;
     text-wrap: balance;
   }
-  .touchDevice.flying.tiltOnLeft #hint { left: auto; right: var(--side) }
+  .touchDevice.flying.tiltOnLeft #hint {
+    left: 50%;
+    transform: translateX(-50%);
+    max-width: min(310px, 100% - 2 * var(--side) - 168px);
+    padding: 6px 9px;
+  }
 }
 @media (max-width: 379px) {
-  .touch {
-    --primary: 82px;
-    --secondary: 62px;
-    --gap: 36px;
-  }
+  .touch { --primary: 80px; --secondary: 62px; --gap: 28px }
 }
 @media (max-width: 359px) {
+  .touch { --primary: 76px; --secondary: 58px; --gap: 24px; --across: 22px }
+}
+@media (max-height: 700px) and (min-height: 521px) {
   .touch {
-    --primary: 76px;
-    --secondary: 58px;
-    --gap: 30px;
-    --across: 22px;
+    --primary: clamp(74px, 12dvh, 84px);
+    --gap: clamp(20px, 10dvh - 33px, 34px);
+    --secondary: clamp(50px, 10dvh - 3px, 66px);
   }
-  .touchDevice.flying #corner { width: clamp(84px, 100vw - 236px, 118px) }
-  .touchDevice.flying #stats strong { font-size: 1.75rem }
 }
 @media (max-height: 520px) and (min-width: 480px) {
-  /* In landscape move the tilt pair inward, never Deploy. Stunt stays
-     above the same empty spot after the canopy opens. */
+  /* Reserve a strip beside the toolbar and map. Keep all four actions
+     on one axis even on a 320px-high phone with Safari's bars open. */
+  .touch {
+    --base: calc(var(--bottom) + clamp(10px, 5dvh, 24px));
+    --room: calc(100dvh - var(--top) - var(--base) - 8px);
+    --secondary: clamp(44px, (var(--room) - 82px) / 4, 68px);
+    --primary: calc(var(--secondary) + 16px);
+    --gap: clamp(16px, (var(--room) - var(--primary) - 3 * var(--secondary)) / 3, 34px);
+  }
   .touchDevice {
-    --pad-end: calc(var(--side) + var(--in) + var(--stick-reach) + 20px);
-    --action-end: calc(var(--side) + 100px);
-    --tilt-space: clamp(94px, 20dvh + 30px, 118px);
-    --hint-left: var(--pad-end);
-    --hint-right: calc(var(--action-end) + var(--tilt-space));
+    --pad-end: calc(var(--side) + var(--in) + var(--stick-reach) + 16px);
+    --action-end: calc(var(--side) + 104px);
   }
-  .touchDevice.flying.tiltOnLeft {
-    --hint-left: calc(var(--pad-end) + var(--tilt-space));
-    --hint-right: var(--action-end);
-  }
+  .tiltOnLeft .touch { --tilts: var(--base) }
+  .tiltOnLeft .tilt { left: var(--pad-end) }
   .touchDevice:is(.onFoot, .flying) #hint {
     bottom: calc(var(--bottom) + 10px);
-    left: var(--hint-left);
-    right: var(--hint-right);
-    transform: none;
+    left: var(--pad-end);
+    right: var(--action-end);
+    width: fit-content;
+    max-width: none;
     margin-inline: auto;
-    max-width: calc(100% - var(--hint-left) - var(--hint-right));
-    padding: 7px 10px;
+    transform: none;
     border-radius: 16px;
     text-wrap: balance;
   }
-  .flying #stunt {
-    right: var(--center);
-    bottom: calc(var(--bottom) + var(--primary) + var(--gap));
-  }
-  .tilt { right: var(--inner) }
-  .tiltOnLeft .tilt { right: auto; left: var(--pad-end) }
-  #tiltLeft { bottom: calc(var(--bottom) + var(--tilt-height) + var(--gap)) }
-  #tiltRight { bottom: var(--bottom) }
+  .touchDevice.flying.tiltOnLeft #hint { left: calc(var(--pad-end) + 86px) }
   #ride { padding: 0 10px; max-width: 146px; font-size: .8rem; line-height: 1.12 }
-}
-@media (max-height: 650px) and (min-height: 521px) {
-  .touch {
-    --primary: 82px;
-    --secondary: 62px;
-    --gap: 34px;
-  }
-}
-@media (max-height: 650px) and (max-width: 479px) {
-  /* Fit the whole stack under the gear switch on shorter phones. */
-  .touch {
-    --gap: clamp(22px, 12dvh - 39px, 34px);
-    --secondary: clamp(46px, (100dvh - var(--top) - var(--bottom) - 208px - 2 * var(--gap) - 20px) / 3, 62px);
-    --primary: calc(var(--secondary) + 20px);
-  }
 }
 @media (max-height: 650px) {
   .boarding #grind, .boarding #stunt, .flying #stunt { font-size: .78rem }
+  .tilt { font-size: clamp(.65rem, .2rem + 2dvh, .73rem); gap: 1px }
+  .tilt svg { width: 20px; height: 20px }
+  #jump { font-size: .82rem }
 }
 #counter {
   pointer-events: none;
@@ -1162,22 +1138,6 @@ button:focus-visible {
   font-size: 0.72rem;
   font-weight: 800;
   opacity: 0.85;
-}
-#tally {
-  position: absolute;
-  right: var(--side);
-  top: calc(var(--top) + 54px);
-  text-align: right;
-  display: grid;
-  justify-items: end;
-}
-#tally strong {
-  font: 700 clamp(1.9rem, 4vw, 2.9rem) / 1 'Barlow Condensed';
-}
-#tally small {
-  font-variant-numeric: tabular-nums;
-  font-weight: 800;
-  font-size: 0.86rem;
 }
 /* Clear of the button for whatever is within reach. */
 .touchDevice #hint.above {
@@ -1488,7 +1448,7 @@ button:focus-visible {
 #grabName {
   position: absolute;
   right: var(--inner);
-  bottom: calc(var(--bottom) + var(--column) + var(--gap));
+  bottom: calc(var(--second) + var(--secondary) / 2 - 16px);
   padding: 7px 12px;
   border-radius: 20px;
   background: #10202cd9;
@@ -1499,7 +1459,7 @@ button:focus-visible {
 }
 @media (max-height: 650px) and (min-width: 480px) {
   #grabName {
-    bottom: calc(var(--bottom) + var(--secondary) + 12px);
+    bottom: var(--base);
   }
 }
 @media (max-width: 400px) {

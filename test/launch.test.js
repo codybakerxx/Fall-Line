@@ -4,6 +4,7 @@ import { existsSync } from 'node:fs'
 import { launchMenu, launches, objectives, previousStep } from '../src/launch.js'
 import { areas, levels } from '../src/levels.js'
 import { lines } from '../src/park.js'
+import { clock } from '../src/menus.js'
 
 const menu = (step, mode = 'free', shown = launches(mode)[0]) =>
   launchMenu({ step, mode, shown, area: shown.area, height: () => '100 m', best: () => '', profile: () => '',
@@ -78,4 +79,11 @@ test('the menu distinguishes cliff, balloon and plane exits before spawning', ()
   assert.match(menu('activity'), /4 modes · 4 maps/)
   assert.match(menu('activity'), /5 runs · 6 park lines/)
   assert.match(menu('activity'), /23 starting points/)
+})
+
+test('the live timer and split times roll directly from 59.9 to the next minute', () => {
+  assert.equal(clock(59.94), '0:59.9')
+  assert.equal(clock(59.96), '1:00.0')
+  assert.equal(clock(119.99), '2:00.0')
+  assert.equal(clock(107.4), '1:47.4')
 })

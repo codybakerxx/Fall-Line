@@ -133,12 +133,6 @@
         <button title="Return to start (R)" aria-label="Return to start" id="restart" hidden>
           <svg><use href="#reset" /></svg>
         </button>
-        <button title="Map (M)" aria-label="Map" id="chart" hidden>
-          <svg><use href="#chartIcon" /></svg>
-        </button>
-        <button title="Switch view (C)" aria-label="Switch view" id="cam" hidden>
-          <svg><use href="#camera" /></svg>
-        </button>
         <button id="lookBack" title="Hold to look back (L)" aria-label="Hold to look back" aria-keyshortcuts="L" aria-pressed="false" hidden>
           <svg aria-hidden="true" viewBox="0 0 24 24">
             <path d="M2 14Q12 2 22 14Q12 26 2 14Z" />
@@ -162,7 +156,7 @@
         </div>
         <div id="pace" hidden><i></i></div>
         <div id="corner" hidden>
-          <button id="cornerOpen" aria-label="Open the map"><canvas></canvas><b>N</b></button>
+          <button id="cornerOpen" aria-label="Open the map" aria-keyshortcuts="M" title="Open map (M)"><canvas></canvas><b>N</b></button>
           <button id="cornerMode" aria-label="Minimize corner map" aria-controls="cornerOpen"><svg aria-hidden="true"><use href="#shrinkCorner" /></svg></button>
         </div>
         <button id="swap" hidden class="blur"><svg><use href="#ski" /></svg><span></span></button>
@@ -171,7 +165,7 @@
         <div id="award" hidden><strong></strong><span></span><small></small></div>
         <div id="course"><i></i><span>Landing field</span></div>
         <div id="beacon" hidden><i></i><strong></strong><small></small></div>
-        <div id="tally" hidden><strong></strong><small></small></div>
+        <div id="tally" hidden aria-label="Course progress"><strong></strong><small></small></div>
         <div class="touch">
           <div id="stick"><b>Speed</b><i></i><b>Brake</b></div>
           <span id="grabName" hidden></span>

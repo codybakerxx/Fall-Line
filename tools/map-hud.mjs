@@ -131,7 +131,7 @@ export default async function mapHud(g) {
   await hud('full')
   await g.click('#closeMap')
   assert.equal((await g.state()).screen, 'play')
-  await g.click('#chart')
+  await g.click('#cornerOpen')
   assert.equal(await visible('#mapModes'), true)
   await g.click('#closeMap')
 }

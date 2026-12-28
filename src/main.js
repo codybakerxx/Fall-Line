@@ -357,10 +357,10 @@ function screen(name) {
   document.querySelector('.tools').hidden = name !== 'home' && name !== 'play'
   $('map').hidden = name !== 'map'
   $('restart').hidden = name !== 'play' || !!impact
-  $('chart').hidden = name !== 'play' || !!impact
+  $('mute').hidden = name !== 'home'
   $('settings').hidden = $('offline').hidden = name !== 'home'
   $('menu').hidden = name !== 'play'
-  $('lookBack').hidden = $('cam').hidden = name !== 'play' || !!impact
+  $('lookBack').hidden = name !== 'play' || !!impact
   $('loading').hidden = !lost
   frozen = false
 }
@@ -426,15 +426,38 @@ function dialog(name, kicker, title, html, actions) {
   $('back').setAttribute('aria-label', 'Close')
   $('details').innerHTML = html
   $('details').scrollTop = 0
-  $('buttons').replaceChildren()
+  const buttons = $('buttons')
+  buttons.replaceChildren()
+  buttons.closest('.dialog').scrollTop = 0
+  let group, sections, row = buttons
   $('back').hidden = name === 'result'
-  actions.forEach(([text, cb, sign], i) => {
+  actions.forEach(([text, cb, sign, section, id], i) => {
+    if (section !== group) {
+      group = section
+      row = buttons
+      if (section) {
+        row = document.createElement('div')
+        row.className = 'actionGroup'
+        row.setAttribute('role', 'group')
+        row.setAttribute('aria-label', section)
+        const title = document.createElement('h3')
+        title.textContent = section
+        row.append(title)
+        if (!sections) {
+          sections = document.createElement('div')
+          sections.className = 'sections'
+          buttons.append(sections)
+        }
+        sections.append(row)
+      }
+    }
     const b = document.createElement('button')
+    if (id) b.id = id
     b.innerHTML = (sign ? icon(sign) : '') + '<span></span>'
     b.lastElementChild.textContent = text
     b.className = i ? 'soft' : 'hot'
     b.onclick = () => cb()
-    $('buttons').append(b)
+    row.append(b)
   })
   if (!(name === 'settings' && overlayOrigin === 'home')) silenceGame()
 }
@@ -484,7 +507,7 @@ function settings() {
         '</div><p class="aside">' + profiles[pending][1] + '.' +
         (pending === tier ? '' : overlayOrigin === 'home' ? ' Reloads the level.' : ' This flight ends, and the level reloads.') +
         '</p>' +
-        '<h4>Camera</h4>' + segments('view', [['chase', 'Behind him'], ['eyes', 'Through his eyes']], preference('view', 'chase')) +
+        '<h4>Camera</h4>' + segments('view', [['chase', 'Chase'], ['eyes', 'Helmet']], preference('view', 'chase')) +
         (touch ? lever('tiltSide', 'Tilt buttons on left', stage.classList.contains('tiltOnLeft')) : '') +
         lever('cornerMap', 'Map in the corner', $('corner').dataset.hud !== 'hidden') +
         (document.fullscreenEnabled ? lever('full', 'Full screen', document.fullscreenElement) : '') +
@@ -636,6 +659,11 @@ function syncSound(key) {
   button.querySelector('use').setAttribute('href', playing ? '#volume' : on ? '#playSound' : '#quiet')
   button.querySelector('span').textContent = playing ? 'Sound on' : on ? 'Play sound' : 'Sound off'
   button.classList.toggle('muted', !on)
+  if ($('pauseSound')) {
+    $('pauseSound').setAttribute('aria-pressed', on)
+    $('pauseSound').querySelector('span').textContent = on ? 'Sound on' : 'Sound off'
+    $('pauseSound').querySelector('use').setAttribute('href', on ? '#volume' : '#quiet')
+  }
   if (!$('mixControls')) return
   $('sound').setAttribute('aria-checked', on)
   showLevel($('mixVolume'), $('mixLevel'), sound.volume)
@@ -1209,6 +1237,7 @@ const boardHelp = (sides, up, down, jump, grab, off) => [
   ...(grab === 'Shift' ? [] : [['Slow spin or flip', 'Push partway. Move farther to rotate faster'], ['Cork', 'Tilt diagonally to set the rotation axis']]),
   ['Wind up a spin', grab === 'Grab' ? 'Flick up diagonally or lean as you jump' : 'Lean while you hold ' + jump],
   ['Grab in the air', 'Hold ' + grab + ' for ' + (run.gear === 'ski' ? 'Safety' : 'Indy')],
+  ...(run.gear === 'board' ? [['Grab direction', 'Left for Mute · Right for Melon']] : []),
   ['Grab while steering a spin', grab === 'Grab' ? 'Drag Grab with your other thumb' : grab === 'LB' ? 'LB + right stick for the grab, left to spin' : 'Shift + arrows for the grab, A / D to spin'],
   ['Hold and steer a grind', grab === 'Grab' ? 'Drag Grind toward the nose, tail or either side' : grab === 'LB' ? 'Hold X and move the right stick' : 'G + arrows for presses and slides'],
   ['Revert 180°', grab === 'Shift' ? 'Z, or circle the direction keys' : 'Circle the left stick while riding on snow'],
@@ -1227,6 +1256,10 @@ function pause() {
   if (mode !== 'play') return
   const canopy = !!run.f?.opening
   const parkOptions = !course && inPark(run.start)
+  const cameraLabel = () => {
+    $('pauseView').querySelector('span').textContent = head ? 'Helmet view' : 'Chase view'
+    $('pauseView').setAttribute('aria-pressed', head)
+  }
   dialog(
     'pause',
     course ? course.def.name : run.start.name,
@@ -1274,17 +1307,21 @@ function pause() {
             ],
     ) + rows([['Look back', padState.connected ? 'Hold L3' : touch ? 'Hold the eye button' : 'Hold L']]) + '</div>',
     [
-      ['Resume', resume],
-      [course ? 'Start over' : 'Restart', () => (course ? race(courses.indexOf(course.def), course.timed) : place()), 'reset'],
-      ...(parkOptions ? [['Park lines', () => pauseDetail('lines'), 'flag']] : []),
-      ['Map', openMap, 'chartIcon'],
-      ['Places', () => select(course ? (course.timed ? 'clock' : 'rings') : undefined), 'gridIcon'],
-      ...(tape.duration > 0 ? [['Replay', startReplay, 'film']] : []),
-      ['Settings', settings, 'gear'],
-      ['Controls', () => pauseDetail('controls'), 'keysIcon'],
+      ['Resume', resume, 'play'],
+      [course ? 'Start over' : 'Restart', () => (course ? race(courses.indexOf(course.def), course.timed) : place()), 'reset', 'Current run'],
+      ...(tape.duration > 0 ? [['Replay', startReplay, 'film', 'Current run']] : []),
+      ...(parkOptions ? [['Park lines', () => pauseDetail('lines'), 'flag', 'Current run']] : []),
+      ['Map', openMap, 'chartIcon', 'Mountain'],
+      ['Places', () => select(course ? (course.timed ? 'clock' : 'rings') : undefined), 'gridIcon', 'Mountain'],
+      ['Camera', () => { switchCam(); cameraLabel() }, 'camera', 'Options', 'pauseView'],
+      ['Sound', () => hush(), 'volume', 'Options', 'pauseSound'],
+      ['Settings', settings, 'gear', 'Options'],
+      ['Controls', () => pauseDetail('controls'), 'keysIcon', 'Options'],
       ['Main menu', home, 'house'],
     ],
   )
+  cameraLabel()
+  syncSound()
 }
 // From a place of his own choice it is the start on that side of the mountain.
 function home() {
@@ -1321,6 +1358,7 @@ function pauseDetail(panel = null) {
     details.append(list)
   }
   details.closest('.dialog').scrollTop = 0
+  details.scrollTop = 0
   if (pauseOpener) {
     if (panel) (details.querySelector('button') ?? $('back')).focus()
     else pauseOpener.focus()
@@ -1434,9 +1472,9 @@ function result() {
   if (run.f.tricks) data.push(['Tricks', run.f.tricks + (run.f.bestChain > 1 ? ', ' + run.f.bestChain + ' in a row' : '')])
   if (run.threaded.length && !course) data.push(['Arches', run.threaded.length + ' of ' + arches])
   const actions = [[course ? 'Run it again' : 'Fly again', () => (course ? race(courses.indexOf(course.def), course.timed) : place()), 'reset']]
-  if (safe) actions.push(['Walk around', () => ((course = null), walkOn()), 'boot'])
-  else if (restingPlace()) actions.push(['Get up', standAgain, 'boot'])
-  if (tape.duration > 0) actions.push(['Replay', startReplay, 'film'])
+  if (safe) actions.push(['Walk around', () => ((course = null), walkOn()), 'boot', 'This run'])
+  else if (restingPlace()) actions.push(['Get up', standAgain, 'boot', 'This run'])
+  if (tape.duration > 0) actions.push(['Replay', startReplay, 'film', 'This run'])
   if (impact)
     actions.push([
       'Look around',
@@ -1445,15 +1483,15 @@ function result() {
         screen('play')
         last = performance.now()
       },
-      'camera',
+      'camera', 'This run',
     ])
-  actions.push([course ? 'Other runs' : 'Places', () => select(course ? (course.timed ? 'clock' : 'rings') : undefined), 'gridIcon'])
-  actions.push(['Main menu', home, 'house'])
+  actions.push([course ? 'Other runs' : 'Places', () => select(course ? (course.timed ? 'clock' : 'rings') : undefined), 'gridIcon', 'Next destination'])
+  actions.push(['Main menu', home, 'house', 'Next destination'])
   dialog(
     'result',
-    course ? course.def.name + (course.timed ? ', time trial' : '') : run.start.name,
+    course ? course.def.name + (course.timed ? ' · Time trial' : ' · Checkpoints') : run.start.name,
     safe ? (course && !missed ? (course.timed ? 'Finished' : 'Clean run') : run.reason) : course?.timed ? 'Did not finish' : run.reason,
-    report(safe) + tiles(data),
+    report(safe) + '<h3>Flight stats</h3>' + tiles(data),
     actions,
   )
   if (!safe) return
@@ -1827,7 +1865,6 @@ function controls() {
   $('results').onclick = () => impact?.finished && result()
   $('leave').onclick = back
   $('stand').onclick = standAgain
-  $('chart').onclick = () => openMap()
   $('openMap').onclick = () => menuMap(false)
   $('openModel').onclick = () => menuMap(true)
   $('closeMap').onclick = closeMap
@@ -1900,7 +1937,6 @@ function controls() {
   syncSound()
   $('back').onclick = back
   $('menu').onclick = pause
-  $('cam').onclick = switchCam
   const glance = $('lookBack')
   glance.onpointerdown = e => {
     if (rearPointer || !captureHudPointer(e)) return
@@ -2344,7 +2380,9 @@ function gatePassed(mark) {
     // Against his best run, ring by ring.
     const then = course.ahead?.[course.marks.indexOf(mark)],
       off = mark.hit && then ? mark.time - then : null
-    banner(!mark.hit ? '+' + LATE.ring + ' s' : off === null ? clock(mark.time) : (off < 0 ? '−' : '+') + Math.abs(off).toFixed(1) + ' s', mark.hit ? more : 'ring missed · ' + more)
+    // The HUD already has a running clock. Flash a gate or a delta, never a second race time.
+    const split = off === null ? 'Ring ' + course.i : (off < 0 ? '−' : '+') + Math.abs(off).toFixed(1) + ' s'
+    banner(mark.hit ? split : '+' + LATE.ring + ' s', mark.hit ? more : 'ring missed · ' + more)
   } else banner(mark.hit ? '+' + mark.points : 'Missed', more)
 }
 function banner(title, note) {
@@ -3184,10 +3222,11 @@ function beacon() {
   el.style.setProperty('--turn', Math.atan2(x * camera.aspect, y) + 'rad')
   setText(el.children[1], dist < 1000 ? fmt(dist) + ' m' : (dist / 1000).toFixed(2) + ' km')
   setText(el.lastElementChild, g.name)
-  const ring = Math.min(course.i + 1, course.gates.length + 1) + ' / ' + (course.gates.length + 1)
+  const ring = course.i < course.gates.length ? course.i + 1 + ' / ' + course.gates.length : 'Land'
+  const progress = course.i < course.gates.length ? 'Ring ' + ring : 'Target'
   // What matters is large: the clock in a race, the ring otherwise.
   setText(tally.firstElementChild, course.timed ? clock(course.time) : ring)
-  setText(tally.lastElementChild, course.timed ? 'Ring ' + ring : clock(course.time))
+  setText(tally.lastElementChild, course.timed ? progress : clock(course.time))
 }
 // Camera easing that carries over from one frame to the next.
 const snowline = (x, z) => Math.max(floor(x, z), park.top(x, z))

@@ -1,62 +1,116 @@
-/* Keep the glance beside the camera switch, away from steering and tricks. */
-#lookBack {
-  -webkit-touch-callout: none;
-}
-#lookBack svg {
-  width: 25px;
-  height: 25px;
-}
+/* Camera, sound and map settings stay in menus. Three live buttons leave
+   the upper left clear for the readouts even when Safari shows both bars. */
+#lookBack { -webkit-touch-callout: none }
+#lookBack svg { width: 25px; height: 25px }
 #lookBack[aria-pressed='true'] {
   color: #10202c;
   background: #f0faffda;
   border-color: white;
 }
-
-/* Six 44px targets fit even a 320px screen. Reserve the space next to
-   them for status and the short snow tip in landscape. */
+#stage[data-screen='play'] .tools { gap: 7px }
 #stage[data-screen='play'] #hud .hudHead {
-  max-width: calc(100% - 2 * var(--side) - 316px);
+  max-width: calc(100% - 2 * var(--side) - 156px);
+  overflow: hidden;
+  white-space: nowrap;
 }
-@media (max-width: 860px) {
-  #stage[data-screen='play'] .tools { gap: 4px }
-  #stage[data-screen='play'] #hud .hudHead {
-    max-width: calc(100% - 2 * var(--side) - 292px);
+#status { overflow: hidden; text-overflow: ellipsis }
+
+/* One stable clock. Keep tabular figures in their own slot so the ring
+   label never jumps sideways. The split flash belongs below both stacks. */
+#tally {
+  position: absolute;
+  top: var(--top);
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  padding: 6px 12px;
+  background: #091d30bf;
+  border: 1px solid #e2f4ff50;
+  border-radius: 23px;
+  box-shadow: 0 2px 6px #031d3033;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  white-space: nowrap;
+}
+#tally strong {
+  font: 700 1.55rem/1 'Barlow Condensed';
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  min-width: 5.3ch;
+}
+#tally small {
+  font-weight: 800;
+  font-size: .79rem;
+  color: #ffcc96;
+  padding: 2px 0 2px 10px;
+  border-left: 1px solid #ffffff4d;
+  margin-left: 10px;
+}
+@media (max-width: 720px) and (min-height: 521px) {
+  #tally {
+    transform: none;
+    left: var(--side);
+    top: calc(var(--top) + 116px);
+    padding: 5px 10px;
   }
+  #tally strong { font-size: 1.4rem }
+  #tally small { font-size: .75rem }
+  #hud:has(#tally:not([hidden])) #thread { top: max(23%, var(--top) + 161px) }
 }
-@media (min-width: 461px) and (max-width: 720px) and (min-height: 521px) {
-  #stage.boarding #runName { top: calc(var(--top) + 45px) }
-  #stage.boarding #stats { top: calc(var(--top) + 81px) }
-  #stage.boarding #pace { top: calc(var(--top) + 131px) }
-}
-@media (max-width: 430px) {
-  #stage.compact #hud .hudHead {
-    top: calc(var(--top) + 47px);
-    height: 14px;
-    max-width: calc(100% - 2 * var(--side) - 125px);
-  }
-  #stage.compact #hud .brand { display: none }
-  #stage.compact #status { position: static }
-  #stage.compact #runName { top: calc(var(--top) + 63px) }
-  #stage.compact.boarding #stats { top: calc(var(--top) + 95px) }
-  #stage.compact #stats { top: calc(var(--top) + 66px) }
-  #stage.compact.boarding #pace { top: calc(var(--top) + 147px) }
-}
-@media (min-width: 480px) and (max-width: 860px) and (max-height: 520px) {
-  #stage.touchDevice:not(.boarding) #stats { top: calc(var(--top) + 47px) }
-  #stage.boarding { --name: clamp(96px, 100vw - 2 * var(--side) - 458px, 158px) }
-  #stage.boarding #stats { top: calc(var(--top) + 72px) }
-  #stage.boarding #hud .hudHead { max-width: var(--name) }
-  #stage.boarding.touchDevice #hud #hint:not(:empty) {
-    left: calc(50% + (var(--name) - 284px) / 2);
-    max-width: calc(100% - 2 * var(--side) - var(--name) - 296px);
-  }
-}
-@media (min-width: 480px) and (max-width: 550px) and (max-height: 520px) {
-  #stage.boarding.touchDevice:has(#hint:not(:empty)) #hud .hudHead { display: none }
-  #stage.boarding.touchDevice #hud #hint:not(:empty) {
+@media (max-width: 529px) {
+  #stage.compact #runName { top: calc(var(--top) + 41px); font-size: 1.7rem; max-width: calc(100% - 2 * var(--side) - 127px) }
+  #stage.compact.boarding #stats { top: calc(var(--top) + 76px) }
+  #stage.compact.boarding #pace { top: calc(var(--top) + 128px); max-width: calc(100% - 2 * var(--side) - 134px) }
+  #stage.compact #hud .hudHead { font-size: .71rem; letter-spacing: .06em }
+  #stage.compact.boarding #hud #hint:not(:empty) {
     left: var(--side);
     transform: none;
-    max-width: calc(100% - 2 * var(--side) - 292px);
-    font-size: .72rem;
+    top: calc(var(--top) + 149px);
+    max-width: calc(100% - 2 * var(--side) - 140px);
+    font-size: .75rem;
+    padding: 7px 10px;
+    text-wrap: balance;
+    border-radius: 15px;
   }
+}
+@media (max-width: 359px) {
+  .touchDevice #corner { width: 92px; height: 76px }
+  .touchDevice #stats strong { font-size: 1.7rem }
+  .touchDevice #stats small { font-size: .69rem }
+  .touchDevice #stats div { min-width: 2.3em }
+  .touchDevice #hud #stats { gap: 6px }
+}
+@media (min-width: 480px) and (max-height: 650px) {
+  .touchDevice.flying #corner { right: calc(var(--side) + 108px) }
+}
+@media (min-width: 480px) and (max-height: 520px) {
+  .touchDevice.flying[data-screen='play'] .tools { right: calc(var(--side) + 100px) }
+  #stage #hud .hudHead { font-size: .7rem; letter-spacing: .04em; max-width: 148px }
+  #stage #hud .brand { display: none }
+  #stage.boarding #runName { top: calc(var(--top) + 39px); font-size: 1.45rem }
+  #stage.boarding #stats { top: calc(var(--top) + 65px) }
+  #stage.boarding #pace { top: calc(var(--top) + 117px) }
+  #stage.boarding.touchDevice #hud #hint:not(:empty) {
+    left: 50%;
+    top: calc(var(--top) + 2px);
+    transform: translateX(-50%);
+    max-width: calc(100% - 2 * var(--side) - 319px);
+    padding: 4px 7px;
+    font-size: .75rem;
+    line-height: 1.2;
+    text-wrap: balance;
+  }
+  #tally { left: calc(50% - 50px); padding: 6px 10px }
+  #tally strong { font-size: 1.35rem }
+  #tally small { font-size: .74rem }
+  #hud:has(#tally:not([hidden])) #thread { top: calc(var(--top) + 48px) }
+}
+@media (max-width: 700px) and (max-height: 520px) {
+  #stage #hud:has(#tally:not([hidden])) .hudHead { display: none }
+  #tally { left: var(--side); transform: none }
+  #stage:not(.boarding) #hud #stats { top: calc(var(--top) + 45px) }
+  #hud:has(#tally:not([hidden])) #thread { top: calc(var(--top) + 6px); left: 44%; gap: 6px }
+  #hud:has(#tally:not([hidden])) #thread strong { font-size: 1.15rem }
+  #hud:has(#tally:not([hidden])) #thread small { font-size: .7rem }
 }

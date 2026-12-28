@@ -168,7 +168,7 @@ npm run play -- --script tools/carry.mjs --size desktop --site 32
 
 `carry` shows the pack from behind and from the side, then walks and straps in on each set of gear. Check that the bindings face out, the poles travel with the skis and the scarf, elbows and heels clear the gear as he moves.
 
-`carves` compares both sets of gear on the same slope. Check the edges against the snow and the boots against the bindings, including the transfer and the first tracks after landing. `edges` steps through the change of direction one frame at a time and sends two simultaneous touch points or keyboard events. The rider must spin right, take a Melon to the left, release and ride out. The desktop scene then feeds the normal gamepad loop a right spin and Mute left on skis, releases the bumper before the stick, and checks the landing. Repeat that move on hardware with LB and the right stick. Check that the camera stays steady until the stick returns to centre.
+`carves` compares both sets of gear on the same slope. Check the edges against the snow and the boots against the bindings, including the transfer and the first tracks after landing. `edges` steps through the change of direction one frame at a time and sends two simultaneous touch points or keyboard events. The rider must spin right, take a Mute to the left, release and ride out. The desktop scene then feeds the normal gamepad loop a right spin and Mute left on skis, releases the bumper before the stick, and checks the landing. Repeat that move on hardware with LB and the right stick. Check that the camera stays steady until the stick returns to centre.
 
 ```js
 export default async (g) => {

@@ -437,7 +437,7 @@ const scenes = {
     assert.equal(s.phase, 'walk')
     await g.run(0.5)
     await g.shot('standing there')
-    await g.click('#chart')
+    await g.click('#cornerOpen')
     // It opens at a slant now: the middle of the picture is the ground he stands on.
     await tap(width * 0.42, height * 0.56)
     await g.page.waitForSelector('#mapCard:not([hidden]) [data-height="800"]')
@@ -526,7 +526,7 @@ const scenes = {
     await g.page.waitForTimeout(200)
     await g.takeoff()
     await g.run(2)
-    await g.click('#chart')
+    await g.click('#cornerOpen')
     await g.page.evaluate(() => fallLineTest.draw())
     await g.page.evaluate(() => [...document.querySelectorAll('.mark.start')].find((b) => b.textContent.includes('Red Rim')).click())
     await press('[data-go=start]')

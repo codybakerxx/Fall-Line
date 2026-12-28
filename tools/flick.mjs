@@ -50,7 +50,7 @@ export default async function flick(g) {
   assert.equal(b.grab, 'Indy')
   assert.ok(b.spin > 0.18)
   await g.shot('spin and indy')
-  await send('touchMove', right, { ...r, x: r.x - 36 })
+  await send('touchMove', right, { ...r, x: r.x + 36 })
   b = (await g.run(0.23)).board
   assert.equal(b.grab, 'Melon')
   assert.ok(b.spin > 1.04)

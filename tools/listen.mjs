@@ -79,7 +79,7 @@ export default async function listen(g) {
     return [...sound.recordings.cache].filter(([, a]) => a.buffer?.duration > 0.1).map(([k]) => k)
   })
   for (const key of ['whistle', 'latch', 'door', 'lines']) assert.ok(files.includes(key), key)
-  await g.click('#mute')
+  await g.press('KeyU')
   assert.equal((await sample()).audible, false)
   assert.deepEqual((await sample()).playing, [])
 }

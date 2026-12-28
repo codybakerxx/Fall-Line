@@ -45,7 +45,7 @@ test('a single sideways input from button release through early flight works on 
         assert.equal(r.told, 'land', label)
         assert.ok(Math.abs(b.spin - dir * Math.PI) < 0.25, label + ' turned ' + b.spin)
         assert.ok(b.switch, label)
-        const grips = gear === 'board' ? ['Indy', 'Melon'] : ['Safety', 'Mute left']
+        const grips = gear === 'board' ? ['Indy', 'Mute'] : ['Safety', 'Mute left']
         assert.equal(grab, grips[Number(input === 'touch')], label)
       }
 })

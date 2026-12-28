@@ -9,7 +9,7 @@ export default async function atlas(g) {
   const spawn = await g.state()
   await g.run(2)
   await g.shot('approach')
-  await g.click('#chart')
+  await g.click('#cornerOpen')
   await g.shot('trails')
   await g.click('[data-atlas="model"]')
   await g.shot('model')

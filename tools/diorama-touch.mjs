@@ -10,7 +10,7 @@ export default async function dioramaTouch(g) {
   // Publish the current pose before pausing the world in the map.
   await page.evaluate(() => fallLineTest.draw())
   const rider = await g.state()
-  await g.click('#chart')
+  await g.click('#cornerOpen')
   await g.click('[data-atlas="model"]')
   await g.click('#findMe')
 

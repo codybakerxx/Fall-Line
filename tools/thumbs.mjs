@@ -40,11 +40,14 @@ export default async function thumbs(g) {
     assert.equal(left?.text, 'Left tilt')
     assert.equal(right?.text, 'Right tilt')
     assert.ok(onLeft ? left.right <= width / 2 : left.left >= width / 2)
-    const gap = right.top - left.bottom
-    assert.ok(gap >= 20 && Math.abs(left.left - right.left) < 1)
-    if (jump && !onLeft && height > width) {
-      assert.ok(Math.abs(jump.top - right.bottom - gap) < 1)
-      assert.ok(Math.abs(jump.left - left.left) < 1)
+    const gap = left.top - right.bottom
+    assert.ok(gap >= 16 && Math.abs(left.left - right.left) < 1)
+    if (jump && !onLeft) {
+      const stunt = byId('stunt')
+      for (const [upper, lower] of [[left, stunt], [stunt, jump]]) {
+        assert.ok(Math.abs(lower.top - upper.bottom - gap) < 1)
+        assert.ok(Math.abs((lower.left + lower.right - upper.left - upper.right) / 2) < 1)
+      }
     }
     return byId
   }

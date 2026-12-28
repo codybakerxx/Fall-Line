@@ -121,6 +121,12 @@ test('all twenty grabs bring a palm to the equipment without releasing a heel', 
       })
     })
     assert.ok(hands.length >= (grab === 'Rocket air' || grab === 'Truck driver' ? 2 : 1), gear + ' ' + grab)
+    if (gear === 'board' && (grab === 'Mute' || grab === 'Melon')) {
+      assert.ok(hands.includes('GloveL'), grab + ' uses the front hand')
+      const palm = pilot.joints.GloveL.localToWorld(new T.Vector3(0, -0.078, 0))
+      const edge = inGear(palm, deck).x
+      assert.ok(grab === 'Mute' ? edge > 0.1 : edge < -0.1, grab + ' edge ' + edge)
+    }
   }
 })
 
@@ -175,7 +181,7 @@ test('a loaded jump, independent grab and switch landing keep the edges above th
       for (let k = 0; k < 2; k++) {
         const event = ride.step(sole, 1 / 120, {
           jump: frame < 60, x: b.air > 0.05 && b.air < 0.36 ? 1 : 0,
-          grab: b.air > 0.15 && b.air < 1.12, reach: [-1, 0],
+          grab: b.air > 0.15 && b.air < 1.12, reach: [gear === 'ski' ? -1 : 1, 0],
         })
         if (event === 'land') landed++
       }
