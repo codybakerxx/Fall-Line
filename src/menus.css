@@ -708,14 +708,20 @@ h2 {
 #settingsTabs, #mixControls { flex: none }
 #details #settingsTabs button { height: 44px; gap: 7px }
 #settingsTabs svg { width: 18px; height: 18px }
-#deviceSettings, #mixChannels {
+#worldSettings { padding: 4px; margin: -4px }
+#worldSettings .segments { margin-bottom: 12px }
+@media (max-width: 400px), (max-height: 520px) {
+  #settingsTabs svg { display: none }
+  #details #worldSettings .segments button { font-size: .8rem }
+}
+#deviceSettings, #worldSettings, #mixChannels {
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-color: #ffffff50 transparent;
   scrollbar-width: thin;
 }
-#deviceSettings :focus-visible, #mixChannels :focus-visible { outline-offset: -2px }
+:is(#deviceSettings,#worldSettings,#mixChannels) :focus-visible { outline-offset: -2px }
 #details #sound { height: 48px; border: 0; font-size: 1.05rem }
 #mixControls label {
   display: flex;
@@ -832,12 +838,12 @@ h2 {
   .dialog:has(#settingsTabs) #back { top: 8px; right: auto; left: calc(var(--rail) - 40px) }
   .dialog:has(#settingsTabs) h2 { align-self: center; justify-self: start; grid-area: 1 / 1 }
   #details:has(#settingsTabs) { display: contents }
-  #settingsTabs { grid-area: 2 / 1; margin: 5px 0 }
+  #settingsTabs { grid-area: 2 / 1; margin: 5px 0; gap: 0 }
   #details #settingsTabs button { font-size: .81rem; gap: 4px }
   #mixControls { grid-area: 3 / 1; align-self: center }
   #mixControls label { margin-top: 0 }
   #details #sound { height: 44px; font-size: .94rem }
-  #deviceSettings, #mixChannels { grid-area: 1 / 2 / -1 }
+  #deviceSettings, #worldSettings, #mixChannels { grid-area: 1 / 2 / -1 }
   .channel { padding-top: 7px }
   .dialog:has(#settingsTabs) #buttons { grid-area: 4 / 1 }
   .dialog:has(#settingsTabs) #buttons .hot { padding: 0 6px; font-size: .92rem }

@@ -28,9 +28,11 @@ test('home offers three activities, a direct start and honest coming-soon labels
 test('flight modes explain the objective and only offer playable launches on each map', () => {
   const modes = menu('mode')
   for (const [mode, note] of Object.entries(objectives)) {
-    assert.ok(modes.includes(note) && modes.includes('data-mode="' + mode + '"'))
+    assert.ok(modes.includes('data-mode="' + mode + '"'))
     const maps = menu('maps', mode)
-    assert.ok(maps.includes(note))
+    assert.ok(maps.includes('Objective') && maps.includes(note))
+    assert.ok(!modes.includes(note), 'Keep the full objective on the map step only')
+    assert.match(maps, mode === 'rings' || mode === 'clock' ? /2 courses/ : /launches/)
     for (const area of areas) {
       const list = launches(mode).filter(l => l.area === area.id)
       assert.ok(list.length && maps.includes('data-area="' + area.id + '"'))
@@ -67,4 +69,13 @@ test('park deep links keep all six lines and selected gear alongside Start here'
   assert.match(html, /data-gear="ski" aria-pressed="true"/)
   assert.equal(html.match(/data-lane=/g).length, lines.length)
   assert.match(html, /id="enter"/)
+})
+
+test('the menu distinguishes cliff, balloon and plane exits before spawning', () => {
+  const high = launches('free').find(l => l.area === 'high')
+  const html = menu('starts', 'free', high)
+  for (const label of ['Cliff ·', 'Balloon ·', 'Plane ·']) assert.ok(html.includes(label))
+  assert.match(menu('activity'), /4 modes · 4 maps/)
+  assert.match(menu('activity'), /5 runs · 6 park lines/)
+  assert.match(menu('activity'), /23 starting points/)
 })

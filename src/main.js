@@ -358,7 +358,7 @@ function screen(name) {
   $('map').hidden = name !== 'map'
   $('restart').hidden = name !== 'play' || !!impact
   $('chart').hidden = name !== 'play' || !!impact
-  $('settings').hidden = $('sky').hidden = $('offline').hidden = name !== 'home'
+  $('settings').hidden = $('offline').hidden = name !== 'home'
   $('menu').hidden = name !== 'play'
   $('lookBack').hidden = $('cam').hidden = name !== 'play' || !!impact
   $('loading').hidden = !lost
@@ -404,6 +404,7 @@ function place(start = run.start, home = false, quiet = false) {
       shown = l
     } else shown = offer()
     picked.area = shown.area
+    trail.clear()
     quick = { ...picked, shown }
     front(step)
   }
@@ -436,26 +437,28 @@ function dialog(name, kicker, title, html, actions) {
   if (!(name === 'settings' && overlayOrigin === 'home')) silenceGame()
 }
 // Quality, sound and what else he can set. A new quality loads the mountain anew.
-// The hour, the snow and what he wears on his feet.
-function conditions() {
-  overlayOrigin = mode
-  const draw = () => {
-    dialog(
-      'settings',
-      '',
-      'Time and snow',
-      '<h4>Time of day</h4>' + hours(times, daylight.kind) +
-        '<h4>Riding on</h4>' + segments('gear', [['board', 'Snowboard'], ['ski', 'Skis']], run.gear) +
-        '<h4>Snow</h4>' + segments('snow', [['groomed', 'Groomed'], ['powder', 'New snow'], ['hard', 'Hard and fast']], preference('snow', 'groomed')) +
-        lever('safe', 'No falls', run.ride.safe, 'He always stays on his feet'),
-      [['Done', back]],
-    )
-    document.querySelectorAll('[data-time]').forEach((b) => (b.onclick = () => (choose.time(b.dataset.time), draw(), still())))
-    $('details').querySelectorAll('[data-gear]').forEach((b) => (b.onclick = () => (choose.gear(b.dataset.gear), draw(), still())))
-    document.querySelectorAll('[data-snow]').forEach((b) => (b.onclick = () => (choose.snow(b.dataset.snow), draw(), still())))
-    $('safe').onclick = () => (choose.safe(!run.ride.safe), draw())
+// All world choices stay in the same sheet as the picture and sound controls.
+// Update the pressed state in place, keeping focus, scroll and pending quality.
+function worldSettings() {
+  return '<div id="worldSettings" hidden><h4>Time of day</h4>' + hours(times, daylight.kind) +
+    '<h4>Riding on</h4>' + segments('gear', [['board', 'Snowboard'], ['ski', 'Skis']], run.gear) +
+    '<h4>Snow</h4>' + segments('snow', [['groomed', 'Groomed'], ['powder', 'New snow'], ['hard', 'Hard and fast']], preference('snow', 'groomed')) +
+    lever('safe', 'No falls', run.ride.safe, 'Stay on your feet while riding') + '</div>'
+}
+function bindWorld() {
+  const root = $('worldSettings')
+  for (const key of ['time', 'gear', 'snow']) {
+    const group = root.querySelectorAll('[data-' + key + ']')
+    for (const b of group) b.onclick = () => {
+      choose[key](b.dataset[key])
+      for (const option of group) option.setAttribute('aria-pressed', option === b)
+      still()
+    }
   }
-  draw()
+  $('safe').onclick = () => {
+    choose.safe(!run.ride.safe)
+    $('safe').setAttribute('aria-checked', run.ride.safe)
+  }
 }
 // The picture behind a dialog stands still, but it shows what he picked.
 function still() {
@@ -472,6 +475,7 @@ function settings() {
       'Settings',
       '<div id="settingsTabs" class="segments" role="group" aria-label="Settings section">' +
         '<button id="gameSettings" aria-pressed="true">' + icon('gear') + 'Game</button>' +
+        '<button id="worldTab" aria-pressed="false">' + icon('day') + 'World</button>' +
         '<button id="soundSettings" aria-pressed="false">' + icon('volume') + 'Sound</button></div>' +
         '<div id="deviceSettings"><h4>Picture</h4><div class="segments" role="group" aria-label="Picture quality">' +
         profiles.map(([name], i) => '<button data-tier="' + i + '" aria-pressed="' + (i === pending) + '">' + name + '</button>').join('') +
@@ -483,7 +487,7 @@ function settings() {
         lever('cornerMap', 'Map in the corner', $('corner').dataset.hud !== 'hidden') +
         (document.fullscreenEnabled ? lever('full', 'Full screen', document.fullscreenElement) : '') +
         lever('perf', 'Show frame rate', statsVisible) +
-        '</div>' + mixer(),
+        '</div>' + worldSettings() + mixer(),
       [
         pending === tier
           ? ['Done', back]
@@ -500,6 +504,8 @@ function settings() {
     )
     document.querySelectorAll('[data-tier]').forEach((b) => (b.onclick = () => ((pending = +b.dataset.tier), draw())))
     $('perf').onclick = () => (togglePerf(), draw())
+    bindSettingsTabs()
+    bindWorld()
     bindMixer()
     if (touch) $('tiltSide').onclick = () => {
       const left = stage.classList.toggle('tiltOnLeft')
@@ -532,21 +538,23 @@ function mixer() {
       '</div>'
     ).join('') + '</div>'
 }
+function bindSettingsTabs() {
+  const sections = { gameSettings: 'deviceSettings', worldTab: 'worldSettings', soundSettings: 'mixChannels' }
+  for (const id of Object.keys(sections)) $(id).onclick = () => {
+    if (id !== 'soundSettings') sound.stopPreview()
+    $('mixControls').hidden = id !== 'soundSettings'
+    for (const [tab, panel] of Object.entries(sections)) {
+      $(tab).setAttribute('aria-pressed', tab === id)
+      $(panel).hidden = tab !== id
+    }
+  }
+}
 function bindMixer() {
   let lastChannel = 'wind'
   const preview = id => {
     if (sound.level(id)) lastChannel = id
     sound.preview(id)
   }
-  const tab = (mixing) => {
-    if (!mixing) sound.stopPreview()
-    $('gameSettings').setAttribute('aria-pressed', !mixing)
-    $('soundSettings').setAttribute('aria-pressed', mixing)
-    $('deviceSettings').hidden = mixing
-    $('mixControls').hidden = $('mixChannels').hidden = !mixing
-  }
-  $('gameSettings').onclick = () => tab(false)
-  $('soundSettings').onclick = () => tab(true)
   $('sound').onclick = () => hush()
   $('mixVolume').oninput = () => {
     sound.volume = $('mixVolume').valueAsNumber / 100
@@ -675,14 +683,17 @@ function remembered(list, area) {
 function offer(list = levels(picked.mode)) {
   return remembered(list, picked.area) ?? remembered(list, list[0].area)
 }
+// Rebuild just the current screen. On Back, recover the choice and list
+// position from this visit, even if the player never launched there.
+const trail = new Map()
 let step = 'activity', quick
 function previewProfile(l) {
   const ground = profile(l), { far } = wayDown.get(l.course ?? l.start)
   return '<div id="descent">' + descent(ground, [fmt(ground[0]) + ' m', fmt(ground[0] - ground.at(-1)) + ' m down, ' + (far / 1000).toFixed(1) + ' km out']) + '</div>'
 }
-function front(next) {
-  const root = $('launch'), scroll = root.querySelector('.starts')?.scrollTop ?? 0
-  const same = step === next
+function front(next, keyboard = false) {
+  const root = $('launch'), same = step === next
+  const scroll = same ? root.querySelector('.starts')?.scrollTop : trail.get(next)?.scroll
   step = $('home').dataset.step = next
   if (step === 'activity') {
     shown = quick.shown
@@ -695,7 +706,15 @@ function front(next) {
     profile: previewProfile, line: inPark(shown.start) ? parkLine : null, lines: parkLines,
   })
   if (!same) root.scrollTop = 0
-  else if (root.querySelector('.starts')) root.querySelector('.starts').scrollTop = scroll
+  const list = root.querySelector('.starts')
+  if (list) list.scrollTop = scroll ?? 0
+  const previous = trail.get(step)
+  const active = previous && root.querySelector(previous.selector)
+  if (active) {
+    active.setAttribute('aria-current', 'true')
+    if (!same) active.scrollIntoView({ block: 'nearest' })
+  }
+  if (keyboard) (active ?? root.querySelector('#enter, .launchBody button'))?.focus()
 }
 function launchClick(e) {
   const b = e.target.closest('button')
@@ -704,24 +723,33 @@ function launchClick(e) {
   if (b.id === 'enter') return go(shown)
   if (b.id === 'places') return select()
   if (b.id === 'homeMap' || b.id === 'homeModel') return menuMap(b.id === 'homeModel')
-  if (activity === 'flight') return front('mode')
+  const proceed = next => {
+    const key = { activity: 'activity', mode: 'mode', maps: 'area', starts: 'start' }[step]
+    trail.set(step, {
+      selector: '[data-' + key + '="' + b.dataset[key] + '"]',
+      scroll: $('launch').querySelector('.starts')?.scrollTop,
+    })
+    trail.delete(next)
+    front(next, !e.detail)
+  }
+  if (activity === 'flight') return proceed('mode')
   if (way || activity) {
     picked.mode = way || activity
     if (picked.mode === 'board') {
       picked.area = 'ice'
-      return front('starts')
+      return proceed('starts')
     }
-    return front('maps')
+    return proceed('maps')
   }
   if (area) {
     picked.area = area
-    return front('starts')
+    return proceed('starts')
   }
   if (start !== undefined) {
     shown = launches(picked.mode).filter(l => l.area === picked.area)[+start]
     if (shown.area === 'ice' && !held) snowGear()
     if (shown.start !== run.start) place(shown.start, true, true)
-    return front('ready')
+    return proceed('ready')
   }
   if (gear || lane) {
     if (gear) choose.gear(gear)
@@ -1249,7 +1277,6 @@ function pause() {
       ['Map', openMap, 'chartIcon'],
       ['Places', () => select(course ? (course.timed ? 'clock' : 'rings') : undefined), 'gridIcon'],
       ...(tape.duration > 0 ? [['Replay', startReplay, 'film']] : []),
-      ['Sky, snow', conditions, 'day'],
       ['Settings', settings, 'gear'],
       ['Controls', () => legend(true), 'keysIcon'],
       ['Main menu', home, 'house'],
@@ -1276,7 +1303,7 @@ function back() {
   if (mode === 'home' && step !== 'activity') {
     const prev = previousStep(step, picked.mode)
     if (prev === 'activity' && run.start !== quick.shown.start) place(quick.shown.start, true, true)
-    front(prev)
+    front(prev, document.activeElement.matches(':focus-visible'))
   } else if (mode === 'map') closeMap()
   else if (mode === 'select' || mode === 'settings') {
     if (overlayOrigin === 'pause') {
@@ -1839,7 +1866,6 @@ function controls() {
   $('settings').onclick = settings
   $('mute').onclick = () => hush(true)
   syncSound()
-  $('sky').onclick = conditions
   $('back').onclick = back
   $('menu').onclick = pause
   $('cam').onclick = switchCam
