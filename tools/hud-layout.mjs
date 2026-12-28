@@ -1,0 +1,133 @@
+// node tools/hud-layout.mjs
+// Exercise the actual HUD and fonts without creating a WebGL context.
+import assert from 'node:assert/strict'
+import { chromium } from 'playwright-core'
+import { createServer } from 'vite'
+
+const screens = [
+  // Width, height, horizontal safe inset, top, bottom. Include Safari with its bars open.
+  [320, 568], [375, 554], [375, 620], [390, 658], [430, 725], [390, 844, 0, 47, 34], [430, 932, 0, 59, 34],
+  [568, 320], [568, 320, 0, 0, 20], [667, 375], [812, 375, 44, 0, 21], [844, 390, 47, 0, 21], [932, 430, 59, 0, 21],
+  [480, 640], [512, 720], [768, 1024, 0, 24, 20], [1024, 768, 0, 24, 20],
+]
+const server = await createServer({
+  server: { host: '127.0.0.1', port: 0, hmr: false }, logLevel: 'error',
+  plugins: [{
+    name: 'hud-only', enforce: 'pre',
+    transform(code, id) {
+      if (!id.endsWith('/src/main.js')) return
+      // Keep the game's normal screen switch and toolbar visibility.
+      const boot = code.indexOf('\nstart().catch(')
+      assert.ok(boot > 0, 'Find the game startup before running the HUD fixture')
+      return code.slice(0, boot) + `
+        run = { mode: 'air' }
+        controls()
+        screen('play')
+      `
+    },
+  }],
+})
+
+function check({ side, top, bottom }) {
+  const $ = id => document.getElementById(id)
+  const errors = new Set()
+  const stage = $('stage')
+  stage.classList.toggle('compact', innerWidth < 530)
+  const tools = [...document.querySelectorAll('.tools button')].filter(b => b.offsetWidth).map(b => b.id)
+  for (const b of ['mute', 'cam', 'chart']) if (tools.includes(b)) errors.add('Unexpected HUD button ' + b)
+  for (const b of ['restart', 'lookBack', 'menu']) if (!tools.includes(b)) errors.add('Missing HUD button ' + b)
+  $('corner').hidden = false
+  $('spd').textContent = '200'
+  $('alt').textContent = '2,145'
+  $('runName').textContent = 'Terrain park'
+  $('tally').firstElementChild.textContent = '1:47.4'
+  $('tally').lastElementChild.textContent = 'Ring 4 / 9'
+  $('swap').lastElementChild.textContent = 'Snowboard'
+  const cx = r => r.left + r.width / 2
+  for (const mode of ['flying', 'left tilt setting', 'boarding', 'ski stop', 'on foot']) {
+    const left = mode === 'left tilt setting', stopped = mode === 'ski stop', snow = stopped || mode === 'boarding'
+    const walk = mode === 'on foot', flight = !snow && !walk
+    $('swap').hidden = !stopped
+    $('roll').hidden = $('dive').hidden = !walk
+    $('stunt').hidden = document.querySelector('.glide').hidden = walk
+    stage.classList.toggle('onFoot', walk)
+    stage.classList.toggle('flying', flight)
+    stage.classList.toggle('boarding', snow)
+    stage.classList.toggle('tiltOnLeft', left)
+    $('tally').hidden = snow
+    $('tiltLeft').hidden = $('tiltRight').hidden = !flight
+    $('pace').hidden = $('runName').hidden = $('grind').hidden = !snow
+    $('status').textContent = walk ? 'Storegg' : snow ? 'Snowboarding' : 'Wingsuit'
+    $('heightUnit').textContent = walk ? 'm above sea' : snow ? 'm down' : 'm to ground'
+    $('ratio').textContent = snow ? '240' : '2.8'
+    $('ratioUnit').textContent = snow ? 'points' : 'glide'
+    $('jump').lastElementChild.textContent = flight ? 'Deploy' : 'Jump'
+    $('stunt').textContent = snow ? 'Grab' : 'Stunt'
+    $('hint').textContent = stopped ? 'Tap the picture to push off' : snow ? 'Hold Jump for height · Release to pop' : 'Hold the eye to look back'
+    const actions = walk ? ['dive', 'roll', 'jump'] : snow ? ['grind', 'stunt', 'jump'] : ['tiltRight', 'tiltLeft', 'stunt', 'jump']
+    const ids = [...tools, ...actions, 'corner', 'stick', 'hint', 'stats', snow ? 'runName' : 'tally']
+    if (stopped) ids.push('swap')
+    const fail = msg => errors.add(mode + ' · ' + msg)
+    for (const map of ['full', 'small', 'hidden']) {
+      if ($('corner').dataset.hud !== map) fail('Map did not cycle to ' + map)
+      const boxes = Object.fromEntries(ids.map(id => [id, $(id).getBoundingClientRect()]))
+      if (boxes.jump.width !== boxes.jump.height) fail('Jump or Deploy is not round')
+      for (const id of [...actions, 'stick', 'cornerMode', ...(map === 'hidden' ? [] : ['cornerOpen'])]) {
+        const a = $(id).getBoundingClientRect()
+        if (Math.min(a.width, a.height) < 44) fail(id + ' too small')
+        if (!$(id).contains(document.elementFromPoint(cx(a), a.top + a.height / 2))) fail(id + ' blocked')
+      }
+      for (const [i, id] of ids.entries()) {
+        const a = boxes[id]
+        if (!a.width || a.left < side || a.top < top || a.right > innerWidth - side || a.bottom > innerHeight - bottom)
+          fail(id + ' missing or outside safe area')
+        for (const other of ids.slice(i + 1)) {
+          const b = boxes[other]
+          if (a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top)
+            fail(id + ' overlaps ' + other)
+        }
+      }
+      const gaps = []
+      const reach = $('stick').querySelector('i').offsetWidth / 2
+      for (const [i, id] of actions.entries()) {
+        const a = boxes[id]
+        if (a.bottom > boxes.stick.top - reach && a.left < boxes.stick.right + reach)
+          fail(id + ' touches the extended stick')
+        if (left && id.startsWith('tilt') ? a.right > innerWidth / 2 : a.left < innerWidth / 2)
+          fail(id + ' on wrong side')
+        if (i && !(left && id === 'stunt')) {
+          const prev = boxes[actions[i - 1]]
+          if (Math.abs(cx(a) - cx(prev)) > 1) fail(id + ' off center')
+          gaps.push(a.top - prev.bottom)
+          if (a.top - prev.bottom < (innerHeight > 520 ? 20 : 16)) fail(id + ' too close to ' + actions[i - 1])
+        }
+      }
+      if (!left && Math.max(...gaps) - Math.min(...gaps) > 1) fail('Uneven spacing')
+      $('cornerMode').click()
+    }
+  }
+  return [...errors].map(e => innerWidth + '×' + innerHeight + ' · ' + e)
+}
+
+let browser
+try {
+  await server.listen()
+  browser = await chromium.launch({ executablePath: process.env.CHROME })
+  const page = await browser.newPage({ hasTouch: true, isMobile: true })
+  const cdp = await page.context().newCDPSession(page)
+  const errors = []
+  page.on('pageerror', e => errors.push(e.message))
+  await page.goto(server.resolvedUrls.local[0])
+  await page.waitForSelector('#stage[data-screen=play]')
+  await page.evaluate(() => document.fonts.ready)
+  for (const [width, height, side = 0, top = 0, bottom = 0] of screens) {
+    await page.setViewportSize({ width, height })
+    await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets: { left: side, right: side, top, bottom } })
+    errors.push(...await page.evaluate(check, { side, top, bottom }))
+  }
+  assert.ok(!errors.length, errors.join('\n'))
+  console.log('HUD geometry passed across ' + screens.length + ' touch screens, 5 action layouts and 3 map sizes.')
+} finally {
+  await browser?.close()
+  await server.close()
+}

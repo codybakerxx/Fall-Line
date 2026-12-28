@@ -37,7 +37,7 @@ export default async function parkplay(g) {
   }
   assert.equal(names.size, 6)
   await g.pause()
-  await g.page.getByText('Start at jumps', { exact: true }).click()
+  await g.parkLine('jumps')
   assert.equal((await g.state()).x, -3129)
   await g.page.evaluate(() => fallLineTest.gear('ski'))
   for (let i = 0; i < 5; i++) {

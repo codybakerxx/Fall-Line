@@ -45,7 +45,11 @@ export function shelf(list, area, { mode, sort = 'all', best, height, profile })
     .map(card)
     .join('')
 }
-export const clock = (t) => Math.floor(t / 60) + ':' + (t % 60).toFixed(1).padStart(4, '0')
+// Round once before splitting minutes, avoiding a frame of 0:60.0.
+export function clock(t) {
+  const tenths = Math.round(t * 10)
+  return Math.floor(tenths / 600) + ':' + (tenths % 600 / 10).toFixed(1).padStart(4, '0')
+}
 
 export const tiles = (data) => '<div class="tiles">' + data.map(([k, v]) => '<div><strong>' + v + '</strong><small>' + k + '</small></div>').join('') + '</div>'
 export const rows = (data) => data.map(([k, v]) => '<div class="row"><span>' + k + '</span><span>' + v + '</span></div>').join('')
@@ -98,7 +102,7 @@ export const headline = ({ art = '', big, unit, note = '', badge = '' }) =>
   '<div class="report">' + art + '<div><div class="big"><strong>' + big + '</strong><span>' + unit + '</span></div>' + (badge ? '<b class="badge ' + badge.toLowerCase().replace(/ /g, '-') + '">' + badge + '</b>' : '') + '<small>' + note + '</small></div></div>'
 
 export const splits = (course, landing) =>
-  '<ol class="splits">' +
+  '<h3>' + (course.timed ? 'Split times' : 'Ring scores') + '<small>' + course.made + ' / ' + course.gates.length + ' rings</small></h3><ol class="splits">' +
   course.gates
     .map((g, k) => {
       const m = course.marks[k]

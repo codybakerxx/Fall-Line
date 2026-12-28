@@ -28,7 +28,7 @@ export default async function venue(g) {
     assert.equal((await ride(2, s => !s.board.air, side + ' re-entry')).air, 0)
   }
   await g.pause()
-  await g.page.getByText('Start at big air', { exact: true }).click()
+  await g.parkLine('bigair')
   await steer(0, 1)
   await ride(16, s => s.z < -1525, 'takeoff')
   await g.hold('Space')

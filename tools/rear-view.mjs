@@ -19,9 +19,17 @@ export default async function glance(g) {
   const b = await button.boundingBox()
   assert.ok(b.width >= 44 && b.height >= 44)
   const point = { x: b.x + b.width / 2, y: b.y + b.height / 2, id: 1 }
+  // A quick tap explains the hold. The existing hint area keeps the cue
+  // clear of both steering and the corner map.
+  const hint = () => page.textContent('#hint')
+  await g.click('#lookBack')
+  await g.shot('tap hint')
+  assert.match(await hint(), /Hold the eye to look back/)
+  assert.equal(await button.getAttribute('aria-pressed'), 'false')
   await send('touchStart', point)
   await level(true)
   const back = await g.shot('over the shoulder')
+  assert.doesNotMatch(await hint(), /Hold the eye/)
   assert.ok(alignment(back) > 0)
   assert.equal(back.look, start.look)
   if (start.phase === 'walk') assert.equal(back.yaw, start.yaw)
@@ -41,6 +49,27 @@ export default async function glance(g) {
   await send('touchCancel')
   await page.waitForFunction(() => window.cancelled)
   await level(false)
+  if (g.touch) {
+    // With the stick already pushed, a second thumb must work even though
+    // it will not receive a normal click. Lifting it keeps steering active.
+    const pad = await page.locator('#stick').boundingBox()
+    const steer = { id: 2, x: pad.x + pad.width / 2, y: pad.y + pad.height * .2 }
+    await send('touchStart', steer)
+    await send('touchStart', steer, point)
+    await level(true)
+    const moving = await g.shot('steering and looking back')
+    assert.ok(alignment(moving) > 0)
+    assert.doesNotMatch(await hint(), /Hold the eye/)
+    await send('touchEnd', point)
+    await level(false)
+    assert.ok(await page.locator('#stick i').evaluate(knob => knob.style.transform !== ''))
+    const forward = await g.shot('steering after release')
+    assert.ok(alignment(forward) < 0)
+    assert.ok(forward.kmh > 0)
+    if (start.phase === 'walk') assert.equal(forward.yaw, start.yaw)
+    await send('touchEnd')
+    await g.press('KeyR')
+  }
   await cdp.detach()
 
   if (start.phase === 'walk') {

@@ -75,7 +75,7 @@ export default async function freestyle(g) {
     assert.ok(Math.abs(landed.spin - side * Math.PI) < .12)
   }
   await g.pause()
-  await page.getByText('Start at rails', { exact: true }).click()
+  await g.parkLine('rails')
   for (const [dx, dy, label] of [[1, 1, 'Nose slide'], [-1, 0, 'Lipslide'], [0, -1, 'Tail press']]) {
     assert.ok((await ride(16, s => s.board?.rail)).rail)
     const button = await touch('#grind')

@@ -2,11 +2,12 @@
 
 Where the game stands, for whoever carries on: Claude, Codex or Cody. The rules for working together are in [AGENTS.md](../AGENTS.md). **Update this page at the end of every change**, so that it always describes `main`.
 
-*Last updated 28 December 2026 for the activity menu, jump controls, rear view and maps in #36.*
+*Last updated 28 December 2026 for the flight and snow HUD, results and Pause in #38.*
 
 ## Right now
 
-- The production URL is https://fall-line.bomberbot.workers.dev. The baseline for #36 was #35 (`f5e725a`, offline version `b85c56926a29`). The #36 build on `codex/activity-home` has offline version `d0c516f7582a`. Check the prefix in `/offline.json` after Workers Builds finishes. A saved installation may offer Reload on its first online launch.
+- Production at https://fall-line.bomberbot.workers.dev is still on #36 (`48956a3`, offline version `d0c516f7582a`). The new #38 preview on `codex/launch-guide` has offline version `fe864b6e35da`. Check the prefix in `/offline.json` after a merge. Saved installations may offer Reload on first reconnect.
+- #38 includes the glass controls from #37 through `9cee33e`. Review the combined result in #38. Both branches were still open at handoff. Compared to #36, the offline update changes seven files (3.85 MB uncompressed). Terrain and audio are unchanged.
 - The installer at `/?download=1` runs without WebGL. Test in a real build with `npm run build` and `node tools/offline-check.mjs`.
 - In the live game, the return arrow calls the same restart as R. Hold Grind and drag on touch, G and arrows on keyboard, or X and the right stick on a controller. Resolve riding mode before sampling grind input. The extended park, banked link to the cliff, assisted pipe, varied skier traffic, patrol, buried firs, stick pressure and corks are integrated. Keep the joystick reference box fixed during a drag. The Trails and BASE maps use the survey. Diorama temporarily uses the same camera and terrain as the game. Close it and release its render targets before resuming. Playtest with tools/freestyle.mjs, contest.mjs, arena.mjs, atlas.mjs and visitors.mjs. See the open PR for test status.
 - The Low memory check in Chromium with the first animated audience measured 357 MB opening and 312 MB open, down from 372 MB and 326–327 MB. Limits are 380 and 330 MB. Keep the park mesh in chunks and repeat the check on its own after changing assets. Confirm the actual result on Safari.
@@ -26,6 +27,21 @@ One mountain, 10 by 15 km, that opens in a browser. Cody plays it on an iPhone i
 The home screen now starts with an activity. There are 28 free flight launches, 5 snow starts and 23 walking starts. Checkpoints and time trials share eight courses. The landing challenge has eight starts. The three upcoming sports are labels only.
 
 ## Latest changes
+
+### Clearer controls and race results on `codex/launch-guide` (#38)
+
+- From the bottom up, flight uses Deploy, Stunt, Left tilt and Right tilt. Keep that first slot empty when the parachute opens so the same finger cannot hit Stunt. Keep the optional left tilt layout above the joystick or alongside it in landscape. Snow uses the same anchor and equal gaps for Jump, Grab and Grind. At 430 × 725 the gap is 36 CSS pixels. Test the full joystick reach and the look-back hint together.
+- Swipe Grab left for Mute and right for Melon on the board. Follow the same mapping for the keyboard and pad. Keep the hand on the correct board edge. Skis retain Mute left and Mute. Never treat a flick through Grab as a second press.
+- The toolbar is Restart, hold to look back and Pause. Tap the corner map itself to open it. Change the current view or toggle audio in Pause. The default camera is under Settings → Game. The title speaker and the C, U and M shortcuts still work. The timer sits with the ring count. Count gates separately from the landing target and show one running clock.
+- Pause groups actions under Current run, Mountain and Options. Preserve the Park lines and Controls submenus. Keep the scorecard actions available while scrolling. The More button depends on the height of the details pane and disappears at the bottom or after rotating to a larger viewport.
+- All 388 tests, the build and the Cloudflare dry run passed. Checked 255 layout combinations, six menu sizes, the Ridge line time trial, The Bowl grab sequence, walking, both tilt settings and canopy controls. Keep the physical iPhone check for reach, Safari bar changes, audio and frame pacing. See #38 for preview and playthrough notes.
+
+### Launch menus and touch controls on `codex/launch-guide` (#38)
+
+- Start with a sport. Wingsuit modes lead to an objective above four map choices, then to a launch or course and its preview. Keep the rules in sync with `LATE` and the target rings. Back restores the previous choice, including keyboard focus and the launch list position. The map and Diorama should follow that selection. Clear the trail on a fresh home visit, preserve it on a quiet preview.
+- Use **Settings → World** from setup or pause for the time, snow, skis or board and No falls. **Pause → Park lines** lists alternate starts with descriptions. The play helper is `g.parkLine(key)`. Keep hidden controls out of keyboard and controller navigation.
+- **−** shrinks the corner map. The crossed-out eye hides it, and the map with **+** restores it. Use pointer release inside the button for a second thumb while steering. A short tap on the eye arrow beside Pause explains the hold. Release, cancellation and loss of capture must end the look without turning the pilot. Keep lift markers clear of the cue.
+- All 386 tests, the production build and Cloudflare dry run passed. Inspected phone-sized map interactions, rear view on foot and in flight, landscape snowboarding and helmet views. Checked menu layouts from 320 px wide to desktop. See #38 for the extended activity playthrough and preview. Check reach, frame pacing, audio and controller feel on real hardware. The manifest changes seven files (3.84 MB uncompressed), with no new terrain or audio.
 
 ### Activity home and controls on `codex/activity-home`
 
@@ -49,7 +65,7 @@ The home screen now starts with an activity. There are 28 free flight launches, 
 ### Mountain sound on `codex/mountain-audio`
 
 - #33 builds on #32 (`018fc89`). The last production baseline before this release was #31 (`1c0846d`). The earlier mixer-only commit on #33 is missing the sound assets, controls and gameplay integration. Use the complete release for testing.
-- Tap Sound for the original title score, or tap the speaker or press U in play. Settings → Sound remembers 18 channels and volume. The title has a separate gesture unlock state. Keep the sound buttons out of the general unlock handler or the first tap may immediately mute again. Keep the speaker in the normal play HUD.
+- Tap Sound for the original title score, or toggle sound in Pause or with U during a run. Settings → Sound remembers 18 channels and volume. The title has a separate gesture unlock state. Keep the sound buttons out of the general unlock handler or the first tap may immediately mute again. The speaker moved into Pause in #38.
 - See [mountain sound](audio.md) for the mix, moving water, wake and contact sounds, bird habitat, landing surfaces, doors, hearth and train. Include all 11 local MP3 files in offline builds. The sound check in `tools/offline-check.mjs` meters the output after an offline restart. Preserve teardown on mute, pause and page hide.
 - All 359 tests and the Cloudflare dry run passed. Phone-sized runs covered Settings and the Terrain park, grass to shallow water at Blue Fork, doors and the fireplace at Ski lodge, rail sounds at Old mill and Storegg flight through canopy opening. The Low startup check measured 356 MB opening and 313 MB open in Chromium. This check does not include later native audio buffers.
 - An installed copy of #31 automatically fetched 18 changed files (5,083,441 bytes) in a local upgrade test. The full offline catalog is 78,406,756 bytes, including 1,115,188 bytes of audio. All 161 files matched on a cold offline restart. The separate game test verified offline title output, mute, Superpipe and the Home Screen launch. Check iPhone audio focus, quality, memory and frame rate on the real device. A short landscape can show a lift marker over a jump hint.
@@ -142,7 +158,7 @@ The home screen now starts with an activity. There are 28 free flight launches, 
 - **Skis as well as the board**, with poles. `src/board.js` is the physics, `src/stance.js` the body, `src/kit.js` the gear, tracks and spray.
 - **Riding.** A tap on Jump is a hop, held for a second it is about 2.7 m. Stick down turns board or skis across and stops him. A tap on the picture pushes off. Eight grabs by the direction of the stick, different ones for skis and board.
 - **Time of day.** Morning, day, golden hour, dusk, night, and a day that passes into night. `src/daylight.js`.
-- **Snow conditions, no falls, camera.** Under the sun button on the title screen, **Pause → Sky, snow**, and Settings.
+- **Snow conditions, no falls, camera.** In #38, snow and No falls moved to **Settings → World**. Camera remains under **Settings → Game**.
 - **Maps.** A small one in the corner and a big one in 3D with search, lengths and slopes. `src/map.js`, `src/runs.js`, `src/chart.css`.
 - **The wide valley** past the trailhead has fields, a river, hedges and ranches. `src/valley.js`.
 - Aspens have light and shade up close, and far flowers stand up in patches. `src/forest.js`, `src/ground.js`.

@@ -50,7 +50,7 @@ export default async function edges(g) {
     release = () => g.release('ShiftLeft', 'KeyD', 'ArrowLeft')
   }
   const spin = await frames(26, 'right spin left grab')
-  assert.equal(spin.grab, 'Melon')
+  assert.equal(spin.grab, 'Mute')
   assert.ok(spin.spin > 0.65 && Math.abs(spin.flip) < 0.02)
   await release()
   await frames(20, 'let go')

@@ -265,14 +265,16 @@ svg.brand {
   display: flex;
   gap: 20px;
   align-items: end;
+  isolation: isolate;
+  text-shadow: 0 1px 3px #021626bd;
 }
 /* Dark behind the numbers, or snow and pale rock would swallow them. */
 #stats::before {
   content: '';
   position: absolute;
   z-index: -1;
-  inset: -34px -46px -22px -40px;
-  background: radial-gradient(closest-side, #0a1a268f, #0a1a2600);
+  inset: -52px -54px -36px -54px;
+  background: radial-gradient(closest-side, #0a1a2685 24%, #0a1a2600);
 }
 #stats div {
   min-width: 3.6em;
@@ -345,6 +347,7 @@ kbd {
   background: #12213280;
 }
 #course {
+  left: var(--field-x);
   position: absolute;
   display: flex;
   flex-direction: column;
@@ -370,15 +373,20 @@ kbd {
   border-radius: 6px;
   white-space: nowrap;
 }
+/* Keep the diamond pinned to the landing site. Only its caption can tuck
+   inward when it approaches the action column. */
+.touchDevice.flying #course span {
+  transform: translateX(clamp(-25px, 100vw - var(--field-x) - var(--side) - 130px, 0px));
+}
 .touch {
   display: none;
-  --primary: 78px;
+  --primary: 88px;
   --secondary: 68px;
-  --gap: 28px;
-  --column: calc(2 * var(--secondary) + var(--gap));
+  --gap: clamp(30px, 5dvh, 42px);
+  --across: var(--gap);
   --edge: calc(var(--side) + 4px);
-  --inner: calc(var(--edge) + var(--primary) + 16px);
-  --tilt-height: 54px;
+  --inner: calc(var(--edge) + var(--primary) + var(--across));
+  --center: calc(var(--edge) + (var(--primary) - var(--secondary)) / 2);
 }
 .touchDevice {
   /* Include the handle at full deflection, beyond the edge of the pad. */
@@ -500,10 +508,9 @@ kbd {
     --bottom: max(14px, env(safe-area-inset-bottom));
   }
   .touch {
-    --primary: 72px;
-    --secondary: 60px;
-    --gap: 22px;
-    --tilt-height: 46px;
+    --primary: clamp(74px, 12dvh + 36px, 82px);
+    --secondary: clamp(50px, 18dvh - 7px, 60px);
+    --gap: clamp(24px, 15dvh - 22px, 36px);
   }
   .touchDevice #hint,
   #hint {
@@ -740,45 +747,104 @@ kbd {
     touch-action: pan-y;
   }
 }
-/* Secondary actions default to the left of Jump. */
-#stunt, #grind, #dive, #roll, #ride {
+/* Keep the clear air between the buttons out of their hit areas. Reflect
+   a little sky on the upper rim, and darken just behind the glyphs. */
+.touch button, .touchDevice #swap {
+  -webkit-appearance: none;
+  appearance: none;
+  color: white;
+  border: 1px solid #f1faff94;
+  background:
+    radial-gradient(95% 54% at 30% -8%, #fff9, #ffffff28 46%, transparent 78%),
+    radial-gradient(100% 50% at 76% 115%, #bbecff7a, transparent 73%),
+    linear-gradient(146deg, #f4fbff1c, #04152b1f 58%, #cdefff12) #0a213b6b;
+  box-shadow: inset 1px 1.5px 1px #ffffff9c, inset -1px -1px 1px #d1f3ff82,
+    inset 0 -3px 7px #07284147, 0 0 0 .6px #041c3342, 0 4px 12px #02192d26;
+  -webkit-backdrop-filter: blur(9px) saturate(135%);
+  backdrop-filter: blur(9px) saturate(135%);
+  text-shadow: 0 1px 2px #001129d9, 0 0 5px #00152aa6;
+  transition: transform .12s, background-color .12s, box-shadow .12s;
+}
+.touch button:is(:active, .held, .loading), .touchDevice #swap:active {
+  border-color: white;
+  background-color: #09456792;
+  box-shadow: inset 0 0 0 1px white, inset 0 0 16px #a5edff72,
+    0 0 0 5px #ffffff4d, 0 2px 15px #002e5370;
+}
+.touch button > *, .touch button::before, .touch button::after { pointer-events: none }
+.touch button svg, .touchDevice #swap svg { filter: drop-shadow(0 1px 2px #00152abd) }
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .touch button, .touchDevice #swap { background: #132d43ee; border-color: white }
+}
+@media (prefers-reduced-motion: reduce) {
+  .touch button { transition: none }
+}
+
+/* Fixed slots measured up from the primary action. Hiding Deploy during
+   opening must not bring Stunt, or either tilt, down under that finger. */
+.touch {
+  --base: max(var(--bottom) + 34px, min(10dvh, 104px));
+  --step: calc(var(--secondary) + var(--gap));
+  --second: calc(var(--base) + var(--primary) + var(--gap));
+  --tilts: calc(var(--second) + var(--step));
+}
+#jump { bottom: var(--base) }
+#stunt, #grind, #dive, #roll, #ride, .tilt {
   position: absolute;
-  bottom: var(--bottom);
+  bottom: var(--base);
   right: var(--inner);
   border-radius: 50%;
   width: var(--secondary);
   height: var(--secondary);
-  border: 1px solid #ffffffa8;
   font-size: .87rem;
-  background: #10202c9e;
 }
-#dive, #roll {
+#dive, #roll, .tilt {
   flex-direction: column;
   gap: 2px;
-  font-size: .8rem;
+  font-size: .79rem;
+  line-height: 1.1;
 }
 #dive svg { width: 32px; height: 17px }
-.onFoot #dive {
-  bottom: calc(var(--bottom) + var(--secondary) + var(--gap));
-}
-#ride, .boarding #dive {
-  bottom: calc(var(--bottom) + var(--column) + 18px);
+#stage:not(.onFoot, .boarding) #dive {
   right: var(--edge);
+  width: var(--primary);
+  height: var(--primary);
+}
+.onFoot :is(#roll, #dive), .flying #stunt, .flying .tilt {
+  right: var(--center);
+  bottom: var(--second);
+}
+.onFoot #dive { bottom: calc(var(--second) + var(--step)) }
+.flying #tiltLeft { bottom: var(--tilts) }
+.flying #tiltRight { bottom: calc(var(--tilts) + var(--step)) }
+/* Longer direction labels need more space at the rounded edge. */
+.flying .tilt {
+  width: calc(var(--secondary) + 12px);
+  right: calc(var(--center) - 6px);
+  border-radius: 100px;
+  white-space: nowrap;
+}
+.tilt svg { width: 24px; height: 24px }
+#tiltRight svg { transform: scaleX(-1) }
+.tiltOnLeft .touch {
+  --tilts: calc(var(--stick-bottom) + var(--stick-reach) + 24px);
+}
+.tiltOnLeft .tilt { left: var(--edge); right: auto }
+#ride, .boarding #dive {
   width: auto;
-  height: 46px;
-  padding: 0 18px;
-  border-radius: 24px;
+  height: 50px;
+  padding: 0 16px;
+  border-radius: 25px;
 }
 .boarding #dive { flex-direction: row; gap: 6px }
 .boarding #dive svg { width: 24px }
 
-/* One column on snow. Keep Wings outside it so a high jump can't
-   rearrange the controls under either thumb. */
+/* Wings and lift prompts stay outside the right column. */
 .snowActions { display: contents }
 .boarding .snowActions {
   position: absolute;
   right: var(--edge);
-  bottom: var(--bottom);
+  bottom: var(--base);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -789,152 +855,96 @@ kbd {
   inset: auto;
   flex: none;
 }
-.boarding #ride, .boarding #dive {
-  right: var(--inner);
-  bottom: var(--bottom);
-  padding: 0 12px;
-}
 @media (max-width: 479px) {
-  /* Between the thumbs, below the board even in a deep tuck. */
-  .boarding #ride, .boarding #dive {
-    width: var(--secondary);
-    height: var(--secondary);
+  .touch {
+    --inside-size: clamp(56px, 26vw - 39px, 68px);
+    --across: clamp(22px, 30vw - 83px, var(--gap));
+  }
+  #ride, .boarding #dive {
+    width: var(--inside-size);
+    height: var(--inside-size);
     border-radius: 50%;
     flex-direction: column;
     gap: 2px;
-    padding: 0 4px;
-    font-size: .78rem;
-    line-height: 1.15;
+    padding: 0 3px;
+    font-size: .77rem;
+    line-height: 1.12;
+    text-wrap: balance;
   }
-}
-
-/* The two tilt buttons keep their places when the canopy opens. */
-.tilt {
-  position: absolute;
-  right: var(--edge);
-  width: var(--primary);
-  height: var(--tilt-height);
-  bottom: calc(var(--bottom) + var(--primary) + var(--gap));
-  flex-direction: column;
-  justify-content: center;
-  padding: 0;
-  gap: 1px;
-  border-radius: 22px;
-  border: 1px solid #ffffff59;
-  background: #0b1d2c52;
-  font-size: .78rem;
-  text-shadow: 0 1px 3px #08131f, 0 0 7px #08131f91;
-}
-#tiltLeft { bottom: calc(var(--bottom) + var(--primary) + var(--tilt-height) + 2 * var(--gap)) }
-.tilt svg { width: 24px; height: 24px; filter: drop-shadow(0 1px 2px #08131f8a) }
-#tiltRight svg { transform: scaleX(-1) }
-#stunt.held, #grind.held, .tilt.held {
-  background: #e54920e0;
-  border-color: white;
+  #stage:not(.onFoot, .boarding) #ride {
+    right: var(--edge);
+    bottom: var(--second);
+    width: 138px;
+    height: 50px;
+    padding: 0 10px;
+    border-radius: 25px;
+  }
 }
 @media (min-height: 521px), (max-width: 479px) {
-  .tiltOnLeft .touch {
-    --above-stick: calc(var(--stick-bottom) + var(--stick-reach) + 14px);
-  }
-  .tiltOnLeft .tilt {
-    left: var(--edge);
-    right: auto;
-    bottom: var(--above-stick);
-  }
-  .tiltOnLeft #tiltLeft { bottom: calc(var(--above-stick) + var(--tilt-height) + var(--gap)) }
-  /* Keep flight hints beside the tilt buttons, clear of the pilot. */
-  .touchDevice.flying #hint {
+  .touchDevice:is(.flying, .onFoot) #hint {
     bottom: calc(var(--stick-bottom) + var(--stick-reach) + 14px);
     left: var(--side);
     transform: none;
-    max-width: min(300px, 100% - 2 * var(--side) - 140px);
+    max-width: min(300px, 100% - 2 * var(--side) - 118px);
     padding: 9px 12px;
     border-radius: 16px;
     text-wrap: balance;
   }
-  .touchDevice.flying.tiltOnLeft #hint { left: auto; right: var(--side) }
+  .touchDevice.flying.tiltOnLeft #hint {
+    left: 50%;
+    transform: translateX(-50%);
+    max-width: min(310px, 100% - 2 * var(--side) - 168px);
+    padding: 6px 9px;
+  }
+}
+@media (max-width: 379px) {
+  .touch { --primary: 80px; --secondary: 62px; --gap: 28px }
 }
 @media (max-width: 359px) {
+  .touch { --primary: 76px; --secondary: 58px; --gap: 24px; --across: 22px }
+}
+@media (max-height: 700px) and (min-height: 521px) {
   .touch {
-    --primary: 68px;
-    --secondary: 58px;
-    --inner: calc(var(--edge) + var(--primary) + 12px);
+    --primary: clamp(74px, 12dvh, 84px);
+    --gap: clamp(20px, 10dvh - 33px, 34px);
+    --secondary: clamp(50px, 10dvh - 3px, 66px);
   }
-  .touchDevice.flying #corner { width: clamp(84px, 100vw - 236px, 118px) }
-  .touchDevice.flying #stats strong { font-size: 1.75rem }
 }
 @media (max-height: 520px) and (min-width: 480px) {
-  /* Keep both columns below the minimap. Leave Stunt in place while
-     the parachute opens, even though Deploy disappears. */
-  .touchDevice.onFoot {
-    --hint-left: calc(var(--side) + var(--in) + var(--stick-reach) + 12px);
-    --hint-right: calc(var(--side) + 164px);
+  /* Reserve a strip beside the toolbar and map. Keep all four actions
+     on one axis even on a 320px-high phone with Safari's bars open. */
+  .touch {
+    --base: calc(var(--bottom) + clamp(10px, 5dvh, 24px));
+    --room: calc(100dvh - var(--top) - var(--base) - 8px);
+    --secondary: clamp(44px, (var(--room) - 82px) / 4, 68px);
+    --primary: calc(var(--secondary) + 16px);
+    --gap: clamp(16px, (var(--room) - var(--primary) - 3 * var(--secondary)) / 3, 34px);
   }
-  .onFoot .touch {
-    --secondary: clamp(46px, (100dvh - var(--top) - var(--bottom) - 164px) / 2, 60px);
+  .touchDevice {
+    --pad-end: calc(var(--side) + var(--in) + var(--stick-reach) + 16px);
+    --action-end: calc(var(--side) + 104px);
   }
-  .touchDevice.flying {
-    --action-size: clamp(46px, (100dvh - var(--top) - var(--bottom) - 160px) / 2, 60px);
-    --tilt-width: clamp(68px, 50vw - 175px, 82px);
-    --pad-end: calc(var(--side) + var(--in) + var(--stick-reach) + 12px);
-    --action-end: calc(var(--side) + 4px + var(--action-size) + 12px);
-    --tilt-space: calc(var(--tilt-width) + 16px);
-    --hint-left: var(--pad-end);
-    --hint-right: calc(var(--action-end) + var(--tilt-space));
-  }
-  .touchDevice.flying.tiltOnLeft {
-    --hint-left: calc(var(--pad-end) + var(--tilt-space));
-    --hint-right: var(--action-end);
-  }
-  .touchDevice.onFoot #hint,
-  .touchDevice.flying #hint {
+  .tiltOnLeft .touch { --tilts: var(--base) }
+  .tiltOnLeft .tilt { left: var(--pad-end) }
+  .touchDevice:is(.onFoot, .flying) #hint {
     bottom: calc(var(--bottom) + 10px);
-    left: var(--hint-left);
-    right: var(--hint-right);
-    transform: none;
+    left: var(--pad-end);
+    right: var(--action-end);
+    width: fit-content;
+    max-width: none;
     margin-inline: auto;
-    max-width: calc(100% - var(--hint-left) - var(--hint-right));
-    padding: 7px 10px;
+    transform: none;
     border-radius: 16px;
     text-wrap: balance;
   }
-  .flying .touch {
-    --primary: var(--tilt-width);
-    --secondary: var(--action-size);
-  }
-  .flying #jump, .flying #stunt {
-    right: var(--inner);
-    width: var(--secondary);
-    height: var(--secondary);
-    font-size: .8rem;
-  }
-  .flying #stunt { bottom: calc(var(--bottom) + var(--secondary) + var(--gap)) }
-  .flying.tiltOnLeft :is(#jump, #stunt) { right: var(--edge) }
-  .tiltOnLeft .tilt { right: auto; left: var(--pad-end) }
-  .tilt { height: var(--secondary) }
-  #tiltLeft { bottom: calc(var(--bottom) + var(--secondary) + var(--gap)) }
-  #tiltRight { bottom: var(--bottom) }
-  #ride {
-    right: calc(var(--inner) + var(--secondary) + 14px);
-    bottom: var(--bottom);
-    padding: 0 12px;
-  }
+  .touchDevice.flying.tiltOnLeft #hint { left: calc(var(--pad-end) + 86px) }
+  #ride { padding: 0 10px; max-width: 146px; font-size: .8rem; line-height: 1.12 }
 }
 @media (max-height: 650px) {
-  /* Fit three circles (Jump is 12px larger) between the toolbar and
-     the bottom safe area. Leave room for the gear switch in portrait. */
-  .boarding .touch {
-    --gap: 22px;
-    --stack-top: calc(var(--top) + 204px);
-    --secondary: clamp(46px, (100dvh - var(--stack-top) - var(--bottom) - 2 * var(--gap) - 12px) / 3, 60px);
-    --primary: calc(var(--secondary) + 12px);
-  }
-  .boarding #grind, .boarding #stunt {
-    font-size: .78rem;
-  }
-}
-@media (max-height: 650px) and (min-width: 480px) {
-  .boarding .touch { --stack-top: calc(var(--top) + 62px) }
+  .boarding #grind, .boarding #stunt, .flying #stunt { font-size: .78rem }
+  .tilt { font-size: clamp(.64rem, .2rem + 2dvh, .73rem); gap: 1px }
+  .tilt svg { width: 20px; height: 20px }
+  #jump { font-size: .82rem }
 }
 #counter {
   pointer-events: none;
@@ -1132,6 +1142,8 @@ button:focus-visible {
   box-shadow: none;
   transform: rotate(calc(var(--turn) - 45deg));
 }
+#beacon.above { transform: translate(-50%, calc(var(--size) - 100%)) }
+#beacon.above i { order: 1 }
 #beacon.near i {
   opacity: 0;
 }
@@ -1143,22 +1155,6 @@ button:focus-visible {
   font-size: 0.72rem;
   font-weight: 800;
   opacity: 0.85;
-}
-#tally {
-  position: absolute;
-  right: var(--side);
-  top: calc(var(--top) + 54px);
-  text-align: right;
-  display: grid;
-  justify-items: end;
-}
-#tally strong {
-  font: 700 clamp(1.9rem, 4vw, 2.9rem) / 1 'Barlow Condensed';
-}
-#tally small {
-  font-variant-numeric: tabular-nums;
-  font-weight: 800;
-  font-size: 0.86rem;
 }
 /* Clear of the button for whatever is within reach. */
 .touchDevice #hint.above {
@@ -1445,9 +1441,6 @@ button:focus-visible {
 
 /* Keep the glyph fixed under the thumb. The arc tracks the strength
    of the jump that releasing now would produce. */
-:is(.boarding, .onFoot) #jump {
-  box-shadow: 0 4px 14px #15274335, inset 0 0 0 1px #fff7;
-}
 #jump.loading::before {
   content: '';
   position: absolute;
@@ -1472,7 +1465,7 @@ button:focus-visible {
 #grabName {
   position: absolute;
   right: var(--inner);
-  bottom: calc(var(--bottom) + var(--column) + var(--gap));
+  bottom: calc(var(--second) + var(--secondary) / 2 - 16px);
   padding: 7px 12px;
   border-radius: 20px;
   background: #10202cd9;
@@ -1483,7 +1476,7 @@ button:focus-visible {
 }
 @media (max-height: 650px) and (min-width: 480px) {
   #grabName {
-    bottom: calc(var(--bottom) + var(--secondary) + 12px);
+    bottom: var(--base);
   }
 }
 @media (max-width: 400px) {

@@ -2,7 +2,7 @@
 
 The resort lies east of the glacier, from 1,890 m down to the frozen bay. Two chairlifts lead up it with the lodge halfway, at 1,018 m.
 
-Choose **Snowboarding & skiing** and pick skis or a board. You can also change gear under **Time and snow**, on a run card, or under the small map while standing still. He changes out of the wingsuit when he straps in, into a cobalt jacket, black trousers and a helmet with goggles, and back again when he opens the wings.
+Choose **Snowboarding & skiing** and pick skis or a board. You can also change gear under **Settings → World**, on a run card, or under the small map while standing still. He changes out of the wingsuit when he straps in, into a cobalt jacket, black trousers and a helmet with goggles, and back again when he opens the wings.
 
 ## Stick control
 
@@ -36,16 +36,16 @@ On touchscreens, the right-hand buttons run from **Grind** at the top through **
 | --- | --- | --- |
 | Middle | Indy | Safety |
 | Up | Nose grab | Nose grab |
-| Up right, right, down right | Japan, Mute, Crail | Blunt, Mute, Stale |
+| Up right, right, down right | Japan, Melon, Crail | Blunt, Mute, Stale |
 | Down | Tail grab | Tail grab |
-| Down left, left, up left | Stalefish, Melon, Method | Japan, Mute left, Critical |
+| Down left, left, up left | Stalefish, Mute, Method | Japan, Mute left, Critical |
 | With Jump held as well | Rocket air | Truck driver |
 
 - A tap on Jump is a hop of a hand or two. Held for a second it is 2.7 m, from flat snow. Off a ramp that already throws him the jump adds less.
 - On touch, hold the round **Jump** until the white ring fills and release. You can also pull down and flick upward to pop while your finger is still down. A diagonal up-flick winds up a spin in that direction. Lift the finger to reset for another jump. A straight tap still hops.
 - To ride switch, get moving on open snow and trace one quick circle round the rim of the left stick, either way. On a keyboard press **Z**. The skis or board skid round 180° while he keeps travelling downhill. Repeat to face forward again.
 - Try a 180 on a hop. Tap Jump, then tap left or right at takeoff and let go. For a 360, load a full jump and hold sideways for about three quarters of a second. Centring lets the rider line up the landing. Steer again to adjust. Very late presses trim the landing when there is too little time for another half turn.
-- To spin right into a Melon, steer right after takeoff. While still turning, drag Grab left, or hold Shift with the left arrow, or LB with the right stick pointed left. On skis this gives a Mute left. Change direction with the grabbing hand to transfer, or slide back to the middle for Indy or Safety. Release Grab to open out.
+- While spinning on a snowboard, drag **Grab** left for **Mute** or right for **Melon**. On a keyboard, hold Shift and press the matching arrow. On a controller, hold LB and move the right stick. On skis, left selects Mute left and right selects Mute. Slide back to the middle for Indy or Safety. Release Grab to open out.
 - A / D and the left stick keep steering the spin even if you start the grab first. Choose a different grip with the arrow keys, right stick or a swipe on Grab.
 - Lean while loading Jump for a head start on the spin. Pulling the knees in speeds it up a little. Push opposite the turn to check the rotation.
 - Pulled back, the stick swings the board or both skis across the way he goes. He slides on the edges and throws up snow until he stands.
@@ -60,7 +60,7 @@ On touchscreens, the right-hand buttons run from **Grind** at the top through **
 
 ## Time and snow
 
-The sun button on the title screen, or **Pause → Sky, snow**.
+Choose **Settings → World** from the activity screen or pause menu.
 
 - **Time of day:** Day, Morning, Golden hour, Dusk, Night, or a day that passes into night in eleven minutes. After dark there are a moon, stars and northern lights, lamps along the blue runs and in the park, lit windows, and a lamp on his helmet.
 - **Snow:** Groomed; New snow, a foot of it on every run; Hard and fast, where edges hold less and it runs further.
@@ -68,7 +68,7 @@ The sun button on the title screen, or **Pause → Sky, snow**.
 
 ## The maps
 
-Tap the corner map or the map button to pause and explore. The small control in the corner cycles between full, compact and hidden. Hold the eye arrow beside Camera to look behind you without turning.
+Tap the corner map or **Pause → Map** to pause and explore. Tap **−** to shrink the corner map, the crossed-out eye to hide it or the map with **+** to restore it. Hold the eye arrow beside Pause to look behind you without turning.
 
 - **Trails** shows runs, lifts, park features and powder routes. Search, change the trail colors to show steepness, or tap to set a drop point. Select Terrain Park to choose a lane.
 - **BASE** shows flights from their exits through the gates to each landing field. Select a flight for checkpoints or a time trial. Zoom in for individual exits.
@@ -94,7 +94,7 @@ You can ride past the branches. They bend, rustle and settle behind you. Watch t
 
 ### Terrain park
 
-Choose a start on the [park card](https://fall-line.bomberbot.workers.dev/?site=31). Switch lines in Pause. Restart keeps the line you selected.
+Choose a start on the [park card](https://fall-line.bomberbot.workers.dev/?site=31). To switch lines, open **Pause → Park lines** and choose a new starting point. Restart keeps the line you selected.
 
 | Drop-in | What to try |
 | --- | --- |

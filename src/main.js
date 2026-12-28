@@ -70,7 +70,7 @@ const touch = navigator.maxTouchPoints > 0 || matchMedia('(pointer:coarse)').mat
 const look = new Orbit(),
   rear = new RearView(),
   padState = new Pad()
-let rearPointer = null, rearKey = null
+let rearPointer = null, rearKey = null, rearHintUntil = 0
 const profiles = [
   ['Low', 'Smaller textures, simpler trees, no live shadows'],
   ['Medium', 'Full forest, grass and near shadows'],
@@ -309,6 +309,7 @@ function releaseTilts() {
 }
 function clear() {
   rearPointer = rearKey = null
+  rearHintUntil = 0
   rear.reset()
   $('lookBack').setAttribute('aria-pressed', 'false')
   grindTouch = null
@@ -356,10 +357,10 @@ function screen(name) {
   document.querySelector('.tools').hidden = name !== 'home' && name !== 'play'
   $('map').hidden = name !== 'map'
   $('restart').hidden = name !== 'play' || !!impact
-  $('chart').hidden = name !== 'play' || !!impact
-  $('settings').hidden = $('sky').hidden = $('offline').hidden = name !== 'home'
+  $('mute').hidden = name !== 'home'
+  $('settings').hidden = $('offline').hidden = name !== 'home'
   $('menu').hidden = name !== 'play'
-  $('lookBack').hidden = $('cam').hidden = name !== 'play' || !!impact
+  $('lookBack').hidden = name !== 'play' || !!impact
   $('loading').hidden = !lost
   frozen = false
 }
@@ -403,6 +404,7 @@ function place(start = run.start, home = false, quiet = false) {
       shown = l
     } else shown = offer()
     picked.area = shown.area
+    trail.clear()
     quick = { ...picked, shown }
     front(step)
   }
@@ -420,41 +422,69 @@ function dialog(name, kicker, title, html, actions) {
   $('kicker').textContent = kicker
   $('kicker').hidden = !kicker
   $('headline').textContent = title
+  $('moreStats').hidden = true
+  $('details').classList.remove('open')
+  $('back').setAttribute('aria-label', 'Close')
   $('details').innerHTML = html
   $('details').scrollTop = 0
-  $('buttons').replaceChildren()
+  const buttons = $('buttons')
+  buttons.replaceChildren()
+  buttons.closest('.dialog').scrollTop = 0
+  let group, sections, row = buttons
   $('back').hidden = name === 'result'
-  actions.forEach(([text, cb, sign], i) => {
+  actions.forEach(([text, cb, sign, section, id], i) => {
+    if (section !== group) {
+      group = section
+      row = buttons
+      if (section) {
+        row = document.createElement('div')
+        row.className = 'actionGroup'
+        row.setAttribute('role', 'group')
+        row.setAttribute('aria-label', section)
+        const title = document.createElement('h3')
+        title.textContent = section
+        row.append(title)
+        if (!sections) {
+          sections = document.createElement('div')
+          sections.className = 'sections'
+          buttons.append(sections)
+        }
+        sections.append(row)
+      }
+    }
     const b = document.createElement('button')
+    if (id) b.id = id
     b.innerHTML = (sign ? icon(sign) : '') + '<span></span>'
     b.lastElementChild.textContent = text
     b.className = i ? 'soft' : 'hot'
     b.onclick = () => cb()
-    $('buttons').append(b)
+    row.append(b)
   })
   if (!(name === 'settings' && overlayOrigin === 'home')) silenceGame()
 }
 // Quality, sound and what else he can set. A new quality loads the mountain anew.
-// The hour, the snow and what he wears on his feet.
-function conditions() {
-  overlayOrigin = mode
-  const draw = () => {
-    dialog(
-      'settings',
-      '',
-      'Time and snow',
-      '<h4>Time of day</h4>' + hours(times, daylight.kind) +
-        '<h4>Riding on</h4>' + segments('gear', [['board', 'Snowboard'], ['ski', 'Skis']], run.gear) +
-        '<h4>Snow</h4>' + segments('snow', [['groomed', 'Groomed'], ['powder', 'New snow'], ['hard', 'Hard and fast']], preference('snow', 'groomed')) +
-        lever('safe', 'No falls', run.ride.safe, 'He always stays on his feet'),
-      [['Done', back]],
-    )
-    document.querySelectorAll('[data-time]').forEach((b) => (b.onclick = () => (choose.time(b.dataset.time), draw(), still())))
-    $('details').querySelectorAll('[data-gear]').forEach((b) => (b.onclick = () => (choose.gear(b.dataset.gear), draw(), still())))
-    document.querySelectorAll('[data-snow]').forEach((b) => (b.onclick = () => (choose.snow(b.dataset.snow), draw(), still())))
-    $('safe').onclick = () => (choose.safe(!run.ride.safe), draw())
+// All world choices stay in the same sheet as the picture and sound controls.
+// Update the pressed state in place, keeping focus, scroll and pending quality.
+function worldSettings() {
+  return '<div id="worldSettings" hidden><h4>Time of day</h4>' + hours(times, daylight.kind) +
+    '<h4>Riding on</h4>' + segments('gear', [['board', 'Snowboard'], ['ski', 'Skis']], run.gear) +
+    '<h4>Snow</h4>' + segments('snow', [['groomed', 'Groomed'], ['powder', 'New snow'], ['hard', 'Hard and fast']], preference('snow', 'groomed')) +
+    lever('safe', 'No falls', run.ride.safe, 'Stay on your feet while riding') + '</div>'
+}
+function bindWorld() {
+  const root = $('worldSettings')
+  for (const key of ['time', 'gear', 'snow']) {
+    const group = root.querySelectorAll('[data-' + key + ']')
+    for (const b of group) b.onclick = () => {
+      choose[key](b.dataset[key])
+      for (const option of group) option.setAttribute('aria-pressed', option === b)
+      still()
+    }
   }
-  draw()
+  $('safe').onclick = () => {
+    choose.safe(!run.ride.safe)
+    $('safe').setAttribute('aria-checked', run.ride.safe)
+  }
 }
 // The picture behind a dialog stands still, but it shows what he picked.
 function still() {
@@ -471,18 +501,19 @@ function settings() {
       'Settings',
       '<div id="settingsTabs" class="segments" role="group" aria-label="Settings section">' +
         '<button id="gameSettings" aria-pressed="true">' + icon('gear') + 'Game</button>' +
+        '<button id="worldTab" aria-pressed="false">' + icon('day') + 'World</button>' +
         '<button id="soundSettings" aria-pressed="false">' + icon('volume') + 'Sound</button></div>' +
         '<div id="deviceSettings"><h4>Picture</h4><div class="segments" role="group" aria-label="Picture quality">' +
         profiles.map(([name], i) => '<button data-tier="' + i + '" aria-pressed="' + (i === pending) + '">' + name + '</button>').join('') +
         '</div><p class="aside">' + profiles[pending][1] + '.' +
         (pending === tier ? '' : overlayOrigin === 'home' ? ' Reloads the level.' : ' This flight ends, and the level reloads.') +
         '</p>' +
-        '<h4>Camera</h4>' + segments('view', [['chase', 'Behind him'], ['eyes', 'Through his eyes']], preference('view', 'chase')) +
+        '<h4>Default camera</h4>' + segments('view', [['chase', 'Chase'], ['eyes', 'Helmet']], preference('view', 'chase')) +
         (touch ? lever('tiltSide', 'Tilt buttons on left', stage.classList.contains('tiltOnLeft')) : '') +
         lever('cornerMap', 'Map in the corner', $('corner').dataset.hud !== 'hidden') +
         (document.fullscreenEnabled ? lever('full', 'Full screen', document.fullscreenElement) : '') +
         lever('perf', 'Show frame rate', statsVisible) +
-        '</div>' + mixer(),
+        '</div>' + worldSettings() + mixer(),
       [
         pending === tier
           ? ['Done', back]
@@ -499,6 +530,8 @@ function settings() {
     )
     document.querySelectorAll('[data-tier]').forEach((b) => (b.onclick = () => ((pending = +b.dataset.tier), draw())))
     $('perf').onclick = () => (togglePerf(), draw())
+    bindSettingsTabs()
+    bindWorld()
     bindMixer()
     if (touch) $('tiltSide').onclick = () => {
       const left = stage.classList.toggle('tiltOnLeft')
@@ -531,21 +564,23 @@ function mixer() {
       '</div>'
     ).join('') + '</div>'
 }
+function bindSettingsTabs() {
+  const sections = { gameSettings: 'deviceSettings', worldTab: 'worldSettings', soundSettings: 'mixChannels' }
+  for (const id of Object.keys(sections)) $(id).onclick = () => {
+    if (id !== 'soundSettings') sound.stopPreview()
+    $('mixControls').hidden = id !== 'soundSettings'
+    for (const [tab, panel] of Object.entries(sections)) {
+      $(tab).setAttribute('aria-pressed', tab === id)
+      $(panel).hidden = tab !== id
+    }
+  }
+}
 function bindMixer() {
   let lastChannel = 'wind'
   const preview = id => {
     if (sound.level(id)) lastChannel = id
     sound.preview(id)
   }
-  const tab = (mixing) => {
-    if (!mixing) sound.stopPreview()
-    $('gameSettings').setAttribute('aria-pressed', !mixing)
-    $('soundSettings').setAttribute('aria-pressed', mixing)
-    $('deviceSettings').hidden = mixing
-    $('mixControls').hidden = $('mixChannels').hidden = !mixing
-  }
-  $('gameSettings').onclick = () => tab(false)
-  $('soundSettings').onclick = () => tab(true)
   $('sound').onclick = () => hush()
   $('mixVolume').oninput = () => {
     sound.volume = $('mixVolume').valueAsNumber / 100
@@ -625,6 +660,11 @@ function syncSound(key) {
   button.querySelector('use').setAttribute('href', playing ? '#volume' : on ? '#playSound' : '#quiet')
   button.querySelector('span').textContent = playing ? 'Sound on' : on ? 'Play sound' : 'Sound off'
   button.classList.toggle('muted', !on)
+  if ($('pauseSound')) {
+    $('pauseSound').setAttribute('aria-pressed', on)
+    $('pauseSound').querySelector('span').textContent = on ? 'Sound on' : 'Sound off'
+    $('pauseSound').querySelector('use').setAttribute('href', on ? '#volume' : '#quiet')
+  }
   if (!$('mixControls')) return
   $('sound').setAttribute('aria-checked', on)
   showLevel($('mixVolume'), $('mixLevel'), sound.volume)
@@ -674,14 +714,17 @@ function remembered(list, area) {
 function offer(list = levels(picked.mode)) {
   return remembered(list, picked.area) ?? remembered(list, list[0].area)
 }
+// Rebuild just the current screen. On Back, recover the choice and list
+// position from this visit, even if the player never launched there.
+const trail = new Map()
 let step = 'activity', quick
 function previewProfile(l) {
   const ground = profile(l), { far } = wayDown.get(l.course ?? l.start)
   return '<div id="descent">' + descent(ground, [fmt(ground[0]) + ' m', fmt(ground[0] - ground.at(-1)) + ' m down, ' + (far / 1000).toFixed(1) + ' km out']) + '</div>'
 }
-function front(next) {
-  const root = $('launch'), scroll = root.querySelector('.starts')?.scrollTop ?? 0
-  const same = step === next
+function front(next, keyboard = false) {
+  const root = $('launch'), same = step === next
+  const scroll = same ? root.querySelector('.starts')?.scrollTop : trail.get(next)?.scroll
   step = $('home').dataset.step = next
   if (step === 'activity') {
     shown = quick.shown
@@ -694,7 +737,15 @@ function front(next) {
     profile: previewProfile, line: inPark(shown.start) ? parkLine : null, lines: parkLines,
   })
   if (!same) root.scrollTop = 0
-  else if (root.querySelector('.starts')) root.querySelector('.starts').scrollTop = scroll
+  const list = root.querySelector('.starts')
+  if (list) list.scrollTop = scroll ?? 0
+  const previous = trail.get(step)
+  const active = previous && root.querySelector(previous.selector)
+  if (active) {
+    active.setAttribute('aria-current', 'true')
+    if (!same) active.scrollIntoView({ block: 'nearest' })
+  }
+  if (keyboard) (active ?? root.querySelector('#enter, .launchBody button'))?.focus()
 }
 function launchClick(e) {
   const b = e.target.closest('button')
@@ -703,24 +754,33 @@ function launchClick(e) {
   if (b.id === 'enter') return go(shown)
   if (b.id === 'places') return select()
   if (b.id === 'homeMap' || b.id === 'homeModel') return menuMap(b.id === 'homeModel')
-  if (activity === 'flight') return front('mode')
+  const proceed = next => {
+    const key = { activity: 'activity', mode: 'mode', maps: 'area', starts: 'start' }[step]
+    trail.set(step, {
+      selector: '[data-' + key + '="' + b.dataset[key] + '"]',
+      scroll: $('launch').querySelector('.starts')?.scrollTop,
+    })
+    trail.delete(next)
+    front(next, !e.detail)
+  }
+  if (activity === 'flight') return proceed('mode')
   if (way || activity) {
     picked.mode = way || activity
     if (picked.mode === 'board') {
       picked.area = 'ice'
-      return front('starts')
+      return proceed('starts')
     }
-    return front('maps')
+    return proceed('maps')
   }
   if (area) {
     picked.area = area
-    return front('starts')
+    return proceed('starts')
   }
   if (start !== undefined) {
     shown = launches(picked.mode).filter(l => l.area === picked.area)[+start]
     if (shown.area === 'ice' && !held) snowGear()
     if (shown.start !== run.start) place(shown.start, true, true)
-    return front('ready')
+    return proceed('ready')
   }
   if (gear || lane) {
     if (gear) choose.gear(gear)
@@ -735,7 +795,7 @@ function launchClick(e) {
 function menuMap(model) {
   let target = null
   if (mode === 'select') target = remembered(levels(picked.mode), picked.area)?.start
-  else if (step === 'starts') target = remembered(launches(picked.mode), picked.area)?.start
+  else if (step === 'starts') target = trail.has('starts') ? shown.start : remembered(launches(picked.mode), picked.area)?.start
   else if (step === 'ready' && !model) target = run
   const flight = (mode === 'home' && step === 'mode') || !['foot', 'board'].includes(picked.mode)
   const atlas = flight ? 'base' : 'trails'
@@ -793,15 +853,16 @@ let chart = null,
   pinned = null
 // The same three steps on the small moving map and the full-screen atlas.
 const nextHud = { full: 'small', small: 'hidden', hidden: 'full' }
-function sizeMapHud(view, button, name, size) {
+function sizeMapHud(view, button, name, size, symbol) {
   const verb = { full: 'Minimize', small: 'Hide', hidden: 'Show' }[size]
   view.dataset.hud = size
   button.title = verb + ' ' + name
   button.setAttribute('aria-label', button.title)
-  button.querySelector('use').setAttribute('href', '#' + verb.toLowerCase() + 'Map')
+  button.querySelector('use').setAttribute('href', '#' + (symbol ?? verb.toLowerCase() + 'Map'))
 }
 function cornerSize(size) {
-  sizeMapHud($('corner'), $('cornerMode'), 'corner map', size)
+  const symbol = { full: 'shrinkCorner', small: 'hideMap', hidden: 'restoreCorner' }[size]
+  sizeMapHud($('corner'), $('cornerMode'), 'corner map', size, symbol)
   save('corner', size === 'full' ? '1' : size === 'hidden' ? '0' : 'small')
   drawnAt = -9
 }
@@ -1177,6 +1238,7 @@ const boardHelp = (sides, up, down, jump, grab, off) => [
   ...(grab === 'Shift' ? [] : [['Slow spin or flip', 'Push partway. Move farther to rotate faster'], ['Cork', 'Tilt diagonally to set the rotation axis']]),
   ['Wind up a spin', grab === 'Grab' ? 'Flick up diagonally or lean as you jump' : 'Lean while you hold ' + jump],
   ['Grab in the air', 'Hold ' + grab + ' for ' + (run.gear === 'ski' ? 'Safety' : 'Indy')],
+  ...(run.gear === 'board' ? [['Grab direction', 'Left for Mute · Right for Melon']] : []),
   ['Grab while steering a spin', grab === 'Grab' ? 'Drag Grab with your other thumb' : grab === 'LB' ? 'LB + right stick for the grab, left to spin' : 'Shift + arrows for the grab, A / D to spin'],
   ['Hold and steer a grind', grab === 'Grab' ? 'Drag Grind toward the nose, tail or either side' : grab === 'LB' ? 'Hold X and move the right stick' : 'G + arrows for presses and slides'],
   ['Revert 180°', grab === 'Shift' ? 'Z, or circle the direction keys' : 'Circle the left stick while riding on snow'],
@@ -1194,11 +1256,16 @@ function pause() {
   }
   if (mode !== 'play') return
   const canopy = !!run.f?.opening
+  const parkOptions = !course && inPark(run.start)
+  const cameraLabel = () => {
+    $('pauseView').querySelector('span').textContent = head ? 'Helmet view' : 'Chase view'
+    $('pauseView').setAttribute('aria-pressed', head)
+  }
   dialog(
     'pause',
     course ? course.def.name : run.start.name,
     'Paused',
-    '<div class="keys">' + rows(
+    '<div class="keys" hidden>' + rows(
       run.mode === 'board'
         ? padState.connected
           ? boardHelp('Left stick sideways', 'Stick up', 'Stick down', 'A', 'LB', 'B')
@@ -1223,8 +1290,8 @@ function pause() {
               ['Running jump', 'Flick Jump up while sprinting'],
               ['Look around', 'Drag the view'],
               [canopy ? 'Dive, flare' : 'Dive, pull up', 'Stick up, down'],
-              ['Jump · hold for height', 'Orange button'],
-              ['Flip, dive, deploy', 'Orange button'],
+              ['Jump', 'Hold Jump for height, release to jump'],
+              ['Flip, dive, deploy', 'Tap the same circle in the air'],
               ['Tilt, straight ahead', 'Hold Left tilt or Right tilt'],
               ...tricks('Stunt', canopy),
             ]
@@ -1241,18 +1308,21 @@ function pause() {
             ],
     ) + rows([['Look back', padState.connected ? 'Hold L3' : touch ? 'Hold the eye button' : 'Hold L']]) + '</div>',
     [
-      ['Resume', resume],
-      [course ? 'Start over' : 'Restart', () => (course ? race(courses.indexOf(course.def), course.timed) : place()), 'reset'],
-      ...(!course && inPark(run.start) ? parkLines.filter(l => l !== parkLine).map(l => ['Start at ' + l.label.toLowerCase(), () => changeLine(l.key, false), 'flag']) : []),
-      ['Map', openMap, 'chartIcon'],
-      ['Places', () => select(course ? (course.timed ? 'clock' : 'rings') : undefined), 'gridIcon'],
-      ...(tape.duration > 0 ? [['Replay', startReplay, 'film']] : []),
-      ['Sky, snow', conditions, 'day'],
-      ['Settings', settings, 'gear'],
-      ['Controls', () => legend(true), 'keysIcon'],
+      ['Resume', resume, 'play'],
+      [course ? 'Start over' : 'Restart', () => (course ? race(courses.indexOf(course.def), course.timed) : place()), 'reset', 'Current run'],
+      ...(tape.duration > 0 ? [['Replay', startReplay, 'film', 'Current run']] : []),
+      ...(parkOptions ? [['Park lines', () => pauseDetail('lines'), 'flag', 'Current run']] : []),
+      ['Map', openMap, 'chartIcon', 'Mountain'],
+      ['Places', () => select(course ? (course.timed ? 'clock' : 'rings') : undefined), 'gridIcon', 'Mountain'],
+      ['Camera', () => { switchCam(); cameraLabel() }, 'camera', 'Options', 'pauseView'],
+      ['Sound', () => hush(), 'volume', 'Options', 'pauseSound'],
+      ['Settings', settings, 'gear', 'Options'],
+      ['Controls', () => pauseDetail('controls'), 'keysIcon', 'Options'],
       ['Main menu', home, 'house'],
     ],
   )
+  cameraLabel()
+  syncSound()
 }
 // From a place of his own choice it is the start on that side of the mountain.
 function home() {
@@ -1261,9 +1331,39 @@ function home() {
   picked.area = areaOf(run)
   place(offer().start, true)
 }
-function legend(open) {
-  $('details').classList.toggle('open', open)
-  $('headline').textContent = open ? 'Controls' : 'Paused'
+// Keep five alternate drop-ins off the main pause menu. Build the list
+// only on request, so hidden lines never take a keyboard or gamepad press.
+let pauseOpener
+function pauseDetail(panel = null) {
+  const details = $('details')
+  if (panel) {
+    const focus = document.activeElement
+    pauseOpener = $('buttons').contains(focus) && (padState.connected || focus.matches(':focus-visible')) ? focus : null
+  }
+  details.classList.toggle('open', !!panel)
+  details.querySelector('.keys').hidden = panel !== 'controls'
+  $('parkLines')?.remove()
+  $('headline').textContent = panel === 'controls' ? 'Controls' : panel === 'lines' ? 'Park lines' : 'Paused'
+  $('back').setAttribute('aria-label', panel ? 'Back to pause menu' : 'Close')
+  if (panel === 'lines') {
+    const list = document.createElement('div')
+    list.id = 'parkLines'
+    for (const line of parkLines) {
+      if (line === parkLine) continue
+      const b = document.createElement('button')
+      b.dataset.line = line.key
+      b.innerHTML = '<span>' + line.label + '<small>' + line.note + '</small></span>' + icon('play')
+      b.onclick = () => changeLine(line.key, false)
+      list.append(b)
+    }
+    details.append(list)
+  }
+  details.closest('.dialog').scrollTop = 0
+  details.scrollTop = 0
+  if (pauseOpener) {
+    if (panel) (details.querySelector('button') ?? $('back')).focus()
+    else pauseOpener.focus()
+  }
 }
 function resume() {
   sound.start()
@@ -1274,7 +1374,7 @@ function back() {
   if (mode === 'home' && step !== 'activity') {
     const prev = previousStep(step, picked.mode)
     if (prev === 'activity' && run.start !== quick.shown.start) place(quick.shown.start, true, true)
-    front(prev)
+    front(prev, document.activeElement.matches(':focus-visible'))
   } else if (mode === 'map') closeMap()
   else if (mode === 'select' || mode === 'settings') {
     if (overlayOrigin === 'pause') {
@@ -1286,7 +1386,7 @@ function back() {
       if (step === 'ready') picked.area = shown.area
       front(step)
     }
-  } else if (mode === 'pause') $('details').classList.contains('open') ? legend(false) : resume()
+  } else if (mode === 'pause') $('details').classList.contains('open') ? pauseDetail() : resume()
 }
 // Keeps the higher of a stored number and a new one.
 function record(name, value) {
@@ -1373,9 +1473,9 @@ function result() {
   if (run.f.tricks) data.push(['Tricks', run.f.tricks + (run.f.bestChain > 1 ? ', ' + run.f.bestChain + ' in a row' : '')])
   if (run.threaded.length && !course) data.push(['Arches', run.threaded.length + ' of ' + arches])
   const actions = [[course ? 'Run it again' : 'Fly again', () => (course ? race(courses.indexOf(course.def), course.timed) : place()), 'reset']]
-  if (safe) actions.push(['Walk around', () => ((course = null), walkOn()), 'boot'])
-  else if (restingPlace()) actions.push(['Get up', standAgain, 'boot'])
-  if (tape.duration > 0) actions.push(['Replay', startReplay, 'film'])
+  if (safe) actions.push(['Walk around', () => ((course = null), walkOn()), 'boot', 'This run'])
+  else if (restingPlace()) actions.push(['Get up', standAgain, 'boot', 'This run'])
+  if (tape.duration > 0) actions.push(['Replay', startReplay, 'film', 'This run'])
   if (impact)
     actions.push([
       'Look around',
@@ -1384,19 +1484,27 @@ function result() {
         screen('play')
         last = performance.now()
       },
-      'camera',
+      'camera', 'This run',
     ])
-  actions.push([course ? 'Other runs' : 'Places', () => select(course ? (course.timed ? 'clock' : 'rings') : undefined), 'gridIcon'])
-  actions.push(['Main menu', home, 'house'])
+  actions.push([course ? 'Other runs' : 'Places', () => select(course ? (course.timed ? 'clock' : 'rings') : undefined), 'gridIcon', 'Next destination'])
+  actions.push(['Main menu', home, 'house', 'Next destination'])
   dialog(
     'result',
-    course ? course.def.name + (course.timed ? ', time trial' : '') : run.start.name,
+    course ? course.def.name + (course.timed ? ' · Time trial' : ' · Checkpoints') : run.start.name,
     safe ? (course && !missed ? (course.timed ? 'Finished' : 'Clean run') : run.reason) : course?.timed ? 'Did not finish' : run.reason,
-    report(safe) + tiles(data),
+    report(safe) + '<h3>Flight stats</h3>' + tiles(data),
     actions,
   )
+  updateResultCue()
   if (!safe) return
   countUp($('details').querySelector('.big strong'))
+}
+// Only show the paging shortcut when the scorecard is longer than its pane.
+// Actions stay put while the player scrolls, including after a rotation.
+function updateResultCue() {
+  if (mode !== 'result') return
+  const details = $('details')
+  $('moreStats').hidden = details.scrollTop + details.clientHeight >= details.scrollHeight - 2
 }
 // Large numbers run up to what they are. A finger on the page ends it.
 function countUp(el) {
@@ -1739,6 +1847,20 @@ function pollPad(dt) {
     }
   }
 }
+// The OS can cancel a touch before its pointerdown reaches the game.
+function captureHudPointer(e) {
+  if (e.button || mode !== 'play' || impact) return false
+  try {
+    e.currentTarget.setPointerCapture(e.pointerId)
+    return true
+  } catch {
+    return false
+  }
+}
+function releasedOver(e, button) {
+  const b = button.getBoundingClientRect()
+  return e.clientX >= b.left && e.clientX < b.right && e.clientY >= b.top && e.clientY < b.bottom
+}
 function controls() {
   keepScale()
   stage.classList.toggle('touchDevice', touch)
@@ -1750,9 +1872,14 @@ function controls() {
   $('launch').onclick = launchClick
   $('prevStep').onclick = back
   $('results').onclick = () => impact?.finished && result()
+  $('moreStats').onclick = () => {
+    const details = $('details')
+    details.scrollBy({ top: details.clientHeight * .82, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' })
+  }
+  $('details').addEventListener('scroll', updateResultCue, { passive: true })
+  new ResizeObserver(updateResultCue).observe($('details'))
   $('leave').onclick = back
   $('stand').onclick = standAgain
-  $('chart').onclick = () => openMap()
   $('openMap').onclick = () => menuMap(false)
   $('openModel').onclick = () => menuMap(true)
   $('closeMap').onclick = closeMap
@@ -1789,7 +1916,15 @@ function controls() {
   $('mapListClose').onclick = () => seekOnMap(false)
   const savedCorner = preference('corner', '1')
   cornerSize(savedCorner === '0' ? 'hidden' : savedCorner === 'small' ? 'small' : 'full')
-  $('cornerMode').onclick = () => cornerSize(nextHud[$('corner').dataset.hud])
+  // The second thumb may never fire a click while the first steers. Commit
+  // on release over the same button. A cancelled press has no effect.
+  const cornerButton = $('cornerMode')
+  const cycleCorner = () => cornerSize(nextHud[$('corner').dataset.hud])
+  cornerButton.onpointerdown = captureHudPointer
+  cornerButton.onpointerup = e => {
+    if (cornerButton.hasPointerCapture(e.pointerId) && releasedOver(e, cornerButton)) cycleCorner()
+  }
+  cornerButton.onclick = e => { if (!e.detail) cycleCorner() }
   $('cornerOpen').onclick = () => openMap()
   $('swap').onclick = () => choose.gear(run.gear === 'ski' ? 'board' : 'ski')
   // A tap on the needle puts north up again. Dragged, it turns the map.
@@ -1815,19 +1950,20 @@ function controls() {
   $('settings').onclick = settings
   $('mute').onclick = () => hush(true)
   syncSound()
-  $('sky').onclick = conditions
   $('back').onclick = back
   $('menu').onclick = pause
-  $('cam').onclick = switchCam
   const glance = $('lookBack')
   glance.onpointerdown = e => {
-    if (e.button || rearPointer !== null) return
+    if (rearPointer || !captureHudPointer(e)) return
     e.preventDefault()
-    glance.setPointerCapture(e.pointerId)
-    rearPointer = e.pointerId
+    rearPointer = { id: e.pointerId, start: e.timeStamp, touch: e.pointerType === 'touch' }
+    rearHintUntil = 0
   }
   const endGlance = e => {
-    if (e.pointerId === rearPointer) rearPointer = null
+    if (e.pointerId !== rearPointer?.id) return
+    if (e.type === 'pointerup' && e.timeStamp - rearPointer.start < 200 && rear.amount < 1 && releasedOver(e, glance))
+      rearHintUntil = elapsed + 1.8
+    rearPointer = null
   }
   glance.onlostpointercapture = endGlance
   for (const type of ['pointerup', 'pointercancel']) addEventListener(type, endGlance, true)
@@ -2001,7 +2137,7 @@ function controls() {
   function checkTouches(e) {
     const touches = Array.from(e.touches)
     if (stick?.touch && !touches.some(t => pad.contains(t.target))) centerStick()
-    if (rearPointer !== null && !touches.some(t => glance.contains(t.target))) rearPointer = null
+    if (rearPointer?.touch && !touches.some(t => glance.contains(t.target))) rearPointer = null
     if (typeof jumpStroke.id === 'number' && !touches.some(t => pop.contains(t.target)))
       releaseJump(jumpStroke.id, true)
   }
@@ -2259,7 +2395,9 @@ function gatePassed(mark) {
     // Against his best run, ring by ring.
     const then = course.ahead?.[course.marks.indexOf(mark)],
       off = mark.hit && then ? mark.time - then : null
-    banner(!mark.hit ? '+' + LATE.ring + ' s' : off === null ? clock(mark.time) : (off < 0 ? '−' : '+') + Math.abs(off).toFixed(1) + ' s', mark.hit ? more : 'ring missed · ' + more)
+    // The HUD already has a running clock. Flash a gate or a delta, never a second race time.
+    const split = off === null ? 'Ring ' + course.i : (off < 0 ? '−' : '+') + Math.abs(off).toFixed(1) + ' s'
+    banner(mark.hit ? split : '+' + LATE.ring + ' s', mark.hit ? more : 'ring missed · ' + more)
   } else banner(mark.hit ? '+' + mark.points : 'Missed', more)
 }
 function banner(title, note) {
@@ -2944,7 +3082,7 @@ function hud(clearance) {
               : ''
           : null
     : null
-  const displayedHint = danger ? padHint || message : padHint || controlsHint
+  const displayedHint = danger ? padHint || message : elapsed < rearHintUntil ? 'Hold the eye to look back' : padHint || controlsHint
   const maneuvering = f?.stunt || (touch && Math.abs(f?.tilt ?? 0) > 0.1)
   setText(
     hint,
@@ -3038,7 +3176,8 @@ function hud(clearance) {
     (!air && run.exploring && highland(run.x, run.z) > 0.5) ||
     riding ||
     sitting ||
-    (boarding && run.speed > 3) ||
+    // On a short screen the lift diamond can land on the top riding hint.
+    (boarding && (run.speed > 3 || (hint.textContent && (0.5 - 0.5 * landing.y) * canvas.clientHeight < 110))) ||
     indoors > 0.5 ||
     dist < (air ? 71 : 26) ||
     landing.z >= 1 ||
@@ -3050,7 +3189,7 @@ function hud(clearance) {
     (!$('corner').hidden && 0.5 + landing.x * 0.5 > 1 - (corner.canvas.clientWidth + 74) / canvas.clientWidth && 0.5 - landing.y * 0.5 < (corner.canvas.clientHeight + 104) / canvas.clientHeight) ||
     (Math.abs(landing.x) < 0.14 && landing.y < 0.01 && landing.y > -0.41)
   if (!label.hidden) {
-    label.style.left = 50 + landing.x * 50 + '%'
+    label.style.setProperty('--field-x', 50 + landing.x * 50 + 'vw')
     label.style.top = 50 - landing.y * 50 + '%'
     setText(label.lastElementChild, (air ? '' : goal.chair ? 'Lift ' : 'Gondola ') + fmt(dist) + ' m')
   }
@@ -3089,24 +3228,33 @@ function beacon() {
     y *= k
   }
   el.classList.toggle('out', out)
-  // Once the ring itself is big enough to see, only the words stay, under it.
-  const size = (g.r / dist / Math.tan((camera.fov * Math.PI) / 360)) * canvas.clientHeight * 0.5
+  // Leave the ring centered on the goal. In portrait the pilot flies just
+  // below center, so put the caption over a low ring when there is room.
+  // Use two thresholds so a slight change of pitch cannot flicker the text.
+  const h = canvas.clientHeight
+  const size = (g.r / dist / Math.tan((camera.fov * Math.PI) / 360)) * h * 0.5
+  const radius = out ? 22 : clamp(size + 6, 22, 150)
+  const upperEdge = (0.5 - y * 0.5) * h - radius
+  const threshold = Math.max(240, h * 0.37) - (el.classList.contains('above') ? 20 : 0)
+  el.classList.toggle('above', touch && camera.aspect < 0.9 && upperEdge > threshold)
   el.classList.toggle('near', !out && size > 13)
-  el.style.setProperty('--size', out ? '22px' : clamp(size + 6, 22, 150) + 'px')
+  el.style.setProperty('--size', radius + 'px')
   el.style.left = 50 + x * 50 + '%'
   el.style.top = 50 - y * 50 + '%'
   el.style.setProperty('--turn', Math.atan2(x * camera.aspect, y) + 'rad')
   setText(el.children[1], dist < 1000 ? fmt(dist) + ' m' : (dist / 1000).toFixed(2) + ' km')
   setText(el.lastElementChild, g.name)
-  const ring = Math.min(course.i + 1, course.gates.length + 1) + ' / ' + (course.gates.length + 1)
+  const ring = course.i < course.gates.length ? course.i + 1 + ' / ' + course.gates.length : 'Land'
+  const progress = course.i < course.gates.length ? 'Ring ' + ring : 'Target'
   // What matters is large: the clock in a race, the ring otherwise.
   setText(tally.firstElementChild, course.timed ? clock(course.time) : ring)
-  setText(tally.lastElementChild, course.timed ? 'Ring ' + ring : clock(course.time))
+  setText(tally.lastElementChild, course.timed ? progress : clock(course.time))
 }
 // Camera easing that carries over from one frame to the next.
 const snowline = (x, z) => Math.max(floor(x, z), park.top(x, z))
 function follow(dt) {
   const glance = mode === 'play' && !impact && (rearPointer !== null || rearKey !== null || keys.has('KeyL') || padState.lookBack)
+  if (glance) rearHintUntil = 0
   if (glance !== rear.held) $('lookBack').setAttribute('aria-pressed', String(glance))
   rear.update(dt, glance)
   look.update(dt, rear.amount > 0 || !!mouse || run.mode === 'ride' || run.mode === 'chair', run.onFoot && run.push > 0.05)

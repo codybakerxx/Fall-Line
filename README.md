@@ -19,7 +19,7 @@ Automatic downloads skip connections marked cellular or data saver. Some browser
 
 Tap the speaker on the activity screen to hear *First Light* with birds, trees and a stream. Music fades out when you start playing. Browsers may wait for your first tap before playing anything.
 
-Tap the speaker during play or press **U** to mute or restore sound without pausing. Open **Settings → Sound** from the title or pause menu. **Master** sets the overall volume. Each of the 18 sounds has a 0–100% slider, so you can soften the steam whistle and keep the train wheels loud. Move a slider to hear a short preview, even while paused. The speaker lights up while the preview plays. Tap the speaker to mute that sound and tap again to restore its previous level. The game saves your mix on this device.
+During a run, open **Pause** and tap **Sound on** or **Sound off** to toggle audio. Press **U** to do this without pausing. Open **Settings → Sound** from the title or pause menu. **Master** sets the overall volume. Each of the 18 sounds has a 0–100% slider, so you can soften the steam whistle and keep the train wheels loud. Move a slider to hear a short preview, even while paused. The speaker lights up while the preview plays. Tap the speaker to mute that sound and tap again to restore its previous level. The game saves your mix on this device.
 
 Try **Blue Fork** for the creek crossing and waterfall, **Ski lodge** for the fire and doors, or **Old mill** for the railway. In flight, listen for the difference between a fast dive and an open canopy. All the audio travels with the offline download.
 
@@ -40,7 +40,9 @@ Press **Quick start** or follow **Wingsuit BASE jumping → Free flight → Fjor
 
 Choose an activity first. Each wingsuit mode explains its objective before you pick a region and a starting point. Snow sports take you directly to North Icefall. Pick skis or a snowboard, then choose a run. **Terrain park** offers six lines including the Superpipe. Nordic ski jumping, mountain biking and ski paragliding are marked **Coming soon**.
 
-Choose **Map** or **Diorama** at any step. Close the map to return to your selection. **Places** on the final screen lets you browse the other starts. **Back** or Escape takes you up one step.
+Choose **Map** or **Diorama** at any step. Close the map to return to your selection. **Places** on the final screen lets you browse the other starts. **Back** or Escape returns you to the last choice and keeps it in view. Cliff, plane and balloon labels tell you how each flight starts.
+
+Open **Settings** from the activity screen or while paused. **Game** has graphics, camera and HUD controls. **World** has the time of day, snow, gear and No falls. **Sound** has your mixer. In the terrain park, use **Pause → Park lines** to read about the other lines and start one.
 
 ## Things to try
 
@@ -58,9 +60,9 @@ Choose **Map** or **Diorama** at any step. Close the map to return to your selec
 - **Fly the Fourteeners.** South of the crest stand the high Rockies: banded red peaks up to 4,391 metres with snow on every ledge, a dome of pale granite with a sheer wall of 600 metres, and a knife edge between them. From the top it is six kilometres down a valley of lakes, waterfalls, flower meadows and aspen woods to a target by Mirror Lake. Twelve rocks have a hole to fly through, and two checkpoint runs link them. A river falls from pool to pool all the way down, with a bow in the spray when the sun is behind you. Hot-air balloons and paragliders share the air, and one balloon stands still with its door open: jump from it, 750 metres over the gorge.
 - **Hike it.** Five trails with signs, cairns and footbridges lead from the trailhead to the summits. On the way are columbine, paintbrush and sunflowers by the thousand, elk, mountain goats, marmots and other hikers, a silver mine with its ore tramway, an old mill by the falls, two swing bridges high over the gorge, two camps, and a landing stage to jump off. A narrow-gauge steam railway crosses the falls on trestles 70 metres tall, and rafts run the river below Mirror Lake.
 - **Ride the resort.** Two chairlifts carry you 1,800 metres up from the frozen bay. Choose from eleven groomed runs, six powder fields, two glades and a terrain park. Put on skis or a snowboard anywhere on the snow. Circle the stick to skid round 180° and ride backwards. Drop into three rail lanes, a progressive jump line, Big Air or the 440 m Superpipe. The Pro Line connects three rail sets to four competition jumps. Take the banked connector to the cliff launch over the frozen bay. Spin onto a box, keep turning along it and grab on the way off. Halfway up stands North Fall Lodge, with a fire, a bar and a sun deck. The [ski and snowboard guide](docs/snowboard.md) has the controls, the grabs and the runs.
-- **Pick the hour.** The sun button on the title screen, or **Pause → Sky, snow**, sets morning, day, golden hour, dusk or night with northern lights, or lets the day pass into night. It also sets the snow: groomed, a foot of it fresh, or hard and fast.
+- **Pick the hour.** In **Settings → World**, choose morning, day, golden hour, dusk, night with northern lights or a full day into night cycle. You can also choose groomed, fresh or hard snow.
 - **Start anywhere.** Open the map from the title screen, the pause menu, the button at the top or with M. It stands up in 3D: drag to move, pinch or scroll to zoom from the whole mountain down to single houses, twist or drag the compass to turn it. Search for a run, a lift or a place by name. Tap to put down a pin, then stand there or drop in from 300, 800 or 2,000 m above it. The marked starts cover cliffs, places on foot or on the board, and jumps from a plane or a balloon.
-- **Map controls.** Double-tap to zoom in and triple-tap to zoom out on Trails, BASE and Diorama. The inward corners minimize the controls. Tap again to hide them and use the eye to restore them. The small map in the game has its own size control that remembers your choice.
+- **Map controls.** Double-tap to zoom in and triple-tap to zoom out on Trails, BASE and Diorama. The inward corners minimize the controls. Tap again to hide them and use the eye to restore them. On the corner map, tap **−** to shrink it, the crossed-out eye to hide it and the map with **+** to restore it. The game remembers the size. Tap the middle of the map to open it.
 - **Explore the Diorama.** Drag with one finger to pan and pinch to zoom. Slide two fingers together sideways to rotate or up and down to tilt. You can also twist to rotate. Tap a spot to focus on it. With a mouse, drag to pan, scroll to zoom and use the right button or Shift while dragging to rotate and tilt.
 - **Go into the houses.** Every home in the valley and the hut on the ridge has a front door. Tap it, or press the button. Downstairs a fire is burning, upstairs a door leads out to a balcony that looks up at the mountain, and no two households care about the same things.
 - **Ride the gondola.** Walk up the ramp of a station and into an open cabin, or press the button. Look out of the windows, get off at any platform, skip ahead, or jump out halfway.
@@ -74,7 +76,7 @@ Use a mouse, a standard-layout gamepad or the touch controls. When using a contr
 | Walk any way you push | W A S D or arrows | Left stick | Left stick |
 | Sprint | Hold Shift | Push the stick all the way | Push the stick to the edge, or pull Jump down and hold. Flick up to jump or lift to stop. |
 | Look around | Drag the scene | Right stick | Swipe the scene |
-| Look back while steering | Hold L | Hold the left stick button (L3) | Hold the eye arrow beside Camera |
+| Look back while steering | Hold L | Hold the left stick button (L3) | Hold the eye arrow beside Pause |
 | Center the view | F or double-click | Press right stick | Double-tap the scene |
 | Jump, flip in the air, dive, then deploy | Space | A | The big button |
 | Dive (anywhere) | X | Right trigger | Dive |
@@ -97,18 +99,20 @@ Use a mouse, a standard-layout gamepad or the touch controls. When using a contr
 | Fly upside down, or turn back | Shift + S | Bumper + straight down | Stunt + straight down |
 | Canopy corkscrew | Hold Shift + two directions | Hold bumper + a corner | Hold Stunt + a corner |
 | Canopy dive or flare | W/S | Left stick up/down | Stick up/down |
-| Switch perspective | C | Y | Camera button |
+| Switch perspective | C | Y | Pause → Chase view or Helmet view |
+| Explore the map | M | Pause → Map | Tap the corner map or use Pause → Map |
 | Pause | P or Esc | Start | Pause button |
-| Mute or restore sound | U | Pause → Settings → Sound | Speaker |
-| Restart | R | Pause, then Restart | Pause, then Restart |
+| Mute or restore sound | U | Pause → Sound on/off | Pause → Sound on/off |
 
-Look around whenever you like. On foot, forward is wherever the camera looks. In the air it does not change your course, and a moment after you let go the view drifts back behind the pilot. Jumping where there is no drop ends in a belly flop. He gets up again. On the ground the camera retracts near solid terrain. Turning the view leaves steering under your control. Use the D-pad, A and B to navigate menus.
+Hold the eye arrow next to Pause to look back while steering. Release it to return to your previous view. On foot, forward is wherever the camera looks. In the air it does not change your course, and a moment after you let go the view drifts back behind the pilot. Jumping where there is no drop ends in a belly flop. He gets up again. On the ground the camera retracts near solid terrain. Turning the view leaves steering under your control. Use the D-pad, A and B to navigate menus.
+
+By default the right thumb controls run from **Right tilt** at the top down to **Left tilt**, **Stunt** and **Deploy**. The time trial clock and next ring appear together beside the flight stats. After landing, check your splits and flight stats above **Run it again**. Use **More** on a short screen to see the rest.
 
 Give the wings 1.3 seconds to inflate. Hold the modifier and push one direction. Center the stick or release the modifier before starting another roll. A running exit with forward held goes into a dive. Release and press the modifier again for the tornado. Flips and rolls always end the right way up. Only the modifier with straight down leaves him upside down, and the same again turns him back. Both steering and pitch reverse in inverted flight. A canopy maneuver needs a fresh input after inflation. The chase camera keeps the horizon readable while the helmet camera rolls with the pilot.
 
 ## Graphics and performance
 
-Open the sliders on the title screen, or **Pause → Graphics**. Select **Low**, **Medium**, **High** or **Ultra**. Changing presets reloads the mountain at the selected start and clears the current replay. The first load is about 28 MB on Low and Medium and 40 MB on High and Ultra. The **Frame rate** toggle or **F3** displays the active preset, measured frame rate and actual rendering resolution.
+Open **Settings → Game** from the title screen or pause menu. Select **Low**, **Medium**, **High** or **Ultra**. Changing presets reloads the mountain at the selected start and clears the current replay. The first load is about 28 MB on Low and Medium and 40 MB on High and Ultra. The **Frame rate** toggle or **F3** displays the active preset, measured frame rate and actual rendering resolution.
 
 Touch devices start on Low. Most desktop browsers start on High. High and Ultra add sharper ground and rock, thicker grass, longer shadows and a finishing pass that needs a WebGL 2 float color buffer. The game falls back to direct rendering when that is unavailable.
 

@@ -14,6 +14,7 @@ import { LINE, MONARCH, NARROWS, TUNNEL, bore, burrow, land, route, steer } from
 const sizes = {
   desktop: { viewport: { width: 960, height: 540 } },
   phone: { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true },
+  portrait2x: { viewport: { width: 430, height: 725 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true },
   landscape: { viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true },
 }
 const sites = starts.map(s => s.name)
@@ -437,7 +438,7 @@ const scenes = {
     assert.equal(s.phase, 'walk')
     await g.run(0.5)
     await g.shot('standing there')
-    await g.click('#chart')
+    await g.click('#cornerOpen')
     // It opens at a slant now: the middle of the picture is the ground he stands on.
     await tap(width * 0.42, height * 0.56)
     await g.page.waitForSelector('#mapCard:not([hidden]) [data-height="800"]')
@@ -526,7 +527,7 @@ const scenes = {
     await g.page.waitForTimeout(200)
     await g.takeoff()
     await g.run(2)
-    await g.click('#chart')
+    await g.click('#cornerOpen')
     await g.page.evaluate(() => fallLineTest.draw())
     await g.page.evaluate(() => [...document.querySelectorAll('.mark.start')].find((b) => b.textContent.includes('Red Rim')).click())
     await press('[data-go=start]')
@@ -678,7 +679,7 @@ const scenes = {
     await g.shot('powder')
     await g.start('Terrain park')
     await g.pause()
-    await g.page.getByText('Start at jumps', { exact: true }).click()
+    await g.parkLine('jumps')
     // The old diagonal approach could graze a jump and take the flip
     // picture on the ground. Ride the large kicker and verify the trick.
     s = await g.run(25, s => s.z < -1708 && s.board?.air > 0.12)
@@ -1045,6 +1046,10 @@ function player(page, scene, shots) {
       await cdp.detach()
     },
     pause: () => g.click('#menu'),
+    async parkLine(key) {
+      await g.click('#buttons button:has-text("Park lines")')
+      await g.click('#parkLines [data-line=' + key + ']')
+    },
     // Begin at a place by its name, on the board where that is how it starts.
     async start(name) {
       const k = starts.findIndex((s) => s.name === name)

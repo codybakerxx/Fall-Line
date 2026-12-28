@@ -74,7 +74,7 @@ test('a second stick picks and changes grabs independently of the turn', () => {
     const { b, jump, run } = start(gear)
     jump()
     run(0.45, { grab: true, reach: [-1, 0], x: 1 })
-    assert.equal(b.grab, gear === 'board' ? 'Melon' : 'Mute left')
+    assert.equal(b.grab, gear === 'board' ? 'Mute' : 'Mute left')
     assert.ok(b.spin > 0.9 && b.spinning > 4)
     run(0.35, { grab: true, reach: [0, -1], x: -1 })
     assert.equal(b.grab, 'Tail grab')

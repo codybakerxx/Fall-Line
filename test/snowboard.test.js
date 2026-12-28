@@ -151,7 +151,7 @@ test('he can spin, somersault and grab, and is told what it was', () => {
   const spin = launch(L, true, (q) => (q.b.air < 0.05 ? {} : Math.abs(q.b.spin) < 3.4 ? { x: 1 } : Math.abs(q.b.spin) < 5.6 ? { grab: true } : {}))
   assert.match(spin.best.parts.join(), /(Backside 360|Backside 540).*Indy/)
   // The stick says where his hand goes, and he can change it on the way.
-  const swap = launch(L, true, (q) => (q.b.air < 0.15 ? {} : q.b.air < 0.6 ? { grab: true, x: -1 } : q.b.air < 1.05 ? { grab: true, y: -1 } : {}))
+  const swap = launch(L, true, (q) => (q.b.air < 0.15 ? {} : q.b.air < 0.6 ? { grab: true, x: 1 } : q.b.air < 1.05 ? { grab: true, y: -1 } : {}))
   assert.match(swap.best.parts.join(), /Melon to Tail grab/)
   const flip = launch(L, true, (q) => (q.b.air > 0.05 && q.b.flip < 5.2 ? { y: -1 } : {}))
   assert.match(flip.best.parts.join(), /Backflip/)

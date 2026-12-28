@@ -25,7 +25,7 @@ export default async function links(g) {
   // Release a charged jump over the map. Returning should leave both skis on snow.
   await page.keyboard.down('Space')
   assert.ok((await g.run(.5)).board.load > .4)
-  await g.click('#chart')
+  await g.click('#cornerOpen')
   await page.keyboard.up('Space')
   await page.keyboard.press('Escape')
   assert.equal((await g.state()).screen, 'play')
@@ -33,7 +33,7 @@ export default async function links(g) {
   assert.equal((await g.run(.35)).board.air, 0)
   await g.run(10, s => s.board.air > .5)
   await g.shot('skis')
-  await g.click('#chart')
+  await g.click('#cornerOpen')
   await g.click('[data-atlas=base]')
   await g.shot('base')
   await choose('The Narrows')
