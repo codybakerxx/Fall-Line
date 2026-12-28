@@ -372,13 +372,15 @@ kbd {
 }
 .touch {
   display: none;
-  --primary: 78px;
+  --primary: 88px;
   --secondary: 68px;
-  --gap: 28px;
+  --gap: 40px;
+  --across: var(--gap);
   --column: calc(2 * var(--secondary) + var(--gap));
   --edge: calc(var(--side) + 4px);
-  --inner: calc(var(--edge) + var(--primary) + 16px);
-  --tilt-height: 54px;
+  --inner: calc(var(--edge) + var(--primary) + var(--across));
+  --tilt-height: 56px;
+  --center: calc(var(--edge) + (var(--primary) - var(--secondary)) / 2);
 }
 .touchDevice {
   /* Include the handle at full deflection, beyond the edge of the pad. */
@@ -500,10 +502,10 @@ kbd {
     --bottom: max(14px, env(safe-area-inset-bottom));
   }
   .touch {
-    --primary: 72px;
-    --secondary: 60px;
-    --gap: 22px;
-    --tilt-height: 46px;
+    --primary: clamp(74px, 12dvh + 36px, 82px);
+    --secondary: clamp(50px, 18dvh - 7px, 60px);
+    --gap: clamp(24px, 15dvh - 22px, 36px);
+    --tilt-height: var(--secondary);
   }
   .touchDevice #hint,
   #hint {
@@ -740,7 +742,29 @@ kbd {
     touch-action: pan-y;
   }
 }
-/* Secondary actions default to the left of Jump. */
+/* The rim is the edge of the hit target. In particular, the preload arc
+   and the trick direction marks must never extend it into a gap. */
+.touch button, .touchDevice #swap {
+  -webkit-appearance: none;
+  appearance: none;
+  color: white;
+  background: linear-gradient(155deg, #ffffff38, transparent 42%, #bdeaff0c 78%, #ffffff23) #081e345c;
+  border: 1px solid #ffffffa6;
+  box-shadow: inset 0 1px 2px #ffffff52, inset 0 -1px 3px #001d3333, 0 2px 9px #001d332b;
+  backdrop-filter: blur(7px) saturate(115%);
+  -webkit-backdrop-filter: blur(7px) saturate(115%);
+  text-shadow: 0 1px 3px #00152a, 0 0 5px #00152aa8;
+  transition: transform .12s, background-color .12s, border-color .12s;
+}
+.touch button:is(:active, .held, .loading), .touchDevice #swap:active {
+  border-color: white;
+  background-color: #0a405f85;
+  box-shadow: inset 0 0 0 1px #fff9, inset 0 0 14px #b8eeff66, 0 2px 10px #001d333b;
+}
+.touch button > *, .touch button::before, .touch button::after { pointer-events: none }
+.touch button svg, .touchDevice #swap svg { filter: drop-shadow(0 1px 2px #00152abd) }
+
+/* Anchor Jump, Flip, Deploy and lift exits to the same circle. */
 #stunt, #grind, #dive, #roll, #ride {
   position: absolute;
   bottom: var(--bottom);
@@ -748,9 +772,7 @@ kbd {
   border-radius: 50%;
   width: var(--secondary);
   height: var(--secondary);
-  border: 1px solid #ffffffa8;
   font-size: .87rem;
-  background: #10202c9e;
 }
 #dive, #roll {
   flex-direction: column;
@@ -758,16 +780,23 @@ kbd {
   font-size: .8rem;
 }
 #dive svg { width: 32px; height: 17px }
+#stage:not(.onFoot, .boarding) #dive {
+  right: var(--edge);
+  width: var(--primary);
+  height: var(--primary);
+}
+.onFoot :is(#roll, #dive) {
+  right: var(--center);
+  bottom: calc(var(--bottom) + var(--primary) + var(--gap));
+}
 .onFoot #dive {
-  bottom: calc(var(--bottom) + var(--secondary) + var(--gap));
+  bottom: calc(var(--bottom) + var(--primary) + var(--secondary) + 2 * var(--gap));
 }
 #ride, .boarding #dive {
-  bottom: calc(var(--bottom) + var(--column) + 18px);
-  right: var(--edge);
   width: auto;
-  height: 46px;
-  padding: 0 18px;
-  border-radius: 24px;
+  height: 50px;
+  padding: 0 16px;
+  border-radius: 25px;
 }
 .boarding #dive { flex-direction: row; gap: 6px }
 .boarding #dive svg { width: 24px }
@@ -789,22 +818,32 @@ kbd {
   inset: auto;
   flex: none;
 }
-.boarding #ride, .boarding #dive {
-  right: var(--inner);
-  bottom: var(--bottom);
-  padding: 0 12px;
-}
+/* On phones reserve space for a fully deflected joystick, including
+   the handle. Lift, door, Wings and Stunt share this inside position. */
 @media (max-width: 479px) {
-  /* Between the thumbs, below the board even in a deep tuck. */
-  .boarding #ride, .boarding #dive {
-    width: var(--secondary);
-    height: var(--secondary);
+  .touch {
+    --inside-size: clamp(56px, 26vw - 39px, 68px);
+    --across: clamp(24px, 30vw - 83px, var(--gap));
+  }
+  #ride, .boarding #dive, .flying #stunt {
+    width: var(--inside-size);
+    height: var(--inside-size);
     border-radius: 50%;
     flex-direction: column;
     gap: 2px;
-    padding: 0 4px;
-    font-size: .78rem;
-    line-height: 1.15;
+    padding: 0 3px;
+    font-size: .77rem;
+    line-height: 1.12;
+    text-wrap: balance;
+  }
+  /* A station name needs a wider label than the ordinary Ride prompt. */
+  #stage:not(.onFoot, .boarding) #ride {
+    right: var(--edge);
+    bottom: calc(var(--bottom) + var(--primary) + var(--gap));
+    width: 138px;
+    height: 50px;
+    padding: 0 10px;
+    border-radius: 25px;
   }
 }
 
@@ -820,21 +859,14 @@ kbd {
   padding: 0;
   gap: 1px;
   border-radius: 22px;
-  border: 1px solid #ffffff59;
-  background: #0b1d2c52;
   font-size: .78rem;
-  text-shadow: 0 1px 3px #08131f, 0 0 7px #08131f91;
 }
 #tiltLeft { bottom: calc(var(--bottom) + var(--primary) + var(--tilt-height) + 2 * var(--gap)) }
-.tilt svg { width: 24px; height: 24px; filter: drop-shadow(0 1px 2px #08131f8a) }
+.tilt svg { width: 24px; height: 24px; }
 #tiltRight svg { transform: scaleX(-1) }
-#stunt.held, #grind.held, .tilt.held {
-  background: #e54920e0;
-  border-color: white;
-}
 @media (min-height: 521px), (max-width: 479px) {
   .tiltOnLeft .touch {
-    --above-stick: calc(var(--stick-bottom) + var(--stick-reach) + 14px);
+    --above-stick: calc(var(--stick-bottom) + var(--stick-reach) + 24px);
   }
   .tiltOnLeft .tilt {
     left: var(--edge);
@@ -842,43 +874,41 @@ kbd {
     bottom: var(--above-stick);
   }
   .tiltOnLeft #tiltLeft { bottom: calc(var(--above-stick) + var(--tilt-height) + var(--gap)) }
-  /* Keep flight hints beside the tilt buttons, clear of the pilot. */
-  .touchDevice.flying #hint {
+  .touchDevice:is(.flying, .onFoot) #hint {
     bottom: calc(var(--stick-bottom) + var(--stick-reach) + 14px);
     left: var(--side);
     transform: none;
-    max-width: min(300px, 100% - 2 * var(--side) - 140px);
+    max-width: min(300px, 100% - 2 * var(--side) - 118px);
     padding: 9px 12px;
     border-radius: 16px;
     text-wrap: balance;
   }
   .touchDevice.flying.tiltOnLeft #hint { left: auto; right: var(--side) }
 }
+@media (max-width: 379px) {
+  .touch {
+    --primary: 82px;
+    --secondary: 62px;
+    --gap: 36px;
+  }
+}
 @media (max-width: 359px) {
   .touch {
-    --primary: 68px;
+    --primary: 76px;
     --secondary: 58px;
-    --inner: calc(var(--edge) + var(--primary) + 12px);
+    --gap: 30px;
+    --across: 22px;
   }
   .touchDevice.flying #corner { width: clamp(84px, 100vw - 236px, 118px) }
   .touchDevice.flying #stats strong { font-size: 1.75rem }
 }
 @media (max-height: 520px) and (min-width: 480px) {
-  /* Keep both columns below the minimap. Leave Stunt in place while
-     the parachute opens, even though Deploy disappears. */
-  .touchDevice.onFoot {
-    --hint-left: calc(var(--side) + var(--in) + var(--stick-reach) + 12px);
-    --hint-right: calc(var(--side) + 164px);
-  }
-  .onFoot .touch {
-    --secondary: clamp(46px, (100dvh - var(--top) - var(--bottom) - 164px) / 2, 60px);
-  }
-  .touchDevice.flying {
-    --action-size: clamp(46px, (100dvh - var(--top) - var(--bottom) - 160px) / 2, 60px);
-    --tilt-width: clamp(68px, 50vw - 175px, 82px);
-    --pad-end: calc(var(--side) + var(--in) + var(--stick-reach) + 12px);
-    --action-end: calc(var(--side) + 4px + var(--action-size) + 12px);
-    --tilt-space: calc(var(--tilt-width) + 16px);
+  /* In landscape move the tilt pair inward, never Deploy. Stunt stays
+     above the same empty spot after the canopy opens. */
+  .touchDevice {
+    --pad-end: calc(var(--side) + var(--in) + var(--stick-reach) + 20px);
+    --action-end: calc(var(--side) + 100px);
+    --tilt-space: clamp(94px, 20dvh + 30px, 118px);
     --hint-left: var(--pad-end);
     --hint-right: calc(var(--action-end) + var(--tilt-space));
   }
@@ -886,8 +916,7 @@ kbd {
     --hint-left: calc(var(--pad-end) + var(--tilt-space));
     --hint-right: var(--action-end);
   }
-  .touchDevice.onFoot #hint,
-  .touchDevice.flying #hint {
+  .touchDevice:is(.onFoot, .flying) #hint {
     bottom: calc(var(--bottom) + 10px);
     left: var(--hint-left);
     right: var(--hint-right);
@@ -898,43 +927,33 @@ kbd {
     border-radius: 16px;
     text-wrap: balance;
   }
-  .flying .touch {
-    --primary: var(--tilt-width);
-    --secondary: var(--action-size);
+  .flying #stunt {
+    right: var(--center);
+    bottom: calc(var(--bottom) + var(--primary) + var(--gap));
   }
-  .flying #jump, .flying #stunt {
-    right: var(--inner);
-    width: var(--secondary);
-    height: var(--secondary);
-    font-size: .8rem;
-  }
-  .flying #stunt { bottom: calc(var(--bottom) + var(--secondary) + var(--gap)) }
-  .flying.tiltOnLeft :is(#jump, #stunt) { right: var(--edge) }
+  .tilt { right: var(--inner) }
   .tiltOnLeft .tilt { right: auto; left: var(--pad-end) }
-  .tilt { height: var(--secondary) }
-  #tiltLeft { bottom: calc(var(--bottom) + var(--secondary) + var(--gap)) }
+  #tiltLeft { bottom: calc(var(--bottom) + var(--tilt-height) + var(--gap)) }
   #tiltRight { bottom: var(--bottom) }
-  #ride {
-    right: calc(var(--inner) + var(--secondary) + 14px);
-    bottom: var(--bottom);
-    padding: 0 12px;
+  #ride { padding: 0 10px; max-width: 146px; font-size: .8rem; line-height: 1.12 }
+}
+@media (max-height: 650px) and (min-height: 521px) {
+  .touch {
+    --primary: 82px;
+    --secondary: 62px;
+    --gap: 34px;
+  }
+}
+@media (max-height: 650px) and (max-width: 479px) {
+  /* Fit the whole stack under the gear switch on shorter phones. */
+  .touch {
+    --gap: clamp(22px, 12dvh - 39px, 34px);
+    --secondary: clamp(46px, (100dvh - var(--top) - var(--bottom) - 208px - 2 * var(--gap) - 20px) / 3, 62px);
+    --primary: calc(var(--secondary) + 20px);
   }
 }
 @media (max-height: 650px) {
-  /* Fit three circles (Jump is 12px larger) between the toolbar and
-     the bottom safe area. Leave room for the gear switch in portrait. */
-  .boarding .touch {
-    --gap: 22px;
-    --stack-top: calc(var(--top) + 204px);
-    --secondary: clamp(46px, (100dvh - var(--stack-top) - var(--bottom) - 2 * var(--gap) - 12px) / 3, 60px);
-    --primary: calc(var(--secondary) + 12px);
-  }
-  .boarding #grind, .boarding #stunt {
-    font-size: .78rem;
-  }
-}
-@media (max-height: 650px) and (min-width: 480px) {
-  .boarding .touch { --stack-top: calc(var(--top) + 62px) }
+  .boarding #grind, .boarding #stunt, .flying #stunt { font-size: .78rem }
 }
 #counter {
   pointer-events: none;
@@ -1445,9 +1464,6 @@ button:focus-visible {
 
 /* Keep the glyph fixed under the thumb. The arc tracks the strength
    of the jump that releasing now would produce. */
-:is(.boarding, .onFoot) #jump {
-  box-shadow: 0 4px 14px #15274335, inset 0 0 0 1px #fff7;
-}
 #jump.loading::before {
   content: '';
   position: absolute;

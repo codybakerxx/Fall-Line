@@ -1223,8 +1223,8 @@ function pause() {
               ['Running jump', 'Flick Jump up while sprinting'],
               ['Look around', 'Drag the view'],
               [canopy ? 'Dive, flare' : 'Dive, pull up', 'Stick up, down'],
-              ['Jump · hold for height', 'Orange button'],
-              ['Flip, dive, deploy', 'Orange button'],
+              ['Jump', 'Hold Jump for height, release to jump'],
+              ['Flip, dive, deploy', 'Tap the same circle in the air'],
               ['Tilt, straight ahead', 'Hold Left tilt or Right tilt'],
               ...tricks('Stunt', canopy),
             ]
