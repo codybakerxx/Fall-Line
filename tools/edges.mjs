@@ -98,7 +98,7 @@ async function gamepad(g) {
       delete navigator.getGamepads
     }
   })
-  assert.equal(result?.grab, 'Mute left')
+  assert.equal(result?.grab, 'Mute')
   assert.ok(result.spin > 0.45 && Math.abs(result.flip) < 0.02)
   await g.shot('ski sticks')
   const s = await g.run(4, (s) => !s.board?.air)

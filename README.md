@@ -69,7 +69,7 @@ Open **Settings** from the activity screen or while paused. **Game** has graphic
 
 ## Controls
 
-Use a mouse, a standard-layout gamepad or the touch controls. When using a controller, press a button to wake it. If the browser has muted game audio, tap the sound button to unlock it.
+Use a mouse, a standard-layout gamepad or the touch controls. On skis and a snowboard, swipe **Grab** left for **Mute** and right for **Melon**. When using a controller, press a button to wake it. If the browser has muted game audio, tap the sound button to unlock it.
 
 | Action | PC | Gamepad | Touch |
 | --- | --- | --- | --- |

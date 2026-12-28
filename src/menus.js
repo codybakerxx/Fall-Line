@@ -109,7 +109,7 @@ export const splits = (course, landing) =>
       return '<li class="' + (m?.hit ? 'hit' : 'missed') + '"><span>' + g.name + '</span><span>' + (course.timed ? (m?.hit ? clock(m.time) : '+5 s') : m?.hit ? m.points : '–') + '</span></li>'
     })
     .join('') +
-  '<li class="' + (landing?.points ? 'hit' : 'missed') + '"><span>Landing target</span><span>' + (course.timed ? (landing?.points ? clock(course.time) : landing ? '+10 s' : '–') : landing?.points || '–') + '</span></li>' +
-  (!course.timed && course.clean ? '<li class="hit"><span>Clean run</span><span>200</span></li>' : '') +
+  '<li class="target ' + (landing?.points ? 'hit' : 'missed') + '">' + icon('flag') + '<span>Landing target</span><span>' + (course.timed ? (landing?.points ? clock(course.time) : landing ? '+10 s' : '–') : landing?.points || '–') + '</span></li>' +
+  (!course.timed && course.clean ? '<li class="bonus hit"><span>Clean run</span><span>200</span></li>' : '') +
   '</ol>'
 export { medal }

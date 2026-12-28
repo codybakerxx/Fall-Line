@@ -180,7 +180,7 @@ function invert(b, x, y, left, dt, strength, share) {
 // the jump button as well.
 export const GRABS = {
   board: ['Indy', 'Nose grab', 'Japan', 'Melon', 'Crail', 'Tail grab', 'Stalefish', 'Mute', 'Method', 'Rocket air'],
-  ski: ['Safety', 'Nose grab', 'Blunt', 'Mute', 'Stale', 'Tail grab', 'Japan', 'Mute left', 'Critical', 'Truck driver'],
+  ski: ['Safety', 'Nose grab', 'Blunt', 'Melon', 'Stale', 'Tail grab', 'Japan', 'Mute', 'Critical', 'Truck driver'],
 }
 export const grabAt = (gear, x, y, both) => GRABS[gear][both ? 9 : hypot(x, y) < 0.4 ? 0 : 1 + ((Math.round(atan2(x, y) / (PI / 4)) + 8) % 8)]
 

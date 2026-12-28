@@ -438,7 +438,7 @@ kbd {
 }
 #jump svg {
   width: 35px;
-  height: 23px;
+  height: clamp(19px, 3.7dvh, 27px);
 }
 .touchDevice .touch {
   display: block;
@@ -1196,7 +1196,7 @@ button:focus-visible {
 #beacon small {
   font-size: 0.72rem;
   font-weight: 800;
-  opacity: 0.85;
+  text-shadow: 0 1px 2px #05131f, 0 0 5px #091622;
 }
 /* Clear of the button for whatever is within reach. */
 .touchDevice #hint.above {
@@ -1511,23 +1511,6 @@ button:focus-visible {
   background: repeating-conic-gradient(from -2deg, #ffffffba 0 4deg, transparent 6deg 45deg);
   -webkit-mask: radial-gradient(closest-side, transparent 90%, black 94%);
   mask: radial-gradient(closest-side, transparent 90%, black 94%);
-}
-#grabName {
-  position: absolute;
-  right: var(--inner);
-  bottom: calc(var(--second) + var(--secondary) / 2 - 16px);
-  padding: 7px 12px;
-  border-radius: 20px;
-  background: #10202cd9;
-  border: 1px solid #ffffff61;
-  font-size: .82rem;
-  font-weight: 800;
-  pointer-events: none;
-}
-@media (max-height: 650px) and (min-width: 480px) {
-  #grabName {
-    bottom: var(--base);
-  }
 }
 @media (max-width: 400px) {
   .touchDevice {

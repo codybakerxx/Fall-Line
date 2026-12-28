@@ -59,6 +59,12 @@ export default async function grabWings(g) {
     const grip = gear === 'board' ? 'Indy' : 'Safety'
     await send('touchStart', thumb)
     assert.equal((await ride(0.2)).grab, grip)
+    for (const [dx, label] of [[-34, 'Mute'], [34, 'Melon']]) {
+      await send('touchMove', { ...thumb, x: thumb.x + dx })
+      assert.equal((await ride(0.22)).grab, label, gear + ' ' + label)
+      await g.shot(gear + ' ' + label.toLowerCase())
+      assert.equal(await page.textContent('#hint'), label)
+    }
     // Drag across Wings. Pointer capture must keep this a grab.
     await send('touchMove', centre(wings))
     await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))))

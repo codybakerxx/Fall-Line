@@ -181,9 +181,12 @@ const SKI_GRABS = {
   'Nose grab': { hands: [[1, 1, 0.02, -0.66]], pitch: 0.5 },
   Blunt: { hands: [[1, 1, 0.05, 0.62]], pitch: -0.45, cross: 0.12 },
   Mute: { hands: [[1, 0, 0.0, -0.32]], cross: 0.34, pitch: 0.1 },
+  // The ski version of Melon catches the outside edge just behind the heel.
+  Melon: { hands: [[1, 1, 0.05, 0.29]], pitch: -0.24, roll: -0.29 },
   Stale: { hands: [[1, 0, 0.04, 0.24]], cross: 0.15, pitch: -0.1 },
   'Tail grab': { hands: [[0, 0, -0.04, 0.68]], pitch: -0.5, cross: 0.1 },
   Japan: { hands: [[0, 1, -0.05, 0.2]], cross: 0.4, roll: 0.3, pitch: -0.12 },
+  // Keep the old mirrored pose available by name.
   'Mute left': { hands: [[0, 1, 0.0, -0.32]], cross: -0.34, pitch: 0.1 },
   Critical: { hands: [[0, 1, 0.0, -0.6]], cross: -0.3, pitch: 0.42 },
   'Truck driver': { hands: [[0, 0, 0, -0.66], [1, 1, 0, -0.66]], pitch: 0.55 },

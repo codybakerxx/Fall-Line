@@ -4,6 +4,7 @@
 
 ```sh
 node tools/hud-layout.mjs
+node tools/panel-layout.mjs
 npm run play -- --script tools/trial-ui.mjs --size portrait2x
 npm run play -- --script tools/flick.mjs --site 32 --size phone
 npm run play -- --script tools/activity.mjs --size phone
@@ -14,9 +15,9 @@ npm run play -- --script tools/rear-view.mjs --site 0 --size phone
 npm run play -- --script tools/rear-view.mjs --site 31 --size landscape
 ```
 
-The HUD layout check covers 17 screen and safe area combinations with the full, small and hidden corner map. The trial script flies Ridge line and lands, checks two consecutive frames, opens the small map, toggles view and sound in Pause, pages through results and switches to the park. The 430 × 725 portrait preset renders at double density in Chromium. Verify the live game with Safari's bars open and closed on the phone too.
+The HUD layout check covers 27 screen and safe area combinations with the full, small and hidden corner map. The panel check exercises Pause and results with touch and keyboard navigation at 12 sizes. The trial script flies Ridge line and lands, checks two consecutive frames, opens the small map, toggles view and sound in Pause, pages through results and switches to the park. The 430 × 725 portrait preset renders at double density in Chromium. Verify the live game with Safari's bars open and closed on the phone too.
 
-In the park, swipe Grab left for Mute and right for Melon on a snowboard. Try a long flick up through Grab from Jump. The rider should jump without starting a grab.
+In the park, swipe Grab left for Mute and right for Melon on a snowboard and on skis. Try a long flick up through Grab from Jump. The rider should jump without starting a grab.
 
 Try all four flight modes. Check the objective, regional choices and individual starts. Use the arrow keys and Enter to choose a mode, then Escape to return to the same choice. Pick the last start on a long list and return to it. Check that the list stays scrolled to that start.
 
@@ -159,9 +160,9 @@ npm run play -- --script tools/carry.mjs --size desktop --site 32
 
 `rail-sweeps` uses touch on the first box and the next rail. The first half of each arc arrives between physics ticks. Check the rotation direction, the 180° and 360° labels, the score at dismount and the ride away. By hand, try a quarter turn, a brief pause, a reversal and a jump off the bar.
 
-`flick` checks that Grind, Grab and Jump share a center line with space between them. It taps to skate, drags Jump down and flicks up onto Grab without lifting. Only the jump should trigger. It then sends two touches for a right spin through Indy, Melon and Nose grab before a switch landing. Inspect which boot lifts and check knee clearance as each grip changes.
+`flick` checks that Grind, Grab and Jump share a center line with space between them. It taps to skate, drags Jump down and flicks up onto Grab without lifting. Only the jump should trigger. It then sends two touches for a right spin through Indy, Melon, Mute and Nose grab before a switch landing. Inspect which boot lifts and check knee clearance as each grip changes.
 
-`grab-wings` remembers where Grab was just after takeoff on Big Air. When Wings appears, it presses that same spot, swipes across Wings, releases and grabs again. Check the snowboard landing and the held ski grab through the height threshold. Only the final direct tap on Wings should start flight.
+`grab-wings` remembers where Grab was just after takeoff on Big Air. When Wings appears, it presses that same spot, checks Mute on the left and Melon on the right on both sets of gear, swipes across Wings, releases and grabs again. Check the snowboard landing and the held ski grab through the height threshold. Only the final direct tap on Wings should start flight.
 
 `venue` checks the Big Air and Superpipe menu starts, rides both walls, then switches in Pause to land a loaded, grabbed 180 off the stadium kicker. Check the rim stays visible and the landing comes into view near the apex. On the first center rail coast off the end. Wait for contact, steer one lane over and straighten before the next ramp. Repeat at full tuck. Watch for any burst of speed on exit.
 
@@ -175,7 +176,7 @@ npm run play -- --script tools/carry.mjs --size desktop --site 32
 
 `carry` shows the pack from behind and from the side, then walks and straps in on each set of gear. Check that the bindings face out, the poles travel with the skis and the scarf, elbows and heels clear the gear as he moves.
 
-`carves` compares both sets of gear on the same slope. Check the edges against the snow and the boots against the bindings, including the transfer and the first tracks after landing. `edges` steps through the change of direction one frame at a time and sends two simultaneous touch points or keyboard events. The rider must spin right, take a Mute to the left, release and ride out. The desktop scene then feeds the normal gamepad loop a right spin and Mute left on skis, releases the bumper before the stick, and checks the landing. Repeat that move on hardware with LB and the right stick. Check that the camera stays steady until the stick returns to centre.
+`carves` compares both sets of gear on the same slope. Check the edges against the snow and the boots against the bindings, including the transfer and the first tracks after landing. `edges` steps through the change of direction one frame at a time and sends two simultaneous touch points or keyboard events. The rider must spin right, take a Mute to the left, release and ride out. The desktop scene then feeds the normal gamepad loop a right spin and a left swipe for Mute on skis, releases the bumper before the stick, and checks the landing. Repeat that move on hardware with LB and the right stick. Check that the camera stays steady until the stick returns to centre.
 
 ```js
 export default async (g) => {
