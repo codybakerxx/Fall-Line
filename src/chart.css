@@ -130,7 +130,6 @@
   border-radius: 14px;
   font-size: 0.86rem;
   font-weight: 700;
-  background: #10202c9e;
   pointer-events: auto;
 }
 #swap svg {
@@ -693,18 +692,18 @@ h4 + .found {
   top: calc(var(--top) + 149px);
   min-width: 118px;
 }
-/* On short touch screens the snow controls reach up beside the map.
+/* On short touch screens the action buttons reach up beside the map.
    Keep the gear switch underneath it and clear of Restart. */
 @media (max-height: 650px) and (min-width: 480px) {
-  .touchDevice.boarding #corner, .touchDevice.boarding #swap {
-    right: calc(var(--side) + 92px);
+  .touchDevice:is(.boarding, .onFoot) #corner, .touchDevice:is(.boarding, .onFoot) #swap {
+    right: calc(var(--side) + 112px);
     width: 134px;
   }
-  .touchDevice.boarding #corner {
+  .touchDevice:is(.boarding, .onFoot) #corner {
     top: calc(var(--top) + 50px);
     height: 84px;
   }
-  .touchDevice.boarding #swap {
+  .touchDevice:is(.boarding, .onFoot) #swap {
     top: calc(var(--top) + 142px);
   }
 }
