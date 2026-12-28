@@ -2838,9 +2838,10 @@ function hud(clearance) {
           : null
     : null
   const displayedHint = danger ? padHint || message : padHint || controlsHint
+  const maneuvering = f?.stunt || (touch && Math.abs(f?.tilt ?? 0) > 0.1)
   setText(
     hint,
-    open && !stuntsAvailable ? 'Canopy opening' : !danger && f?.stunt ? '' : displayedHint,
+    open && !stuntsAvailable ? 'Canopy opening' : !danger && maneuvering ? '' : displayedHint,
   )
   hint.classList.toggle('urgent', !!danger)
   $('jump').hidden = open || run.mode === 'flop' || !!landed || riding || sitting

@@ -25,23 +25,22 @@ export class Audition {
 
   async start() {
     const { sound, id } = this
-    this.extend()
-    if (!this.solo) return
+    if (!this.solo) return this.extend()
     if (assets[id]) {
+      // Decoding the title track can take longer than the audition on a
+      // phone. Give it a separate deadline and ignore late completions.
+      this.loading = true
+      this.timer = setTimeout(() => sound.stopPreview(), 5000)
       await Promise.all(assets[id].map(key => sound.recordings.load(key)?.ready))
       if (sound.audition !== this) return
+      this.loading = false
     }
-    this.loaded = true
-    this.extend()
+    this.strike()
   }
 
-  extend() {
+  strike() {
     const { sound, id } = this
-    clearTimeout(this.timer)
-    this.timer = setTimeout(() => sound.stopPreview(), id === 'canopy' ? 2100 : 1650)
-    // A drag rides one gain. Retrigger only after a short one-shot finishes.
-    if (!this.loaded || this.hits.size || sound.ctx.currentTime < this.next) return
-    this.next = sound.ctx.currentTime + 0.55
+    this.initial = sound.level(id) * sound.volume
     // Only these synchronous cue builders write to the preview. The game
     // keeps its own pending sounds, footsteps and environmental clocks.
     sound.sampling = this
@@ -49,6 +48,21 @@ export class Audition {
       sound.withChannel(id, () => this.play())
     } finally {
       sound.sampling = null
+    }
+    this.extend()
+  }
+
+  extend() {
+    if (this.loading) return
+    const { sound, id } = this
+    clearTimeout(this.timer)
+    // Moving a fader changes the gain on the existing voices. If a short
+    // sound has already died away, let it play once at the settled level.
+    if (this.solo && !this.hits.size) {
+      const changed = Math.abs(sound.level(id) * sound.volume - this.initial) >= 0.04
+      this.timer = setTimeout(() => changed ? this.strike() : sound.stopPreview(), 125)
+    } else {
+      this.timer = setTimeout(() => sound.stopPreview(), id === 'canopy' ? 2100 : 1650)
     }
   }
 
@@ -81,7 +95,7 @@ export class Audition {
     const { sound: s, id } = this
     if (cues[id]) return s.event(cues[id], id === 'cues' ? 0.75 : 1)
     const clip = (key, level, offset = 0) => s.recordings.hit(key, level, 0, 1, 0, offset)
-    if (id === 'music') clip('first-light', 0.31)
+    if (id === 'music') clip('first-light', 0.31, 0.17)
     if (id === 'wind') {
       this.texture(0.52, 217)
       for (const side of [-1, 1]) this.texture(0.19, 1350, 0, 0.88 * side)

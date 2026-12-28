@@ -110,11 +110,11 @@ export class Mixer {
   output() {
     if (!this.ctx) return
     const on = this.active && this.enabled && this.volume > 0
-    if (!this.enabled || !this.volume) this.stopPreview()
+    if (this.audition && (!this.enabled || !this.volume)) this.stopPreview()
     if (!on) {
       this.step = null
       this.stopHits()
-      this.recordings?.silence()
+      if (this.on) this.recordings?.silence()
     }
     this.on = !!on
     this.balance()

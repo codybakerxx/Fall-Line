@@ -213,10 +213,13 @@ export class Sound extends Mixer {
   }
 
   track(src, group) {
-    const hits = this.sampling?.hits ?? this.hits
+    const sample = this.sampling, hits = sample?.hits ?? this.hits
     this.groupOf.set(src, group)
     hits.add(src)
-    src.onended = () => hits.delete(src)
+    src.onended = () => {
+      hits.delete(src)
+      if (sample && !hits.size && sample === this.audition) sample.extend()
+    }
   }
 
   pulse(vol = 1, len = 0.17, freq = 340) {
