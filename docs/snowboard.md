@@ -2,7 +2,7 @@
 
 The resort lies east of the glacier, from 1,890 m down to the frozen bay. Two chairlifts lead up it with the lodge halfway, at 1,018 m.
 
-Choose **Snowboarding & skiing** and pick skis or a board. You can also change gear under **Time and snow**, on a run card, or under the small map while standing still. He changes out of the wingsuit when he straps in, into a cobalt jacket, black trousers and a helmet with goggles, and back again when he opens the wings.
+Choose **Snowboarding & skiing** and pick skis or a board. You can also change gear under **Settings → World**, on a run card, or under the small map while standing still. He changes out of the wingsuit when he straps in, into a cobalt jacket, black trousers and a helmet with goggles, and back again when he opens the wings.
 
 ## Stick control
 

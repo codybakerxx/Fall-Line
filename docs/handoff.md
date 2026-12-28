@@ -2,11 +2,12 @@
 
 Where the game stands, for whoever carries on: Claude, Codex or Cody. The rules for working together are in [AGENTS.md](../AGENTS.md). **Update this page at the end of every change**, so that it always describes `main`.
 
-*Last updated 28 December 2026 for the activity menu, jump controls, rear view and maps in #36.*
+*Last updated 28 December 2026 for the launch menus, map and rear-view controls in #38.*
 
 ## Right now
 
-- The production URL is https://fall-line.bomberbot.workers.dev. The baseline for #36 was #35 (`f5e725a`, offline version `b85c56926a29`). The #36 build on `codex/activity-home` has offline version `d0c516f7582a`. Check the prefix in `/offline.json` after Workers Builds finishes. A saved installation may offer Reload on its first online launch.
+- Verified https://fall-line.bomberbot.workers.dev on #36 (`48956a3`, offline version `d0c516f7582a`). The #38 build on `codex/launch-guide` has offline version `adae5ae52a57`. Check the prefix in `/offline.json` after a merge. If #37 has also landed, expect a new version. Saved installations may offer Reload on first reconnect.
+- The glass touch controls in #37 are a separate branch. A local merge check against `9cee33e` was clean. Recheck the combined HUD and both handoff entries if either branch changes.
 - The installer at `/?download=1` runs without WebGL. Test in a real build with `npm run build` and `node tools/offline-check.mjs`.
 - In the live game, the return arrow calls the same restart as R. Hold Grind and drag on touch, G and arrows on keyboard, or X and the right stick on a controller. Resolve riding mode before sampling grind input. The extended park, banked link to the cliff, assisted pipe, varied skier traffic, patrol, buried firs, stick pressure and corks are integrated. Keep the joystick reference box fixed during a drag. The Trails and BASE maps use the survey. Diorama temporarily uses the same camera and terrain as the game. Close it and release its render targets before resuming. Playtest with tools/freestyle.mjs, contest.mjs, arena.mjs, atlas.mjs and visitors.mjs. See the open PR for test status.
 - The Low memory check in Chromium with the first animated audience measured 357 MB opening and 312 MB open, down from 372 MB and 326–327 MB. Limits are 380 and 330 MB. Keep the park mesh in chunks and repeat the check on its own after changing assets. Confirm the actual result on Safari.
@@ -26,6 +27,13 @@ One mountain, 10 by 15 km, that opens in a browser. Cody plays it on an iPhone i
 The home screen now starts with an activity. There are 28 free flight launches, 5 snow starts and 23 walking starts. Checkpoints and time trials share eight courses. The landing challenge has eight starts. The three upcoming sports are labels only.
 
 ## Latest changes
+
+### Launch menus and touch controls on `codex/launch-guide` (#38)
+
+- Start with a sport. Wingsuit modes lead to an objective above four map choices, then to a launch or course and its preview. Keep the rules in sync with `LATE` and the target rings. Back restores the previous choice, including keyboard focus and the launch list position. The map and Diorama should follow that selection. Clear the trail on a fresh home visit, preserve it on a quiet preview.
+- Use **Settings → World** from setup or pause for the time, snow, skis or board and No falls. **Pause → Park lines** lists alternate starts with descriptions. The play helper is `g.parkLine(key)`. Keep hidden controls out of keyboard and controller navigation.
+- **−** shrinks the corner map. The crossed-out eye hides it, and the map with **+** restores it. Use pointer release inside the button for a second thumb while steering. A short tap on the eye arrow beside Camera explains the hold. Release, cancellation and loss of capture must end the look without turning the pilot. Keep lift markers clear of the cue.
+- All 386 tests, the production build and Cloudflare dry run passed. Inspected phone-sized map interactions, rear view on foot and in flight, landscape snowboarding and helmet views. Checked menu layouts from 320 px wide to desktop. See #38 for the extended activity playthrough and preview. Check reach, frame pacing, audio and controller feel on real hardware. The manifest changes seven files (3.84 MB uncompressed), with no new terrain or audio.
 
 ### Activity home and controls on `codex/activity-home`
 
@@ -142,7 +150,7 @@ The home screen now starts with an activity. There are 28 free flight launches, 
 - **Skis as well as the board**, with poles. `src/board.js` is the physics, `src/stance.js` the body, `src/kit.js` the gear, tracks and spray.
 - **Riding.** A tap on Jump is a hop, held for a second it is about 2.7 m. Stick down turns board or skis across and stops him. A tap on the picture pushes off. Eight grabs by the direction of the stick, different ones for skis and board.
 - **Time of day.** Morning, day, golden hour, dusk, night, and a day that passes into night. `src/daylight.js`.
-- **Snow conditions, no falls, camera.** Under the sun button on the title screen, **Pause → Sky, snow**, and Settings.
+- **Snow conditions, no falls, camera.** In #38, snow and No falls moved to **Settings → World**. Camera remains under **Settings → Game**.
 - **Maps.** A small one in the corner and a big one in 3D with search, lengths and slopes. `src/map.js`, `src/runs.js`, `src/chart.css`.
 - **The wide valley** past the trailhead has fields, a river, hedges and ranches. `src/valley.js`.
 - Aspens have light and shade up close, and far flowers stand up in patches. `src/forest.js`, `src/ground.js`.

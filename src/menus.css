@@ -735,7 +735,7 @@ h2 {
 #settingsTabs svg { width: 18px; height: 18px }
 #worldSettings { padding: 4px; margin: -4px }
 #worldSettings .segments { margin-bottom: 12px }
-#worldSettings .hours span { white-space: normal; line-height: 1.15 }
+#details #worldSettings .hours span { white-space: normal; text-wrap: balance; line-height: 1.15 }
 @media (max-width: 400px), (max-height: 520px) {
   #settingsTabs svg { display: none }
   #details #worldSettings .segments button { font-size: .8rem }
