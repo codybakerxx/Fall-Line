@@ -19,7 +19,7 @@ Automatic downloads skip connections marked cellular or data saver. Some browser
 
 Tap the speaker on the activity screen to hear *First Light* with birds, trees and a stream. Music fades out when you start playing. Browsers may wait for your first tap before playing anything.
 
-Tap the speaker during play or press **U** to mute or restore sound without pausing. Open **Settings → Sound** from the title or pause menu. **Master** sets the overall volume. Each of the 18 sounds has a 0–100% slider, so you can soften the steam whistle and keep the train wheels loud. Move a slider to hear a short preview, even while paused. The speaker lights up while the preview plays. Tap the speaker to mute that sound and tap again to restore its previous level. The game saves your mix on this device.
+During a run, open **Pause** and tap **Sound on** or **Sound off** to toggle audio. Press **U** to do this without pausing. Open **Settings → Sound** from the title or pause menu. **Master** sets the overall volume. Each of the 18 sounds has a 0–100% slider, so you can soften the steam whistle and keep the train wheels loud. Move a slider to hear a short preview, even while paused. The speaker lights up while the preview plays. Tap the speaker to mute that sound and tap again to restore its previous level. The game saves your mix on this device.
 
 Try **Blue Fork** for the creek crossing and waterfall, **Ski lodge** for the fire and doors, or **Old mill** for the railway. In flight, listen for the difference between a fast dive and an open canopy. All the audio travels with the offline download.
 
@@ -76,7 +76,7 @@ Use a mouse, a standard-layout gamepad or the touch controls. When using a contr
 | Walk any way you push | W A S D or arrows | Left stick | Left stick |
 | Sprint | Hold Shift | Push the stick all the way | Push the stick to the edge, or pull Jump down and hold. Flick up to jump or lift to stop. |
 | Look around | Drag the scene | Right stick | Swipe the scene |
-| Look back while steering | Hold L | Hold the left stick button (L3) | Hold the eye arrow beside Camera |
+| Look back while steering | Hold L | Hold the left stick button (L3) | Hold the eye arrow beside Pause |
 | Center the view | F or double-click | Press right stick | Double-tap the scene |
 | Jump, flip in the air, dive, then deploy | Space | A | The big button |
 | Dive (anywhere) | X | Right trigger | Dive |
@@ -99,12 +99,14 @@ Use a mouse, a standard-layout gamepad or the touch controls. When using a contr
 | Fly upside down, or turn back | Shift + S | Bumper + straight down | Stunt + straight down |
 | Canopy corkscrew | Hold Shift + two directions | Hold bumper + a corner | Hold Stunt + a corner |
 | Canopy dive or flare | W/S | Left stick up/down | Stick up/down |
-| Switch perspective | C | Y | Camera button |
+| Switch perspective | C | Y | Pause → Chase view or Helmet view |
+| Explore the map | M | Pause → Map | Tap the corner map or use Pause → Map |
 | Pause | P or Esc | Start | Pause button |
-| Mute or restore sound | U | Pause → Settings → Sound | Speaker |
-| Restart | R | Pause, then Restart | Pause, then Restart |
+| Mute or restore sound | U | Pause → Sound on/off | Pause → Sound on/off |
 
-Hold the eye arrow next to the camera to look back while steering. Release it to return to your previous view. On foot, forward is wherever the camera looks. In the air it does not change your course, and a moment after you let go the view drifts back behind the pilot. Jumping where there is no drop ends in a belly flop. He gets up again. On the ground the camera retracts near solid terrain. Turning the view leaves steering under your control. Use the D-pad, A and B to navigate menus.
+Hold the eye arrow next to Pause to look back while steering. Release it to return to your previous view. On foot, forward is wherever the camera looks. In the air it does not change your course, and a moment after you let go the view drifts back behind the pilot. Jumping where there is no drop ends in a belly flop. He gets up again. On the ground the camera retracts near solid terrain. Turning the view leaves steering under your control. Use the D-pad, A and B to navigate menus.
+
+By default the right thumb controls run from **Right tilt** at the top down to **Left tilt**, **Stunt** and **Deploy**. The time trial clock and next ring appear together beside the flight stats. After landing, check your splits and flight stats above **Run it again**. Use **More** on a short screen to see the rest.
 
 Give the wings 1.3 seconds to inflate. Hold the modifier and push one direction. Center the stick or release the modifier before starting another roll. A running exit with forward held goes into a dive. Release and press the modifier again for the tornado. Flips and rolls always end the right way up. Only the modifier with straight down leaves him upside down, and the same again turns him back. Both steering and pitch reverse in inverted flight. A canopy maneuver needs a fresh input after inflation. The chase camera keeps the horizon readable while the helmet camera rolls with the pilot.
 

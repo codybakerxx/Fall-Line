@@ -3,6 +3,9 @@
 ## Activity selection and controls
 
 ```sh
+node tools/hud-layout.mjs
+npm run play -- --script tools/trial-ui.mjs --size portrait2x
+npm run play -- --script tools/flick.mjs --site 32 --size phone
 npm run play -- --script tools/activity.mjs --size phone
 npm run play -- --script tools/activity.mjs --size landscape
 npm run play -- --script tools/map-hud.mjs --size phone
@@ -11,11 +14,15 @@ npm run play -- --script tools/rear-view.mjs --site 0 --size phone
 npm run play -- --script tools/rear-view.mjs --site 31 --size landscape
 ```
 
+The HUD layout check covers 17 screen and safe area combinations with the full, small and hidden corner map. The trial script flies Ridge line and lands, checks two consecutive frames, opens the small map, toggles view and sound in Pause, pages through results and switches to the park. The 430 × 725 portrait preset renders at double density in Chromium. Verify the live game with Safari's bars open and closed on the phone too.
+
+In the park, swipe Grab left for Mute and right for Melon on a snowboard. Try a long flick up through Grab from Jump. The rider should jump without starting a grab.
+
 Try all four flight modes. Check the objective, regional choices and individual starts. Use the arrow keys and Enter to choose a mode, then Escape to return to the same choice. Pick the last start on a long list and return to it. Check that the list stays scrolled to that start.
 
 Switch between Game, World and Sound. Change equipment and snow, then return to the selected park line. After starting, open Park lines and back out. Open Controls and back out. Choose a different line and check the next pause opens the main choices.
 
-Keep one thumb on the stick while the other taps **−** on the corner map. Hide and restore the map with that same thumb. Drag outside the size button before releasing to cancel. Tap the eye next to Camera for a hint, then hold it and release. Check the hint disappears while looking back and that the other thumb keeps steering.
+Keep one thumb on the stick while the other taps **−** on the corner map. Hide and restore the map with that same thumb. Drag outside the size button before releasing to cancel. Tap the eye next to Pause for a hint, then hold it and release. Check the hint disappears while looking back and that the other thumb keeps steering.
 
 Open the Diorama from a launch list and return to the same list. Verify that a triple tap zooms out without briefly zooming in. Cycle the full, compact and hidden controls. On foot and on snow compare a tap with a hold and release. Keep moving while holding the eye arrow, then release outside its bounds. The view should come back without changing your course.
 

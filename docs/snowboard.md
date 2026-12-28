@@ -68,7 +68,7 @@ Choose **Settings → World** from the activity screen or pause menu.
 
 ## The maps
 
-Tap the corner map or the map button to pause and explore. Tap **−** to shrink the corner map, the crossed-out eye to hide it or the map with **+** to restore it. Hold the eye arrow beside Camera to look behind you without turning.
+Tap the corner map or **Pause → Map** to pause and explore. Tap **−** to shrink the corner map, the crossed-out eye to hide it or the map with **+** to restore it. Hold the eye arrow beside Pause to look behind you without turning.
 
 - **Trails** shows runs, lifts, park features and powder routes. Search, change the trail colors to show steepness, or tap to set a drop point. Select Terrain Park to choose a lane.
 - **BASE** shows flights from their exits through the gates to each landing field. Select a flight for checkpoints or a time trial. Zoom in for individual exits.

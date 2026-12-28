@@ -265,14 +265,16 @@ svg.brand {
   display: flex;
   gap: 20px;
   align-items: end;
+  isolation: isolate;
+  text-shadow: 0 1px 3px #021626bd;
 }
 /* Dark behind the numbers, or snow and pale rock would swallow them. */
 #stats::before {
   content: '';
   position: absolute;
   z-index: -1;
-  inset: -34px -46px -22px -40px;
-  background: radial-gradient(closest-side, #0a1a268f, #0a1a2600);
+  inset: -52px -54px -36px -54px;
+  background: radial-gradient(closest-side, #0a1a2685 24%, #0a1a2600);
 }
 #stats div {
   min-width: 3.6em;
@@ -345,6 +347,7 @@ kbd {
   background: #12213280;
 }
 #course {
+  left: var(--field-x);
   position: absolute;
   display: flex;
   flex-direction: column;
@@ -369,6 +372,11 @@ kbd {
   background: #0f233187;
   border-radius: 6px;
   white-space: nowrap;
+}
+/* Keep the diamond pinned to the landing site. Only its caption can tuck
+   inward when it approaches the action column. */
+.touchDevice.flying #course span {
+  transform: translateX(clamp(-25px, 100vw - var(--field-x) - var(--side) - 130px, 0px));
 }
 .touch {
   display: none;
@@ -809,6 +817,13 @@ kbd {
 .onFoot #dive { bottom: calc(var(--second) + var(--step)) }
 .flying #tiltLeft { bottom: var(--tilts) }
 .flying #tiltRight { bottom: calc(var(--tilts) + var(--step)) }
+/* Longer direction labels need more space at the rounded edge. */
+.flying .tilt {
+  width: calc(var(--secondary) + 12px);
+  right: calc(var(--center) - 6px);
+  border-radius: 100px;
+  white-space: nowrap;
+}
 .tilt svg { width: 24px; height: 24px }
 #tiltRight svg { transform: scaleX(-1) }
 .tiltOnLeft .touch {
@@ -927,7 +942,7 @@ kbd {
 }
 @media (max-height: 650px) {
   .boarding #grind, .boarding #stunt, .flying #stunt { font-size: .78rem }
-  .tilt { font-size: clamp(.65rem, .2rem + 2dvh, .73rem); gap: 1px }
+  .tilt { font-size: clamp(.64rem, .2rem + 2dvh, .73rem); gap: 1px }
   .tilt svg { width: 20px; height: 20px }
   #jump { font-size: .82rem }
 }
@@ -1127,6 +1142,8 @@ button:focus-visible {
   box-shadow: none;
   transform: rotate(calc(var(--turn) - 45deg));
 }
+#beacon.above { transform: translate(-50%, calc(var(--size) - 100%)) }
+#beacon.above i { order: 1 }
 #beacon.near i {
   opacity: 0;
 }

@@ -148,12 +148,12 @@
         <div class="hudHead">
           <svg class="brand"><use href="#wings" /></svg><span id="status"></span>
         </div>
-        <strong id="runName" hidden></strong>
         <div id="stats">
           <div><strong id="spd">0</strong><small>km/h</small></div>
           <div><strong id="alt">0</strong><small id="heightUnit">m above sea</small></div>
           <div class="glide"><strong id="ratio">0</strong><small id="ratioUnit">Glide</small></div>
         </div>
+        <strong id="runName" hidden></strong>
         <div id="pace" hidden><i></i></div>
         <div id="corner" hidden>
           <button id="cornerOpen" aria-label="Open the map" aria-keyshortcuts="M" title="Open map (M)"><canvas></canvas><b>N</b></button>
@@ -275,6 +275,9 @@
           </button>
           <h2 id="headline"></h2>
           <p id="kicker"></p>
+          <button id="moreStats" hidden aria-controls="details" aria-label="Scroll to more results">More
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 9l7 7 7-7"/></svg>
+          </button>
           <div id="details"></div>
           <div id="buttons"></div>
         </div>

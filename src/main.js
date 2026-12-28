@@ -422,6 +422,7 @@ function dialog(name, kicker, title, html, actions) {
   $('kicker').textContent = kicker
   $('kicker').hidden = !kicker
   $('headline').textContent = title
+  $('moreStats').hidden = true
   $('details').classList.remove('open')
   $('back').setAttribute('aria-label', 'Close')
   $('details').innerHTML = html
@@ -507,7 +508,7 @@ function settings() {
         '</div><p class="aside">' + profiles[pending][1] + '.' +
         (pending === tier ? '' : overlayOrigin === 'home' ? ' Reloads the level.' : ' This flight ends, and the level reloads.') +
         '</p>' +
-        '<h4>Camera</h4>' + segments('view', [['chase', 'Chase'], ['eyes', 'Helmet']], preference('view', 'chase')) +
+        '<h4>Default camera</h4>' + segments('view', [['chase', 'Chase'], ['eyes', 'Helmet']], preference('view', 'chase')) +
         (touch ? lever('tiltSide', 'Tilt buttons on left', stage.classList.contains('tiltOnLeft')) : '') +
         lever('cornerMap', 'Map in the corner', $('corner').dataset.hud !== 'hidden') +
         (document.fullscreenEnabled ? lever('full', 'Full screen', document.fullscreenElement) : '') +
@@ -1494,8 +1495,16 @@ function result() {
     report(safe) + '<h3>Flight stats</h3>' + tiles(data),
     actions,
   )
+  updateResultCue()
   if (!safe) return
   countUp($('details').querySelector('.big strong'))
+}
+// Only show the paging shortcut when the scorecard is longer than its pane.
+// Actions stay put while the player scrolls, including after a rotation.
+function updateResultCue() {
+  if (mode !== 'result') return
+  const details = $('details')
+  $('moreStats').hidden = details.scrollTop + details.clientHeight >= details.scrollHeight - 2
 }
 // Large numbers run up to what they are. A finger on the page ends it.
 function countUp(el) {
@@ -1863,6 +1872,12 @@ function controls() {
   $('launch').onclick = launchClick
   $('prevStep').onclick = back
   $('results').onclick = () => impact?.finished && result()
+  $('moreStats').onclick = () => {
+    const details = $('details')
+    details.scrollBy({ top: details.clientHeight * .82, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' })
+  }
+  $('details').addEventListener('scroll', updateResultCue, { passive: true })
+  new ResizeObserver(updateResultCue).observe($('details'))
   $('leave').onclick = back
   $('stand').onclick = standAgain
   $('openMap').onclick = () => menuMap(false)
@@ -3174,7 +3189,7 @@ function hud(clearance) {
     (!$('corner').hidden && 0.5 + landing.x * 0.5 > 1 - (corner.canvas.clientWidth + 74) / canvas.clientWidth && 0.5 - landing.y * 0.5 < (corner.canvas.clientHeight + 104) / canvas.clientHeight) ||
     (Math.abs(landing.x) < 0.14 && landing.y < 0.01 && landing.y > -0.41)
   if (!label.hidden) {
-    label.style.left = 50 + landing.x * 50 + '%'
+    label.style.setProperty('--field-x', 50 + landing.x * 50 + 'vw')
     label.style.top = 50 - landing.y * 50 + '%'
     setText(label.lastElementChild, (air ? '' : goal.chair ? 'Lift ' : 'Gondola ') + fmt(dist) + ' m')
   }
@@ -3213,10 +3228,17 @@ function beacon() {
     y *= k
   }
   el.classList.toggle('out', out)
-  // Once the ring itself is big enough to see, only the words stay, under it.
-  const size = (g.r / dist / Math.tan((camera.fov * Math.PI) / 360)) * canvas.clientHeight * 0.5
+  // Leave the ring centered on the goal. In portrait the pilot flies just
+  // below center, so put the caption over a low ring when there is room.
+  // Use two thresholds so a slight change of pitch cannot flicker the text.
+  const h = canvas.clientHeight
+  const size = (g.r / dist / Math.tan((camera.fov * Math.PI) / 360)) * h * 0.5
+  const radius = out ? 22 : clamp(size + 6, 22, 150)
+  const upperEdge = (0.5 - y * 0.5) * h - radius
+  const threshold = Math.max(240, h * 0.37) - (el.classList.contains('above') ? 20 : 0)
+  el.classList.toggle('above', touch && camera.aspect < 0.9 && upperEdge > threshold)
   el.classList.toggle('near', !out && size > 13)
-  el.style.setProperty('--size', out ? '22px' : clamp(size + 6, 22, 150) + 'px')
+  el.style.setProperty('--size', radius + 'px')
   el.style.left = 50 + x * 50 + '%'
   el.style.top = 50 - y * 50 + '%'
   el.style.setProperty('--turn', Math.atan2(x * camera.aspect, y) + 'rad')

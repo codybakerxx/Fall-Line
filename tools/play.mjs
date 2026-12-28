@@ -14,6 +14,7 @@ import { LINE, MONARCH, NARROWS, TUNNEL, bore, burrow, land, route, steer } from
 const sizes = {
   desktop: { viewport: { width: 960, height: 540 } },
   phone: { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true },
+  portrait2x: { viewport: { width: 430, height: 725 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true },
   landscape: { viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true },
 }
 const sites = starts.map(s => s.name)

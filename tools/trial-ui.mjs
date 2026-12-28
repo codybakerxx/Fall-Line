@@ -1,4 +1,4 @@
-// npm run play -- --script tools/trial-ui.mjs --size phone
+// npm run play -- --script tools/trial-ui.mjs --size portrait2x
 // Reproduce a timed Ridge line run with Safari's address and tab bars visible.
 import assert from 'node:assert/strict'
 import { LINE } from './ace.js'
@@ -21,6 +21,10 @@ export default async function trialInterface(g) {
   const controls = async () => page.evaluate(() => {
     const rect = id => document.getElementById(id).getBoundingClientRect()
     const map = rect('corner'), timer = rect('tally')
+    const marker = document.querySelector('#beacon i').getBoundingClientRect()
+    const caption = document.querySelector('#beacon small').getBoundingClientRect()
+    if (caption.bottom >= marker.top || caption.top <= timer.bottom)
+      throw Error('Checkpoint caption covers the pilot or timer')
     return {
       actions: ['jump','stunt','tiltLeft','tiltRight'].map(id => rect(id).toJSON()),
       tools: [...document.querySelectorAll('.tools button')].filter(b => b.offsetWidth).map(b => b.id),
@@ -61,6 +65,13 @@ export default async function trialInterface(g) {
   await g.shot('Timed results')
   assert.equal(await page.locator('.splits li').count(), 9)
   assert.equal(await page.locator('#buttons button').count(), 5)
+  const more = page.locator('#moreStats')
+  assert.ok(await more.isHidden())
+  await page.setViewportSize({ width: 320, height: 568 })
+  await more.tap({ timeout: 3500 })
+  await page.waitForFunction(() => document.querySelector('#details').scrollTop > 0, null, { timeout: 2500 })
+  await page.setViewportSize({ width: 430, height: 725 })
+  await more.waitFor({ state: 'hidden', timeout: 3000 })
   await g.click('#buttons button:has-text("Main menu")')
   await g.click('[data-activity=board]')
   await g.click('#launch [data-gear=board]')
