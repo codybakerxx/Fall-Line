@@ -12,21 +12,25 @@ export default async function snowHud(g) {
   async function checkHud(foot, offer) {
     const boxes = await page.evaluate(() => {
       const controls = document.querySelectorAll(
-        '#stick, #hud .touch button, #corner, #swap, #course, .tools button, #stats, #status, #runName, #pace',
+        '#stick, #hud .touch button, #corner, #swap, #course, #hint, .tools button, #stats, #status, #runName, #pace',
       )
       return Object.fromEntries([...controls].filter(el => el.offsetWidth).map(el => {
         const { left, top, right, bottom } = el.getBoundingClientRect()
         return [el.id, { left, top, right, bottom, x: (left + right) / 2, y: (top + bottom) / 2,
-          label: el.textContent.trim() }]
+          label: el.innerText.trim() }]
       }))
     })
-    const { jump, ride, corner, runName, stats, status, pace } = boxes
+    const { jump, ride, corner, runName, stats, status, pace, stick } = boxes
     assert.equal(await mapSize(), 'small')
     assert.ok(corner.right - corner.left <= 84 && corner.bottom - corner.top <= 64, 'Map is not minimized')
     assert.ok(status.label && stats.label, 'Missing upper left readouts')
     if (!foot) assert.equal(runName.label, 'Powder Keg')
-    const bottom = Math.max(stats.bottom, status.bottom, foot ? 0 : pace.bottom)
-    assert.ok(bottom <= (foot ? 100 : 120), 'Readouts extend to y=' + bottom)
+    const bottom = Math.max(stats.bottom, status.bottom, runName?.bottom ?? 0, pace?.bottom ?? 0)
+    assert.ok(bottom <= (foot ? 75 : 98), 'Readouts extend to y=' + bottom)
+    assert.doesNotMatch(stick.label, /speed|brake/i)
+    // These snapshots are all idle or carving. A grip name during a drag
+    // is deliberate feedback, but an unsolicited tip should never be here.
+    assert.ok(!boxes.hint, 'Unexpected on-screen coaching: ' + boxes.hint?.label)
 
     // Include the live map and gear picker when checking for collisions.
     const items = Object.entries(boxes)
@@ -43,9 +47,15 @@ export default async function snowHud(g) {
       assert.ok(Math.abs(ride.x - jump.x) < 1 && ride.top >= jump.bottom + 8, offer + ' must sit below Jump')
       assert.ok(ride.bottom - ride.top >= 44, offer + ' target too small')
     }
-    if (foot) return
+    const sameSize = b => Math.abs((b.right - b.left) - (jump.right - jump.left)) < 1 &&
+      Math.abs((b.bottom - b.top) - (jump.bottom - jump.top)) < 1
+    if (foot) {
+      assert.ok(!boxes.roll && sameSize(boxes.dive), 'Expected only a Jump-sized Dive above Jump')
+      return
+    }
     const buttons = [boxes.grind, boxes.stunt, jump]
     assert.deepEqual(buttons.map(b => b.label), ['Grind', 'Grab', 'Jump'])
+    assert.ok(buttons.every(sameSize), 'Grind and Grab should match Jump on either set of gear')
     // Centres of the three red circles, relative to the top of the game.
     for (const [i, y] of [372, 489, 605].entries()) {
       const b = buttons[i]

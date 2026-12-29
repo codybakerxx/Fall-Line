@@ -5,6 +5,33 @@ import { LINE } from './ace.js'
 
 export default async function trialInterface(g) {
   const { page } = g
+  const draw = () => page.evaluate(() => fallLineTest.draw())
+  const settleMap = async () => {
+    for (let i = 0; i < 8 && !(await g.cornerPainted()); i++) {
+      await page.evaluate(() => new Promise(requestAnimationFrame))
+      await draw()
+    }
+  }
+  // Positions are measured from the game viewport, excluding Safari's bars.
+  const buttons = ids => page.evaluate(ids => ids.map(id => {
+    const el = document.getElementById(id)
+    const { left, top, width, height } = el.getBoundingClientRect()
+    const x = left + width / 2, y = top + height / 2
+    if (!el.contains(document.elementFromPoint(x, y))) throw Error(id + ' blocked or hidden')
+    return { label: el.textContent.trim(), x, y, width, height }
+  }), ids)
+  const checkPositions = (controls, targets) => {
+    for (const [i, b] of controls.entries()) {
+      const [label, y] = targets[i]
+      assert.equal(b.label, label)
+      assert.ok(Math.abs(b.x - 362) <= 9 && Math.abs(b.y - y) <= 10, label + ' at ' + b.x + ', ' + b.y)
+      if (i) {
+        const above = controls[i - 1]
+        assert.ok(Math.abs(b.x - above.x) < 1, label + ' off axis')
+        assert.ok(b.y - above.y - (above.height + b.height) / 2 >= 10, label + ' too close to ' + above.label)
+      }
+    }
+  }
   const checkHeader = async name => page.evaluate(async name => {
     const background = getComputedStyle(document.querySelector('#overlay .dialog')).backgroundImage
     const image = new Image()
@@ -19,14 +46,26 @@ export default async function trialInterface(g) {
   await g.click('#launch [data-area=fjord]')
   await g.click('[data-start="0"]')
   await g.launchpad()
+  await draw()
+  await settleMap()
+  await g.shot('Storegg launch')
+  const pointer = await page.locator('#beacon i').boundingBox()
+  assert.ok(pointer && pointer.y + pointer.height < 345, 'Launch arrow covers the pilot')
+  assert.ok(await page.locator('#roll').isHidden(), 'Roll is still on the touch HUD')
+  assert.ok(await page.locator('#hint').isHidden(), 'Unexpected launch coaching')
+  assert.doesNotMatch(await page.innerText('#hud'), /clock starts when you jump/i)
+  const walking = await buttons(['dive', 'jump'])
+  checkPositions(walking, [['Dive', 454], ['Jump', 566]])
+  assert.ok(walking.every(b => b.width === walking[1].width && b.height === b.width), 'Dive should match Jump')
   await g.hold('KeyW')
-  await g.run(8, s => s.ready)
+  assert.ok((await g.run(8, s => s.ready)).ready)
   await g.release('KeyW')
   await g.dive()
+  assert.equal((await g.state()).phase, 'air')
   await g.follow(LINE)
   const gate = await g.fly(60, s => s.gates.made === 3)
   assert.equal(gate.gates.made, 3)
-  const controls = async () => page.evaluate(() => {
+  const controls = () => page.evaluate(() => {
     const rect = id => document.getElementById(id).getBoundingClientRect()
     const map = rect('corner'), timer = rect('tally')
     const marker = document.querySelector('#beacon i').getBoundingClientRect()
@@ -34,36 +73,34 @@ export default async function trialInterface(g) {
     if (caption.bottom >= marker.top || caption.top <= timer.bottom)
       throw Error('Checkpoint caption covers the pilot or timer')
     return {
-      actions: ['jump','stunt','tiltLeft','tiltRight'].map(id => rect(id).toJSON()),
       tools: [...document.querySelectorAll('.tools button')].filter(b => b.offsetWidth).map(b => b.id),
       clear: timer.right < map.left && timer.width > 0,
+      statsBottom: rect('stats').bottom,
     }
   })
   // The harness skips 38 seconds of rendering to reach the gate.
   // Allow a few normal map updates here before comparing consecutive frames.
   for (let i = 0; i < 4; i++) {
     await g.fly(gate.airtime + i / 16)
-    await page.evaluate(() => fallLineTest.draw())
+    await draw()
   }
   await g.fly(gate.airtime + .25)
-  const settleMap = async () => {
-    for (let i = 0; i < 8 && !(await g.cornerPainted()); i++) {
-      await page.evaluate(() => new Promise(requestAnimationFrame))
-      await page.evaluate(() => fallLineTest.draw())
-    }
-  }
   await settleMap()
   await g.shot('Ridge line time trial')
   assert.ok(await g.cornerPainted(), 'Map did not finish painting the contours')
+  const flight = ['jump', 'tiltRight', 'tiltLeft', 'stunt']
+  const actions = await buttons(flight)
+  checkPositions(actions, [['Deploy', 288], ['Right tilt', 416], ['Left tilt', 494], ['Stunt', 593]])
   const a = await controls()
   assert.ok(a.clear, 'Clock covers the map')
+  assert.ok(a.statsBottom <= 75, 'Flight readouts extend to y=' + a.statsBottom)
   assert.deepEqual(a.tools, ['restart','lookBack','menu'])
   assert.doesNotMatch(await page.textContent('#thread strong'), /\d:\d\d/)
   await g.fly(gate.airtime + .25 + 1 / 60)
-  await page.evaluate(() => fallLineTest.draw())
+  await draw()
   await g.still('Next frame')
   assert.ok(await g.cornerPainted(), 'Missing map contours on the next frame')
-  assert.deepEqual((await controls()).actions, a.actions)
+  assert.deepEqual(await buttons(flight), actions)
   assert.equal(await page.getAttribute('#corner', 'data-hud'), 'small')
   await g.click('#cornerOpen')
   assert.equal((await g.state()).screen, 'map')
@@ -87,7 +124,10 @@ export default async function trialInterface(g) {
   assert.equal((await g.state()).screen, 'play')
   await g.fly(110)
   await g.action()
-  await g.run(3)
+  assert.equal((await g.run(3)).canopy, 1)
+  await draw()
+  assert.ok(await page.locator('#jump').isHidden(), 'Deploy remained after canopy opening')
+  assert.deepEqual(await buttons(flight.slice(1)), actions.slice(1), 'Opening moved the other actions')
   assert.equal((await g.fly(200)).phase, 'landed')
   assert.equal((await g.run(16, s => s.screen === 'result')).screen, 'result')
   await checkHeader('run-ridge-line')
@@ -110,15 +150,16 @@ export default async function trialInterface(g) {
   // In normal play the jacket loads behind the transition. The harness
   // skips that transition, so wait for the real winter model before capture.
   await g.run(1)
-  await page.evaluate(() => fallLineTest.draw())
+  await draw()
   await page.waitForFunction(() => fallLineTest.dressed())
   for (let i = 0; i < 4; i++) {
     await g.run(.3)
-    await page.evaluate(() => fallLineTest.draw())
+    await draw()
   }
   await settleMap()
   await g.shot('Terrain park')
   assert.ok(await g.cornerPainted(), 'Missing terrain around the park')
+  assert.ok(await page.locator('#hint').isHidden(), 'Unexpected park coaching')
   await g.pause()
   await checkHeader('terrain-park')
   await g.still('Pause park')

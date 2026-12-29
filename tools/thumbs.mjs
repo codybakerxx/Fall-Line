@@ -44,8 +44,8 @@ export default async function thumbs(g) {
     assert.ok(gap >= 16 && Math.abs(left.left - right.left) < 1)
     if (jump && !onLeft) {
       const stunt = byId('stunt')
-      for (const [upper, lower] of [[left, stunt], [stunt, jump]]) {
-        assert.ok(Math.abs(lower.top - upper.bottom - gap) < 1)
+      for (const [upper, lower] of [[jump, right], [left, stunt]]) {
+        assert.ok(lower.top - upper.bottom >= 16)
         assert.ok(Math.abs((lower.left + lower.right - upper.left - upper.right) / 2) < 1)
       }
     }
@@ -67,7 +67,7 @@ export default async function thumbs(g) {
   }
 
   // Steering with a second contact must not move the pad or release a tilt.
-  async function holdAndSteer(button, stick) {
+  async function holdAndSteer(button, stick, atRim) {
     const center = (id, box) => ({ id, x: box.x + box.width / 2, y: box.y + box.height / 2 })
     const tilt = center(1, button), start = center(2, stick)
     const moved = { id: 2, x: start.x + stick.width * .24, y: start.y - stick.height * .21 }
@@ -83,6 +83,7 @@ export default async function thumbs(g) {
     const rim = { ...start, x: start.x + stick.width * .49 }
     await send('touchMove', tilt, rim)
     await follows(rim)
+    if (atRim) await atRim()
     await send('touchEnd', rim)
     await follows(start)
   }
@@ -160,5 +161,21 @@ export default async function thumbs(g) {
   await checkTilts('canopy', true)
   await swap(false)
   await checkTilts('canopy', false)
+  // The bottom slot used to deploy. Holding it and steering must now
+  // start a stunt without opening the parachute.
+  await page.setViewportSize({ width: 430, height: 725 })
+  await g.click('#restart')
+  await g.takeoff()
+  await g.run(3)
+  await page.evaluate(() => fallLineTest.step())
+  const byId = await layout(true)
+  await holdAndSteer(byId('stunt'), byId('stick'), async () => {
+    const roll = await g.run(.3)
+    assert.ok(roll.stunt, 'The bottom control failed to start a stunt')
+    assert.equal(roll.canopy, 0)
+    assert.equal(await page.textContent('#hint'), '')
+    await g.shot('stunt while steering')
+  })
+  await send('touchEnd')
   await cdp.detach()
 }

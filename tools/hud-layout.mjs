@@ -13,6 +13,7 @@ const screens = [
   [320, 460], [320, 480], [375, 520], [375, 521], [375, 700], [375, 701], [390, 700], [390, 701], [844, 260, 47, 0, 21],
   [320, 568], [375, 554], [375, 620], [390, 658], [430, 725], [430, 725, 0, 0, 34], [390, 664, 0, 47, 34], [390, 844, 0, 47, 34], [430, 932, 0, 59, 34],
   [568, 260], [667, 280, 0, 0, 21], [568, 320], [568, 320, 0, 0, 20], [667, 375], [812, 375, 44, 0, 21], [844, 390, 47, 0, 21], [932, 430, 59, 0, 21],
+  [705, 319, 44, 0, 21], [765, 346, 44, 0, 21], [359, 615], [390, 725], [405, 700], [406, 708], [409, 720], [410, 730], [429, 725], [500, 725],
   [480, 640], [512, 720], [768, 1024, 0, 24, 20], [1024, 768, 0, 24, 20],
 ]
 const server = await createServer({
@@ -38,13 +39,22 @@ function check({ side, top, bottom }) {
   const errors = new Set()
   const stage = $('stage')
   stage.classList.toggle('compact', innerWidth < 530)
+  // Exercise the actual startup markup and responsive tips while the
+  // mountain is omitted from this fixture.
+  $('loading').hidden = false
+  const tips = $('loadTips')
+  if (!tips.offsetWidth || !tips.innerText.includes('Circle the stick') || tips.innerText.includes('Space'))
+    errors.add('Missing or incorrect touch tips')
+  if (tips.scrollWidth > tips.clientWidth || $('loading').scrollWidth > innerWidth)
+    errors.add('Loading tips overflow')
+  $('loading').hidden = true
   const tools = [...document.querySelectorAll('.tools button')].filter(b => b.offsetWidth).map(b => b.id)
   for (const b of ['mute', 'cam', 'chart']) if (tools.includes(b)) errors.add('Unexpected HUD button ' + b)
   for (const b of ['restart', 'lookBack', 'menu']) if (!tools.includes(b)) errors.add('Missing HUD button ' + b)
   $('corner').hidden = false
   $('spd').textContent = '200'
   $('alt').textContent = '2,145'
-  $('runName').textContent = 'Terrain park'
+  $('runName').textContent = 'Terrain Park'
   $('tally').firstElementChild.textContent = '1:47.4'
   $('tally').lastElementChild.textContent = 'Ring 4 / 9'
   $('swap').lastElementChild.textContent = 'Snowboard'
@@ -61,7 +71,7 @@ function check({ side, top, bottom }) {
     $('thread').firstElementChild.textContent = '+5 s'
     $('thread').lastElementChild.textContent = 'ring missed · 7 to go'
     $('hint').classList.toggle('above', walk || stopped)
-    $('roll').hidden = $('dive').hidden = !walk
+    $('dive').hidden = !walk
     $('stunt').hidden = document.querySelector('.glide').hidden = walk
     stage.classList.toggle('onFoot', walk)
     stage.classList.toggle('flying', flight)
@@ -76,18 +86,31 @@ function check({ side, top, bottom }) {
     $('ratioUnit').textContent = snow ? 'points' : 'm/s up'
     $('jump').lastElementChild.textContent = flight ? 'Deploy' : 'Jump'
     $('stunt').lastElementChild.textContent = snow ? 'Grab' : 'Stunt'
-    $('hint').textContent = stopped ? 'Tap the picture to push off' : snow ? 'Hold Jump for height · Release to pop' : '← → Roll · ↑ ↙ ↘ Flips · ↗ Tornado · ↓ Upside down'
-    const actions = walk ? ['dive', 'roll', 'jump'] : snow ? ['grind', 'stunt', 'jump'] : ['tiltRight', 'tiltLeft', 'stunt', 'jump']
+    $('hint').textContent = snow ? 'Melon' : 'Tap Deploy to open your parachute'
+    const actions = walk ? ['dive', 'jump'] : snow ? ['grind', 'stunt', 'jump'] : ['jump', 'tiltRight', 'tiltLeft', 'stunt']
     const ids = [...tools, ...actions, 'corner', 'stick', 'hint', 'stats']
     if (!$('tally').hidden) ids.push('tally')
-    if (snow) ids.push('runName', 'pace')
-    if (walk) $('hint').textContent = 'To go up, tap Ride the lift'
+    if (snow) {
+      ids.push('runName', 'status', 'pace')
+      for (const label of ['Mute', 'Snowboarding']) {
+        $('status').textContent = label
+        for (const id of ['runName', 'status']) {
+          if ($(id).scrollWidth > $(id).clientWidth + 1) errors.add('Clipped ' + id + ' during ' + label)
+        }
+      }
+    }
+    if (walk) $('hint').textContent = 'Hold the eye to look back'
     if (stopped || walk) ids.push('swap', 'ride')
     if (flight) ids.push('thread')
     const fail = msg => errors.add(mode + ' · ' + msg)
     for (const map of ['small', 'hidden', 'full']) {
       if ($('corner').dataset.hud !== map) fail('Map did not cycle to ' + map)
       const boxes = Object.fromEntries(ids.map(id => [id, $(id).getBoundingClientRect()]))
+      if ($('roll') || $('stick').textContent.trim()) fail('Obsolete touch controls')
+      if (snow || walk) for (const id of actions) {
+        if (boxes[id].width !== boxes.jump.width || boxes[id].height !== boxes.jump.height)
+          fail(id + ' must be as large as Jump')
+      }
       if (boxes.jump.width !== boxes.jump.height) fail('Jump or Deploy is not round')
       for (const id of [...actions, ...(bindings ? ['ride'] : []), 'stick', 'cornerMode', ...(map === 'hidden' ? [] : ['cornerOpen'])]) {
         const a = $(id).getBoundingClientRect()
@@ -106,6 +129,12 @@ function check({ side, top, bottom }) {
       }
       if (bindings && (Math.abs(cx(boxes.ride) - cx(boxes.jump)) > 1 || boxes.ride.top < boxes.jump.bottom + 15))
         fail('Binding switch must sit directly below Jump')
+      if (flight && !left && innerWidth === 430 && innerHeight === 725) {
+        const targets = [288, 416, 494, 593]
+        actions.forEach((id, i) => {
+          if (Math.abs(cy(boxes[id]) - targets[i]) > 3) fail(id + ' outside the marked circle')
+        })
+      }
       const gaps = []
       const reach = $('stick').querySelector('i').offsetWidth / 2
       for (const [i, id] of actions.entries()) {
@@ -114,14 +143,14 @@ function check({ side, top, bottom }) {
           fail(id + ' touches the extended stick')
         if (left && id.startsWith('tilt') ? a.right > innerWidth / 2 : a.left < innerWidth / 2)
           fail(id + ' on wrong side')
-        if (i && !(left && id === 'stunt')) {
+        if (i && !(left && (id === 'tiltRight' || id === 'stunt'))) {
           const prev = boxes[actions[i - 1]]
           if (Math.abs(cx(a) - cx(prev)) > 1) fail(id + ' off center')
-          gaps.push(snow && (innerHeight > 520 || innerWidth < 480) ? cy(a) - cy(prev) : a.top - prev.bottom)
+          gaps.push(a.top - prev.bottom)
           if (a.top - prev.bottom < (innerHeight > 520 ? 20 : 16)) fail(id + ' too close to ' + actions[i - 1])
         }
       }
-      if (!left && Math.max(...gaps) - Math.min(...gaps) > 1) fail('Uneven spacing')
+      if (snow && Math.max(...gaps) - Math.min(...gaps) > 1) fail('Uneven spacing')
       $('cornerMode').click()
     }
   }

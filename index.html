@@ -85,7 +85,6 @@
           <path d="m6.5 12 5.5 1 5.5-1m-6.7 1-1 4m3.4-4 1 4"/>
         </g>
       </symbol>
-      <symbol id="tumble" viewBox="0 0 24 24"><path d="M3 20.5h18M16.8 9.5a5.6 5.6 0 1 0 .3 4M17.8 5.6l-.8 4.2-4.1-1" /></symbol>
       <symbol id="tiltIcon" viewBox="0 0 24 24">
         <!-- He lies over on his left side, seen from behind. -->
         <g transform="rotate(-34 12 14.5)"><path stroke-width="2.3" d="M1.8 13.2 9 15h6l7.2-1.8M10.2 15.4l-1.4 6M13.8 15.4l1.4 6" /><circle cx="12" cy="11.4" r="2.3" fill="currentColor" stroke="none" /></g>
@@ -114,10 +113,37 @@
       <div class="vignette"></div>
       <div id="veil"></div>
       <div id="loading">
-        <svg class="brand"><use href="#wings" /></svg><span id="progress">Loading the fjord</span
-        ><i></i>
+        <div class="wordmark"><svg class="brand" aria-hidden="true"><use href="#wings" /></svg>Fall Line</div>
+        <span id="progress" role="status">Loading the fjord</span>
+        <i></i>
         <button class="soft" id="loadOffline" hidden><svg><use href="#download"/></svg>Offline play</button>
         <button class="soft" id="recover" hidden>Reload on Low</button>
+        <aside id="loadTips" aria-labelledby="tipsTitle">
+          <h2 id="tipsTitle">Quick tips</h2>
+          <p><svg aria-hidden="true"><use href="#hop"/></svg>
+            <span class="forTouch">Hold <b>Jump</b> longer to jump higher.</span>
+            <span class="forKeys">Hold <b>Space</b> longer to jump higher.</span>
+          </p>
+          <p><svg aria-hidden="true"><use href="#boot"/></svg>
+            <span class="forTouch">Pull <b>Jump</b> down to sprint on foot.</span>
+            <span class="forKeys">Hold <b>Shift</b> to sprint on foot.</span>
+          </p>
+          <p><svg aria-hidden="true"><use href="#stopwatch"/></svg>
+            <span>The <b>time trial</b> starts when you jump.</span>
+          </p>
+          <p><svg aria-hidden="true"><use href="#wings" stroke="none"/></svg>
+            <span class="forTouch">In flight, push <b>up</b> to dive. Pull <b>back</b> to climb.</span>
+            <span class="forKeys">In flight, press <b>W</b> to dive and <b>S</b> to climb.</span>
+          </p>
+          <p><svg aria-hidden="true"><use href="#ski"/></svg>
+            <span class="forTouch">On snow, push <b>up</b> for speed, <b>down</b> to brake.</span>
+            <span class="forKeys">On snow, press <b>W</b> for speed and <b>S</b> to brake.</span>
+          </p>
+          <p><svg aria-hidden="true"><use href="#spin"/></svg>
+            <span class="forTouch">Circle the stick on snow for a <b>180° revert</b>.</span>
+            <span class="forKeys">Press <b>Z</b> on snow to revert 180°.</span>
+          </p>
+        </aside>
       </div>
       <section id="home" hidden aria-label="Fall Line">
         <div class="wordmark"><svg class="brand"><use href="#wings" /></svg>Fall Line</div>
@@ -161,15 +187,17 @@
         </button>
       </div>
       <section id="hud" hidden>
-        <div class="hudHead">
-          <svg class="brand"><use href="#wings" /></svg><span id="status"></span>
+        <div class="identity">
+          <strong id="runName" hidden></strong>
+          <div class="hudHead">
+            <svg class="brand"><use href="#wings" /></svg><span id="status"></span>
+          </div>
         </div>
         <div id="stats">
           <div><strong id="spd">0</strong><small>km/h</small></div>
           <div><strong id="alt">0</strong><small id="heightUnit">m above sea</small></div>
           <div class="glide"><strong id="ratio">0</strong><small id="ratioUnit">Glide</small></div>
         </div>
-        <strong id="runName" hidden></strong>
         <div id="pace" hidden><i></i></div>
         <div id="corner" hidden>
           <button id="cornerOpen" aria-label="Open the map" aria-keyshortcuts="M" title="Open map (M)"><canvas></canvas><b>N</b></button>
@@ -183,7 +211,7 @@
         <div id="beacon" hidden><i></i><strong></strong><small></small></div>
         <div id="tally" hidden aria-label="Course progress"><strong></strong><svg aria-hidden="true"><use href="#stopwatch"/></svg><small></small></div>
         <div class="touch">
-          <div id="stick"><b>Speed</b><i></i><b>Brake</b></div>
+          <div id="stick" role="group" aria-label="Steering stick"><i></i></div>
           <div class="snowActions">
             <button id="grind" hidden aria-label="Hold and drag to grind"><svg aria-hidden="true"><use href="#railSlide"/></svg>Grind</button>
             <button id="stunt" hidden aria-label="Hold for stunts"><svg aria-hidden="true"><use href="#barrelRoll"/></svg><span>Stunt</span></button>
@@ -200,9 +228,6 @@
           <button id="ride" hidden>Ride</button>
           <button id="dive" hidden>
             <svg class="brand"><use href="#wings" /></svg>Dive
-          </button>
-          <button id="roll" hidden>
-            <svg><use href="#tumble" /></svg>Roll
           </button>
         </div>
         <div id="help"></div>

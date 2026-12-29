@@ -103,20 +103,35 @@ svg.brand {
 }
 #loading {
   z-index: 10;
-  background: linear-gradient(125deg, #172b38, #0d1822);
+  background: #0b1927;
   display: flex;
   flex-direction: column;
-  justify-content: center;
+  justify-content: safe center;
   align-items: center;
-  gap: 18px;
+  gap: 12px;
+  overflow-y: auto;
+  touch-action: pan-y;
   text-align: center;
-  padding: 24px;
+  padding: var(--top) var(--side) var(--bottom);
   font-weight: 700;
 }
-#loading .brand {
-  width: 76px;
-  height: 42px;
+#loading::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  height: clamp(56%, 62.5vw, 100%);
+  background:
+    linear-gradient(#0d1b2933, #0b192799 38%, #0b1927 95%),
+    url(/places/north-icefall.webp) center top / cover;
 }
+#loading .wordmark {
+  position: static;
+  display: flex;
+  font-size: clamp(2.5rem, 10vw, 3.25rem);
+}
+#loading .brand { width: 1.42em; height: .75em }
+#progress { text-shadow: 0 1px 5px #051626; overflow-wrap: anywhere }
 #loading i {
   background: #ffffff24;
   width: 155px;
@@ -131,6 +146,64 @@ svg.brand {
   background: var(--accent);
   display: block;
   animation: load 1.35s infinite ease-in-out alternate;
+}
+#loading #loadOffline { order: 1; margin-top: 6px; min-height: 44px }
+#loadTips {
+  margin-top: clamp(6px, 4dvh, 32px);
+  width: min(100%, 380px);
+  text-align: left;
+  font: 600 .89rem/1.35 Manrope, sans-serif;
+  color: #dbe9f3;
+}
+#loadTips h2 {
+  font: 800 .72rem/1.4 Manrope, sans-serif;
+  letter-spacing: .14em;
+  text-transform: uppercase;
+  color: #ff9d71;
+  margin-bottom: 6px;
+}
+#loadTips p {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0;
+  padding-block: 11px;
+  text-wrap: balance;
+}
+#loadTips p + p { border-top: 1px solid #c9e6fa26 }
+#loadTips b { color: white; font-weight: 800 }
+#loadTips svg { flex: none; width: 19px; height: 19px; color: #bad6e9 }
+#loadTips .forTouch,
+#loadOffline[hidden] ~ #loadTips,
+#recover:not([hidden]) ~ #loadTips { display: none }
+@media (pointer: coarse) {
+  #loadTips .forKeys { display: none }
+  #loadTips .forTouch { display: block }
+}
+@media (max-height: 530px) {
+  #loading { gap: 7px }
+  #loading .wordmark { font-size: 2rem }
+  #loadTips { font-size: .82rem; margin-top: 6px }
+  #loadTips p { padding-block: 7px }
+}
+@media (max-height: 410px) and (min-width: 460px) {
+  #loading:has(#recover[hidden]):has(#loadOffline:not([hidden])) {
+    display: grid;
+    grid-template-columns: minmax(155px, .62fr) minmax(240px, 1fr);
+    grid-template-rows: repeat(4, auto);
+    justify-items: center;
+    align-content: safe center;
+    column-gap: 18px;
+  }
+  #loading::before { background-image: linear-gradient(#0b1927a6, #0b1927 95%), url(/places/north-icefall.webp) }
+  #loading .wordmark { font-size: clamp(1.55rem, 5.6vw, 2rem) }
+  #loadTips { grid-row: 1 / 5; grid-column: 2; margin-top: 0 }
+}
+@media (max-height: 320px) {
+  #loadTips p { padding-block: 4px }
+}
+@media (prefers-reduced-motion: reduce) {
+  #loading i:before { animation: none; width: 100% }
 }
 @keyframes load {
   from {
@@ -798,23 +871,36 @@ kbd {
   .touch button { transition: none }
 }
 
-/* Fixed slots measured up from the primary action. Hiding Deploy during
-   opening must not bring Stunt, or either tilt, down under that finger. */
+/* Keep these slots fixed as the canopy opens. Coordinates are measured
+   up from Stunt, independent of whether Deploy is currently visible. */
 .touch {
   --base: max(var(--bottom) + 34px, min(14.5dvh, 124px));
-  --step: calc(var(--secondary) + var(--gap));
   --second: calc(var(--base) + var(--primary) + var(--gap));
-  --tilts: calc(var(--second) + var(--step));
 }
-/* Leave a clear strip below the map even with both Safari bars open. */
+.flying .touch {
+  --edge: calc(var(--side) + max(4px, (66px - var(--primary)) / 2));
+  --tilt-height: var(--secondary);
+  --stunt-gap: var(--gap);
+  --tilt-gap: var(--gap);
+  --deploy-gap: var(--gap);
+  --pair: calc(2 * var(--tilt-height) + var(--tilt-gap));
+  --tilts: calc(var(--base) + var(--secondary) + var(--stunt-gap));
+  --stack: calc(var(--secondary) + var(--stunt-gap) + var(--pair) + var(--deploy-gap) + var(--primary));
+}
+/* At 430 × 725 the centres from the top are 288, 416, 494 and 593.
+   Reserve the extra gap above the tilt pair for the parachute. */
 @media (min-height: 521px), (max-width: 479px) {
   .flying .touch {
-    --stack: calc(var(--primary) + 3 * var(--step));
-    --base: min(max(var(--bottom) + 34px, min(14.5dvh, 124px)), 100dvh - var(--top) - 157px - var(--stack));
+    --edge: calc(var(--side) + 10px);
+    --tilt-height: clamp(44px, 8dvh, 58px);
+    --stunt-gap: clamp(20px, 13.6dvh - (var(--tilt-height) + var(--secondary)) / 2, 44px);
+    --tilt-gap: clamp(20px, 10.75dvh - var(--tilt-height), 30px);
+    --deploy-gap: clamp(20px, 17.7dvh - (var(--tilt-height) + var(--primary)) / 2, 68px);
+    --base: min(18.25dvh - var(--secondary) / 2, 124px, 100dvh - var(--top) - 157px - var(--stack));
   }
 }
 #jump { bottom: var(--base) }
-#stunt, #grind, #dive, #roll, #ride, .tilt {
+#stunt, #grind, #dive, #ride, .tilt {
   position: absolute;
   bottom: var(--base);
   right: var(--inner);
@@ -823,35 +909,37 @@ kbd {
   height: var(--secondary);
   font-size: .87rem;
 }
-#dive, #roll, .tilt, #stunt, #grind {
+#dive, .tilt, #stunt, #grind {
   flex-direction: column;
   gap: 2px;
   font-size: .79rem;
   line-height: 1.1;
 }
 #dive svg { width: 32px; height: 17px }
-#stage:not(.onFoot, .boarding) #dive {
+#stage:not(.boarding) #dive {
   right: var(--edge);
   width: var(--primary);
   height: var(--primary);
+  font-size: .89rem;
 }
-.onFoot :is(#roll, #dive), .flying #stunt, .flying .tilt {
-  right: var(--center);
-  bottom: var(--second);
+.onFoot #dive {
+  bottom: calc(var(--base) + var(--primary) + clamp(20px, 15.5dvh - var(--primary), 36px));
 }
-.onFoot #dive { bottom: calc(var(--second) + var(--step)) }
+.flying #jump { bottom: calc(var(--base) + var(--stack) - var(--primary)) }
+.flying #stunt { right: var(--center) }
 .flying #tiltLeft { bottom: var(--tilts) }
-.flying #tiltRight { bottom: calc(var(--tilts) + var(--step)) }
-/* Longer direction labels need more space at the rounded edge. */
+.flying #tiltRight { bottom: calc(var(--tilts) + var(--tilt-height) + var(--tilt-gap)) }
 .flying .tilt {
-  width: calc(var(--secondary) + 12px);
-  right: calc(var(--center) - 6px);
+  height: var(--tilt-height);
+  width: max(66px, var(--secondary) + 12px);
+  right: calc(var(--edge) + (var(--primary) - max(66px, var(--secondary) + 12px)) / 2);
   border-radius: 100px;
   white-space: nowrap;
 }
 .tilt svg, #stunt svg, #grind svg { width: 24px; height: 24px }
 #stunt, #grind { font-size: .82rem; gap: 3px }
-.boarding :is(#grind,#stunt) svg { width: 21px; height: 21px }
+.boarding :is(#grind,#stunt) { font-size: .89rem }
+.boarding :is(#grind,#stunt) svg { width: 25px; height: 25px }
 @media (max-height: 600px) {
   #stunt, #grind { gap: 1px }
   .touch #stunt svg, .touch #grind svg { height: 18px; width: 18px }
@@ -988,20 +1076,19 @@ kbd {
   white-space: nowrap;
 }
 @media (min-height: 521px), (max-width: 479px) {
-  /* Keep the upper button clear of the gear picker on short phones. */
   .touchDevice:is(.boarding, .onFoot) .touch {
     --floor: max(72px, env(safe-area-inset-bottom) + 64px);
-    --ceiling: calc(100dvh - var(--top) - 200px - var(--primary) - 2 * var(--step));
-    --base: clamp(var(--floor), 16dvh, min(138px, var(--ceiling)));
+    --base: max(var(--floor), min(16dvh, 138px));
   }
-  /* The circles in the portrait reference are 116.5px apart at 725px
-     high. Allow for the larger Jump radius to keep centres equidistant. */
+  /* Equal diameters preserve the original button centres on the snow.
+     On short screens shrink all three together to clear the gear picker. */
   .touchDevice.boarding .touch {
-    --extra: calc((var(--primary) - var(--secondary)) / 2);
-    --gap: max(20px, min(16.05dvh, 130px) - var(--secondary) - var(--extra));
+    --room: calc(100dvh - var(--top) - 200px - var(--floor));
+    --primary: clamp(44px, min(12dvh, 22vw, (var(--room) - 40px) / 3), 88px);
+    --secondary: var(--primary);
+    --gap: clamp(20px, min(16.05dvh, 130px) - var(--primary), (var(--room) - 3 * var(--primary)) / 2);
     --base: clamp(var(--floor), 16.55dvh - var(--primary) / 2, 112px);
   }
-  .boarding #grind { margin-bottom: var(--extra) }
 }
 @media (max-height: 520px) and (min-width: 480px) {
   .touchDevice:is(.boarding, .onFoot) .touch {
@@ -1010,6 +1097,10 @@ kbd {
     --primary: clamp(48px, (100dvh - var(--top) - var(--base) - 32px) / 3 + 10px, 84px);
     --secondary: clamp(44px, var(--primary) - 16px, 68px);
     --gap: clamp(16px, (100dvh - var(--top) - var(--base) - var(--primary) - 2 * var(--secondary)) / 2, 34px);
+  }
+  .touchDevice.boarding .touch {
+    --primary: clamp(44px, (100dvh - var(--top) - var(--base) - 32px) / 3, 84px);
+    --secondary: var(--primary);
   }
   .touchDevice:is(.boarding, .onFoot)[data-screen='play'] .tools { right: calc(var(--side) + 100px) }
   #ride.bindings {

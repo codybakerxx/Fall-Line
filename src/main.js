@@ -259,8 +259,6 @@ let mode = 'loading',
 let last = 0,
   acc = 0,
   zoom = 0,
-  controlTime = 0,
-  bannerUntil = 0,
   currentHelp = '',
   overlayOrigin = '',
   frozen = false,
@@ -386,7 +384,6 @@ function place(start = run.start, home = false, quiet = false) {
   kit.reset()
   combo = null
   eyeLevel = run.y
-  bannerUntil = 0
   $('thread').classList.remove('show')
   screen(home ? 'home' : 'play')
   if (!home) sound.start()
@@ -394,7 +391,6 @@ function place(start = run.start, home = false, quiet = false) {
   head = !home && preference('view', 'chase') === 'eyes'
   look.reset()
   zoom = 0
-  controlTime = elapsed
   if (home && !quiet) {
     // A direct link describes a specific place, independent of the last activity.
     const l = levels('free').find(l => l.start === run.start)
@@ -1195,7 +1191,6 @@ function race(i, timed = false) {
   begin(def.start, () => {
     course = new Course(def, def.gates.map((g) => hang(g, arches, solid, world.height, (x, z) => world.surface(x, z, -Infinity))), timed)
     if (timed) course.ahead = JSON.parse(preference('splits.' + def.name, '[]'))
-    banner(def.name, timed ? 'the clock starts when you jump' : def.gates.length + ' rings and the target')
   })
 }
 function startReplay() {
@@ -1246,7 +1241,6 @@ const boardHelp = (sides, up, down, jump, grab, off) => [
   ...(grab === 'Shift' ? [] : [['Slow spin or flip', 'Push partway. Move farther to rotate faster'], ['Cork', 'Tilt diagonally to set the rotation axis']]),
   ['Wind up a spin', grab === 'Grab' ? 'Flick up diagonally or lean as you jump' : 'Lean while you hold ' + jump],
   ['Grab in the air', 'Hold ' + grab + ' for ' + (run.gear === 'ski' ? 'Safety' : 'Indy')],
-  ...(run.gear === 'board' ? [['Grab direction', 'Left for Mute · Right for Melon']] : []),
   ['Grab while steering a spin', grab === 'Grab' ? 'Drag Grab with your other thumb' : grab === 'LB' ? 'LB + right stick for the grab, left to spin' : 'Shift + arrows for the grab, A / D to spin'],
   ['Grab direction', 'Left for Mute · Right for Melon'],
   ['Hold and steer a grind', grab === 'Grab' ? 'Drag Grind toward the nose, tail or either side' : grab === 'LB' ? 'Hold X and move the right stick' : 'G + arrows for presses and slides'],
@@ -1281,7 +1275,7 @@ function pause() {
         ? padState.connected
           ? boardHelp('Left stick sideways', 'Stick up', 'Stick down', 'A', 'LB', 'B')
           : touch
-            ? boardHelp('Stick left / right', 'Stick up', 'Stick down', 'Jump', 'Grab', 'Stand still')
+            ? boardHelp('Stick left / right', 'Stick up', 'Stick down', 'Jump', 'Grab', 'Stop, then tap Walk below Jump')
             : boardHelp('A / D', 'W', 'S', 'Space', 'Shift', 'B')
         : padState.connected
         ? [
@@ -1302,7 +1296,9 @@ function pause() {
               ['Look around', 'Drag the view'],
               [canopy ? 'Dive, flare' : 'Dive, pull up', 'Stick up, down'],
               ['Jump', 'Hold Jump for height, release to jump'],
-              ['Flip, dive, deploy', 'Tap the same circle in the air'],
+              ['Flip', 'Tap Jump again in the air'],
+              ['Dive', 'Tap Dive above Jump'],
+              ['Open parachute', 'Tap Deploy at the top'],
               ['Tilt, straight ahead', 'Hold Left tilt or Right tilt'],
               ...tricks('Stunt', canopy),
             ]
@@ -1470,7 +1466,6 @@ function walkOn() {
   party.stop()
   eyeLevel = run.y
   look.reset()
-  controlTime = elapsed
   currentHelp = ''
   resume()
 }
@@ -1558,7 +1553,6 @@ function action(power = 0) {
     if (flips && (run.ready || run.clearance > 3)) dive()
     else if (!spin && run.flip(...pushing())) sound.event('flip')
   } else if (run.jump(power)) {
-    controlTime = elapsed
     sound.event('hop', 0.7 + run.speed * 0.05)
   } else if (run.mode === 'air') dive()
 }
@@ -1567,7 +1561,6 @@ function dive() {
   if (mode !== 'play' || impact) return
   if (run.mode === 'chair') return leaveChair()
   if (run.mode === 'board' ? !run.spreadWings() : !run.action()) return
-  controlTime = elapsed
   // Preserve the held stick and the free-look angles during the leap.
   if (!run.f.opening) {
     tape.reset(elapsed)
@@ -1604,7 +1597,6 @@ function curtain(act) {
       if (mine !== asked) return
       frozen = false
       look.reset()
-      controlTime = elapsed
       currentHelp = ''
       last = performance.now()
       veil.classList.remove('drawn')
@@ -1627,7 +1619,6 @@ function boardCabin(car) {
   run.yaw = run.rig = Math.PI - car.yaw
   head = true
   look.reset()
-  controlTime = elapsed
   currentHelp = ''
   sound.event('step')
 }
@@ -1637,7 +1628,6 @@ function strap() {
   sound.event(run.gear === 'ski' ? 'clip' : 'strap')
   kit.reset()
   freshTour()
-  controlTime = elapsed
   currentHelp = ''
 }
 // What he has chosen for the snow and the sky: it is remembered.
@@ -1692,7 +1682,6 @@ function leaveChair() {
   run.jumpDown()
   slopes.take(null)
   sound.event('step')
-  controlTime = elapsed
   currentHelp = ''
   eyeLevel = run.y
 }
@@ -1710,7 +1699,6 @@ function upAgain() {
   look.reset()
   kit.reset()
   combo = null
-  controlTime = elapsed
   currentHelp = ''
   screen('play')
 }
@@ -1718,15 +1706,15 @@ function upAgain() {
 const snowy = () =>
   frostland(run.x, run.z) > 0.5 && !run.start.inside && ice.shade(run.x, run.y, run.z) < 0.1 && resort.level(run.x, run.z, run.y) < world.height(run.x, run.z) + 0.05
 function within() {
-  if (run.mode === 'chair') return { label: 'Skip to the top', hint: '', act: () => curtain(() => {
+  if (run.mode === 'chair') return { label: 'Skip to the top', act: () => curtain(() => {
     for (let i = 0; i < 4000 && !run.carriedUp(elapsed); i++) elapsed += 0.25
     leaveChair()
   }) }
   if (run.mode === 'board') {
     if (run.b.air || run.b.rail) return null
     const lift = run.speed < 7 && slopes.lift(run.x, run.z)
-    if (lift) return { label: 'Ride the lift', hint: '', act: () => takeLift(lift) }
-    return run.b.stood > 0.5 ? { label: 'Walk', hint: '', act: strap } : null
+    if (lift) return { label: 'Ride the lift', act: () => takeLift(lift) }
+    return run.b.stood > 0.5 ? { label: 'Walk', act: strap } : null
   }
   if (run.mode === 'ride') {
     const { car } = run
@@ -1735,16 +1723,15 @@ function within() {
   }
   if (run.mode !== 'walk') return null
   const door = resort?.homes.door(run.x, run.y, run.z)
-  if (door) return { label: door.want ? 'Close door' : 'Open door', hint: '', act: () => swing(door) }
+  if (door) return { label: door.want ? 'Close door' : 'Open door', act: () => swing(door) }
   const lift = slopes.lift(run.x, run.z)
-  if (lift) return { label: 'Ride the lift', hint: 'To go up, ', act: () => takeLift(lift) }
+  if (lift) return { label: 'Ride the lift', act: () => takeLift(lift) }
   const stop = resort?.stop(run.x, run.z)
-  if (!stop) return snowy() ? { label: run.gear === 'ski' ? 'Skis on' : 'Strap in', hint: '', act: strap } : null
+  if (!stop) return snowy() ? { label: run.gear === 'ski' ? 'Skis on' : 'Strap in', act: strap } : null
   const [u] = resort.sideOf(stop.k, run.x, run.z),
     up = stop.k === 2 ? true : stop.k === 0 ? false : u > 0
   return {
     label: 'Ride ' + (up ? 'up' : 'down'),
-    hint: 'Walk into an open cabin, or ',
     act: () =>
       curtain(() => {
         const car = resort.cabins.next(stop.k, stop.k === 1 ? up : undefined)
@@ -1789,7 +1776,6 @@ function left() {
   resort.cabins.take(-1)
   head = false
   look.reset()
-  controlTime = elapsed
   currentHelp = ''
   sound.event('step')
 }
@@ -2158,7 +2144,6 @@ function controls() {
   for (const [id, act] of [
     ['jump', action],
     ['dive', dive],
-    ['roll', roll],
     ['ride', reach],
   ]) {
     $(id).onpointerdown = (e) => {
@@ -2411,7 +2396,6 @@ function gatePassed(mark) {
   } else banner(mark.hit ? '+' + mark.points : 'Missed', more)
 }
 function banner(title, note) {
-  bannerUntil = elapsed + 2.4
   const el = $('thread')
   el.classList.toggle('linked', !!run.b && title.length > 16)
   el.lastElementChild.textContent = note
@@ -2421,9 +2405,6 @@ function banner(title, note) {
   el.classList.add('show')
 }
 const press = (...codes) => (codes.some((k) => keys.has(k)) ? 1 : 0)
-// Where the thumb, the pad or the keys point.
-// Until he has tried it once, he is told about it.
-let tilted = preference('tilted', '') !== ''
 // On which side he should lie: a finger, a key or a trigger. Both at once is level.
 const tilting = () => clamp((tiltTouch.right !== null) - (tiltTouch.left !== null) + press('KeyE') - press('KeyQ') + padState.tilt, -1, 1)
 const pushing = (split = false) => split ? [
@@ -2579,10 +2560,6 @@ function tick(dt) {
       if (run.mode === 'air' && before === 'air') gatePassed(course.step(1 / 120, from, run))
     } else if (run.threaded.length > cheered) cheer()
     if (run.f && run.mode === 'air') chain(run.f)
-    if (!tilted && Math.abs(run.f?.tilt) > 1) {
-      tilted = true
-      save('tilted', 1)
-    }
     acc -= 1 / 120
     if (run.mode === 'crashed') {
       acc = 0
@@ -2700,7 +2677,6 @@ function changed(from) {
       // He jumped off something and the air took over.
       tape.reset(elapsed)
       tape.record(run, true)
-      controlTime = elapsed
       sound.event('jump', 0.7)
     } else if (run.mode === 'tumble') sound.event('roll')
     else if (from === 'hop' && run.mode === 'walk') {
@@ -2708,7 +2684,6 @@ function changed(from) {
       sound.event('land', 0.4 + sink * 0.08)
       kick = Math.min(0.7, sink * 0.06)
       if (run.landedFlips) banner(run.landedFlips > 1 ? 'Double flip' : 'Flip landed', '')
-      controlTime = elapsed - 9
     }
     if (run.mode !== 'flop') return
   }
@@ -2721,13 +2696,11 @@ function changed(from) {
       tape.reset(elapsed)
       tape.record(run, true)
       sound.event('jump')
-      controlTime = elapsed
     } else if (run.mode === 'crashed') combo = null
     return
   }
   if (from === 'landed') {
     cheered = 0
-    controlTime = elapsed
     currentHelp = ''
     return
   }
@@ -2738,9 +2711,7 @@ function changed(from) {
     kick = Math.min(1, 0.35 + run.flop.hit * 0.09)
   } else if (from === 'flop' && run.mode === 'air') {
     tape.reset(elapsed)
-    controlTime = elapsed
   } else if (from === 'flop') {
-    controlTime = elapsed
     currentHelp = ''
   }
 }
@@ -2848,24 +2819,6 @@ function drawCorner() {
   for (const [, x, z] of [...buildings, ...cabins.map((c) => ['cabin', ...c])]) corner.dot(x, z, '#8a5a33')
   corner.dot(lodge[0], lodge[1], '#c0561f')
 }
-function railHint(b) {
-  if (b.rotating || b.grind.startsWith('Rail spin'))
-    return (padState.connected ? 'Press A' : touch ? 'Tap Jump' : 'Tap Space') + ' to pop off'
-  if (b.grindInput && !b.railTurned)
-    return touch || padState.connected ? 'Turn with the left stick' : 'A/D to turn during a grind'
-  if (b.grindInput || b.grind !== '50-50' || b.moves.length) return ''
-  return touch ? 'Drag Grind to press or slide' : padState.connected ? 'X + right stick to grind' : 'G + arrows to press or slide'
-}
-
-function trickHint(b) {
-  if (b.air > 0.3 && (b.flipPeriod || Math.abs(b.spin) > 0.5)) {
-    const steering = (b.flipPeriod && b.flipGoal == null) || b.spot == null
-    if (!steering) return ''
-    return touch || padState.connected ? 'Release the stick to line up' : 'Release to line up'
-  }
-  return padState.connected ? 'Left stick to spin · LB to grab' : touch ? 'Steer to spin · swipe Grab for tricks' : 'A/D to spin · Shift + arrows to grab'
-}
-
 function hud(clearance) {
   const f = run.mode === 'air' ? run.f : null,
     air = !!f,
@@ -2972,79 +2925,6 @@ function hud(clearance) {
   document.querySelector('.glide').hidden = !boarding && (!air || f.time < 1)
   const hint = $('hint')
   use = air ? null : within()
-  const message = run.mode === 'flop' || (boarding && (elapsed < bannerUntil || run.b.inPipe || run.b.held || run.b.load))
-    ? ''
-    : boarding
-    ? wings
-      ? (touch ? 'Tap Wings' : 'X') + ' to fly'
-      : run.b.rail
-        ? railHint(run.b)
-      : (run.b.launch || (run.b.air && run.b.popped) || run.b.air > 0.08) && tour.points < 400
-        ? trickHint(run.b)
-      : run.speed < 1.6 && elapsed - controlTime > 1.5
-        ? touch ? 'Tap the picture to push off' : 'W or F to push off'
-      : !run.b.air && !run.b.revert && run.speed > 4 && elapsed - controlTime >= 3.6 && elapsed - controlTime < 6
-        ? touch || padState.connected ? 'Circle the stick to revert' : 'Z to revert'
-      : elapsed - controlTime < 3.6 && !run.b.air
-        ? touch
-          ? 'Hold Jump for height · Release to pop'
-          : 'A D lean · S brake · Hold Space longer to jump higher'
-        : ''
-    : sitting
-    ? elapsed - controlTime < 5 ? 'Enjoy the ride. Look around' : ''
-    : landed
-    ? landed.fall === 1 && landed.glee === 1 && landed.pull < 0.5
-      ? (touch ? 'Push the stick' : 'Hold W') + ' to pack faster'
-      : ''
-    : leap || run.tumble
-    ? ''
-    : riding
-    ? run.car.stop >= 0 && run.car.door > 0.6
-      ? 'Walk out of the door to get off'
-      : elapsed - controlTime < 5
-        ? 'Look around. The stick moves you to another window'
-        : ''
-    : !air
-    ? use
-      ? use.hint && use.hint + (touch ? 'tap ' + use.label : padState.connected ? 'press X' : 'press E')
-      : run.ready
-      ? touch
-        ? 'Hold Jump for height · Tap again to flip'
-        : 'Hold Space for height · Tap again to flip'
-      : run.exploring
-        ? elapsed - controlTime < 4
-          ? resort.homes.homes.some((H) => Math.hypot(H.x - run.x, H.z - run.z) < 260)
-            ? frostland(run.x, run.z) > 0.5
-              ? 'Ride the lift, or warm up in the lodge'
-              : 'Visit a house, or ride the gondola'
-            : 'Find an edge to jump from, or open the map'
-          : ''
-        : touch
-          ? 'Hold Jump for height · Pull ↓ to sprint'
-          : 'Run to the cliff edge'
-    : danger
-      ? touch
-        ? 'Tap Deploy to open your parachute'
-        : 'Space to open your parachute'
-      : !open && f.time < 1.3
-        ? ''
-        : elapsed - controlTime < 4.5
-          ? open
-            ? touch
-              ? 'Pull back to flare. Hold Stunt to flip.'
-              : 'S to flare · Shift + S to flip'
-            : touch
-              ? 'Push up to dive. Pull back to climb.'
-              : 'W to tuck · S to climb'
-          : !open && !tilted && f.time > 7 && f.time < 12
-            ? touch
-              ? 'Hold either tilt to fly on your side'
-              : padState.connected
-                ? 'Hold a trigger to fly on your side'
-                : 'Hold Q or E to fly on your side'
-            : ''
-  const stuntHeld =
-    stuntTouch !== null || padState.bumper || keys.has('ShiftLeft') || keys.has('ShiftRight')
   const stuntsAvailable = stuntReady(f)
   hint.classList.toggle('above', !!use)
   if (landed && landed.glee === 1 && landed.pull > 0.12) $('award').hidden = true
@@ -3068,46 +2948,19 @@ function hud(clearance) {
     button.classList.toggle('loading', load > 0)
     if (load > 0) button.style.setProperty('--preload', Math.round(100 * load) + '%')
   }
-  // Preview a grip before takeoff. In the air the dot tracks the thumb
-  // immediately, and the status names the hold once the hand reaches it.
-  let gripHint
-  if (touch && boarding) {
-    if (grindTouch && !run.b.rail) gripHint = 'Hold to grind'
-    else if (grabSwipe.active) gripHint = run.b.air ? '' : grabAt(run.b.gear, ...grabSwipe.choice, jumpStroke.active)
-  }
+  // Only live states, explicit input feedback and the low-altitude
+  // warning belong here. The loading screen teaches the controls.
   const gamepad = padState.connected
-  const controlsHint =
-    stuntsAvailable && stuntHeld && !f.stunt
-      ? open
-        ? '← → Roll · ↑ ↓ Flip · Corners: corkscrew'
-        : '← → Roll · ↑ ↙ ↘ Flips · ↗ Tornado · ↓ Upside down'
-      : stuntsAvailable && f.inverted
-        ? touch
-          ? 'Upside down · Stunt + ↓ to turn back'
-          : 'Upside down · ' + (gamepad ? 'Bumper + ↓' : 'Shift + S') + ' to turn back'
-        : message
-  const padHint = gamepad
-    ? !air && run.ready
-      ? 'A to jump'
-      : danger
-        ? 'A to open your parachute'
-        : air && elapsed - controlTime < 4.5 && !stuntHeld && !f.inverted
-          ? open
-            ? 'Pull back to flare · Bumper + ↓ to flip'
-            : f.time > 1.3
-              ? 'Center the left stick to glide'
-              : ''
-          : null
-    : null
-  const displayedHint = danger ? padHint || message : elapsed < rearHintUntil ? 'Hold the eye to look back' : gripHint ?? (padHint || controlsHint)
-  const maneuvering = f?.stunt || (touch && Math.abs(f?.tilt ?? 0) > 0.1)
-  setText(
-    hint,
-    open && !stuntsAvailable ? 'Canopy opening' : !danger && maneuvering ? '' : displayedHint,
-  )
+  let feedback = ''
+  if (danger) {
+    feedback = gamepad ? 'A to open your parachute' : touch ? 'Tap Deploy to open your parachute' : 'Space to open your parachute'
+  } else if (open && !stuntsAvailable) feedback = 'Canopy opening'
+  else if (elapsed < rearHintUntil) feedback = 'Hold the eye to look back'
+  else if (touch && boarding && grabSwipe.active && !run.b.air)
+    feedback = grabAt(run.b.gear, ...grabSwipe.choice, jumpStroke.active)
+  setText(hint, feedback)
   hint.classList.toggle('urgent', !!danger)
   $('jump').hidden = open || run.mode === 'flop' || !!landed || riding || sitting
-  $('roll').hidden = !run.onFoot
   // Out of the door halfway up is an exit like any other.
   const exit = riding && run.car.stop < 0 && run.y - floor(run.x, run.z) > 12
   $('dive').hidden = !run.onFoot && !exit && !wings && !sitting
@@ -3204,7 +3057,7 @@ function hud(clearance) {
     Math.abs(landing.y) > 0.82 ||
     (air && f.time < 1.8) ||
     // Hide a projected lift behind the touch controls as a whole. Leaving
-    // part of its caption visible beside Grab or Roll looks like a button.
+    // part of its caption visible beside Grab or Dive looks like a button.
     (touch && !air && (1 - landing.x) * canvas.clientWidth / 2 < 155) ||
     // The small map lies there, and shows the same.
     (!$('corner').hidden && 0.5 + landing.x * 0.5 > 1 - (corner.canvas.clientWidth + 74) / canvas.clientWidth && 0.5 - landing.y * 0.5 < (corner.canvas.clientHeight + 104) / canvas.clientHeight) ||
@@ -3261,7 +3114,13 @@ function beacon() {
   el.classList.toggle('near', !out && size > 13)
   el.style.setProperty('--size', radius + 'px')
   el.style.left = 50 + x * 50 + '%'
-  el.style.top = 50 - y * 50 + '%'
+  // At a cliff start the first gate is below view and the arrow would sit
+  // on the walker. Ease it above the helmet as the gate leaves the screen.
+  // Preserve the bearing, and never move an actual on-screen ring.
+  const lift = touch && run.onFoot && out && camera.aspect < 0.9 && h >= 560
+    ? clamp((low - aim.y) * 6) * clamp((0.7 - Math.abs(x)) * 4) * 25
+    : 0
+  el.style.top = 50 - y * 50 - lift + '%'
   el.style.setProperty('--turn', Math.atan2(x * camera.aspect, y) + 'rad')
   setText(el.children[1], dist < 1000 ? fmt(dist) + ' m' : (dist / 1000).toFixed(2) + ' km')
   setText(el.lastElementChild, g.name)

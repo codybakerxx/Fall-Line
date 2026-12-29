@@ -1023,11 +1023,8 @@ function player(page, scene, shots) {
       await call('draw')
       await page.tap('#dive')
     },
-    async roll() {
-      if (!touch) return g.press('KeyQ')
-      await call('draw')
-      await page.tap('#roll')
-    },
+    // Roll is still available on the keyboard and controller.
+    roll: () => g.press('KeyQ'),
     // Look from anywhere: [x, y, z], [x, y, z], field of view.
     view: (...args) => call('view', ...args),
     async still(label, state) {
