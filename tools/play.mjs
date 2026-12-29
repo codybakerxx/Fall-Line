@@ -6,6 +6,7 @@ import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { parseArgs } from 'node:util'
+import { auditStorage } from './gpu-audit.mjs'
 import { chromium } from 'playwright-core'
 import { build, preview } from 'vite'
 import { fields, starts } from '../src/world.js'
@@ -931,7 +932,7 @@ try {
     if (/^[\w-]+\.png$/.test(file)) await rm(resolve(out, file), { force: true })
 } catch {}
 
-const outDir = 'node_modules/.cache/fall-line-harness'
+const outDir = 'node_modules/.cache/fall-line-harness' + (process.env.PLAY_CACHE ?? '')
 await build({
   mode: 'harness',
   base: './',
@@ -943,7 +944,7 @@ const server = await preview({
   logLevel: 'error',
   preview: { host: '127.0.0.1', port: 4391 },
 })
-const url = server.resolvedUrls.local[0] + '?detail=' + detail + '&site=' + site
+const url = server.resolvedUrls.local[0] + '?detail=' + detail + '&site=' + site + (process.env.PLAY_OPTIONS ? '&' + process.env.PLAY_OPTIONS : '')
 
 async function browser() {
   const args = [
@@ -1204,6 +1205,7 @@ try {
     const began = performance.now()
     const context = await b.newContext(sizes[opt.size])
     const page = await context.newPage()
+    if (process.env.GPU_AUDIT) await page.addInitScript(auditStorage)
     // On software WebGL, flushing the previous scene on a full reload
     // can itself exceed the browser's 30 s default. Keep the movement
     // deadlines separate so a stopped game still fails the live check.
@@ -1227,6 +1229,11 @@ try {
       if (!(await page.evaluate(() => !!window.fallLineTest)))
         throw Error(await page.textContent('#progress'))
       await play(g)
+      if (process.env.GPU_AUDIT) {
+        const report = await page.evaluate(() => window.reportStorage())
+        await writeFile(resolve(out, name + '-gpu.json'), JSON.stringify(report, null, 2))
+        console.log('Estimated WebGL storage (MiB)', Math.round(report.live / 1048576), 'peak', Math.round(report.peak / 1048576))
+      }
     } catch (e) {
       errors.push(e.message)
       await g.shot('failed').catch(() => {})

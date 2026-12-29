@@ -373,7 +373,8 @@ export function addWalls(scene, world, shadows, stone, quality) {
       index: new Uint16Array((n - 1) ** 2 * 6), vertex: 0, first: 0 }
   const nets = reach.map((r, level) => hang(scene, world, shadows, stone, quality, { level, reach: r, inner: reach[level - 1] ?? 0, most: most[level], n, work }))
   const frustum = new T.Frustum(),
-    both = new T.Matrix4()
+    both = new T.Matrix4(),
+    heading = new T.Vector3()
   let turn = 0
   // `all` fills everything in reach at once, for pictures.
   function update(camera, time, point, all = false) {
@@ -382,7 +383,8 @@ export function addWalls(scene, world, shadows, stone, quality) {
     // Looking around for new ground is spread over the frames.
     turn++
     frustum.setFromProjectionMatrix(both.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
-    for (let i = 0; i < nets.length; i++) nets[i].look(eye, frustum, all || turn % nets.length === i)
+    camera.getWorldDirection(heading)
+    for (let i = 0; i < nets.length; i++) nets[i].look(eye, frustum, heading, all || turn % nets.length === i)
     // The middle net goes first: it stands in for the finest one until that is
     // ready, and the widest one is far enough off to wait for its turn.
     const until = performance.now() + (all ? 1e9 : ms)
@@ -405,7 +407,7 @@ function hang(scene, world, shadows, stone, quality, { level, reach, inner, most
   // A small reserve and progressively larger pages, up to the original
   // ceiling. Keep one mesh per level, including in every shadow pass.
   const reserve = 8 * (level + 1), slots = [], live = new Map()
-  let base, push, facing, kept, index, dirty = true
+  let base, push, facing, kept, index, dirty = true, generation = 0
   function buffer(array, itemSize, normalized = false) {
     const a = new T.BufferAttribute(array, itemSize, normalized).setUsage(T.DynamicDrawUsage)
     return a.onUpload(() => a.clearUpdateRanges())
@@ -503,11 +505,12 @@ function hang(scene, world, shadows, stone, quality, { level, reach, inner, most
     fragmentShader: 'varying float seen,proud;void main(){if(seen<-.05||proud<.3)discard;gl_FragColor=vec4(1.);}', side: T.DoubleSide }), 2)
 
   const tiles = new Map(), wanted = [], lastEye = new T.Vector3(1e9, 0, 0),
-    way = new T.Vector3(), view = new T.Sphere(new T.Vector3(), slab * 0.87 + 4)
-  let frame = 0, generation = 0, cursor = 0, idle = 0, grid = new Float32Array(SIDE * SIDE)
+    lastHeading = new T.Vector3(), way = new T.Vector3(), view = new T.Sphere(new T.Vector3(), slab * 0.87 + 4)
+  let frame = 0, cursor = 0, idle = 0, full = false, grid = new Float32Array(SIDE * SIDE)
   function gather(eye, frustum) {
     let count = 0
     cursor = 0
+    full = false
     generation++
     way.subVectors(eye, lastEye)
     // Standing still, or put down somewhere else.
@@ -533,6 +536,11 @@ function hang(scene, world, shadows, stone, quality, { level, reach, inner, most
         if (!tile.h) continue
         const from = floor(max(tile.lo, eye.y - R, 0) / c),
           to = floor(min(tile.hi, eye.y + R) / c)
+        // One terrain sample per distant column, shared by all its faces.
+        // A ridge only lowers priority. Never omit a patch or delay a close one.
+        const ridge = level === 2 && dx * dx + dz * dz > 4 * c * c && to >= from
+          ? world.top((x0 + c / 2 + eye.x) / 2, (z0 + c / 2 + eye.z) / 2)
+          : -Infinity
         for (let k = from; k <= to; k++) {
           const dy = max(k * c - eye.y, 0, eye.y - k * c - c),
             d = sqrt(dx * dx + dy * dy + dz * dz)
@@ -543,7 +551,8 @@ function hang(scene, world, shadows, stone, quality, { level, reach, inner, most
           // of exposed faces, without starving the rock behind a quick turn.
           view.center.set(x0 + c / 2, (k + 0.5) * c, z0 + c / 2)
           const ahead = (x0 + c / 2 - eye.x) * way.x + ((k + 0.5) * c - eye.y) * way.y + (z0 + c / 2 - eye.z) * way.z,
-            turn = d - 0.5 * ahead + (frustum.intersectsSphere(view) ? 0 : min(c * 0.5, d * 0.3))
+            screened = ridge > (eye.y + view.center.y) / 2 + view.radius,
+            turn = d - 0.5 * ahead + (screened ? c : frustum.intersectsSphere(view) ? 0 : min(c * 0.5, d * 0.3))
           for (let axis = 0; axis < 4; axis++) if (tile.ways[axis] > STEEP[0] * 0.55) {
             const w = wanted[count] ?? (wanted[count] = {})
             w.key = (id * 1024 + k) * 4 + axis
@@ -604,7 +613,7 @@ function hang(scene, world, shadows, stone, quality, { level, reach, inner, most
     write(push, work.push, slot.i)
     write(facing, work.facing, slot.i)
     kept.set(work.index, slot.i * faces)
-    dirty = true
+    if (slot.shown) dirty = true
     return true
   }
   return {
@@ -627,17 +636,23 @@ function hang(scene, world, shadows, stone, quality, { level, reach, inner, most
       value.z = (w * 0.42) / 0.68
       value.w = w
     },
-    look(eye, frustum, mine) {
+    look(eye, frustum, heading, mine) {
       frame++
-      if (!mine || eye.distanceToSquared(lastEye) < 9 * size) return
+      // Reprioritize queued work after a look back, even at a standstill.
+      const turned = cursor < wanted.length && lastHeading.dot(heading) < 0.7
+      if (!mine || (!turned && eye.distanceToSquared(lastEye) < 9 * size)) return
       gather(eye, frustum)
+      lastHeading.copy(heading)
       lastEye.copy(eye)
     },
     fill(until) {
+      // Only a fresh survey can make a slot reusable at the ceiling.
+      if (full) return
       while (cursor < wanted.length) {
         const w = wanted[cursor++]
         if (live.has(w.key) || settled.has(w.key)) continue
         if (!build(w)) {
+          full = true
           cursor--
           break
         }

@@ -218,6 +218,10 @@ export class Daylight {
   }
   // `kind` is one of `times`, or an hour.
   set(kind) {
+    if (kind === this.kind && kind !== 'cycle') return
+    // A strip from the previous cycle must never overwrite a newly selected
+    // hour. This also covers returning to the precomputed daytime pair.
+    this.busy = null
     this.kind = kind
     const found = times.find((t) => t[0] === kind)
     if (typeof kind === 'number') this.hour = kind
@@ -235,7 +239,13 @@ export class Daylight {
     const h = ((((this.hour - 4.6) % 24) + 24) % 24) + 4.6,
       pace = h < 5.5 ? 1 / 30 : h < 7.6 ? 1 / 24 : h < 16.6 ? 1 / 17 : h < 20.4 ? 1 / 38 : h < 21.2 ? 1 / 26 : 1 / 19
     this.hour += pace * dt
-    this.apply(lightAt(this.hour))
+    // Moon, sky, lamps and exposure are identical from nightfall to dawn.
+    // Advance the clock and finish outstanding strips without walking the
+    // pilot materials and rebuilding the same lighting arrays every frame.
+    if (h >= 21.2 && h + pace * dt < 28.6) {
+      this.now.hour = h + pace * dt
+      if (!this.busy && this.cast?.equals(sun)) return
+    } else this.apply(lightAt(this.hour))
     this.creep(sun)
   }
 }

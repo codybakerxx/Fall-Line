@@ -895,7 +895,7 @@ vec2 runAt(vec2 p){
     box = new T.Box3(),
     heights = [0, 0]
   const top = Math.log2(SPAN / leaf)
-  let count = 0
+  let count = 0, writing = nodes, reflected = null, primary = 0
   function visit(x, z, size, level, far, eye) {
     const b = bounds[far ? 1 : 0],
       ox = far ? X0 - 2 * SPAN : X0,
@@ -914,11 +914,27 @@ vec2 runAt(vec2 p){
       visit(x + h, z + h, h, level - 1, far, eye)
       return
     }
-    if (count < capacity) nodes.setXYZW(count++, x, z, size, level)
+    if (count < capacity) writing.setXYZW(count++, x, z, size, level)
   }
   return {
     uniforms,
     drawn: drawnHeight(world, leaf / grid),
+    bounds: bounds[0],
+    // Keep the main list intact while the reflected camera traverses.
+    // The two passes share the immutable grid and its draw material.
+    reflection(camera, on) {
+      if (on) {
+        primary = geo.instanceCount
+        reflected ??= new T.InstancedBufferAttribute(new Float32Array(capacity * 4), 4).setUsage(T.DynamicDrawUsage)
+        writing = reflected
+        geo.setAttribute('node', writing)
+        this.update(camera)
+      } else {
+        writing = nodes
+        geo.setAttribute('node', nodes)
+        geo.instanceCount = primary
+      }
+    },
     update(camera) {
       m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
       frustum.setFromProjectionMatrix(m)
@@ -930,9 +946,9 @@ vec2 runAt(vec2 p){
           // The detailed map ends halfway down the next square.
           else for (const [u, v] of [[0, 0], [1, 0], [0, 1], [1, 1]]) visit(X0 + (u * SPAN) / 2, Z0 + SPAN + (v * SPAN) / 2, SPAN / 2, top - 1, v > 0, camera.position)
       geo.instanceCount = count
-      nodes.clearUpdateRanges()
-      nodes.addUpdateRange(0, count * 4)
-      nodes.needsUpdate = true
+      writing.clearUpdateRanges()
+      writing.addUpdateRange(0, count * 4)
+      writing.needsUpdate = true
       return count
     },
   }

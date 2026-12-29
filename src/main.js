@@ -1,4 +1,5 @@
 import './chart.css'
+import { frameStats, gpuClock } from './performance.js'
 import { reportLoad, milestone, earlyChoice } from './startup.js'
 import './launch.css'
 import './rear.css'
@@ -118,6 +119,8 @@ let lens,
   statsVisible = preference('perf', '0') === '1'
 const hudLayout = createHudLayout(stage, touch, editHud)
 stage.classList.toggle('tiltOnLeft', preference('tiltSide', 'right') === 'left')
+const stats = frameStats()
+let gpu = null, gpuMs = 0, submission = 0
 const counter = $('counter')
 counter.hidden = !statsVisible
 function togglePerf() {
@@ -3545,7 +3548,8 @@ function drawWorld(point, time, speed = impact ? 0 : run.speed, finish = null) {
     camera.updateProjectionMatrix()
   }
   const light = sunAt(point, time)
-  const lift = smooth(40, 400, point.y - floor(point.x, point.z, point.y))
+  const above = point.y - floor(point.x, point.z, point.y)
+  const lift = smooth(40, 400, above)
   indoors = held ? +!!hall : mix(indoors, +!!hall, 1 - Math.exp(-Math.abs(time - adaptedAt) * 4))
   if (indoors < 0.002) indoors = 0
   // Down in the ice it is dim and blue.
@@ -3560,10 +3564,11 @@ function drawWorld(point, time, speed = impact ? 0 : run.speed, finish = null) {
   hearth.intensity = 7 * indoors
   if (hall) hearth.position.set(...hall.glow(point.y))
   // Eyes open up under the trees and in the gorge, and close again slowly.
-  const want = looking ? 1.15 : mix(daylight.now.eye * mix(mix(1.95, 1.15, daylight.now.night), 1, Math.max(light, smooth(18, 90, point.y - floor(point.x, point.z, point.y)))), 1.3, ice.shade(eye.x, eye.y, eye.z))
+  const want = looking ? 1.15 : mix(daylight.now.eye * mix(mix(1.95, 1.15, daylight.now.night), 1, Math.max(light, smooth(18, 90, above))), 1.3, ice.shade(eye.x, eye.y, eye.z))
   adapted = Math.abs(time - adaptedAt) > 0.5 || !adapted ? want : mix(adapted, want, 1 - Math.exp(-Math.abs(time - adaptedAt) * 1.8))
   adaptedAt = time
   renderer.toneMappingExposure = adapted
+  const preparing = performance.now()
   ground.update(camera)
   dome(camera)
   // The test build has no frames to spread the work over.
@@ -3572,11 +3577,17 @@ function drawWorld(point, time, speed = impact ? 0 : run.speed, finish = null) {
   party.update(mode === 'replay' ? -1e9 : time)
   debris(tape, mode === 'replay' ? time - tape.start : tape.duration)
   pilot.lod(camera.position.distanceTo(pilot.root.position))
+  const submitting = performance.now()
+  if (statsVisible) stats.sample('scene', submitting - preparing)
+  gpu?.begin()
   shadow.draw()
   shadows.draw(point)
   mirror.draw(camera, held)
   if (finish) finish()
   else lens.render(smooth(26, 104, speed))
+  gpu?.end()
+  submission = performance.now() - submitting
+  if (statsVisible) stats.sample('submit', submission)
 }
 function showReplay(dt) {
   digIn(pilot.root.position)
@@ -3650,7 +3661,14 @@ function loop(now) {
   let clearance
   daylight.update(mode === 'play' && !frozen ? dt : 0)
   if (mode === 'play' || mode === 'home') {
+    const begin = performance.now()
     simulate(dt)
+    const stepMs = performance.now() - begin
+    if (statsVisible) {
+      stats.sample('simulation', stepMs)
+      stats.sample(mode === 'home' ? 'menu' : impact ? 'impact' : run.b?.air ? 'jump' : run.mode, raw * 1000)
+      stats.sample('frame', raw * 1000)
+    }
     const listener = impact?.center ?? run
     const { x, y, z } = listener
     clearance = aboveLedges(x, y, z)
@@ -3660,14 +3678,20 @@ function loop(now) {
       frames++
     }
     if (fps > 1.2) {
-      counter.textContent =
+      if (statsVisible) {
+        const { p50, p95, p99, stalls } = stats.report('frame')
+        counter.textContent =
         profiles[tier][0] +
         '  ·  ' +
         Math.round(frames / fps) +
         ' FPS  ·  ' +
         canvas.width +
         ' × ' +
-        canvas.height
+        canvas.height + '\n' +
+        'ms  ' + Math.round(p50) + ' median  ·  ' + Math.round(p95) + ' p95  ·  ' +
+        Math.round(p99) + ' p99  ·  ' + stalls + ' over 50' +
+        (gpuMs ? '  ·  GPU ' + gpuMs.toFixed(1) : '')
+      }
       const newQ = clamp(
         quality *
           (frames / fps < 10
@@ -3741,6 +3765,7 @@ function testControls() {
     recorded: tape.duration,
   })
   return {
+    metrics: stats.all,
     gear: choose.gear,
     snow: choose.snow,
     dressed: () => !run.snowy || pilot.dressed,
@@ -3906,6 +3931,8 @@ async function start() {
   canvas.addEventListener('webglcontextlost', (e) => {
     e.preventDefault()
     lost = true
+    gpu = null
+    gpuMs = 0
     silenceGame()
     pause()
     $('loading').hidden = false
@@ -3926,6 +3953,14 @@ async function start() {
     if (mode === 'loading') $('progress').textContent = 'Loading the mountain'
     $('loading').hidden = mode !== 'loading'
   })
+  const attachClock = () => {
+    gpu = gpuClock(renderer.getContext(), ms => {
+      gpuMs = gpuMs ? gpuMs * .8 + ms * .2 : ms
+      if (statsVisible) stats.sample('gpu', ms)
+    })
+  }
+  attachClock()
+  canvas.addEventListener('webglcontextrestored', attachClock)
   renderer.debug.onShaderError = (gl, program, vs, fs) => {
     const reason =
       gl.getShaderInfoLog(vs) + ' ' + gl.getShaderInfoLog(fs) + ' ' + gl.getProgramInfoLog(program)
@@ -4032,7 +4067,7 @@ async function start() {
   brooks.push(river)
   const lakes = lakesOf(resort.places)
   mirror = addMirror(renderer, scene, tier, (camera, on) => {
-    ground.update(camera)
+    ground.reflection(camera, on)
     dome(camera)
     forest?.mirrored(on, camera.position)
   })
@@ -4058,7 +4093,7 @@ async function start() {
   sights.push((aloft = addAloft(scene, resort, river)))
   reportLoad(82, 'Planting the forest')
   await next()
-  sights.push((forest = await addForest(scene, world, maps, shadows, read)))
+  sights.push((forest = await addForest(scene, world, maps, shadows, read, ground.bounds)))
   reportLoad(89)
   await next()
   // Last, because the room it needs would only be in the way until now.

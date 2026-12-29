@@ -328,6 +328,9 @@ export function addAloft(scene, resort, river) {
     o.y = o.cy + 16 * sin(t * 3.1 + i) + 5 * sin(t * 7.3)
     o.yaw = o.turn + 0.35 * sin(t * 2.3)
   }
+  const sky = [...Object.values(kinds), ...wings, flames]
+  const riders = Object.values(folk)
+  const groups = [...sky, ...riders, ...boats]
   function place(time) {
     all.forEach((o, i) => {
       position(o, i, time)
@@ -351,7 +354,10 @@ export function addAloft(scene, resort, river) {
       const a = time * s.w,
         w = wings[s.kind],
         i = n[s.kind]++
-      s.at = [s.x + s.r * cos(a), s.y + 34 * sin(time * 0.045 + s.r), s.z + s.r * sin(a)]
+      s.at ??= [0, 0, 0]
+      s.at[0] = s.x + s.r * cos(a)
+      s.at[1] = s.y + 34 * sin(time * 0.045 + s.r)
+      s.at[2] = s.z + s.r * sin(a)
       const yaw = atan2(-sin(a) * s.w, cos(a) * s.w)
       w.spot.setXYZW(i, ...s.at, yaw)
       // He leans into the turn, feet out.
@@ -372,7 +378,7 @@ export function addAloft(scene, resort, river) {
         boat.spot.setXYZW(slot, p[0] + side * cos(yaw), s > course.length - 3 ? -900 : p[2] + 0.08 + bob, p[1] - side * sin(yaw), yaw)
         boat.tilt.setXYZ(slot, -atan2(q[2] - o[2], 5.2) + 0.06 * sin(time * 1.9 + i), 0.05 * sin(time * 1.3 + i * 3), 0)
       }
-    for (const o of [...Object.values(kinds), ...Object.values(folk), ...wings, ...boats, flames]) o.spot.needsUpdate = o.tilt.needsUpdate = true
+    for (const o of groups) o.spot.needsUpdate = o.tilt.needsUpdate = true
   }
   place(0)
   return {
@@ -426,15 +432,21 @@ export function addAloft(scene, resort, river) {
     update(camera, time) {
       const e = camera.position,
         here = e.z > 1200 && abs(e.x) < 5200
-      for (const o of [...Object.values(kinds), ...wings, flames]) o.mesh.visible = here
+      for (const o of sky) o.mesh.visible = here
       if (here) place(time)
       // Faces and paddles are for whoever is near.
       const near = (spot, reach) => {
         for (let i = 0; i < spot.count; i++) if (hypot(spot.getX(i) - e.x, spot.getY(i) - e.y, spot.getZ(i) - e.z) < reach) return true
         return false
       }
+      // Keep the envelope and its collision shape at any distance. Small
+      // flames and gliders beyond the haze do not need their own pass.
+      if (here) {
+        flames.mesh.visible = near(flames.spot, 1800)
+        for (const o of wings) o.mesh.visible = near(o.spot, 4100)
+      }
       for (const o of boats) o.mesh.visible = here && near(o.spot, 520)
-      for (const o of Object.values(folk)) o.mesh.visible = here && near(o.spot, 300)
+      for (const o of riders) o.mesh.visible = here && near(o.spot, 300)
     },
   }
 }

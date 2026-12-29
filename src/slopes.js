@@ -581,6 +581,17 @@ export function addSlopes(scene, world, { skins, places, size, built }, shadows,
     track.flush()
     return track
   }
+  const terminals = lifts.flatMap(l => [l.masts[0], l.masts.at(-1)])
+  const moving = [row, wheels, chairs, ...bodies.rows, ...rows, ...crowd]
+  const chairView = new T.Frustum(), chairMatrix = new T.Matrix4()
+  const cabinBall = new T.Sphere(new T.Vector3(), 9)
+  const cableSpans = lifts.map(l => l.masts.slice(1).map((b, k) => {
+    const a = l.masts[k]
+    // Include lateral offset, terminal turns, rope sag and passengers.
+    const sphere = new T.Sphere(new T.Vector3((a.x+b.x)/2, (a.y+b.y)/2, (a.z+b.z)/2),
+      .5 * hypot(b.x-a.x, b.y-a.y, b.z-a.z) + SAG + 12)
+    return { sphere, visible: false }
+  }))
   let shown = true,
     eye = middle,
     taken = null,
@@ -589,7 +600,7 @@ export function addSlopes(scene, world, { skins, places, size, built }, shadows,
     if (!shown) return
     const dt = clock === null ? 0 : clamp(time - clock, 0, 0.1)
     clock = time
-    lifts.flatMap((l) => [l.masts[0], l.masts.at(-1)]).forEach((m, i) => wheels.spot.setXYZW(i, m.x, m.y, m.z, (-time * PACE) / ARM))
+    terminals.forEach((m, i) => wheels.spot.setXYZW(i, m.x, m.y, m.z, (-time * PACE) / ARM))
     wheels.spot.needsUpdate = true
     // Nobody can tell a skier from a kilometre away.
     for (const row of rows) row.mesh.geometry.instanceCount = 0
@@ -655,15 +666,26 @@ export function addSlopes(scene, world, { skins, places, size, built }, shadows,
       const away = hypot(eye.x - middle.x, eye.z - middle.z)
       shown = away < 4200
       shade.mesh.visible = shown
-      for (const f of [row, wheels, chairs, ...bodies.rows, ...rows, ...crowd]) f.mesh.visible = shown
+      for (const f of moving) f.mesh.visible = shown
       for (const m of parts) m.visible = m.geometry.boundingSphere.center.distanceTo(eye) < (low ? 1100 : 2600) + m.geometry.boundingSphere.radius
       if (shown) {
         move(time, point)
         const n = [0, 0, 0, 0]
         let i = 0
-        for (const lift of lifts)
+        chairView.setFromProjectionMatrix(chairMatrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
+        for (let j = 0; j < lifts.length; j++) {
+          const lift = lifts[j], spans = cableSpans[j]
+          let any = false
+          for (const span of spans) {
+            span.visible = span.sphere.distanceToPoint(eye) < 300 || chairView.intersectsSphere(span.sphere)
+            any ||= span.visible
+          }
+          if (!any) continue
           for (let k = 0; k < lift.count; k++) {
             lift.chair(k, time, c)
+            if (!spans[clamp(floor(c.s * spans.length / lift.L), 0, spans.length-1)].visible) continue
+            cabinBall.center.set(c.x, c.y, c.z)
+            if (cabinBall.distanceToPoint(eye) > 300 && !chairView.intersectsSphere(cabinBall)) continue
             const sway = 0.02 * sin(time * 1.2 + k * 2.1)
             chairs.spot.setXYZW(i, c.x, c.y, c.z, c.yaw)
             chairs.tilt.setXYZ(i++, sway, 0, 0)
@@ -674,6 +696,8 @@ export function addSlopes(scene, world, { skins, places, size, built }, shadows,
               crowd[kind].tilt.setXYZ(n[kind]++, sway, 0, 0)
             }
           }
+        }
+        chairs.mesh.geometry.instanceCount = i
         crowd.forEach((f, k) => {
           f.mesh.geometry.instanceCount = n[k]
           f.spot.needsUpdate = f.tilt.needsUpdate = true

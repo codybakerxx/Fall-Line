@@ -7,6 +7,7 @@ import { surveyGLSL } from './ground.js'
 // roughness, so distant water shimmers softly instead of sparkling.
 export function addWater(scene, world, maps, sky, lakes, mirror) {
   const geo = lakes ? lakeMesh(lakes) : new T.CircleGeometry(1, 96).rotateX(-Math.PI / 2)
+  if (mirror) mirror.height = world.top
   const low = world.quality < 1
   const material = new T.ShaderMaterial({
     uniforms: {
@@ -100,13 +101,16 @@ export function addWater(scene, world, maps, sky, lakes, mirror) {
       #endif
       if(seen<.995){
       // March the reflected ray over the survey to mirror the real skyline.
-      float d=18.,far=0.;
+      // Take slightly longer strides only over distant, open water. At
+      // shallow shelves and whenever the ray nears land use the full search.
+      float stride=smoothstep(1800.,4500.,L)*smoothstep(6.,24.,-bed);
+      float d=18.;
       bool hit=false;vec3 q=P,near=P;float last=0.,gap=1e3;
       for(int i=0;i<STEPS;i++){
         q=P+r*d;
         if(q.y>P.y+2700.)break;
         float over=(q.y-groundAt(q.xz,false))/d;if(over<0.){hit=true;break;}if(over<gap){gap=over;near=q;}
-        last=d;d*=${low ? '1.5' : '1.24'};d+=14.;
+        last=d;d*=${low ? '1.5' : '1.24'}+.10*stride*smoothstep(.14,.40,over);d+=14.;
         if(d>16000.)break;
       }
       if(hit){for(int i=0;i<5;i++){float m=(last+d)*.5;q=P+r*m;if(groundAt(q.xz,false)>q.y)d=m;else last=m;}
@@ -123,7 +127,10 @@ export function addWater(scene, world, maps, sky, lakes, mirror) {
       #ifdef LAKE
       // Rock flour in the water scatters blue-green; what lies under it is pale stone.
       vec3 body=K.rgb*(.55*skyDim()+1.35*day*sunDim());
-      vec2 u=P.xz+v.xz*min(depth/nv,14.)*.55+s*depth*2.;float stones=texture2D(drift,u/3.1).a*.6+texture2D(drift,u/9.7).b*.7+texture2D(drift,u/1.1).a*.35;stones=mix(.82,stones,1.-smoothstep(40.,190.,L));
+      float stones=.82;
+      if(L<190.){vec2 u=P.xz+v.xz*min(depth/nv,14.)*.55+s*depth*2.;
+        float detail=texture2D(drift,u/3.1).a*.6+texture2D(drift,u/9.7).b*.7+texture2D(drift,u/1.1).a*.35;
+        stones=mix(.82,detail,1.-smoothstep(40.,190.,L));}
       vec3 floorC=vec3(.235,.215,.165)*(.35+.85*stones)*(sunColor*.62*day+skyColor*.5);
       vec3 through=exp(-depth*(1.+.6/nv)*vec3(.46,.105,.085));
       #else

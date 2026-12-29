@@ -255,6 +255,38 @@ export function copyFor(d, r, sharp) {
   return q < sharp / 12 ? 0 : q < sharp / 2.4 ? 1 : r > d * 0.028 ? 2 : 3
 }
 
+// A separate broad phase for drawing. Each box encloses the shifted
+// display spheres as well as their origins. Keep the 90 m exception for
+// nearby shadows, and keep the file order even when a draw list fills.
+function rockBlocks(items, least) {
+  const grid = new Map(),
+    corner = new T.Vector3(),
+    marked = new Uint32Array(Math.ceil(items.length / 32))
+  for (let i = 0; i < items.length; i++) {
+    const o = items[i],
+      key = Math.floor(o.x / 320) * 4096 + Math.floor(o.z / 320)
+    let block = grid.get(key)
+    if (!block) {
+      block = { box: new T.Box3(), ids: [], reach: 0 }
+      grid.set(key, block)
+    }
+    block.box.min.min(corner.set(o.x - o.r, o.y - o.r, o.z - o.r))
+    block.box.max.max(corner.set(o.x + o.r, o.y + o.r + o.shape.half[1] * o.scale * 0.5, o.z + o.r))
+    block.ids.push(i)
+    block.reach = Math.max(block.reach, o.r / least)
+  }
+  const blocks = [...grid.values()]
+  return (eye, frustum) => {
+    marked.fill(0)
+    for (const block of blocks) {
+      const d = block.box.distanceToPoint(eye)
+      if (d > block.reach || (d > 90 && !frustum.intersectsBox(block.box))) continue
+      for (const id of block.ids) marked[id >>> 5] |= 1 << (id & 31)
+    }
+    return marked
+  }
+}
+
 export async function addCrags(scene, world, maps, shadows, read) {
   const quality = world.quality
   let [bytes, table, plants] = await Promise.all([
@@ -390,7 +422,7 @@ export async function addCrags(scene, world, maps, shadows, read) {
       #include <colorspace_fragment>
     }`
   const depth = `void main(){gl_FragColor=vec4(1.);}`
-  const groups = [],
+  const groups = new Map(),
     icy = new Set(['serac', 'seracs', 'icearch', 'icering', 'curtain', 'cathedral', 'wave', 'lattice', 'sail', 'spikes'])
   for (const shape of stone.shapes.values()) {
     const items = stone.all.filter((o) => o.shape === shape)
@@ -413,7 +445,7 @@ export async function addCrags(scene, world, maps, shadows, read) {
       shadows.add(mesh, shadowMaterial, 2)
       return { mesh, g, list, n: 0, cap: list.count }
     })
-    groups.push({ shape, items, levels })
+    groups.set(shape, levels)
   }
   // Thirty megabytes that are on the graphics card or in `field` and `hull`.
   bytes = plants = null
@@ -424,7 +456,10 @@ export async function addCrags(scene, world, maps, shadows, read) {
   // has to be the finished one long before that.
   const sharp = [72, 84, 110, 150][quality],
     least = [0.0028, 0.0022, 0.0015, 0.001][quality],
-    dressing = new Set(['crag', 'ledge', 'face'])
+    dressing = new Set(['crag', 'ledge', 'face']),
+    blocks = rockBlocks(stone.all, least),
+    batches = stone.all.map((o) => groups.get(o.shape))
+  for (const [shape, levels] of groups) levels.small = dressing.has(shape.name) ? least * 1.65 : least
   return {
     ...stone,
     uniforms,
@@ -433,24 +468,35 @@ export async function addCrags(scene, world, maps, shadows, read) {
       m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
       frustum.setFromProjectionMatrix(m)
       const eye = camera.position
-      for (const { shape, items, levels } of groups) {
-        // Dressing on a cliff is the colour of the cliff and goes first.
-        const small = dressing.has(shape.name) ? least * 1.65 : least
-        for (const l of levels) l.n = 0
-        for (const o of items) {
-          const d = Math.hypot(o.x - eye.x, o.y - eye.y, o.z - eye.z)
-          // Drop anything smaller than a pixel or two.
-          if (o.r / d < small) continue
+      const marked = blocks(eye, frustum)
+      for (const levels of groups.values()) for (const l of levels) l.n = 0
+      for (let k = 0; k < marked.length; k++)
+        for (let word = marked[k]; word; word &= word - 1) {
+          const id = k * 32 + 31 - Math.clz32(word & -word),
+            o = stone.all[id],
+            levels = batches[id],
+            d = Math.hypot(o.x - eye.x, o.y - eye.y, o.z - eye.z)
+          if (o.r / d < levels.small) continue
           ball.center.set(o.x, o.y + o.shape.half[1] * o.scale * 0.5, o.z)
           ball.radius = o.r
           if (d > 90 + o.r && !frustum.intersectsSphere(ball)) continue
           const l = levels[copyFor(d, o.r, sharp)]
           if (l.n >= l.cap) continue
-          l.list.array.set([o.x, o.y, o.z, o.scale, o.yaw, o.lean, o.flip, 0], l.n++ * 8)
+          const a = l.list.array, at = 8 * l.n++
+          a[at] = o.x
+          a[at + 1] = o.y
+          a[at + 2] = o.z
+          a[at + 3] = o.scale
+          a[at + 4] = o.yaw
+          a[at + 5] = o.lean
+          a[at + 6] = o.flip
+          // The last component is padding, zero since allocation.
         }
+      for (const levels of groups.values()) {
         for (const l of levels) {
           l.g.instanceCount = l.n
           l.mesh.visible = l.n > 0
+          if (!l.n) continue
           l.list.clearUpdateRanges()
           l.list.addUpdateRange(0, l.n * 8)
           l.list.needsUpdate = true

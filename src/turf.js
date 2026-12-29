@@ -2,7 +2,7 @@ import * as T from 'three'
 import { uniforms as air, glsl as airGLSL } from './air.js'
 import { redGLSL, frostGLSL } from './air.js'
 import { surveyGLSL } from './ground.js'
-import { DEEP, NEAR_STEP, SPAN, X0, Z0 } from './world.js'
+import { CELLS, DEEP, NEAR_STEP, SPAN, X0, Z0 } from './world.js'
 import { targetGLSL } from './target.js'
 
 // Grass and flowers around the camera. Tufts sit on a grid fixed to the
@@ -23,6 +23,37 @@ function tuft() {
   g.setIndex(index)
   return g
 }
+// 64 tufts share a two-short offset. The hash still sees the original
+// world cell. A one-cell guard covers float rounding at grid boundaries.
+const PATCH = 8
+function snow(x, z, side) {
+  // Interior where all five factors of frostland are one.
+  return x > -7890 && x + side < -2730 && z > -4750 && z + side < 640
+}
+export function barren(near, cover, x, z, side) {
+  if (snow(x, z, side)) return true
+  // The outer 80 metres blend to another survey.
+  if (x < X0 + 80 || z < Z0 + 80 || x + side > X0 + SPAN - 80 || z + side > Z0 + DEEP - 80) return false
+  const left = Math.floor((x - X0) / 5 - 0.5) - 1,
+    top = Math.floor((z - Z0) / 5 - 0.5) - 1,
+    right = Math.floor((x + side - X0) / 5 - 0.5) + 2,
+    bottom = Math.floor((z + side - Z0) / 5 - 0.5) + 2
+  let lo = 65535, hi = 0, rock = !!cover
+  for (let j = top; j <= bottom; j++)
+    for (let i = left; i <= right; i++) {
+      const k = j * CELLS + i, h = near[k]
+      if (rock && cover[4 * k + 2] < 194) rock = false
+      // Even the centre sample puts this patch above the water test.
+      if (!rock && h * NEAR_STEP > 513) return false
+      if (h < lo) lo = h
+      if (h > hi) hi = h
+    }
+  // At its lowest grain a blue cover value of 194/255 still saturates
+  // the bare mask. Catmull-Rom overshoot is at most 0.28125 of the range
+  // in two dimensions. Reserve a further metre for hummocks and rounding.
+  return rock || (hi + 0.282 * (hi - lo)) * NEAR_STEP - 512 + 1 < 0.8
+}
+
 export function addTurf(scene, world, maps, shadows) {
   const quality = world.quality
   if (!quality) return { update() {} }
@@ -60,8 +91,32 @@ export function addTurf(scene, world, maps, shadows) {
   }
   const meshes = rings.map(([step, half, inner, size]) => {
     const g = tuft(),
-      n = half * 2
-    g.instanceCount = n * n
+      n = half * 2,
+      across = Math.ceil(n / PATCH),
+      offsets = new T.InstancedBufferAttribute(new Int16Array(across * across * 2), 2, false, PATCH * PATCH)
+    g.setAttribute('patchAt', offsets.setUsage(T.DynamicDrawUsage))
+    let lastX, lastZ
+    function select(eye) {
+      const x = Math.floor(eye.x / step) - half, z = Math.floor(eye.z / step) - half
+      if (x === lastX && z === lastZ) return
+      lastX = x
+      lastZ = z
+      let count = 0
+      if (!snow((x - 1) * step, (z - 1) * step, (n + 2) * step)) {
+        const cover = maps.cover.image?.data
+        for (let j = 0; j < n; j += PATCH)
+          for (let i = 0; i < n; i += PATCH) {
+            // Corner patches entirely outside the ring fade.
+            const dx = Math.max(0, i - half - 2, half - i - PATCH - 2),
+              dz = Math.max(0, j - half - 2, half - j - PATCH - 2)
+            if (dx * dx + dz * dz > half * half) continue
+            if (barren(world.near, cover, (x + i - 1) * step, (z + j - 1) * step, (PATCH + 2) * step)) continue
+            offsets.setXY(count++, i, j)
+          }
+      }
+      g.instanceCount = count * PATCH * PATCH
+      if (count) offsets.needsUpdate = true
+    }
     const mesh = new T.Mesh(
       g,
       new T.ShaderMaterial({
@@ -76,12 +131,16 @@ export function addTurf(scene, world, maps, shadows) {
           ...under,
         },
         vertexShader: `
+        attribute vec2 patchAt;
         uniform vec4 floors[${TEN}];uniform vec2 turned[${TEN}];uniform sampler2D ground,cover,ways,drift,lightMap;uniform float airTime;
         varying vec3 P,C,N;varying float tip,sun;varying vec2 site;
         ${surveyGLSL}${targetGLSL}${redGLSL}${frostGLSL}
         vec4 hash(vec2 p){uvec2 q=uvec2(ivec2(p))*uvec2(1597334673u,3812015801u);uint n=(q.x^q.y)*1597334673u;uvec4 v=n*uvec4(1597334673u,3812015801u,2798796415u,1979697793u);v^=v>>16;v*=2246822519u;v^=v>>13;return vec4(v>>8)/16777216.;}
         void main(){
-          int id=gl_InstanceID;vec2 cell=floor(cameraPosition.xz/${step.toFixed(3)})+vec2(id%${n},id/${n})-${half}.;
+          int id=gl_InstanceID%${PATCH * PATCH};
+          vec2 offset=patchAt+vec2(id%${PATCH},id/${PATCH});
+          if(any(greaterThanEqual(offset,vec2(${n}.)))){gl_Position=vec4(2.,2.,2.,1.);return;}
+          vec2 cell=floor(cameraPosition.xz/${step.toFixed(3)})+offset-${half}.;
           vec4 r=hash(cell),e=hash(cell+vec2(7919.,-104.));
           vec2 at=(cell+r.xy)*${step.toFixed(3)};float away=distance(at,cameraPosition.xz);
           float R=${(half * step).toFixed(2)};
@@ -151,13 +210,16 @@ export function addTurf(scene, world, maps, shadows) {
     mesh.frustumCulled = false
     mesh.renderOrder = 1
     scene.add(mesh)
-    return { mesh, reach: half * step }
+    return { mesh, reach: half * step, select }
   })
   return {
     update(camera, time) {
       clearFloors(camera, time)
       const high = camera.position.y - world.height(camera.position.x, camera.position.z)
-      for (const { mesh, reach } of meshes) mesh.visible = high < reach * 0.9
+      for (const { mesh, reach, select } of meshes) {
+        if (high < reach * 0.9) select(camera.position)
+        mesh.visible = high < reach * 0.9 && mesh.geometry.instanceCount > 0
+      }
     },
   }
 }

@@ -9,6 +9,32 @@ export const MIRRORED = 3
 const up = new T.Vector3(0, 1, 0),
   { hypot, max, min } = Math
 
+// Only reject water when a whole ridge clears the sight line to the far
+// shore. Check the entire width at that distance, leaving room for the coarser
+// drawn terrain and an approaching crest. A single gap keeps the reflection.
+function hidden(eye, shore, radius, height) {
+  const dx = shore.x - eye.x, dz = shore.z - eye.z, d = hypot(dx, dz)
+  if (!height || d < 2 * radius + 90) return false
+  for (let i = 1; i <= 3; i++) {
+    const t = (i / 4) * (1 - radius / d),
+      x = eye.x + dx * t, z = eye.z + dz * t,
+      y = eye.y + (shore.y - eye.y) * t * d / (d + radius) + 24
+    if (height(x, z) < y) continue
+    const width = (radius * t * d) / (d - radius) + 8,
+      n = Math.ceil(width / 8)
+    let blocked = true
+    for (let j = 1; j <= n; j++) {
+      const offset = (j * width) / (d * n)
+      if (height(x + dz * offset, z - dx * offset) < y || height(x - dz * offset, z + dx * offset) < y) {
+        blocked = false
+        break
+      }
+    }
+    if (blocked) return true
+  }
+  return false
+}
+
 // How much of the picture in a lake counts from a place, 0 to 1.
 export function sharpness([, x, z, level, rx, rz], eye) {
   const h = eye.y - level
@@ -18,12 +44,14 @@ export function sharpness([, x, z, level, rx, rz], eye) {
 }
 // The camera on the other side of the water: same picture, upside down, and
 // nothing drawn that lies under the surface.
-export function below(camera, level, eye) {
+const at = new T.Vector3(), to = new T.Vector3(), head = new T.Vector3(),
+  plane = new T.Plane(), point = new T.Vector3(), c = new T.Vector4(), q = new T.Vector4()
+export function below(camera, level, eye, read = new T.Matrix4()) {
   camera.updateMatrixWorld()
-  const at = new T.Vector3().setFromMatrixPosition(camera.matrixWorld),
-    h = at.y - level,
-    to = new T.Vector3(0, 0, -1).transformDirection(camera.matrixWorld),
-    head = new T.Vector3(0, 1, 0).transformDirection(camera.matrixWorld)
+  at.setFromMatrixPosition(camera.matrixWorld)
+  const h = at.y - level
+  to.set(0, 0, -1).transformDirection(camera.matrixWorld)
+  head.set(0, 1, 0).transformDirection(camera.matrixWorld)
   eye.position.set(at.x, level - h, at.z)
   // A turn and no reflection, so faces keep their winding. The picture comes out
   // the wrong way round and is read back with the same view.
@@ -35,11 +63,11 @@ export function below(camera, level, eye) {
     far = camera.far
   p[10] = -(far + near) / (far - near)
   p[14] = (-2 * far * near) / (far - near)
-  const read = new T.Matrix4().set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1).multiply(eye.projectionMatrix).multiply(eye.matrixWorldInverse)
+  read.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1).multiply(eye.projectionMatrix).multiply(eye.matrixWorldInverse)
   // The near plane lies in the water: Lengyel's oblique projection.
-  const plane = new T.Plane().setFromNormalAndCoplanarPoint(up, new T.Vector3(at.x, level + 0.02, at.z)).applyMatrix4(eye.matrixWorldInverse),
-    c = new T.Vector4(plane.normal.x, plane.normal.y, plane.normal.z, plane.constant),
-    q = new T.Vector4((Math.sign(c.x) + p[8]) / p[0], (Math.sign(c.y) + p[9]) / p[5], -1, (1 + p[10]) / p[14])
+  plane.setFromNormalAndCoplanarPoint(up, point.set(at.x, level + 0.02, at.z)).applyMatrix4(eye.matrixWorldInverse)
+  c.set(plane.normal.x, plane.normal.y, plane.normal.z, plane.constant)
+  q.set((Math.sign(c.x) + p[8]) / p[0], (Math.sign(c.y) + p[9]) / p[5], -1, (1 + p[10]) / p[14])
   c.multiplyScalar(2 / c.dot(q))
   p[2] = c.x
   p[6] = c.y
@@ -63,7 +91,7 @@ export function addMirror(renderer, scene, quality, tell) {
     ball = new T.Sphere(),
     frustum = new T.Frustum(),
     m = new T.Matrix4()
-  let lakes = [],
+  let lakes = [], height,
     target = null,
     skip = 0
   eye.layers.set(MIRRORED)
@@ -72,15 +100,29 @@ export function addMirror(renderer, scene, quality, tell) {
     set lakes(list) {
       lakes = list
     },
+    set height(sample) {
+      height = sample
+    },
     draw(camera, still = false) {
       let best = null,
         on = 0
       frustum.setFromProjectionMatrix(m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
+      renderer.getDrawingBufferSize(size)
+      const focal = camera.projectionMatrix.elements[5] * size.y * 0.5
       for (const l of lakes) {
         ball.center.set(l[1], l[3], l[2])
-        ball.radius = 1.05 * max(l[4], l[5])
-        const s = sharpness(l, camera.position)
-        if (s > on && frustum.intersectsSphere(ball)) {
+        ball.radius = 1.42 * max(l[4], l[5])
+        let s = sharpness(l, camera.position)
+        if (s <= on || !frustum.intersectsSphere(ball)) continue
+        // A horizontal disc can be entirely out of sight even when its
+        // enclosing sphere is not. Fade to the survey for a few pixels of lake.
+        for (const p of frustum.planes) {
+          if (p.distanceToPoint(ball.center) < -ball.radius * hypot(p.normal.x, p.normal.z)) { s = 0; break }
+        }
+        const d = max(1, camera.position.distanceTo(ball.center) - ball.radius),
+          pixels = Math.PI * (focal * ball.radius / d) ** 2 * min(1, (camera.position.y - l[3]) / d)
+        s *= smooth(24, 128, pixels)
+        if (s > on && !hidden(camera.position, ball.center, ball.radius, height)) {
           best = l
           on = s
         }
@@ -96,21 +138,23 @@ export function addMirror(renderer, scene, quality, tell) {
         same = v.x === best[1] && v.y === best[2]
       if (quality < 1 && !still && same && skip++ % 2) return false
       v.set(best[1], best[2], 1.45 * max(best[4], best[5]), best[3])
-      renderer.getDrawingBufferSize(size)
       const w = max(64, Math.round(size.x * share)),
         h = max(64, Math.round(size.y * share))
       target ??= new T.WebGLRenderTarget(w, h, { type: T.HalfFloatType, magFilter: T.LinearFilter, minFilter: T.LinearFilter })
       if (target.width !== w || target.height !== h) target.setSize(w, h)
-      uniforms.mirrorAt.value.copy(below(camera, best[3], eye))
+      below(camera, best[3], eye, uniforms.mirrorAt.value)
       uniforms.mirror.value = null
-      tell(eye, true)
       const before = renderer.getRenderTarget()
-      renderer.setRenderTarget(target)
-      renderer.clear()
-      renderer.render(scene, eye)
-      renderer.setRenderTarget(before)
-      uniforms.mirror.value = target.texture
-      tell(camera, false)
+      try {
+        tell(eye, true)
+        renderer.setRenderTarget(target)
+        if (!renderer.autoClear) renderer.clear()
+        renderer.render(scene, eye)
+      } finally {
+        renderer.setRenderTarget(before)
+        uniforms.mirror.value = target.texture
+        tell(camera, false)
+      }
       return true
     },
   }

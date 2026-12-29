@@ -169,6 +169,22 @@ export function addHomes(scene, { homes, doors }, skins, built) {
   scene.add(smoke)
 
   const last = new T.Vector3(0, 1e6, 0)
+  const view = new T.Frustum(), vp = new T.Matrix4(), roomBall = new T.Sphere()
+  function interiorVisible(H, eye) {
+    const height = H.e + H.rise
+    if (!Number.isFinite(height)) return true
+    const radius = H.reach ?? Math.hypot(H.hw, H.hd)
+    roomBall.center.set(H.x, H.top + height / 2, H.z)
+    roomBall.radius = Math.hypot(radius, height / 2) + 3
+    if (!view.intersectsSphere(roomBall)) return false
+    // From directly above the eaves every ray to the furniture must
+    // cross the solid roof. Keep all oblique/window views and the lodge.
+    if (!H.far && eye.y > H.top + height + 1) {
+      const [u, v] = H.site.local(eye.x, eye.z)
+      if (abs(u) < H.hw - .5 && abs(v) < H.hd - .5) return false
+    }
+    return true
+  }
   let then = 0
   function update(camera, time, point, held = false) {
     const dt = min(0.1, max(0, time - then)),
@@ -178,10 +194,14 @@ export function addHomes(scene, { homes, doors }, skins, built) {
       then = time
     }
     // Nobody looks in through a window at two hundred kilometres an hour.
-    if (asked < 0 && speed < 16) {
+    view.setFromProjectionMatrix(vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
+    // Start furnishing earlier during a quick approach. On a teleport,
+    // ignore the apparent speed so the new room has first priority.
+    const approach = !held && speed < 80 ? speed : 0
+    if (asked < 0 && (held || speed < 16 || speed > 150)) {
       const from = (H) => min(hypot(H.x - point.x, H.z - point.z), hypot(H.x - camera.position.x, H.z - camera.position.z)) - (H.far ? H.far - REACH : 0)
       let best = null,
-        away = REACH
+        away = REACH + min(16, approach * 1.2)
       for (const H of homes) {
         const q = from(H)
         if (q < away && abs(H.top - point.y) < 30 && !ready(H.i)) (best = H), (away = q)
@@ -197,7 +217,7 @@ export function addHomes(scene, { homes, doors }, skins, built) {
     for (const { mesh, mine } of leaves) mesh.visible = mine.some((d) => abs(d.x - eye.x) < 700 && abs(d.z - eye.z) < 700)
     for (const r of rooms) {
       const H = homes[r.i],
-        seen = !!H && hypot(H.x - eye.x, H.z - eye.z) < (H.far ? H.far + 30 : 75) && abs(H.top - eye.y) < 60
+        seen = !!H && hypot(H.x - eye.x, H.z - eye.z) < (H.far ? H.far + 30 : 75) && abs(H.top - eye.y) < 60 && interiorVisible(H, eye)
       r.solid.visible = r.glass.visible = r.fire.visible = seen
       skins.uniforms.live.value.setComponent(r.k, seen ? r.i : -1)
       if (seen) r.indoor.flicker.value = 1 + 0.16 * sin(time * 9.1 + r.i) + 0.1 * sin(time * 23.7) + 0.08 * sin(time * 14.3 + 2)

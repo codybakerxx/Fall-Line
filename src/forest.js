@@ -7,6 +7,7 @@ import { CELLS, DEEP, NEAR_STEP, ROWS, SPAN, X0, Z0, gunzip, clamp, highland } f
 import { uniforms as air, glsl as airGLSL } from './air.js'
 import { surfaceGLSL } from './ground.js'
 import { MIRRORED } from './mirror.js'
+import { ICE } from './hollows.js'
 
 // 310,000 planted trees. Far ones are photographs taken from 64 directions
 // and blended by view angle; near ones are cards laid along every bough.
@@ -137,8 +138,10 @@ export function plantForest(world, bytes, quality) {
       data[o + 5] = v[Math.floor(hash(i * 5 + 2) * v.length)] + 16 * Math.min(15, Math.round(over * 2))
       data[o + 6] = tip ? 0.8 + hash(-i) * 0.18 : p.light[i] / 255
       data[o + 7] = hash(i * 11 + 5) + q / list.length > 0 ? Math.floor(hash(i * 11 + 5) * 255) + (q / list.length) * 0.999 : 0
-      box.expandByPoint(new T.Vector3(x - 4, y, z - 4))
-      box.expandByPoint(new T.Vector3(x + 4, y + size, z + 4))
+      // Enclose even a broad aspen seen from directly overhead.
+      const r = size * 0.7
+      box.min.set(Math.min(box.min.x, x - r), Math.min(box.min.y, y - 8 - r), Math.min(box.min.z, z - r))
+      box.max.set(Math.max(box.max.x, x + r), Math.max(box.max.y, y + 1.1 * size), Math.max(box.max.z, z + r))
       k++
     }
     if (k > start) ranges.push({ start, count: k - start, box })
@@ -285,7 +288,61 @@ vec3 aspenLeaf(vec3 col,vec3 p,float side,float inner,float tint){
 float dither(vec2 q){return fract(52.9829189*fract(dot(q,vec2(.06711056,.00583715))));}
 `
 
-export async function addForest(scene, world, maps, shadows, read) {
+// Test a complete cross section of the bundle of rays from eye to tree box.
+// A single cell below the tallest ray leaves the whole block visible. Avoid
+// the survey seam, glacier openings, and the water cut. Include travel between
+// checks, sliding terrain vertices and the cubic filter's possible undershoot.
+export function ridgeScreen(bounds) {
+  if (!bounds) return () => false
+  const cell = bounds.block, nx = SPAN / cell, nz = DEEP / cell
+  const floor = new Float32Array(nx * nz), out = [0, 0]
+  for (let j = 0; j < nz; j++)
+    for (let i = 0; i < nx; i++) {
+      bounds.range(i, j, 1, out)
+      floor[j * nx + i] = out[0] - 0.29 * (out[1] - out[0])
+    }
+  return (eye, { min, max }) => {
+    const distance = Math.hypot((min.x + max.x) / 2 - eye.x, (min.z + max.z) / 2 - eye.z)
+    if (distance < 1600 || eye.y < 0) return false
+    slices: for (let step = 360; step <= 1080 && step < distance * 0.65; step += 360) {
+      const t = step / distance, pad = 160
+      const l = eye.x + (min.x - eye.x) * t - pad, r = eye.x + (max.x - eye.x) * t + pad
+      const n = eye.z + (min.z - eye.z) * t - pad, s = eye.z + (max.z - eye.z) * t + pad
+      if (l < X0 + cell || r >= X0 + SPAN - cell || n < Z0 + cell || s >= Z0 + DEEP - cell) continue
+      if (l < ICE.x + ICE.nx && r > ICE.x && n < ICE.z + ICE.nz && s > ICE.z) continue
+      const top = Math.max(0, eye.y + (max.y - eye.y) * t) + 32
+      const a = Math.floor((l - X0) / cell), b = Math.floor((r - X0) / cell)
+      const end = Math.floor((s - Z0) / cell)
+      for (let j = Math.floor((n - Z0) / cell); j <= end; j++)
+        for (let i = a; i <= b; i++) if (floor[j * nx + i] <= top) continue slices
+      return true
+    }
+    return false
+  }
+}
+
+// Side views in the bough atlas have an empty strip over the twigs. Clip
+// the paired vertices and UVs together, keeping at least 8% of a cell for
+// filtering on both atlases. Leave the contact model and top folds alone.
+const trim = { 1: .11, 9: .11, 11: .09, 17: .15, 19: .34 }
+export function trimCards(raw, fine) {
+  const rows = fine ? 4 : 2, step = rows * 5
+  const vertices = new Int16Array(raw), uv = new Uint16Array(raw)
+  for (let i = 0; i + step * 8 <= uv.length; i += step * 8) {
+    if (!vertices[i + 4 * 8 + 3]) break // trunk
+    for (let k = i + rows * 24; k < i + step * 8; k += 16) {
+      const y = uv[k + 5] * 6 / 65535, row = Math.floor(y + 0.32)
+      const edge = trim[row * 4 + Math.floor(uv[k + 4] * 4 / 65535)]
+      if (!edge || y >= row + edge) continue
+      const v = Math.round((row + edge) * 65535 / 6)
+      const t = (v - uv[k + 5]) / (uv[k + 13] - uv[k + 5])
+      for (let j = k; j < k + 3; j++) vertices[j] += Math.round((vertices[j + 8] - vertices[j]) * t)
+      uv[k + 5] = v
+    }
+  }
+}
+
+export async function addForest(scene, world, maps, shadows, read, bounds) {
   const quality = world.quality
   const [plants, cards] = await Promise.all([
     read('trees.bin').then(gunzip),
@@ -316,6 +373,7 @@ export async function addForest(scene, world, maps, shadows, read) {
     nearLimit: { value: near },
     share: { value: 1 },
     reach: { value: reach },
+    halfHeight: { value: 384 },
   }
   // --- photographs -------------------------------------------------------
   const buffer = new T.InstancedInterleavedBuffer(forest.data, STRIDE)
@@ -329,7 +387,7 @@ export async function addForest(scene, world, maps, shadows, read) {
     alphaToCoverage: quality > 1,
     defines: { BLEND: quality > 0 ? 1 : 0 },
     vertexShader: `
-    attribute vec4 root,trait;uniform float nearLimit,share,reach;uniform vec3 clearing;
+    attribute vec4 root,trait;uniform float nearLimit,share,reach,halfHeight;uniform vec3 clearing;
     varying vec3 P;varying vec3 weight;varying vec2 a,b,c;varying vec4 info;flat varying vec2 slot,ga,gb,gc;varying float fade;flat varying float aspen;
     ${spin}${broad}
     // Undo the camera's position on the view hemisphere.
@@ -344,6 +402,9 @@ export async function addForest(scene, world, maps, shadows, read) {
       float kind=mod(trait.y,16.),sink=floor(trait.y/16.)*.5*smoothstep(260.,1900.,distance(cameraPosition,root.xyz));
       vec3 center=root.xyz+vec3(0.,size*.5-sink,0.),view=cameraPosition-center;float L=length(view);
       float grow=1.-smoothstep(share-.08,share,rank);
+      // Stagger only tiny distant silhouettes by stable planting rank.
+      float footprint=size*projectionMatrix[1][1]*halfHeight/max(L,1.);
+      if(L>2400.)grow*=mix(1.,smoothstep(.08,.54,footprint-rank*.15),smoothstep(2400.,3600.,L));
       fade=smoothstep(nearLimit*.74,nearLimit*.88,distance(cameraPosition,root.xyz));
       grow*=(1.-smoothstep(reach*.86,reach,L))*step(clearing.z,distance(root.xz,clearing.xy));
       if(fade<=0.||grow<=0.){gl_Position=vec4(2.,2.,2.,1.);return;}
@@ -423,6 +484,13 @@ export async function addForest(scene, world, maps, shadows, read) {
       #include <colorspace_fragment>
     }`,
   })
+  const viewport = new T.Vector4()
+  let measured = -1
+  photo.onBeforeRender = renderer => {
+    if (renderer.info.render.frame === measured) return
+    measured = renderer.info.render.frame
+    uniforms.halfHeight.value = Math.max(384, renderer.getCurrentViewport(viewport).w * 0.5)
+  }
   const blocks = forest.ranges.map(({ start, count, box }) => {
     const g = new T.InstancedBufferGeometry()
     g.index = quad.index
@@ -436,9 +504,8 @@ export async function addForest(scene, world, maps, shadows, read) {
     mesh.renderOrder = 3
     mesh.matrixAutoUpdate = false
     mesh.layers.enable(MIRRORED)
-    mesh.onBeforeRender = () => {}
     scene.add(mesh)
-    return { mesh, g, box, count }
+    return { mesh, box, visible: true, hidden: false }
   })
   // --- boughs ------------------------------------------------------------
   const boughVertex = `
@@ -520,6 +587,7 @@ export async function addForest(scene, world, maps, shadows, read) {
       if (!cap) return null
       const g = new T.InstancedBufferGeometry(),
         raw = cards.buffer.slice(cards.byteOffset + l.v, cards.byteOffset + l.v + l.nv * 16)
+      trimCards(raw, level === 0)
       const i16 = new T.InterleavedBuffer(new Int16Array(raw), 8),
         u16 = new T.InterleavedBuffer(new Uint16Array(raw), 8),
         i8 = new T.InterleavedBuffer(new Int8Array(raw), 16)
@@ -544,6 +612,9 @@ export async function addForest(scene, world, maps, shadows, read) {
   const frustum = new T.Frustum(),
     m = new T.Matrix4(),
     sphere = new T.Sphere()
+  const blocked = ridgeScreen(bounds), ridgeEye = new T.Vector3(Infinity, 0, 0)
+  const lastEye = new T.Vector3(Infinity, 0, 0), lastView = new T.Quaternion(), lens = new T.Matrix4()
+  let touched = false
   return {
     ...forest,
     brush,
@@ -552,21 +623,36 @@ export async function addForest(scene, world, maps, shadows, read) {
       const far = on ? [1700, 2300, 3000, 3600][quality] : reach
       uniforms.nearLimit.value = on ? 0.01 : near
       uniforms.reach.value = far
-      for (const b of blocks) b.mesh.visible = b.box.distanceToPoint(eye) < far
+      for (const b of blocks) b.mesh.visible = on ? b.box.distanceToPoint(eye) < far : b.visible
     },
     update(camera, time) {
       const active = brush.sample(time)
       const eye = camera.position
+      const check = eye.distanceToSquared(ridgeEye) >= 16 ** 2
+      if (check) ridgeEye.copy(eye)
+      for (const b of blocks) {
+        if (check) b.hidden = blocked(eye, b.box)
+        b.mesh.visible = b.visible = !b.hidden && b.box.distanceToPoint(eye) < reach
+      }
+      // Wind stays live in the shader. Keep resampling during branch recoil
+      // and on the first clear frame so the last deflection never sticks.
+      if (!active.size && !touched && eye.distanceToSquared(lastEye) < 1.5 ** 2 &&
+          Math.abs(lastView.dot(camera.quaternion)) > 0.99999 && lens.equals(camera.projectionMatrix)) return
+      touched = !!active.size
+      lastEye.copy(eye)
+      lastView.copy(camera.quaternion)
+      lens.copy(camera.projectionMatrix)
       m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
       frustum.setFromProjectionMatrix(m)
       for (const row of batches) for (const b of row) if (b) b.n = 0
-      forest.around(eye.x, eye.z, near, (o) => {
+      forest.around(eye.x, eye.z, near + 1.5, (o) => {
         const d = forest.data,
           size = d[o + 3]
-        const dist = Math.hypot(d[o] - eye.x, d[o + 1] - eye.y, d[o + 2] - eye.z)
-        if (dist > near) return
+        const r2 = (d[o] - eye.x) ** 2 + (d[o + 1] - eye.y) ** 2 + (d[o + 2] - eye.z) ** 2
+        if (r2 > (near + 1.5) ** 2) return
+        const dist = Math.sqrt(r2)
         sphere.center.set(d[o], d[o + 1] + size * 0.5, d[o + 2])
-        sphere.radius = size * 0.6
+        sphere.radius = size * 0.6 + 1.5 + dist * .01
         // Trees just out of frame can still throw a shadow into it.
         if (dist > (shade ? 70 : 10) && !frustum.intersectsSphere(sphere)) return
         const row = batches[d[o + 5] & 15]
@@ -576,7 +662,7 @@ export async function addForest(scene, world, maps, shadows, read) {
         const b = row[k] ?? row.find((b) => b && b.n < b.cap)
         if (!b) return
         const dst = b.list.array, at = b.n++ * stride
-        dst.set(d.subarray(o, o + STRIDE), at)
+        for (let i = 0; i < STRIDE; i++) dst[at + i] = d[o + i]
         const hit = active.size && active.get(o)
         if (hit) {
           dst[at + 8] = hit.x
@@ -592,14 +678,11 @@ export async function addForest(scene, world, maps, shadows, read) {
           if (!b) continue
           b.g.instanceCount = b.n
           b.mesh.visible = b.n > 0
+          if (!b.n) continue
           b.list.clearUpdateRanges()
           b.list.addUpdateRange(0, b.n * stride)
           b.list.needsUpdate = true
         }
-      for (const b of blocks) {
-        const d = b.box.distanceToPoint(eye)
-        b.mesh.visible = d < reach
-      }
     },
   }
 }

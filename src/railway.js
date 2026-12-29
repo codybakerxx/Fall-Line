@@ -619,6 +619,7 @@ export function addRailway(scene, world, shadows, resort, far = 460) {
     }
     return null
   }
+  const fleetMeshes = [...Object.values(stock), spin, rods, mains]
   const middle = line.at((line.along[first] + line.along[last]) / 2)
   return {
     line,
@@ -630,10 +631,14 @@ export function addRailway(scene, world, shadows, resort, far = 460) {
       const eye = camera.position,
         here = hypot(eye.x - middle.x, eye.z - middle.z) < 4600 && eye.z > 2600
       for (const m of parts) m.visible = here && m.geometry.boundingSphere.center.distanceTo(eye) < m.userData.range + m.geometry.boundingSphere.radius
-      for (const o of [...Object.values(stock), spin, rods, mains]) o.mesh.visible = here
+      for (const o of fleetMeshes) o.mesh.visible = here
+      if (here) move(time)
+      // Wheel spokes and connecting rods disappear into the locomotive
+      // from here. The engine and the coach collision bodies keep moving.
+      spin.mesh.visible = mains.mesh.visible = rods.mesh.visible = here &&
+        rolling.some(o => hypot(o.x - eye.x, o.y - eye.y, o.z - eye.z) < 650)
       stock.folk.mesh.visible = here && rolling.some((o) => o.kind === 'open' && hypot(o.x - eye.x, o.y - eye.y, o.z - eye.z) < 420)
       smoke.visible = curtain.visible = here
-      if (here) move(time)
     },
   }
 }

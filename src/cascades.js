@@ -35,19 +35,23 @@ export function cascades(renderer, scene, tier, pilotUniforms) {
     uniforms['shadowMap' + i] = { value: target.depthTexture }
     uniforms['shadowProj' + i] = { value: proj }
     glsl += `uniform highp sampler2DShadow shadowMap${i};uniform mat4 shadowProj${i};\n`
-    return { target, extent, light, turn, proj, last, size }
+    return { target, extent, light, turn, proj, last, size, frame: -Infinity, updated: -Infinity }
   })
   glsl += 'float ridgeShade(vec3 p,vec3 n,float dist){float lum=0.,left=1.,w;vec3 q;'
   splits.forEach(({ size, extent }, i) => {
-    const texel = (size * 2) / resolution
+    const texel = (size * 2) / resolution,
+      // Four bilinear comparisons overlap in a tent at the most distant
+      // split. Keep the full footprint around the rider and nearby rails.
+      taps = i === 2 ? 4 : 9,
+      offset = i === 2 ? 'vec2(float(k%2)-.5,float(k/2)-.5)*1.5' : 'vec2(float(k%3)-1.,float(k/3)-1.)'
     glsl += `
     if(left>.001){
       q=(shadowProj${i}*vec4(p+n*${(texel * 1.4).toFixed(5)},1.)).xyz*.5+.5;
       w=left*(1.-smoothstep(.40,.49,max(abs(q.x-.5),abs(q.y-.5))));
       if(w>0.&&q.z>0.&&q.z<1.){
         float z=q.z-${((texel * 1.3) / (2 * extent)).toFixed(7)},s=0.;
-        for(int k=0;k<9;k++){vec2 o=vec2(float(k%3)-1.,float(k/3)-1.)*${(1.15 / resolution).toFixed(7)};s+=texture(shadowMap${i},vec3(q.xy+o,z));}
-        lum+=w*s/9.;left-=w;
+        for(int k=0;k<${taps};k++){vec2 o=${offset}*${(1.15 / resolution).toFixed(7)};s+=texture(shadowMap${i},vec3(q.xy+o,z));}
+        lum+=w*s/${taps}.;left-=w;
       }
     }`
   })
@@ -71,7 +75,13 @@ export function cascades(renderer, scene, tier, pilotUniforms) {
       const target = renderer.getRenderTarget()
       splits.forEach((s, i) => {
         const moved = s.last.distanceToSquared(center)
-        if (i && moved < (s.size * 0.04) ** 2 && frame % (i === 1 ? 2 : 5)) return
+        // Keep nearby moving shadows live. A stationary distant split can
+        // coast briefly, with a time limit for lifts even on a slow device.
+        const now = performance.now(), still = moved < (s.size * 0.001) ** 2
+        const cadence = i === 1 ? 2 : still ? 8 : 5
+        if (i && moved < (s.size * 0.04) ** 2 && frame - s.frame < cadence && now - s.updated < 125) return
+        s.frame = frame
+        s.updated = now
         s.last.copy(center)
         const step = (2 * s.size) / resolution
         p.copy(center).applyQuaternion(s.turn).divideScalar(step).round().multiplyScalar(step)
@@ -82,18 +92,22 @@ export function cascades(renderer, scene, tier, pilotUniforms) {
         for (const m of casters) {
           if (m.userData.reach < i || !m.visible) continue
           m.layers.enable(4)
-          swapped.push([m, m.material])
+          swapped.push(m, m.material)
           m.material = m.userData.depth
         }
         s.light.layers.set(4)
         renderer.setRenderTarget(s.target)
-        renderer.clear()
-        renderer.render(scene, s.light)
-        for (const [m, mat] of swapped) {
-          m.material = mat
-          m.layers.disable(4)
+        try {
+          if (!renderer.autoClear) renderer.clear()
+          renderer.render(scene, s.light)
+        } finally {
+          for (let j = 0; j < swapped.length; j += 2) {
+            const m = swapped[j]
+            m.material = swapped[j + 1]
+            m.layers.disable(4)
+          }
+          swapped.length = 0
         }
-        swapped.length = 0
       })
       frame++
       renderer.setRenderTarget(target)
