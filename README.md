@@ -51,7 +51,7 @@ Open **Settings** from the activity screen or while paused. **Game** has graphic
 - **Checkpoint runs.** Hit glowing rings in the hardest gaps, one after another. The marker shows where the next one is and how far. In a time trial every ring also shows how far ahead or behind your best run you are.
 - **Tilt.** Hold Left tilt or Right tilt to fly on edge in the wingsuit or lean in the harness under an open canopy. Steer and flare with the stick. The two tilt buttons sit on the right by default. On a touchscreen, choose **Settings → Game → Tilt buttons on left** to move both to the left. The game remembers your choice.
 - **Stunts.** Hold the stunt modifier and push a direction for rolls, flips and tornado dives. Keep holding to go round again, or move to another direction to chain tricks.
-- **Jump, flip, dive.** Tap the round **Jump** button for a small jump or hold to fill the white ring and release for more height. Space and controller A work the same way. In the air, tap again to flip, then dive. Roll to stay low and keep your speed.
+- **Jump, flip, dive.** Tap the round **Jump** button for a small jump or hold to fill the white ring and release for more height. Space and controller A work the same way. In the air, tap again to flip, then dive. On foot, tap **Dive** just above Jump for a direct dive. Use Q or controller B to roll.
 - **Land on your feet.** Pull back just before the ground for a smooth landing. He runs it off, hauls in the canopy, packs it and walks on. Come in too fast, or turning hard, and it is a crash.
 - **Hit the target.** The rings by the village pay 100, 80, 60, 40, 20 and 10 points from the middle out. The ring lights up, he cheers and packs the parachute, then the points come up. **Walk around** in the results sets him back on his feet right there.
 - **Walk around.** After landing, explore the village and the shore. After a crash on ground he can stand on, **Get up** does the same.
@@ -78,9 +78,9 @@ Use a mouse, a standard-layout gamepad or the touch controls. On skis and a snow
 | Look around | Drag the scene | Right stick | Swipe the scene |
 | Look back while steering | Hold L | Hold the left stick button (L3) | Hold the eye arrow beside Pause |
 | Center the view | F or double-click | Press right stick | Double-tap the scene |
-| Jump, flip in the air, dive, then deploy | Space | A | The big button |
+| Jump, flip in the air, dive, then deploy | Space | A | Jump on foot, Deploy at the top in flight |
 | Dive (anywhere) | X | Right trigger | Dive |
-| Roll | Q | B | Roll |
+| Roll on foot | Q | B | — |
 | Board the gondola or a chairlift, step out, open a door | E, or click the door | X | The named action beside the controls, or tap the door |
 | Strap in on snow, walk again | B | X, B | Strap in, Skis on or Walk below Jump |
 | Revert 180° while riding on snow | Z | Circle the left stick | Circle the left stick |
@@ -106,7 +106,7 @@ Use a mouse, a standard-layout gamepad or the touch controls. On skis and a snow
 
 Hold the eye arrow next to Pause to look back while steering. Release it to return to your previous view. On foot, forward is wherever the camera looks. In the air it does not change your course, and a moment after you let go the view drifts back behind the pilot. Jumping where there is no drop ends in a belly flop. He gets up again. On the ground the camera retracts near solid terrain. Turning the view leaves steering under your control. Use the D-pad, A and B to navigate menus.
 
-By default the right thumb controls run from **Right tilt** at the top down to **Left tilt**, **Stunt** and **Deploy**. The time trial clock and next ring appear together beside the flight stats. After landing, check your splits and flight stats above **Run it again**. Use **More** on a short screen to see the rest.
+On a phone, the flight controls start with **Deploy** at the top, then **Right tilt**, **Left tilt** and **Stunt**. When the parachute opens, the other three stay in place. On snow, **Grind**, **Grab** and **Jump** have equal-sized targets. Push the stick up to gain speed and down to brake. Quick tips appear while the game loads. To review controls during a run, open **Pause → Controls**. The time trial clock and next ring appear together beside the flight stats. After landing, check your splits and flight stats above **Run it again**. Use **More** on a short screen to see the rest.
 
 Give the wings 1.3 seconds to inflate. Hold the modifier and push one direction. Center the stick or release the modifier before starting another roll. A running exit with forward held goes into a dive. Release and press the modifier again for the tornado. Flips and rolls always end the right way up. Only the modifier with straight down leaves him upside down, and the same again turns him back. Both steering and pitch reverse in inverted flight. A canopy maneuver needs a fresh input after inflation. The chase camera keeps the horizon readable while the helmet camera rolls with the pilot.
 

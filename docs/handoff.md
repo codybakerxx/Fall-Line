@@ -2,7 +2,7 @@
 
 Where the game stands, for whoever carries on: Claude, Codex or Cody. The rules for working together are in [AGENTS.md](../AGENTS.md). **Update this page at the end of every change**, so that it always describes `main`.
 
-*Last updated 28 December 2026 for the Powder Keg phone layout in #39.*
+*Last updated 28 December 2026 for the phone controls follow-up to #39.*
 
 ## Right now
 
@@ -27,6 +27,16 @@ One mountain, 10 by 15 km, that opens in a browser. Cody plays it on an iPhone i
 The home screen now starts with an activity. There are 28 free flight launches, 5 snow starts and 23 walking starts. Checkpoints and time trials share eight courses. The landing challenge has eight starts. The three upcoming sports are labels only.
 
 ## Latest changes
+
+### New phone controls after #39
+
+- Release #39 is the production baseline. The new layout is on `codex/flight-layout` for review. Use the Cloudflare preview linked in the pull request to check this version before merging.
+- The attached Safari references show a game area of 430 × 725 CSS pixels. From the top, the right stack centres are Deploy (359, 288), Right tilt (359, 416), Left tilt (359, 494) and Stunt (359, 593). The gap above the tilt pair is deliberate. Opening the canopy leaves that slot empty. The optional left tilt layout still works.
+- On foot, Dive replaces Roll at (365, 454), with Jump at (365, 566). They have equal diameters. Q and controller B still roll on foot. On snow all three actions have the same diameter and keep the Powder Keg centres from #39. Walk and Strap in stay below Jump.
+- Quick tips appear during startup. Speed and brake gestures still work without labels on the stick. Keep the urgent parachute warning, grip and stunt feedback, and the eye response separate from automatic coaching. The course arrow moves above the pilot at the cliff when the first ring is below the camera. Leave visible rings aligned with their targets.
+- The identity line and inline measurements leave room for the timer. On narrow screens the units sit below the figures. The latest HUD test covers 66 combinations of screen size and safe areas, seven layouts and three map states, including large altitude and score values.
+- Tested local build `691ef543ed13` with 390 passing tests and a successful Cloudflare dry run. Also checked the pause and result panels at 12 sizes, tips at seven sizes, and another 117 phone layouts. Played a timed Ridge line run through landing, switched to the park, checked consecutive frames on snow and in flight, and used Walk and Strap in at Powder Keg. The two-thumb test holds both tilt positions in the suit and under canopy. Holding Stunt and steering at the old Deploy position started a barrel roll and left the parachute closed. At Big Air a swipe across Wings kept the active grab on both skis and board. A separate tap triggered flight. Keep the heading width independent of trick name length so Terrain Park stays visible during Mute and Melon.
+- On a real iPhone, check reach with Safari bars open and closed, change orientation while standing still and try a grab while steering. Confirm frame rate and readability on the device.
 
 ### Mobile flight controls and run menus in #39
 

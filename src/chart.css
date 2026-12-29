@@ -194,30 +194,6 @@
 #stage.boarding #hint.above {
   top: calc(var(--top) + 168px);
 }
-/* What the stick does on the snow. */
-#stick b {
-  z-index: 1;
-  display: none;
-  position: absolute;
-  left: 50%;
-  transform: translateX(-50%);
-  padding: 2px 9px;
-  border-radius: 8px;
-  background: #10202cb8;
-  font-size: 0.7rem;
-  font-weight: 700;
-  text-shadow: none;
-  pointer-events: none;
-}
-#stick b:first-child {
-  top: -11px;
-}
-#stick b:last-child {
-  bottom: -11px;
-}
-#stage.boarding #stick b {
-  display: block;
-}
 @media (max-height: 520px) {
   #runName {
     top: calc(var(--top) + 32px);

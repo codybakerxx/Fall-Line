@@ -248,6 +248,9 @@ try {
       return { id: b.id, center: x + width / 2, width, top, bottom }
     }))
   assert.deepEqual(controls.map(b => b.id), ['grind', 'stunt', 'jump'])
+  const jump = controls[2]
+  assert.ok(controls.every(b => Math.abs(b.width - jump.width) < 1),
+    'Offline Grind and Grab must be as large as Jump')
   const gap = controls[1].top - controls[0].bottom
   assert.ok(gap >= 20)
   assert.ok(controls.every((b, i) => Math.abs(b.center - controls[0].center) < 1 &&
