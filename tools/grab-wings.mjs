@@ -59,6 +59,19 @@ export default async function grabWings(g) {
     const grip = gear === 'board' ? 'Indy' : 'Safety'
     await send('touchStart', thumb)
     assert.equal((await ride(0.2)).grab, grip)
+    for (const [dx, label] of [[-34, 'Mute'], [34, 'Melon']]) {
+      await send('touchMove', { ...thumb, x: thumb.x + dx })
+      // A CDP move can still be queued when the fixed-step simulation runs.
+      // Check delivery independently of the grip selected by the rider.
+      await page.waitForFunction(sign => {
+        const value = document.getElementById('stunt').style.getPropertyValue('--hand-x')
+        return Math.sign(Number(value)) === sign
+      }, Math.sign(dx), { timeout: 5000 })
+      assert.equal((await ride(0.22)).grab, label, gear + ' ' + label)
+      await g.shot(gear + ' ' + label.toLowerCase())
+      assert.equal(await page.textContent('#status'), label)
+      assert.equal(await page.textContent('#hint'), '')
+    }
     // Drag across Wings. Pointer capture must keep this a grab.
     await send('touchMove', centre(wings))
     await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))))

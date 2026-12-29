@@ -535,6 +535,12 @@ export { LEAN }
 // The small one in the corner. The graphics card draws a sheet of paper some way
 // round him, now and then, and the rest is a few lines on a canvas.
 export class CornerMap {
+  static initialSize(saved) {
+    // Old builds wrote '1' even if the player never touched the map.
+    // Only an explicit selection now saves 'full'.
+    if (saved === '0' || saved === 'hidden') return 'hidden'
+    return saved === 'full' ? 'full' : 'small'
+  }
   constructor(renderer, maps, ground, canvas) {
     this.renderer = renderer
     this.canvas = canvas
@@ -594,12 +600,20 @@ export class CornerMap {
       w = canvas.clientWidth,
       h = canvas.clientHeight
     if (!w) return
+    const requested = wide, previous = this.wide
     this.wide += (wide - this.wide) * 0.12
     if (Math.abs(this.wide / wide - 1) < 0.01) this.wide = wide
     wide = this.wide
-    const span = wide * 2.1,
-      a = this.at
-    if (!this.busy && (!a || hypot(a.x - x, a.z - z) > wide * 0.42 || a.span > span * 1.5 || a.span < span * 0.72)) this.print(x + sin(yaw) * wide * 0.2, z - cos(yaw) * wide * 0.2, span)
+    // Prefetch the flight scale on takeoff. Keep the old contours under
+    // every corner until the asynchronous readback finishes.
+    const span = max(wide, requested) * 2.1,
+      a = this.at,
+      coverage = a ? min(a.span - 2 * Math.abs(a.x - x), (a.span - 2 * Math.abs(a.z - z)) * w / h) : 0
+    if (!this.busy && (!a || coverage < wide * 1.05 || hypot(a.x - x, a.z - z) > wide * 0.42 || a.span > span * 1.5 || a.span < span * 0.72)) this.print(x + sin(yaw) * wide * 0.2, z - cos(yaw) * wide * 0.2, span)
+    if (wide > previous && coverage >= previous) this.wide = wide = min(wide, coverage)
+    // After a long teleport, keep the lines and marker at the intended scale.
+    const paper = coverage >= wide * 0.8
+    if (paper) wide = min(wide, coverage)
     if (canvas.width !== Math.round(w * ratio)) {
       canvas.width = Math.round(w * ratio)
       canvas.height = Math.round(h * ratio)
@@ -610,7 +624,7 @@ export class CornerMap {
     g.setTransform(ratio, 0, 0, ratio, 0, 0)
     g.fillStyle = '#dfe6e4'
     g.fillRect(0, 0, w, h)
-    if (this.at) {
+    if (paper) {
       const s = this.at.span * k
       g.imageSmoothingQuality = 'high'
       g.drawImage(this.sheet, X(this.at.x) - s / 2, Y(this.at.z) - s / 2, s, s)
@@ -640,6 +654,9 @@ export class CornerMap {
       g.stroke()
     }
     g.setLineDash([])
+    // Quiet the village markers as the view widens. Keep the target and
+    // heading arrow prominent even over a group of buildings.
+    const size = 2.4 - 1.08 * clamp((wide - 1200) / 2000)
     for (const d of goal ? [...this.dots, { ...goal, kind: 'goal' }] : this.dots) {
       let u = X(d.x),
         v = Y(d.z)
@@ -660,9 +677,9 @@ export class CornerMap {
       }
       if (u < -5 || v < -5 || u > w + 5 || v > h + 5) continue
       g.fillStyle = '#fff'
-      g.fillRect(u - 3.4, v - 3.4, 6.8, 6.8)
+      g.fillRect(u - size - 1, v - size - 1, 2 * size + 2, 2 * size + 2)
       g.fillStyle = d.color
-      g.fillRect(u - 2.4, v - 2.4, 4.8, 4.8)
+      g.fillRect(u - size, v - size, 2 * size, 2 * size)
     }
     // Him.
     g.save()

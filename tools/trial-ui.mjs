@@ -5,6 +5,14 @@ import { LINE } from './ace.js'
 
 export default async function trialInterface(g) {
   const { page } = g
+  const checkHeader = async name => page.evaluate(async name => {
+    const background = getComputedStyle(document.querySelector('#overlay .dialog')).backgroundImage
+    const image = new Image()
+    const url = background.match(/url\("([^"]+)"\)/)?.[1]
+    if (!url?.endsWith('/places/' + name + '.webp')) throw Error('Expected photo ' + name + ', found ' + background)
+    image.src = url
+    await image.decode()
+  }, name)
   await page.setViewportSize({ width: 430, height: 725 })
   await g.click('[data-activity=flight]')
   await g.click('[data-mode=clock]')
@@ -31,8 +39,22 @@ export default async function trialInterface(g) {
       clear: timer.right < map.left && timer.width > 0,
     }
   })
+  // The harness skips 38 seconds of rendering to reach the gate.
+  // Allow a few normal map updates here before comparing consecutive frames.
+  for (let i = 0; i < 4; i++) {
+    await g.fly(gate.airtime + i / 16)
+    await page.evaluate(() => fallLineTest.draw())
+  }
   await g.fly(gate.airtime + .25)
+  const settleMap = async () => {
+    for (let i = 0; i < 8 && !(await g.cornerPainted()); i++) {
+      await page.evaluate(() => new Promise(requestAnimationFrame))
+      await page.evaluate(() => fallLineTest.draw())
+    }
+  }
+  await settleMap()
   await g.shot('Ridge line time trial')
+  assert.ok(await g.cornerPainted(), 'Map did not finish painting the contours')
   const a = await controls()
   assert.ok(a.clear, 'Clock covers the map')
   assert.deepEqual(a.tools, ['restart','lookBack','menu'])
@@ -40,12 +62,18 @@ export default async function trialInterface(g) {
   await g.fly(gate.airtime + .25 + 1 / 60)
   await page.evaluate(() => fallLineTest.draw())
   await g.still('Next frame')
+  assert.ok(await g.cornerPainted(), 'Missing map contours on the next frame')
   assert.deepEqual((await controls()).actions, a.actions)
-  await g.click('#cornerMode')
+  assert.equal(await page.getAttribute('#corner', 'data-hud'), 'small')
   await g.click('#cornerOpen')
   assert.equal((await g.state()).screen, 'map')
   await g.click('#closeMap')
+  for (const size of ['hidden', 'full', 'small']) {
+    await g.click('#cornerMode')
+    assert.equal(await page.getAttribute('#corner', 'data-hud'), size)
+  }
   await g.pause()
+  await checkHeader('run-ridge-line')
   await g.still('Pause trial')
   for (const id of ['pauseView','pauseSound']) {
     const target = page.locator('#' + id)
@@ -62,6 +90,7 @@ export default async function trialInterface(g) {
   await g.run(3)
   assert.equal((await g.fly(200)).phase, 'landed')
   assert.equal((await g.run(16, s => s.screen === 'result')).screen, 'result')
+  await checkHeader('run-ridge-line')
   await g.shot('Timed results')
   assert.equal(await page.locator('.splits li').count(), 9)
   assert.equal(await page.locator('#buttons button').count(), 5)
@@ -78,9 +107,20 @@ export default async function trialInterface(g) {
   await g.click('#launch button:has-text("Terrain park")')
   await g.click('[data-lane=jumps]')
   await g.launchpad()
+  // In normal play the jacket loads behind the transition. The harness
+  // skips that transition, so wait for the real winter model before capture.
   await g.run(1)
+  await page.evaluate(() => fallLineTest.draw())
+  await page.waitForFunction(() => fallLineTest.dressed())
+  for (let i = 0; i < 4; i++) {
+    await g.run(.3)
+    await page.evaluate(() => fallLineTest.draw())
+  }
+  await settleMap()
   await g.shot('Terrain park')
+  assert.ok(await g.cornerPainted(), 'Missing terrain around the park')
   await g.pause()
+  await checkHeader('terrain-park')
   await g.still('Pause park')
   await g.parkLine('rails')
   assert.equal((await g.state()).phase, 'board')

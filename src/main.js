@@ -327,7 +327,6 @@ function clear() {
     b.load = b.wind = 0
   }
   $('jump').classList.remove('loading')
-  $('grabName').hidden = true
   keys.clear()
   stuntTouch = jumpTouch = null
   $('stunt').classList.remove('held')
@@ -422,6 +421,15 @@ function dialog(name, kicker, title, html, actions) {
   $('kicker').textContent = kicker
   $('kicker').hidden = !kicker
   $('headline').textContent = title
+  if (name === 'pause' || name === 'result') {
+    // Reuse the launch photograph. Custom map spawns have no dedicated image.
+    const location = course
+      ? levels('clock').find(l => l.course.name === course.def.name)
+      : levels('free').find(l => l.start === run.start)
+    // Inline URL tokens otherwise resolve relative to the built CSS in assets/.
+    const photo = location && new URL('./places/' + location.picture + '.webp', document.baseURI)
+    $('overlay').style.setProperty('--scenery', photo ? 'url("' + photo.href + '")' : 'none')
+  }
   $('moreStats').hidden = true
   $('details').classList.remove('open')
   $('back').setAttribute('aria-label', 'Close')
@@ -539,7 +547,7 @@ function settings() {
       $('tiltSide').setAttribute('aria-checked', left)
     }
     $('cornerMap').onclick = () => {
-      cornerSize($('corner').dataset.hud === 'hidden' ? 'full' : 'hidden')
+      cornerSize($('corner').dataset.hud === 'hidden' ? 'small' : 'hidden')
       draw()
     }
     document.querySelectorAll('[data-view]').forEach((b) => (b.onclick = () => (save('view', b.dataset.view), (head = b.dataset.view === 'eyes'), draw())))
@@ -860,10 +868,10 @@ function sizeMapHud(view, button, name, size, symbol) {
   button.setAttribute('aria-label', button.title)
   button.querySelector('use').setAttribute('href', '#' + (symbol ?? verb.toLowerCase() + 'Map'))
 }
-function cornerSize(size) {
+function cornerSize(size, remember = true) {
   const symbol = { full: 'shrinkCorner', small: 'hideMap', hidden: 'restoreCorner' }[size]
   sizeMapHud($('corner'), $('cornerMode'), 'corner map', size, symbol)
-  save('corner', size === 'full' ? '1' : size === 'hidden' ? '0' : 'small')
+  if (remember) save('corner', size)
   drawnAt = -9
 }
 function atlasSize(size) {
@@ -1240,6 +1248,7 @@ const boardHelp = (sides, up, down, jump, grab, off) => [
   ['Grab in the air', 'Hold ' + grab + ' for ' + (run.gear === 'ski' ? 'Safety' : 'Indy')],
   ...(run.gear === 'board' ? [['Grab direction', 'Left for Mute · Right for Melon']] : []),
   ['Grab while steering a spin', grab === 'Grab' ? 'Drag Grab with your other thumb' : grab === 'LB' ? 'LB + right stick for the grab, left to spin' : 'Shift + arrows for the grab, A / D to spin'],
+  ['Grab direction', 'Left for Mute · Right for Melon'],
   ['Hold and steer a grind', grab === 'Grab' ? 'Drag Grind toward the nose, tail or either side' : grab === 'LB' ? 'Hold X and move the right stick' : 'G + arrows for presses and slides'],
   ['Revert 180°', grab === 'Shift' ? 'Z, or circle the direction keys' : 'Circle the left stick while riding on snow'],
   ['Rail slide or spin', sides + (grab === 'Shift' ? '. Tap to slide, hold to spin' : '. Push farther for a faster turn')],
@@ -1257,13 +1266,15 @@ function pause() {
   if (mode !== 'play') return
   const canopy = !!run.f?.opening
   const parkOptions = !course && inPark(run.start)
+  const placeLabel = run.mode === 'board' && tour.name ? (run.b?.inPipe ? 'Superpipe' : tour.name) : run.start.name
   const cameraLabel = () => {
     $('pauseView').querySelector('span').textContent = head ? 'Helmet view' : 'Chase view'
     $('pauseView').setAttribute('aria-pressed', head)
   }
   dialog(
     'pause',
-    course ? course.def.name : run.start.name,
+    course ? course.def.name + (course.timed ? ' · Time trial' : ' · Checkpoints')
+      : placeLabel + (run.mode === 'board' ? (run.gear === 'ski' ? ' · Skiing' : ' · Snowboarding') : ''),
     'Paused',
     '<div class="keys" hidden>' + rows(
       run.mode === 'board'
@@ -1309,7 +1320,7 @@ function pause() {
     ) + rows([['Look back', padState.connected ? 'Hold L3' : touch ? 'Hold the eye button' : 'Hold L']]) + '</div>',
     [
       ['Resume', resume, 'play'],
-      [course ? 'Start over' : 'Restart', () => (course ? race(courses.indexOf(course.def), course.timed) : place()), 'reset', 'Current run'],
+      ['Restart', () => (course ? race(courses.indexOf(course.def), course.timed) : place()), 'reset', 'Current run'],
       ...(tape.duration > 0 ? [['Replay', startReplay, 'film', 'Current run']] : []),
       ...(parkOptions ? [['Park lines', () => pauseDetail('lines'), 'flag', 'Current run']] : []),
       ['Map', openMap, 'chartIcon', 'Mountain'],
@@ -1914,8 +1925,7 @@ function controls() {
   $('mapFind').onclick = () => seekOnMap(true)
   $('clearMapCard').onclick = () => chosen(null)
   $('mapListClose').onclick = () => seekOnMap(false)
-  const savedCorner = preference('corner', '1')
-  cornerSize(savedCorner === '0' ? 'hidden' : savedCorner === 'small' ? 'small' : 'full')
+  cornerSize(CornerMap.initialSize(preference('corner', 'small')), false)
   // The second thumb may never fire a click while the first steers. Commit
   // on release over the same button. A cancelled press has no effect.
   const cornerButton = $('cornerMode')
@@ -3043,20 +3053,27 @@ function hud(clearance) {
   $('stunt').hidden = !stuntsAvailable && !boarding
   $('tiltLeft').hidden = $('tiltRight').hidden = !stuntsAvailable
   const stuntButton = $('stunt')
-  if (stuntButton.textContent !== (boarding ? 'Grab' : 'Stunt')) {
-    stuntButton.textContent = boarding ? 'Grab' : 'Stunt'
+  const labelText = boarding ? 'Grab' : 'Stunt'
+  if (stuntButton.lastElementChild.textContent !== labelText) {
+    stuntButton.lastElementChild.textContent = labelText
+    stuntButton.querySelector('use').setAttribute('href', boarding ? '#handGrab' : '#barrelRoll')
     stuntButton.ariaLabel = boarding ? 'Hold or drag to grab' : 'Hold for stunts'
   }
   stage.classList.toggle('boarding', boarding)
   stage.classList.toggle('onFoot', run.onFoot)
   stage.classList.toggle('flying', air)
   if (touch) {
-    const button = $('jump'), name = $('grabName')
+    const button = $('jump')
     const load = boarding ? run.b.load : run.mode === 'walk' && !jumpStroke.sprinting ? jumpStroke.power : 0
     button.classList.toggle('loading', load > 0)
     if (load > 0) button.style.setProperty('--preload', Math.round(100 * load) + '%')
-    name.hidden = !boarding || !(grabSwipe.active || (grindTouch && !run.b.rail))
-    if (!name.hidden) setText(name, grindTouch ? 'Hold to grind' : grabAt(run.b.gear, ...grabSwipe.choice, jumpStroke.active))
+  }
+  // Preview a grip before takeoff. In the air the dot tracks the thumb
+  // immediately, and the status names the hold once the hand reaches it.
+  let gripHint
+  if (touch && boarding) {
+    if (grindTouch && !run.b.rail) gripHint = 'Hold to grind'
+    else if (grabSwipe.active) gripHint = run.b.air ? '' : grabAt(run.b.gear, ...grabSwipe.choice, jumpStroke.active)
   }
   const gamepad = padState.connected
   const controlsHint =
@@ -3082,7 +3099,7 @@ function hud(clearance) {
               : ''
           : null
     : null
-  const displayedHint = danger ? padHint || message : elapsed < rearHintUntil ? 'Hold the eye to look back' : padHint || controlsHint
+  const displayedHint = danger ? padHint || message : elapsed < rearHintUntil ? 'Hold the eye to look back' : gripHint ?? (padHint || controlsHint)
   const maneuvering = f?.stunt || (touch && Math.abs(f?.tilt ?? 0) > 0.1)
   setText(
     hint,
@@ -3102,6 +3119,7 @@ function hud(clearance) {
     glyph = $('jump').querySelector('use')
   if (glyph.getAttribute('href') !== icon) glyph.setAttribute('href', icon)
   $('ride').hidden = !use
+  $('ride').classList.toggle('bindings', use?.act === strap)
   if (use) setText($('ride'), use.label)
   const state = use
     ? use.label
@@ -3185,6 +3203,9 @@ function hud(clearance) {
     Math.abs(landing.x) > 0.92 ||
     Math.abs(landing.y) > 0.82 ||
     (air && f.time < 1.8) ||
+    // Hide a projected lift behind the touch controls as a whole. Leaving
+    // part of its caption visible beside Grab or Roll looks like a button.
+    (touch && !air && (1 - landing.x) * canvas.clientWidth / 2 < 155) ||
     // The small map lies there, and shows the same.
     (!$('corner').hidden && 0.5 + landing.x * 0.5 > 1 - (corner.canvas.clientWidth + 74) / canvas.clientWidth && 0.5 - landing.y * 0.5 < (corner.canvas.clientHeight + 104) / canvas.clientHeight) ||
     (Math.abs(landing.x) < 0.14 && landing.y < 0.01 && landing.y > -0.41)
@@ -3249,6 +3270,11 @@ function beacon() {
   // What matters is large: the clock in a race, the ring otherwise.
   setText(tally.firstElementChild, course.timed ? clock(course.time) : ring)
   setText(tally.lastElementChild, course.timed ? progress : clock(course.time))
+  const step = course.i + '/' + course.gates.length
+  if (tally.dataset.step !== step) {
+    tally.dataset.step = step
+    tally.style.setProperty('--completed', 100 * course.i / course.gates.length + '%')
+  }
 }
 // Camera easing that carries over from one frame to the next.
 const snowline = (x, z) => Math.max(floor(x, z), park.top(x, z))

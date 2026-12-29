@@ -2,14 +2,14 @@
 
 Where the game stands, for whoever carries on: Claude, Codex or Cody. The rules for working together are in [AGENTS.md](../AGENTS.md). **Update this page at the end of every change**, so that it always describes `main`.
 
-*Last updated 28 December 2026 for the flight and snow HUD, results and Pause in #38.*
+*Last updated 28 December 2026 for the Powder Keg phone layout in #39.*
 
 ## Right now
 
-- Production at https://fall-line.bomberbot.workers.dev is still on #36 (`48956a3`, offline version `d0c516f7582a`). The new #38 preview on `codex/launch-guide` has offline version `fe864b6e35da`. Check the prefix in `/offline.json` after a merge. Saved installations may offer Reload on first reconnect.
-- #38 includes the glass controls from #37 through `9cee33e`. Review the combined result in #38. Both branches were still open at handoff. Compared to #36, the offline update changes seven files (3.85 MB uncompressed). Terrain and audio are unchanged.
+- Release #39 at https://fall-line.bomberbot.workers.dev has offline version `de66e2885e24`. Verify the version under `/offline.json` after the production build. If the site shows `fe864b6e35da`, it is still serving #38 (`fb6926c`). Offline players may see Reload on first reconnect.
+- The screenshots for the Powder Keg follow-up came from the earlier #39 preview at https://514e77b4-fall-line.bomberbot.workers.dev/ (`fef7af62c215`). Version links always show their original build. Use the production address to see the new controls. This release changes seven files (3.86 MB before compression) compared with #38. No new scenery or audio assets.
 - The installer at `/?download=1` runs without WebGL. Test in a real build with `npm run build` and `node tools/offline-check.mjs`.
-- In the live game, the return arrow calls the same restart as R. Hold Grind and drag on touch, G and arrows on keyboard, or X and the right stick on a controller. Resolve riding mode before sampling grind input. The extended park, banked link to the cliff, assisted pipe, varied skier traffic, patrol, buried firs, stick pressure and corks are integrated. Keep the joystick reference box fixed during a drag. The Trails and BASE maps use the survey. Diorama temporarily uses the same camera and terrain as the game. Close it and release its render targets before resuming. Playtest with tools/freestyle.mjs, contest.mjs, arena.mjs, atlas.mjs and visitors.mjs. See the open PR for test status.
+- In the live game, the return arrow calls the same restart as R. Hold Grind and drag on touch, G and arrows on keyboard, or X and the right stick on a controller. Resolve riding mode before sampling grind input. The extended park, banked link to the cliff, assisted pipe, varied skier traffic, patrol, buried firs, stick pressure and corks are integrated. Keep the joystick reference box fixed during a drag. The Trails and BASE maps use the survey. Diorama temporarily uses the same camera and terrain as the game. Close it and release its render targets before resuming. Playtest with tools/freestyle.mjs, contest.mjs, arena.mjs, atlas.mjs and visitors.mjs. See #39 for test status.
 - The Low memory check in Chromium with the first animated audience measured 357 MB opening and 312 MB open, down from 372 MB and 326–327 MB. Limits are 380 and 330 MB. Keep the park mesh in chunks and repeat the check on its own after changing assets. Confirm the actual result on Safari.
 - **Not yet confirmed by Cody:** he reported on 26 December that the picture froze on skis. The cause was found and fixed before the merge (see below), but he has not said yet that it works on his iPhone.
 
@@ -28,10 +28,21 @@ The home screen now starts with an activity. There are 28 free flight launches, 
 
 ## Latest changes
 
+### Mobile flight controls and run menus in #39
+
+- With Safari bars open at 430 × 725, the marked Powder Keg centres for Grind, Grab and Jump are near (365, 372), (365, 489) and (365, 605) in CSS pixels. Account for the larger Jump radius when spacing the centres. Keep Walk, Strap in and Skis on directly underneath, even in landscape. Jump stays put as the rider brakes. Lift and door prompts still use a separate space.
+- The top-left readouts now end at y=116 on snow at that size. Deploy still leaves 105 pixels below it in flight. Keep the timer underneath the measurements and maintain the optional left tilt setting.
+- The corner map starts at 84 × 64. The hide, restore and minimize controls cycle through Small, Hidden, Full and back to Small. Older builds wrote `1` even on untouched installs, so these reset to Small once. Old hidden maps stay hidden. Save an explicit choice by name only after interaction.
+- Takeoff requests a wider sheet of contour data before the camera zooms out. Avoid drawing a partial sheet while waiting for the GPU. Scale building markers down during flight so the arrow and the next ring stay clear.
+- Use the launch image behind the Pause and results headers. Resolve the image URL against the document because the built stylesheet lives in a subdirectory. Keep the landing flag separate from the numbered rings. If the scorecard needs scrolling, keep the actions accessible. The Pause subtitle uses the current ski run.
+- Mute is left and Melon right on skis and snowboard. Ski Melon reaches behind the right heel. Show the actual airborne grip in the status and the requested direction on the thumb control. A swipe can precede the change of grip. In the touch test, wait for the pointer move before stepping the physics.
+- All 390 tests, the Cloudflare build and Wrangler dry run passed. Checked 1,176 HUD combinations at 56 screen and safe area sizes, including lift prompts, both tilt layouts and the binding switch. Checked the map across reloads. Played Powder Keg on both types of gear, walked and strapped back in. Flew Ridge line to the results and switched to the terrain park. Reviewed consecutive frames at 2×. Re-run the phone scripts in docs/playtest.md when changing the controls. Physical Safari reach, sustained frame rate and sound still need a device check.
+- The earlier #39 review also checked 12 panel sizes, Big Air grabs on both sets of gear, holding each tilt while steering in flight and under canopy, and rear view in landscape. Its Cloudflare preview contains the earlier HUD positions.
+
 ### Clearer controls and race results on `codex/launch-guide` (#38)
 
 - From the bottom up, flight uses Deploy, Stunt, Left tilt and Right tilt. Keep that first slot empty when the parachute opens so the same finger cannot hit Stunt. Keep the optional left tilt layout above the joystick or alongside it in landscape. Snow uses the same anchor and equal gaps for Jump, Grab and Grind. At 430 × 725 the gap is 36 CSS pixels. Test the full joystick reach and the look-back hint together.
-- Swipe Grab left for Mute and right for Melon on the board. Follow the same mapping for the keyboard and pad. Keep the hand on the correct board edge. Skis retain Mute left and Mute. Never treat a flick through Grab as a second press.
+- Swipe Grab left for Mute and right for Melon on the board. Follow the same mapping for the keyboard and pad. Keep the hand on the correct board edge. See #39 for the matching ski directions. Never treat a flick through Grab as a second press.
 - The toolbar is Restart, hold to look back and Pause. Tap the corner map itself to open it. Change the current view or toggle audio in Pause. The default camera is under Settings → Game. The title speaker and the C, U and M shortcuts still work. The timer sits with the ring count. Count gates separately from the landing target and show one running clock.
 - Pause groups actions under Current run, Mountain and Options. Preserve the Park lines and Controls submenus. Keep the scorecard actions available while scrolling. The More button depends on the height of the details pane and disappears at the bottom or after rotating to a larger viewport.
 - All 388 tests, the build and the Cloudflare dry run passed. Checked 255 layout combinations, six menu sizes, the Ridge line time trial, The Bowl grab sequence, walking, both tilt settings and canopy controls. Keep the physical iPhone check for reach, Safari bar changes, audio and frame pacing. See #38 for preview and playthrough notes.

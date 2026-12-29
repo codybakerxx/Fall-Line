@@ -62,14 +62,14 @@ Open **Settings** from the activity screen or while paused. **Game** has graphic
 - **Ride the resort.** Two chairlifts carry you 1,800 metres up from the frozen bay. Choose from eleven groomed runs, six powder fields, two glades and a terrain park. Put on skis or a snowboard anywhere on the snow. Circle the stick to skid round 180° and ride backwards. Drop into three rail lanes, a progressive jump line, Big Air or the 440 m Superpipe. The Pro Line connects three rail sets to four competition jumps. Take the banked connector to the cliff launch over the frozen bay. Spin onto a box, keep turning along it and grab on the way off. Halfway up stands North Fall Lodge, with a fire, a bar and a sun deck. The [ski and snowboard guide](docs/snowboard.md) has the controls, the grabs and the runs.
 - **Pick the hour.** In **Settings → World**, choose morning, day, golden hour, dusk, night with northern lights or a full day into night cycle. You can also choose groomed, fresh or hard snow.
 - **Start anywhere.** Open the map from the title screen, the pause menu, the button at the top or with M. It stands up in 3D: drag to move, pinch or scroll to zoom from the whole mountain down to single houses, twist or drag the compass to turn it. Search for a run, a lift or a place by name. Tap to put down a pin, then stand there or drop in from 300, 800 or 2,000 m above it. The marked starts cover cliffs, places on foot or on the board, and jumps from a plane or a balloon.
-- **Map controls.** Double-tap to zoom in and triple-tap to zoom out on Trails, BASE and Diorama. The inward corners minimize the controls. Tap again to hide them and use the eye to restore them. On the corner map, tap **−** to shrink it, the crossed-out eye to hide it and the map with **+** to restore it. The game remembers the size. Tap the middle of the map to open it.
+- **Map controls.** Double-tap to zoom in and triple-tap to zoom out on Trails, BASE and Diorama. The inward corners minimize the controls. Tap again to hide them and use the eye to restore them. The corner map starts minimized. Tap the crossed-out eye to hide it, the map with **+** to show it at full size and **−** to minimize it again. The game remembers your choice. Tap the middle of the map to open it.
 - **Explore the Diorama.** Drag with one finger to pan and pinch to zoom. Slide two fingers together sideways to rotate or up and down to tilt. You can also twist to rotate. Tap a spot to focus on it. With a mouse, drag to pan, scroll to zoom and use the right button or Shift while dragging to rotate and tilt.
 - **Go into the houses.** Every home in the valley and the hut on the ridge has a front door. Tap it, or press the button. Downstairs a fire is burning, upstairs a door leads out to a balcony that looks up at the mountain, and no two households care about the same things.
 - **Ride the gondola.** Walk up the ramp of a station and into an open cabin, or press the button. Look out of the windows, get off at any platform, skip ahead, or jump out halfway.
 
 ## Controls
 
-Use a mouse, a standard-layout gamepad or the touch controls. When using a controller, press a button to wake it. If the browser has muted game audio, tap the sound button to unlock it.
+Use a mouse, a standard-layout gamepad or the touch controls. On skis and a snowboard, swipe **Grab** left for **Mute** and right for **Melon**. When using a controller, press a button to wake it. If the browser has muted game audio, tap the sound button to unlock it.
 
 | Action | PC | Gamepad | Touch |
 | --- | --- | --- | --- |
@@ -82,7 +82,7 @@ Use a mouse, a standard-layout gamepad or the touch controls. When using a contr
 | Dive (anywhere) | X | Right trigger | Dive |
 | Roll | Q | B | Roll |
 | Board the gondola or a chairlift, step out, open a door | E, or click the door | X | The named action beside the controls, or tap the door |
-| Strap in on snow, walk again | B | X, B | The named action beside the controls |
+| Strap in on snow, walk again | B | X, B | Strap in, Skis on or Walk below Jump |
 | Revert 180° while riding on snow | Z | Circle the left stick | Circle the left stick |
 | Rotate along a rail | Tap or hold A / D | Left stick sideways | Stick sideways |
 | Hold a grind | G + arrows | X + right stick | Hold and drag Grind |

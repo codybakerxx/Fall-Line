@@ -130,6 +130,21 @@ test('all twenty grabs bring a palm to the equipment without releasing a heel', 
   }
 })
 
+test('ski Melon catches the outside edge behind the heel and both Mutes reach across in front', async (t) => {
+  const pilot = await dress(t)
+  for (const [grab, glove, ski, x, z] of [
+    ['Mute', 'GloveR', 0, 0, -0.32],
+    ['Melon', 'GloveR', 1, 0.05, 0.29],
+    ['Mute left', 'GloveL', 1, 0, -0.32],
+  ]) for (const tweak of [0, 0.5, 1]) {
+    pilot.update({ snow: { gear: 'ski', air: 1, airtime: 0.65, crouch: 0.86, compact: 1, grab, held: 0.7, tweak } })
+    checkBoots(pilot, 'ski')
+    const palm = pilot.joints[glove].localToWorld(new T.Vector3(0, -0.078, 0)),
+      p = inGear(palm, pilot.pose.skis[ski])
+    assert.ok(p.distanceTo(new T.Vector3(x, 0.04, z)) < 0.018, [grab, tweak, ...p.toArray()].join(' '))
+  }
+})
+
 test('park lips and both walls of the halfpipe support the whole base', async (t) => {
   const { world, places } = await import('./mountain.js'),
     { planPark } = await import('../src/park.js'),
@@ -168,7 +183,7 @@ test('a loaded jump, independent grab and switch landing keep the edges above th
     ground = (x, z) => 1540 + 0.32 * z,
     world = { height: (x, z) => ground(x, z) + 0.045 * Math.cos(x + z * 1.6) },
     ride = new Ride({ ground, powder: () => 0.8, blocked: () => false })
-  for (const gear of ['ski', 'board']) {
+  for (const gear of ['ski', 'board']) for (const [direction, grab] of [[-1, 'Mute'], [1, 'Melon']]) {
     const b = fresh(0, gear), sole = { b, x: 0, z: 0, yaw: 0, y: ground(0, 0) },
       height = drawnHeight(world, gear === 'ski' ? 3.3 : 0.5),
       run = { b, sole, ride },
@@ -181,11 +196,11 @@ test('a loaded jump, independent grab and switch landing keep the edges above th
       for (let k = 0; k < 2; k++) {
         const event = ride.step(sole, 1 / 120, {
           jump: frame < 60, x: b.air > 0.05 && b.air < 0.36 ? 1 : 0,
-          grab: b.air > 0.15 && b.air < 1.12, reach: [gear === 'ski' ? -1 : 1, 0],
+          grab: b.air > 0.15 && b.air < 1.12, reach: [direction, 0],
         })
         if (event === 'land') landed++
       }
-      held += Number(b.grab === (gear === 'ski' ? 'Mute left' : 'Melon'))
+      held += Number(b.grab === grab)
       run.yaw = sole.yaw
       run.height = sole.y - ground(sole.x, sole.z)
       peak = Math.max(peak, run.height)

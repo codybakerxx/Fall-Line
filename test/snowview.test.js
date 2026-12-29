@@ -19,17 +19,17 @@ test('grab drag has a thumb dead zone, then stays independent through centre', (
   assert.equal(g.sample(b), null)
 })
 
-test('Grab selects Mute left and Melon right on a board and keeps the two ski Mutes', () => {
+test('touch, keys and gamepad select Mute left and Melon right on both sets of gear', () => {
   const g = new GrabSwipe(), b = fresh(), pad = new Pad()
   g.start(b, 100, 100)
-  for (const [x, board, ski] of [[-1, 'Mute', 'Mute left'], [1, 'Melon', 'Mute']]) {
+  for (const [x, expected] of [[-1, 'Mute'], [1, 'Melon']]) {
     g.move(100 + x * 24, 100)
     pad.read({ axes: [-x, 0, x, 0], buttons: [{}, {}, {}, {}, { pressed: true }] }, true)
     const keys = new GrabControl().read(true, x, 0, new Pad())
     const stick = new GrabControl().read(true, 0, 0, pad)
     for (const reach of [g.sample(b), keys, stick]) {
-      assert.equal(grabAt('board', ...reach), board)
-      assert.equal(grabAt('ski', ...reach), ski)
+      assert.equal(grabAt('board', ...reach), expected)
+      assert.equal(grabAt('ski', ...reach), expected)
     }
   }
 })
