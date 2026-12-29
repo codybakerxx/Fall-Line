@@ -7,7 +7,8 @@ Based on the release after PR #44 (`dc64af5`). Measurements below use the real g
 - Pick an activity as soon as the loading screen appears. The destination choices open after the first view is ready. Loading percentages describe completed work, including building the mountain.
 - In **Offline**, both **Low only** and **All graphics** contain the complete playable area. A Low installation can add the other graphics presets later. Downloaded files are verified before the new version becomes active.
 - In **Settings → Game**, **Battery saver** caps play at 30 displayed frames per second and reduces distant refreshes. Normal play targets 60. Riding still uses 120 simulation steps per second and crashes use 180.
-- Turn on **Show frame rate** for a compact overlay. Open **Performance report** on the same settings page after a run. The median is a typical time. P95 and P99 show the times within which 95% and 99% of samples finished. The report counts stalls over 50 ms and retains up to 240 recent samples per category in memory. The draw row measures CPU submission time. GPU timing appears only with a usable graphics timer.
+- Turn on **Show frame rate** for a compact overlay. Open **Performance report** on the same settings page after a run. The median is a typical time. P95 and P99 show the times within which 95% and 99% of samples finished. The report counts stalls over 50 ms and retains up to 240 recent samples per category in memory. CPU submit measures time spent sending work to the graphics driver. GPU timing appears only with a usable graphics timer.
+- **Copy report** includes the first play interval and up to five recent intervals. Each runs for about five minutes of play or ends earlier when the start, equipment or power mode changes. The report includes actual render dimensions and timing percentiles. If clipboard access fails, select the text directly. **Clear samples** starts a fresh measurement. No report is sent anywhere.
 
 ## Measurements
 
@@ -16,11 +17,13 @@ The release check measures decimal MB of script heap on Low at 390 × 844. Each 
 | Start | Opening, collected | Open, collected | Opening, natural | Open, natural |
 | --- | ---: | ---: | ---: | ---: |
 | Storegg, PR #44 | 361.0 | 314.0 | — | — |
-| Storegg | 319.2 | 265.9 | 397.9 | 322.2 |
-| Terrain Park | 318.1 | 266.7 | 402.0 | 329.9 |
-| Ski Lodge | 318.2 | 262.8 | 374.5 | 336.2 |
+| Storegg | 317.1 | 253.5 | 388.9 | 373.8 |
+| Terrain Park | 306.3 | 254.2 | 404.8 | 386.8 |
+| Ski Lodge | 318.2 | 249.4 | 380.3 | 244.8 |
 
-The Storegg comparison saves 41.8 MB at opening and 48.1 MB with the game open. A final isolated Storegg rerun after the loading and worker revisions measured 318.2 MB opening and 265.6 MB open. The natural peak still reached 402 MB. Workers, native WebGL allocations, browser surfaces and system overhead can consume additional memory. No device memory ceiling can be inferred from these thresholds.
+Compared with PR #44, Storegg used 43.9 MB less at opening and 60.5 MB less with the game open. A final isolated repeat after the map and offline fixes measured 312.8 MB opening and 252.7 MB with Storegg open. Across the three starts, the highest collected peak left 61.8 MB under the project limit. The natural peak reached 404.8 MB at Terrain Park. The two runs use different collection schedules, so subtracting one peak from the other does not measure a leak. Workers, native WebGL allocations, browser surfaces and system overhead can consume additional memory. No device memory ceiling can be inferred from these thresholds.
+
+Ground cover and sunlight need exact CPU lookups even when the GPU has the original texture. Low and Medium encode constant 8 × 8 regions in two bytes each. Other regions retain their exact channel values. This saves 6,154,496 bytes across the two decoded maps. All 12,582,912 source samples matched. High and Ultra read from retained textures and skip the duplicate channel arrays. Flower and desert instance buffers are created on first use in each region.
 
 In a separate warmed Terrain Park restart check, document nodes and event listeners stayed at 1,269 and 155 across 20 restarts. Collected heap rose by 0.73 MB. A long session with many different destinations can behave differently.
 
@@ -28,13 +31,15 @@ In a separate warmed Terrain Park restart check, document nodes and event listen
 
 The original compressed rock and ice binaries totalled 19.30 MB. The new initial binaries total 4.21 MB, a 78% reduction for those two files. Close views use 34 rock pages and 16 glacier pages totalling 9.78 MB. These numbers exclude their index files. The rendering change keeps 17,168,076 rock occupancy tests and 4,166,400 ice survey cells aligned with the source. A page can arrive late without changing collision or removing a tunnel.
 
-The old full offline catalog was about 78.5 MB. The new catalog is approximately 73.6 MB for all graphics or 51.4 MB for Low. The difference is 18 higher-detail assets, about 22.1 MB. These totals refer to the catalog. An update may briefly need space for two copies, and the new cache can retain previous versioned files for an open game.
+The old full offline catalog was about 78.5 MB. The new catalog is 73.57 MB for all graphics or 51.46 MB for Low. The difference is 18 higher-detail assets, about 22.1 MB. These totals refer to the catalog. An update may briefly need space for two copies, and the new cache can retain previous versioned files for an open game.
 
 The camera predicts up to 1.6 seconds or 225 metres ahead. Keep a surrounding margin for quick turns. Obsolete requests are cancelled on travel. The worker unpacks optional detail and transfers the buffers. A failed worker falls back to local decoding. At most one pending page is installed per presentation. This controls page installation, while individual WebGL uploads can still vary. Recent pages get eight seconds of reuse with soft eviction thresholds of 16 MiB on Low and 32 MiB above Low. Visible detail takes precedence.
 
 A separate production worker check fetched and decoded every detail file, with two jobs active at a time. All 50 replies passed the size or attribute checks. From posting each downloaded blob to receiving its buffers, the measured median was 20.4 ms and P95 was 75 ms with a concurrent software rendering test. The largest reply was 597,500 bytes. The two largest combined sets of compressed, raw and expanded data totalled 3.21 MB. That sum describes data sizes only. It excludes worker runtime memory and decompression scratch space.
 
-The production catalog held 219 files. The Low pack kept 201 files. Verification included a corrupt response, an interrupted update, one missing file, an upgrade reusing the terrain and a blocked-network browser restart. The test measured output from the audio graph and reached Superpipe and the summit offline. A final integrity check verified the file contents in each pack again after the last revisions.
+A paused 3D map draws again when detail arrives. In Blue Hall, Find me frames the player inside the glacier. Zooming out returns above the rim even in an open crevasse. The map waits for all three cliff levels and any queued plant patches, then stops drawing. With the ice requests held back, the player stayed visible and all 15 nearby pages arrived without a touch after release. The corner map reuses one readback buffer and keeps only the latest requested view during rapid travel.
+
+The production catalog held 219 files. The Low pack kept 201 files. Verification included a corrupt response, an interrupted update, one missing file, an upgrade reusing the terrain and a blocked-network browser restart. The test measured output from the audio graph and reached Superpipe and the summit offline. A simulated network that reported online but blocked High assets fell back to the verified Low installation while preserving the graphics choice. A cross-version update served both old and current rider and grooming data without downloading unchanged terrain. After upgrading that installation from Low to All graphics, the browser could still fetch the previous version’s map script and rock detail. Only one earlier release is retained.
 
 ### Repeatable rendering route
 
@@ -50,7 +55,7 @@ All passes count, including offscreen passes. Compare the same five cameras at L
 
 The texture and renderbuffer estimate was about 434 MiB on this route. It includes levels, layers and multisample storage. The 445 MiB regression guard uses the same instrumentation. Excluded items include driver padding, geometry, compositor surfaces and GPU command queues. Never add this estimate directly to the script heap measurements.
 
-A separate High run at 390 × 844 sampled Flower Basin, Mirror Lake and Terrain Park. The instrumented storage estimate peaked at 1,025 MiB. High is still expensive. The same camera crop on Mirror Lake kept the dock, flowers and shoreline. In the central 288 × 565 pixel crop, 0.03% of pixels differed from the original by more than eight values in any RGB channel. Flower Basin measured 0.12% on the same crop. This checks those two views only.
+A separate High run at 390 × 844 sampled Flower Basin, Mirror Lake and Terrain Park. The instrumented storage estimate peaked at 1,025 MiB. High is still expensive. The final High rerun submitted 424 calls and 5,007,146 triangles at Flower Basin, 510 calls and 4,380,442 triangles at Mirror Lake. At the same half-second mark in Flower Basin, 0.013% of pixels in the central 288 × 565 crop differed by more than eight values in any RGB channel from the preceding plant pass. The lake shots were taken at different times in the simulation. Visual review confirmed the dock, canoe, shoreline and their reflections. Wind movement makes a direct pixel comparison unreliable. The distant reflected trees remain soft at this resolution.
 
 ### Decisions from the experiments
 
@@ -72,7 +77,9 @@ npm run perf:check
 node tools/offline-check.mjs --low
 npm run play -- --site 31 --size phone --script tools/power-play.mjs
 npm run play -- --site 31 --size phone --script tools/restart-audit.mjs
-npm run play -- --site 0 --size portrait2x --script tools/perf-route.mjs
+npm run play -- --site 0 --size phone --script tools/map-stream.mjs
+npm run play -- --site 0 --size portrait2x --detail low --script tools/perf-route.mjs --out shots/portrait
+node tools/compare-motion.mjs shots/performance shots/portrait
 npm run play -- crash --site 0 --size phone
 ```
 
@@ -80,11 +87,11 @@ npm run play -- crash --site 0 --size phone
 
 ### Visual review
 
-Compared the flight and snowboarding images from adjacent frames with the original camera route. The first review found bright branch edges, stippling at the tree transition and hard-edged spray. Low now filters the needle masks, moderates snow highlights at partially covered edges and fades toward the solid parts of each branch. Particles have a softer rim. In a moving Raven Glades crop, the fraction of pixels with a brightness change over 80/255 fell from 10.2% in the first draft to 7.4% after revision. This diagnostic allows each 16 × 16 tile a translation of up to five pixels between frames. It includes legitimate motion and is only a check on one scene. Fine distant branches still shimmer on Low.
+Compared the flight and snowboarding images from adjacent frames with the original camera route. The first review found bright branch edges, stippling at the tree transition and hard-edged spray. Low now filters the needle masks, moderates snow highlights at partially covered edges and fades toward the solid parts of each branch. Particles have a softer rim. In a moving Raven Glades crop, the fraction of pixels with a brightness change over 80/255 fell from 10.21% in the first draft to 7.35% in the first revision and 6.64% after the second review. At 860 × 1450 the corresponding crop changed from 1.43% to 1.20% across the last two revisions. Compare results only within the same resolution. This diagnostic allows each 16 × 16 tile a translation of up to five pixels between frames. It includes legitimate motion and is only a check on one scene. Fine distant branches still shimmer on Low.
 
 ### Physical hardware still to check
 
-Use iPhone Safari on Low in both orientations and the laptop RTX 4080 at High, then Ultra. Record browser, viewport, actual render resolution, whether plugged in, battery mode and session duration. Begin with a cold launch, then a warm start. Repeat the same Storegg dive to water, Raven Glades turns, Superpipe, Big Air, crash and replay. Check a rapid switch from Blue Hall to a flight start and back. Compare the same route after 15 minutes. Record medians, P95, P99, stalls over 50 ms and any resets or changes in readability. Repeat with Battery saver enabled. Confirm the Home Screen copy with the phone in airplane mode. Physical heat, real speaker quality, touch feel and operating-system memory pressure require those devices.
+Use iPhone Safari on Low in both orientations and the laptop RTX 4080 at High, then Ultra. Record browser, viewport, actual render resolution, whether plugged in, battery mode and session duration. Begin with a cold launch, then a warm start. Repeat the same Storegg dive to water, Raven Glades turns, Superpipe, Big Air, crash and replay. Check a rapid switch from Blue Hall to a flight start and back. Use Clear samples before a 20-minute session. Compare the same route after 15 minutes. Save Copy report before leaving the game. Record medians, P95, P99, stalls over 50 ms and any resets or changes in readability. Repeat with Battery saver enabled. Confirm the Home Screen copy with the phone in airplane mode. Physical heat, real speaker quality, touch feel and operating-system memory pressure require those devices.
 
 ## Review of the 112 recommendations
 
@@ -112,7 +119,7 @@ Each entry records the actual approach or the experiment's outcome. Trials are d
 | 10 | Avoid retaining the source buffer during packing | Production creates occupancy offline. The authoring fallback isolates the temporary view from closures. |
 | 11 | Grow cliff buffers in reusable pages | Allocate cliff pages on demand, recycle and trim sustained surplus. |
 | 12 | Separate glacier data from ice artwork | Store only occupied glacier runs and separate those fields from the meshes. |
-| 13 | Retire unused geometry copies | Release verified static attributes after upload on the memory-saving tiers. Keep dynamic and collision arrays. |
+| 13 | Retire unused geometry copies | Release static attributes after upload on the memory-saving tiers. Share plant geometry, keep collision arrays and reserve meadow and desert buffers on first use. |
 | 14 | Reuse scratch space for mesh generation | Share cliff scratch storage, a strip canvas and impact staging. Bound retained pages. |
 | 15 | Audit objects that survive a restart | A 20-restart warm check held node and listener counts steady and added 0.73 MB of script heap. |
 | 16 | Share distant rock vertex storage | Share the static source between simplified distant rock representations, retaining distinct transforms. |
@@ -124,11 +131,11 @@ Each entry records the actual approach or the experiment's outcome. Trials are d
 | 17 | Split rock visuals by detail | Keep coarse rocks and hulls loaded. Stream the largest fine shapes in 34 pages. |
 | 18 | Stream the existing cave tiles | Group fine 160 m cave tiles into 16 pages. A tile without a fallback stays in the core. |
 | 19 | Predict what the player will reach | Estimate a 1.6-second 3D lead, capped at 225 m, plus a halo on every side. |
-| 20 | Cancel obsolete work on quick travel | Cancel obsolete requests, ignore late worker replies and retry locally after a worker fails. Share work across views. |
-| 21 | Budget uploads per frame | Install at most one optional page per drawn frame. Normal uploads still depend on the visible meshes. |
+| 20 | Cancel obsolete work on quick travel | Cancel obsolete requests, discard late worker replies and retry locally when workers fail. Prioritize the current room and the latest corner map view. |
+| 21 | Budget uploads per frame | Install at most one optional page per drawn frame. Wake an idle 3D map to finish installation. Other uploads depend on the visible meshes. |
 | 22 | Keep a short return buffer | Keep unused regions for eight seconds with soft eviction thresholds of 16 or 32 MiB. |
 | 23 | Move selected generation into workers | Inflate detail pages and expand rock vertex, lighting and index data in a worker. Fall back locally if blocked. Worker memory needs separate device profiling. |
-| 24 | Separate gameplay data from regional art | Stream rock and glacier artwork separately from gameplay. Rooms use the existing worker and a revised cache. Distant building shells stay resident. |
+| 24 | Separate gameplay data from regional art | Stream rock and glacier artwork separately from gameplay. Room requests fall back to local work after a worker error or three-second timeout. Distant building shells stay resident. |
 
 ### Textures and graphics memory
 
@@ -136,7 +143,7 @@ Each entry records the actual approach or the experiment's outcome. Trials are d
 | ---: | --- | --- |
 | 25 | Track texture cost by purpose | Audit WebGL texture storage, arrays, compressed blocks, mip chains and renderbuffers in the harness. |
 | 26 | Test GPU-compressed color textures | **Trial** · Five Low color sheets can use KTX2 with WebP fallback. The test saved GPU storage but increased download size. |
-| 27 | Prepack texture channels | Bake path alpha planes. Keep other opaque channels on strip decoding after larger lossless packing trials. |
+| 27 | Prepack texture channels | Bake path alpha planes. Store exact light and cover samples in 8 × 8 tiles on Low and Medium. Share the original texture data on High and Ultra. |
 | 28 | Shrink the distant slope layer | Use a square distant slope target where sampler capacity permits. Fallback uses the shared array. |
 | 29 | Test lower-precision slope shading | **Trial** · The RG8 experiment had a 27.8° worst normal error. Keep 16-bit floats in play. |
 | 30 | Tune detail maps independently | Tune distant filtering separately and compare five texture classes. Rider artwork stays full within its tier. |
@@ -154,7 +161,7 @@ Each entry records the actual approach or the experiment's outcome. Trials are d
 | 37 | Smooth distant tree density | Scale distant tree density by projected size and stable planting rank. |
 | 38 | Reduce transparent foliage overlap | Trim empty tree edges, filter Low branches and use needle coverage for single-sample distance transitions. |
 | 39 | Schedule cliff construction by arrival | Reorder cliff construction by approach and exposure. Reconsider on a camera reversal. |
-| 40 | Cull grass patches before individual tufts | Test grass blocks for snow, stone and submersion before individual tufts. |
+| 40 | Cull grass patches before individual tufts | Test grass blocks for snow, stone and submersion before individual tufts. Fade whole flowers including wind displacement and refresh plants when a vertical zoom crosses their range. |
 
 ### Light, water and camera
 
@@ -230,9 +237,9 @@ Each entry records the actual approach or the experiment's outcome. Trials are d
 | 83 | Separate layout reads from writes | Read viewport dimensions at resize and group map measurements before HUD changes. |
 | 84 | Update numbers at useful precision | Cache rounded numbers and reuse the number formatter. Leave gates and warnings responsive. |
 | 85 | Cache the map’s vector overlays | Reuse vector paths by map scale and position, keeping moving symbols live. |
-| 86 | Defer work for the hidden corner map | Avoid route work while collapsed. Start readback on demand. |
+| 86 | Defer work for the hidden corner map | Skip route work while collapsed. Reuse one readback buffer and redraw the latest view even when the player has stopped. |
 | 87 | Measure the cost of glass controls | **Trial** · Compare full and light glass over identical moving backgrounds in the harness. Preserve the original controls by default. |
-| 88 | Reduce blur work while moving the 3D map | Reduce blur samples during a diorama gesture and restore them when stationary. |
+| 88 | Reduce blur work while moving the 3D map | Reduce blur samples only during an active gesture. Finish with a sharp view, including any late terrain detail. |
 
 ### Sound and battery life
 
@@ -251,11 +258,11 @@ Each entry records the actual approach or the experiment's outcome. Trials are d
 
 | No. | Recommendation | Result |
 | ---: | --- | --- |
-| 97 | Offer a Low-only offline pack | Offer verified Low and Full downloads. Upgrade by downloading the 18 omitted assets. |
+| 97 | Offer a Low-only offline pack | Verify both packs. Upgrade with only 18 extra assets. A failed High start can use the saved Low pack without changing the preferred setting. |
 | 98 | Split optional features from the first script | Split the atlas, diorama, HUD editor and sound preview code. Warm likely tools after the menu opens. |
 | 99 | Prioritize downloads by destination | Prioritize the terrain, rig and selected winter gear. Fetch destination thumbnails lazily. |
 | 100 | Separate physics download from preparation | Fetch the physics module early. Prepare the engine after releasing survey staging memory. |
-| 101 | Make world assets independently cacheable | Version world URLs independently. Give each core index and binary pair a shared revision in its filename. |
+| 101 | Make world assets independently cacheable | Version world URLs and grooming inputs. Pair each core index with its binary. Keep the previous revision available to open games. |
 | 102 | Reduce repeated offline inventory checks | Coalesce badge checks and short-lived inventory lookups. Repairs still verify bytes. |
 | 103 | Package large files in stable pieces | Use stable, individually hashed rock and ice pages. Keep the previous generation accessible after an update. |
 | 104 | Tune download concurrency for weak networks | Adjust parallel downloads for weak or metered connections. Serialize heavy transfers and retain verified work. |
@@ -264,9 +271,9 @@ Each entry records the actual approach or the experiment's outcome. Trials are d
 
 | No. | Recommendation | Result |
 | ---: | --- | --- |
-| 105 | Measure slow frames alongside average FPS | Show frame percentiles and stalls, with a detailed Settings report when the frame counter is on. |
+| 105 | Measure slow frames alongside average FPS | Count stalls over 50 ms during play and expose per-activity timing percentiles, resolution and comparisons over time in a copyable report. |
 | 106 | Expand the phone memory check | Measure clean launches of Storegg, Terrain Park and Ski Lodge, with separate natural and forced collection runs. |
-| 107 | Benchmark the same routes on real hardware | **Device** · Prepared reproducible routes and on-device measurements. Physical iPhone and RTX laptop tests remain open. |
+| 107 | Benchmark the same routes on real hardware | **Device** · Prepared reproducible routes and an on-device test procedure. Physical iPhone and RTX laptop tests remain open. |
 | 108 | Distinguish processor and graphics limits | Separate CPU simulation, scene setup and submission. Sample the GPU asynchronously when available. |
 | 109 | Stabilize automatic resolution | Ignore brief stalls, allow a cooldown and restore an interrupted or ineffective resolution probe. |
 | 110 | Protect the first use of special effects | Use idle slots to prepare likely snow, canopy, splash and impact debris shaders where parallel compilation is exposed. |

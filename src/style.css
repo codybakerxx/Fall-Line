@@ -1177,11 +1177,14 @@ kbd {
   .tilt svg { width: 20px; height: 20px }
   #jump { font-size: .82rem }
 }
+#stage:not([data-screen='play']) #counter {
+  display: none;
+}
 #counter {
   pointer-events: none;
   position: absolute;
   left: 50%;
-  top: 6px;
+  top: calc(env(safe-area-inset-top) + 6px);
   transform: translateX(-50%);
   color: #fff;
   font: 600 11px/1.6 Manrope;
@@ -1242,7 +1245,7 @@ button:focus-visible {
 }
 .compact #counter {
   font-size: 10px;
-  top: 1px;
+  top: calc(env(safe-area-inset-top) + 1px);
 }
 @media (max-height: 520px) and (min-width: 530px) {
   .touchDevice #hint {

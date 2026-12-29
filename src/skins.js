@@ -8,9 +8,8 @@ import { release } from './thrift.js'
 
 // A builder's faces, or the arrays a worker made of them, on the GPU. The
 // builder is empty after that, so that nothing is kept twice.
-export function meshOf(b) {
-  const g = new T.BufferGeometry(),
-    { index, ...rest } = b.arrays?.() ?? b
+export function meshOf(b, g = new T.BufferGeometry()) {
+  const { index, ...rest } = b.arrays?.() ?? b
   for (const k in rest) {
     const short = rest[k] instanceof Int16Array
     g.setAttribute(k, new T.BufferAttribute(rest[k], short ? 4 : 3, short))
@@ -301,7 +300,7 @@ export async function makeSkins(scene, world, maps, shadows) {
   // Many copies of one builder. Fill `spot` with x, y, z and heading, and
   // `tilt` with pitch, lean and the number painted on it.
   function fleet(builder, count, { clear = false, shadow = true, motion = null } = {}) {
-    const g = new T.InstancedBufferGeometry().copy(meshOf(builder)),
+    const g = meshOf(builder, new T.InstancedBufferGeometry()),
       spot = new T.InstancedBufferAttribute(new Float32Array(count * 4), 4),
       tilt = new T.InstancedBufferAttribute(new Float32Array(count * 3), 3)
     spot.setUsage(T.DynamicDrawUsage)

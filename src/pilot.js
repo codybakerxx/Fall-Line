@@ -290,7 +290,10 @@ function steady(mesh) {
 
 export async function createPilot(tier = 0) {
   const detail = tier >= 2
+  // A captive hotspot can return a truncated file with a successful HTTP
+  // status. Identify parse failures here so startup can use a saved rig.
   const { scene } = await new GLTFLoader().loadAsync(tier ? './pilot-hi.glb' : './pilot.glb')
+    .catch(cause => { throw new Error('Could not load pilot model', { cause }) })
   const root = new T.Group()
   root.name = 'Pilot'
   root.add(scene)

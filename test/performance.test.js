@@ -45,3 +45,32 @@ test('on-device report keeps slow frames separate from optional GPU timing', asy
   stats.sample('gpu', 10)
   assert.doesNotMatch(timingPanel(stats, false), /GPU timing unavailable/)
 })
+
+test('copyable report preserves the first interval and bounds later samples by play time, gear and power', async () => {
+  const { playLog, timingText } = await import('../src/performance.js')
+  const log = playLog(), stats = frameStats()
+  const sample = (ms, gear, w = 390, saver = false) => {
+    log.record(ms, 'Terrain park', gear, saver, w, 844)
+    stats.sample('frame', ms)
+  }
+  for (let i = 0; i < 15000; i++) sample(20, 'board', i ? 390 : 350)
+  sample(64, 'board')
+  sample(20, 'ski')
+  sample(20, 'ski', 390, true)
+  assert.equal(log.lines().length, 4)
+  const first = log.lines()[0]
+  assert.match(first, /350×844–390×844 \| 300.0s \| 15000 \| 50.0/)
+  assert.match(log.lines()[1], /300.0s .*64.0 \| 1 \| 64.0$/)
+  assert.match(log.lines()[3], /ski \| Saver/)
+  for (let i = 0; i < 12; i++) sample(50, i % 2 ? 'board' : 'ski')
+  assert.equal(log.lines().length, 6)
+  assert.equal(log.lines()[0], first)
+  const text = timingText(stats, log, 'Low')
+  assert.match(text, /Fall Line · Low/)
+  assert.match(text, /frame \| 240/)
+  assert.match(text, /Terrain park/)
+  log.reset()
+  stats.reset()
+  assert.deepEqual(log.lines(), [])
+  assert.deepEqual(stats.all(), {})
+})

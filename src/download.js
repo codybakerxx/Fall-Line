@@ -111,7 +111,10 @@ export async function latest(signal) {
   for (const file of files) {
     if (!/^[\w./-]+$/.test(file.path) || file.path.startsWith('/') || file.path.includes('..') ||
         paths.has(file.path) || !Number.isInteger(file.bytes) || file.bytes < 1 || file.bytes > 25 * 1024 ** 2 ||
-        !/^[a-f0-9]{64}$/.test(file.sha256)) throw Error('Invalid game file')
+        !/^[a-f0-9]{64}$/.test(file.sha256) ||
+        (file.revision !== undefined && (file.path !== 'world/groom.bin' ||
+          typeof file.revision !== 'string' || !/^[a-f0-9]{16}$/.test(file.revision))))
+      throw Error('Invalid game file')
     paths.add(file.path)
     total += file.bytes
   }
@@ -190,6 +193,18 @@ export const removePack = () => lock(async () => {
 export const versionedAsset = path => path.startsWith('assets/') ||
   /^world\/(?:rock-|ice-fine-[\w-]+-|(?:ice|stone)-core-)[a-f0-9]{16}\.(?:bin|json)$/.test(path)
 
+// Keep the current pack at its ordinary URLs, including for older workers.
+// Only changed files need a second key to finish a run across an update.
+function worldRevision(file) {
+  if (!file) return null
+  if (file.path === 'world/groom.bin') return file.revision ?? null
+  return file.sha256.slice(0, 16)
+}
+export function previousWorld(record) {
+  const prior = record?.headers.get('X-Fall-Line-Previous')
+  return prior ? JSON.parse(prior) : null
+}
+
 export function download(catalog, signal, report, background = false) {
   return lock(async () => {
     if (!background) await register()
@@ -205,8 +220,16 @@ export function download(catalog, signal, report, background = false) {
       if (sizeOf(changed) > 8 * 1024 ** 2 || await inventory(ready) !== ready.bytes) return false
     }
     const state = await caches.open(stateName)
+    // Repair and adding High to the same release must keep the old URLs.
+    const sameRelease = ready && releaseOf(ready) === releaseOf(catalog)
+    const retained = sameRelease ? previousWorld(await state.match(catalogURL)) : null
+    const earlier = Object.create(null)
+    if (ready?.version === version) Object.assign(earlier, retained)
     const receipt = () => new Response(JSON.stringify(catalog), {
-      headers: { 'Content-Type': 'application/json', 'X-Fall-Line-Version': version, 'X-Fall-Line-Release': releaseOf(catalog) },
+      headers: {
+        'Content-Type': 'application/json', 'X-Fall-Line-Version': version, 'X-Fall-Line-Release': releaseOf(catalog),
+        ...(Object.keys(earlier).length ? { 'X-Fall-Line-Previous': JSON.stringify(earlier) } : {}),
+      },
     })
     if (!background) await state.put(pendingURL, receipt())
     await prune([version, ready?.version])
@@ -277,11 +300,41 @@ export function download(catalog, signal, report, background = false) {
       if (previous) {
         // A tab already riding can still import the previous build's lazy
         // chunks after the switch. Keep one generation of those hashes.
-        const current = new Set(files.map(f => f.path))
-        for (const { path } of ready.files) {
-          if (!versionedAsset(path) || current.has(path)) continue
-          const url = urlFor(path), prior = await previous.match(url)
-          if (prior) await dest.put(url, prior)
+        const current = new Map(files.map(f => [f.path, f]))
+        for (const file of ready.files) {
+          const { path } = file, next = current.get(path)
+          if (versionedAsset(path)) {
+            if (next) continue
+            const url = urlFor(path), prior = await previous.match(url)
+            if (prior) await dest.put(url, prior)
+          } else if (path.startsWith('world/') && file.sha256 !== next?.sha256) {
+            const url = urlFor(path), prior = await previous.match(url)
+            if (!prior) continue
+            const from = worldRevision(file)
+            await dest.put(url + '?v=' + (from ?? 'legacy'), prior)
+            earlier[path] = [from, worldRevision(next)]
+          }
+        }
+        // An upgrade from Low to All graphics changes caches but does
+        // not retire the previous release. Its lazy chunks and terrain
+        // pages were copied as extras and are absent from ready.files.
+        if (sameRelease) {
+          for (const { url } of await previous.keys()) {
+            if (!url.startsWith(root.href)) continue
+            const path = url.slice(root.href.length)
+            if (current.has(path) || old.has(path) || !versionedAsset(path)) continue
+            signal.throwIfAborted()
+            const prior = await previous.match(url)
+            if (prior) await dest.put(url, prior)
+          }
+        }
+        for (const [path, pair] of Object.entries(retained ?? {})) {
+          const url = urlFor(path) + '?v=' + (pair[0] ?? 'legacy')
+          const prior = await previous.match(url)
+          if (prior) {
+            await dest.put(url, prior)
+            earlier[path] = pair
+          }
         }
         signal.throwIfAborted()
       }

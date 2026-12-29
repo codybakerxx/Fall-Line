@@ -315,14 +315,14 @@ export function addDesert(scene, world, maps, shadows, points) {
   const cover = maps.cover.probe,
     lush = (x, z) => cover((x - X0) / SPAN, (z - Z0) / DEEP),
     river = riverside(points)
-  const { update, around } = sow(scene, world, maps, shadows, {
+  const { update, around, needsMapDraw } = sow(scene, world, maps, shadows, {
     kinds,
     planted: (kind, k, i, j) => planted(kind, k, i, j, world, river, lush),
     // Nothing of this grows on the green side of the mountain.
     away: (x, z) => redland(x, z) < 0.5 && redland(x + 700, z) < 0.5,
   })
   return {
-    update,
+    update, needsMapDraw,
     collide(x, y, z) {
       if (x < 1900 || z > 2700) return false
       for (const [p, h, w] of around(x, z, 1.5)) if (y < p.y + h && hypot(p.x - x, p.z - z) < w + 0.1) return true

@@ -124,32 +124,60 @@ export class CornerMap {
     this.dots.push({ x, z, color, kind })
     return this.dots.at(-1)
   }
-  // Paper for three times the width of what he sees.
+  // Only one readback at a time. If the rider moves across the mountain
+  // while it is pending, skip the obsolete sheet and print the latest view.
+  prepare(x, z, width) {
+    this.reset()
+    this.wide = width
+    if (!this.at || hypot(x - this.at.x, z - this.at.z) > width * .45)
+      this.print(x, z, width * 2.1)
+  }
+  reset() {
+    this.queued = this.redraw = null
+    if (this.busy) this.busy.stale = true
+  }
   async print(x, z, span) {
-    this.busy = true
-    const { renderer, n } = this,
-      before = renderer.getRenderTarget(),
-      data = new Uint8Array(n * n * 4)
-    this.uniforms.view.value.set(x, z, span / n)
-    renderer.setRenderTarget(this.target)
-    this.quad.render(renderer)
-    renderer.setRenderTarget(before)
+    if (this.busy) {
+      const a = this.busy
+      if (!a.stale && hypot(x - a.x, z - a.z) < a.span * .25 && span <= a.span * 1.4) return
+      a.stale = true
+      this.queued = { x, z, span }
+      return
+    }
+    const { renderer, n } = this
+    const current = this.busy = { x, z, span }
+    const data = this.pixels ??= new Uint8Array(n * n * 4)
+    const before = renderer.getRenderTarget()
     try {
+      this.uniforms.view.value.set(x, z, span / n)
+      renderer.setRenderTarget(this.target)
+      try { this.quad.render(renderer) }
+      finally { renderer.setRenderTarget(before) }
       await renderer.readRenderTargetPixelsAsync(this.target, 0, 0, n, n, data)
-      this.sheet.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(data.buffer), n, n), 0, 0)
-      this.at = { x, z, span }
-    } catch {}
-    this.busy = false
+      if (!current.stale) {
+        this.sheet.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(data.buffer), n, n), 0, 0)
+        this.at = current
+      }
+    } catch {
+      // Keep the last usable contours and try again on a later HUD update.
+    }
+    this.busy = null
+    const next = this.queued
+    this.queued = null
+    if (next) return this.print(next.x, next.z, next.span)
+    const view = this.redraw
+    this.redraw = null
+    if (this.at === current && view) this.draw(...view, true)
   }
   // `wide` is how many metres fit across it.
-  draw(x, z, yaw, wide, goal = null, width, height) {
+  draw(x, z, yaw, wide, goal = null, width, height, repaint = false) {
     const { canvas, g } = this,
       ratio = min(3, devicePixelRatio || 1),
       w = width ?? canvas.clientWidth,
       h = height ?? canvas.clientHeight
     if (!w) return
     const requested = wide, previous = this.wide
-    this.wide += (wide - this.wide) * 0.12
+    if (!repaint) this.wide += (wide - this.wide) * 0.12
     if (Math.abs(this.wide / wide - 1) < 0.01) this.wide = wide
     wide = this.wide
     // Prefetch the flight scale on takeoff. Keep the old contours under
@@ -157,12 +185,15 @@ export class CornerMap {
     const span = max(wide, requested) * 2.1,
       a = this.at,
       coverage = a ? min(a.span - 2 * Math.abs(a.x - x), (a.span - 2 * Math.abs(a.z - z)) * w / h) : 0
-    if (!this.busy && (!a || coverage < wide * 1.05 || hypot(a.x - x, a.z - z) > wide * 0.42 || a.span > span * 1.5 || a.span < span * 0.72)) this.print(x + sin(yaw) * wide * 0.2, z - cos(yaw) * wide * 0.2, span)
+    if (!repaint && (!a || coverage < wide * 1.05 || hypot(a.x - x, a.z - z) > wide * 0.42 || a.span > span * 1.5 || a.span < span * 0.72)) this.print(x + sin(yaw) * wide * 0.2, z - cos(yaw) * wide * 0.2, span)
     if (wide > previous && coverage >= previous) this.wide = wide = min(wide, coverage)
     // After a long teleport, keep the lines and marker at the intended scale.
     const paper = coverage >= wide * 0.8
+    // Complete the same frame even if the game is still or paused. A
+    // repaint never advances zoom, issues another read or reads layout.
+    this.redraw = this.busy ? [x, z, yaw, requested, goal, w, h] : null
     if (paper) wide = min(wide, coverage)
-    if (canvas.width !== Math.round(w * ratio)) {
+    if (canvas.width !== Math.round(w * ratio) || canvas.height !== Math.round(h * ratio)) {
       canvas.width = Math.round(w * ratio)
       canvas.height = Math.round(h * ratio)
     }

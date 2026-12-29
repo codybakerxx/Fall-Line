@@ -137,3 +137,19 @@ test('a wide net hangs on the same wall as a fine one', () => {
     assert.ok(faces > 60, 'no rock at ' + [x, z])
   }
 })
+
+test('a stationary diorama finishes all three cliff levels and stops requesting frames', t => {
+  let clock = 0
+  t.mock.method(performance, 'now', () => (clock += .36))
+  const nets = addWalls({ add() {} }, world, { add() {} }, { uniforms: {}, fragment: '' }, 0)
+  const camera = new T.PerspectiveCamera(65, .5)
+  camera.position.set(210, 540, -3310)
+  camera.lookAt(192, 518, -3312)
+  camera.updateMatrixWorld()
+  for (let i = 0; i < 3; i++) nets.update(camera, 0)
+  assert(nets.wanted().every(count => count > 0))
+  assert(nets.needsMapDraw())
+  for (let i = 0; i < 2000 && nets.needsMapDraw(); i++) nets.update(camera, 0)
+  assert(!nets.needsMapDraw())
+  assert(nets.live().every(count => count > 0))
+})

@@ -3,7 +3,8 @@ import { horizonRing } from './sky.js'
 import { CELLS, ROWS, gunzip } from './world.js'
 import { unpackGroom } from './groom.js'
 import { bedProbe } from './footing.js'
-import { putAway } from './thrift.js'
+import { mapProbe } from './map-probe.js'
+import { putAway, thrift } from './thrift.js'
 import { worldURL as at } from './world-url.js'
 
 async function request(name) {
@@ -205,16 +206,7 @@ export async function loadMaps(quality, give = (t) => t, renderer) {
 }
 // One channel of a map at a point on the ground, for things decided on the CPU.
 const probed = (channel) => (t) => {
-  t.probe = lightProbe(t, channel)
+  t.probe = mapProbe(t.image, channel, thrift.on)
   if (channel === 3) t.probe.bed = bedProbe(t.image)
   return t
-}
-function lightProbe({ image: { data, width: n, height: rows } }, channel) {
-  const one = new Uint8Array(n * rows)
-  for (let i = 0; i < one.length; i++) one[i] = data[4 * i + channel]
-  return (u, v) => {
-    const i = Math.max(0, Math.min(n - 1, Math.floor(u * n))),
-      j = Math.max(0, Math.min(rows - 1, Math.floor(v * rows)))
-    return one[j * n + i] / 255
-  }
 }

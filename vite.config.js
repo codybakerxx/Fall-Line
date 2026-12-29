@@ -9,7 +9,7 @@ import { writeColors } from './tools/bake-colors.mjs'
 import { writeRockPages } from './tools/rock-pages.mjs'
 import { writeIcePages } from './tools/ice-pages.mjs'
 import { writeGroom } from './tools/bake-groom.mjs'
-import { offlineCatalog } from './tools/offline-catalog.mjs'
+import { offlineCatalog, groomRevision } from './tools/offline-catalog.mjs'
 
 const digest = data => createHash('sha256').update(data).digest('hex').slice(0, 16)
 function revisions() {
@@ -17,7 +17,7 @@ function revisions() {
   const files = Object.fromEntries(readdirSync(world, { withFileTypes: true })
     .filter(entry => entry.isFile())
     .map(({ name }) => [name, digest(readFileSync(join(world, name)))]))
-  files['groom.bin'] = digest(files['places.json'] + readFileSync('src/groom.js') + readFileSync('tools/bake-groom.mjs'))
+  files['groom.bin'] = groomRevision(files['places.json'])
   for (const [key, tool] of [['stone', 'rock'], ['ice', 'ice']]) {
     // Both parts describe the same byte offsets. Revise them together.
     const rev = digest(files[key + '.bin'] + files[key + '.json'] +

@@ -122,3 +122,33 @@ test('a stalled worker cannot hold the only decode slot after changing sites', a
   assert.equal(result.failures, 0)
   assert.equal(result.cancelled, 1)
 })
+
+test('a stationary view wakes for late detail, drains the queue and sleeps after a failure', async () => {
+  let dirty = true, draws = 0
+  const installed = [], seen = []
+  const s = detailStream({ load: async name => {
+    if (name === 'missing') throw Error('offline')
+    return page()
+  }, parallel: 1, now: () => 0, wake: () => { dirty = true } })
+  const draw = () => {
+    if (!dirty) return
+    dirty = false
+    draws++
+    seen.push(installed.slice())
+    s.begin(here, 0)
+    for (const [index, name] of ['missing', 'arch', 'mouth', 'hall'].entries())
+      s.want(name, index, () => installed.push(name), noop)
+    s.end()
+  }
+  draw()
+  draw()
+  assert.equal(draws, 1)
+  for (let i = 0; i < 12; i++) {
+    await flush()
+    draw()
+  }
+  assert.deepEqual(seen.at(-1), ['arch', 'mouth', 'hall'])
+  assert.equal(draws, 6)
+  assert.equal(s.report().failures, 1)
+  assert.equal(dirty, false)
+})

@@ -3,6 +3,7 @@ import { uniforms as air, glsl as airGLSL } from './air.js'
 import { Builder } from './build.js'
 import { surfaceGLSL } from './ground.js'
 import { meshOf } from './skins.js'
+import { release } from './thrift.js'
 import { rng, smooth } from './world.js'
 
 // Small plants by the thousand: the cactus country (desert.js) and the meadows
@@ -84,8 +85,9 @@ export function sow(scene, world, maps, shadows, { kinds, planted, away, soft = 
       // The turn of a plant also carries how far its kind is drawn. Towards that
       // edge it shrinks into the ground, so none ever pops up.
       void main(){float R=floor(spot.w/8.),yaw=spot.w-8.*R,away=distance(spot.xz,viewer.xz),c=cos(yaw),s=sin(yaw);
-      vec3 v=position*more.x*(1.-smoothstep(R*.72,R*.97,away))*step(clearing.z,distance(spot.xz,clearing.xy));
-      ${soft ? 'float leaf=length(puff)*more.x;if(leaf>0.)v+=puff*more.x*max(0.,min(3.,1.15*pixel*distance(spot.xyz,viewer)/leaf)-1.);' : ''}
+      float fade=(1.-smoothstep(R*.72,R*.97,away))*step(clearing.z,distance(spot.xz,clearing.xy));
+      vec3 v=position*more.x;
+      ${soft ? `float leaf=length(puff)*more.x;if(leaf>0.)v+=puff*more.x*max(0.,min(3.,${level ? '1.15' : '1.0'}*pixel*distance(spot.xyz,viewer)/leaf)-1.);` : ''}
       v=vec3(c*v.x+s*v.z,v.y,-s*v.x+c*v.z);N=vec3(c*normal.x+s*normal.z,normal.y,-s*normal.x+c*normal.z);
       up=position.y;
       ${
@@ -96,7 +98,8 @@ export function sow(scene, world, maps, shadows, { kinds, planted, away, soft = 
       v.xz+=vec2(.8,.6)*step(.5,dot(normal,normal))*h*h/(h+.35)*(gust*.55+.05*sin(airTime*4.3+spot.x*3.+spot.z*2.+position.x*5.));`
           : ''
       }
-      P=v+spot.xyz;C=paint*more.y;gl_Position=projectionMatrix*viewMatrix*vec4(P,1.);}`,
+      // Shrink the entire silhouette, including expanded petals and sway.
+      P=v*fade+spot.xyz;C=paint*more.y;gl_Position=projectionMatrix*viewMatrix*vec4(P,1.);}`,
     material = new T.ShaderMaterial({
       uniforms,
       defines: { LEVEL: level },
@@ -128,12 +131,11 @@ export function sow(scene, world, maps, shadows, { kinds, planted, away, soft = 
     const b = new Builder()
     build(b)
     if (b.puff) b.puff = new Float32Array(b.puff)
-    const g = new T.InstancedBufferGeometry().copy(meshOf(b)),
-      spot = new T.InstancedBufferAttribute(new Float32Array(most * 4), 4).setUsage(T.DynamicDrawUsage),
-      more = new T.InstancedBufferAttribute(new Float32Array(most * 4), 4).setUsage(T.DynamicDrawUsage)
+    const g = meshOf(b, new T.InstancedBufferGeometry())
+    g.deleteAttribute('skin')
     if (b.puff) g.setAttribute('puff', new T.BufferAttribute(b.puff, 3))
-    g.setAttribute('spot', spot)
-    g.setAttribute('more', more)
+    // Only the shape is immutable. Placement buffers are added on first use.
+    release(g)
     g.instanceCount = 0
     const mesh = new T.Mesh(g, material)
     mesh.name = 'Plant ' + name
@@ -141,7 +143,7 @@ export function sow(scene, world, maps, shadows, { kinds, planted, away, soft = 
     mesh.visible = false
     scene.add(mesh)
     if (cast) shadows.add(mesh, depth, reach)
-    return { mesh, spot, more, most, n: 0 }
+    return { mesh, spot: null, more: null, most, n: 0 }
   }
   const sets = kinds.map((kind, k) => {
     const reach = kind.reach[level],
@@ -181,14 +183,23 @@ export function sow(scene, world, maps, shadows, { kinds, planted, away, soft = 
   }
   const put = (c, p, reach) => {
     if (c.n >= c.most) return false
+    if (!c.spot) {
+      // The two biomes share the world, but most views need neither.
+      const slots = () => new T.InstancedBufferAttribute(new Float32Array(c.most * 4), 4).setUsage(T.DynamicDrawUsage)
+      c.spot = slots()
+      c.more = slots()
+      c.mesh.geometry.setAttribute('spot', c.spot)
+      c.mesh.geometry.setAttribute('more', c.more)
+    }
     c.spot.setXYZW(c.n, p.x, p.y, p.z, p.yaw + 8 * Math.round(reach))
     c.more.setXYZW(c.n++, p.size, p.tone, p.sx ?? 0, p.sz ?? 0)
     return true
   }
-  let first = true,
+  let first = true, pending = false,
     turn = 0
   const seen = [1e9, 1e9]
   function update(camera) {
+    pending = false
     const { x, y, z } = camera.position,
       none = away(x, z)
     viewer.value.copy(camera.position)
@@ -196,7 +207,7 @@ export function sow(scene, world, maps, shadows, { kinds, planted, away, soft = 
     if (none) {
       for (const s of sets) {
         if (s.at[0] < 1e8) for (const v of s.versions) for (const c of v.crowds) c.mesh.visible = false
-        s.at = [1e9, 1e9]
+        s.at[0] = s.at[1] = 1e9
       }
       first = true
       return
@@ -208,24 +219,37 @@ export function sow(scene, world, maps, shadows, { kinds, planted, away, soft = 
     // From high up the small things cannot be seen at all.
     const up = y - world.height(x, z),
       begun = performance.now()
+    // Even on a busy frame, advance by one set and one missing chunk so
+    // the map can always finish a stationary view and go back to sleep.
+    let processed = false, generated = false
     // At speed new ground comes up faster than it can be planted. Then every
     // frame does a bit, a different kind each time.
     turn++
     for (let q = 0; q < sets.length; q++) {
       const s = sets[(q + turn) % sets.length],
         { kind, reach, wide, versions } = s
-      if (hypot(s.at[0] - x, s.at[1] - z) < min(kind.step * 1.5, reach * 0.05)) continue
-      if (!first && performance.now() - begun > 2.5) break
+      const near = up < reach * 1.2
+      if (near === s.near && hypot(s.at[0] - x, s.at[1] - z) < min(kind.step * 1.5, reach * 0.05)) continue
+      if (!first && processed && performance.now() - begun > 2.5) {
+        pending = true
+        break
+      }
+      processed = true
+      s.near = near
       s.at = [x, z]
       for (const v of versions) for (const c of v.crowds) c.n = 0
-      if (up < reach * 1.2)
+      if (near)
         for (let a = floor((x - reach) / wide); a <= floor((x + reach) / wide); a++)
           for (let b = floor((z - reach) / wide); b <= floor((z + reach) / wide); b++) {
             // A chunk none of whose corners is within reach.
             if (hypot(max(a * wide - x, 0, x - (a + 1) * wide), max(b * wide - z, 0, z - (b + 1) * wide)) > reach) continue
-            if (!first && !s.chunks.has(a * 65536 + b) && performance.now() - begun > 3.5) {
-              s.at = [1e9, 0]
-              continue
+            if (!first && !s.chunks.has(a * 65536 + b)) {
+              if (generated && performance.now() - begun > 3.5) {
+                s.at = [1e9, 0]
+                pending = true
+                continue
+              }
+              generated = true
             }
             for (const p of chunk(s, a, b)) {
               const d = hypot(p.x - x, p.z - z)
@@ -239,6 +263,7 @@ export function sow(scene, world, maps, shadows, { kinds, planted, away, soft = 
         for (const c of v.crowds) {
           c.mesh.geometry.instanceCount = c.n
           c.mesh.visible = c.n > 0
+          if (!c.n) continue
           for (const a of [c.spot, c.more]) {
             a.clearUpdateRanges()
             a.addUpdateRange(0, c.n * a.itemSize)
@@ -260,5 +285,5 @@ export function sow(scene, world, maps, shadows, { kinds, planted, away, soft = 
     }
     return out
   }
-  return { update, around, kinds }
+  return { update, around, kinds, needsMapDraw: () => pending }
 }

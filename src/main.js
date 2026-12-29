@@ -1,12 +1,12 @@
 import './chart.css'
 import { adaptive } from './adaptive.js'
 import { detailStream } from './detail-stream.js'
-import { frameStats, gpuClock, timingPanel } from './performance.js'
+import { frameStats, gpuClock, timingPanel, playLog, timingText } from './performance.js'
 import { reportLoad, milestone, earlyChoice } from './startup.js'
 import './launch.css'
 import './rear.css'
 import { createHudLayout, activityOf } from './hud-layout.js'
-import { lowOnly } from './download.js'
+import { lowOnly, saved, supported } from './download.js'
 import { launchMenu, launches, previousStep } from './launch.js'
 import { keepScale } from './scale.js'
 import { carveSpeed, toggleCarve, carveInput } from './autocarve.js'
@@ -104,7 +104,14 @@ const requested = Number(
 // and stay with it until somebody chooses another.
 const broke = preference('opening', '') !== ''
 if (broke) save('tier', 0)
-const tier = broke || lowOnly() ? 0 : Number.isInteger(requested) && profiles[requested] ? requested : 1
+// Consume the recovery flag once. Keep the chosen tier, start, and line
+// in the original link so a later online visit can use full detail again.
+const retryLow = presetURL.searchParams.get('savedLow') === '1'
+if (retryLow) {
+  presetURL.searchParams.delete('savedLow')
+  history.replaceState(history.state, '', presetURL.href)
+}
+const tier = broke || retryLow || lowOnly() ? 0 : Number.isInteger(requested) && profiles[requested] ? requested : 1
 thrift.on = tier < 2
 save('opening', tier)
 const opened = () => {
@@ -147,8 +154,11 @@ function toolsUnavailable(e) {
   }
 }
 stage.classList.toggle('tiltOnLeft', preference('tiltSide', 'right') === 'left')
-const stats = frameStats(), pacing = adaptive()
-const stream = detailStream({ low: tier === 0, parallel: navigator.connection?.saveData ? 1 : 2 })
+const stats = frameStats(), session = playLog(), pacing = adaptive()
+function refreshModel() {
+  if (mode === 'map') model?.refresh()
+}
+const stream = detailStream({ wake: refreshModel, low: tier === 0, parallel: navigator.connection?.saveData ? 1 : 2 })
 let saver = preference('battery', '0') === '1', economy = saver
 let presented = 0, nextPaint = 0, accumulated = 0, cpuWork = 0
 function resetPacing() {
@@ -475,11 +485,8 @@ function place(start = run.start, home = false, quiet = false) {
   // icon path creates neither a render target nor a vector index.
   if (!home && $('corner').dataset.hud !== 'hidden') {
     if (!corner) drawCorner()
-    const width = run.b ? 1150 : 760
-    if (!corner.busy && (!corner.at || Math.hypot(run.x - corner.at.x, run.z - corner.at.z) > width * .45)) {
-      corner.wide = width
-      corner.print(run.x, run.z, width * 2.1)
-    }
+    corner.prepare(run.x, run.z, run.b ? 1150 : 760)
+    drawnAt = -9
   }
   if (!home) sound.start()
   freshTour()
@@ -646,17 +653,39 @@ function settings() {
         if (mode === 'settings' && customize.isConnected && !$('deviceSettings').hidden) toolsUnavailable(e)
       }
     }
+    function refreshReport() {
+      const report = $('deviceSettings').querySelector('.timings')
+      if (!report) return
+      const open = report.open
+      report.outerHTML = timingPanel(stats, saver)
+      $('deviceSettings').querySelector('.timings').open = open
+    }
+    $('deviceSettings').onclick = async e => {
+      if (e.target.id === 'resetTimes') {
+        stats.reset()
+        session.reset()
+        refreshReport()
+      } else if (e.target.id === 'copyTimes') {
+        const text = timingText(stats, session, profiles[tier][0])
+        const status = $('copyStatus'), field = status.nextElementSibling
+        try {
+          await navigator.clipboard.writeText(text)
+          status.textContent = 'Report copied'
+          field.hidden = true
+        } catch {
+          status.textContent = 'Select and copy the report below.'
+          field.value = text
+          field.hidden = false
+          field.select()
+        }
+      }
+    }
     $('battery').onclick = () => {
       saver = !saver
       save('battery', +saver)
       resetPacing()
       $('battery').setAttribute('aria-checked', saver)
-      const report = $('deviceSettings').querySelector('.timings')
-      if (report) {
-        const open = report.open
-        report.outerHTML = timingPanel(stats, saver)
-        $('deviceSettings').querySelector('.timings').open = open
-      }
+      refreshReport()
     }
     $('perf').onclick = () => (togglePerf(), draw())
     bindSettingsTabs()
@@ -1023,6 +1052,8 @@ function sizeMapHud(view, button, name, size, symbol) {
 function cornerSize(size, remember = true) {
   const symbol = { full: 'shrinkCorner', small: 'hideMap', hidden: 'restoreCorner' }[size]
   sizeMapHud($('corner'), $('cornerMode'), 'corner map', size, symbol)
+  if (size === 'hidden') corner?.reset()
+  cornerWidth = cornerHeight = 0
   if (remember) save('corner', size)
   drawnAt = -9
 }
@@ -1089,7 +1120,7 @@ function atlasLayer(key, opening = false, target = null) {
     const [x, z] = mid ? [mid[0], mid[2]] : pinned ? [pinned.x, pinned.z] :
       chart.explored ? chart.worldOf(innerWidth / 2, innerHeight / 2) : [run.x, run.z]
     const here = !pinned && !chart.explored
-    model.open(x, z, here ? run.y : null, here ? run.yaw : chart.turn,
+    model.open(x, z, here && !world.within(x, run.y, z) ? run.y : null, here ? run.yaw : chart.turn,
       here ? (run.b ? 205 : 580) : Math.min(1600, chart.span * .56))
     return
   }
@@ -1129,9 +1160,12 @@ function drawChart() {
       // The helmet view normally hides the pilot from its own camera.
       const visible = pilot.root.visible
       if (!impact) pilot.root.visible = true
-      try { drawWorld(point, elapsed, 0, finish) }
+      try {
+        drawWorld(point, elapsed, 0, finish)
+        if (sights.some(s => s.needsMapDraw?.())) model.refresh()
+      }
       finally { pilot.root.visible = visible }
-    })
+    }, world)
   for (const event of ['wheel','pointerdown']) chart.el.addEventListener(event, e => {
     if (model.display) model.taps.cancel()
     else if (!e.target.closest('button:not(.mark),.card,input')) chart.explored = true
@@ -2164,7 +2198,9 @@ function controls() {
     if (model.display) {
       model.turn = run.yaw
       model.elevation = .64
-      return model.focus(run.x,run.z,run.y,Math.min(26,model.range))
+      const inside = world.within(run.x, run.y, run.z)
+      if (inside) model.elevation = .82
+      return model.focus(run.x, run.z, run.y, Math.min(inside ? 9 : 26, model.range))
     }
     seekOnMap(false)
     chosen(null)
@@ -3872,7 +3908,11 @@ function loop(now) {
     }
     if (statsVisible) {
       stats.sample(mode === 'home' ? 'menu' : impact ? 'impact' : run.b?.air ? 'jump' : run.mode, interval || raw * 1000)
-      if (interval > 0) stats.sample('frame', interval)
+      if (interval > 0) {
+        stats.sample('frame', interval)
+        const { x, y } = scene.userData.size
+        session.record(interval, run.start.name, run.b?.gear ?? (run.mode === 'air' ? 'Flight' : 'On foot'), saver, x, y)
+      }
     }
     const listener = impact?.center ?? run
     const { x, y, z } = listener
@@ -3992,7 +4032,7 @@ function testControls() {
     sound,
     diorama: () => model?.display ? {
       pivot: model.pivot.toArray(), turn: model.turn, elevation: model.elevation,
-      range: model.range, fingers: model.fingers.size,
+      range: model.range, fingers: model.fingers.size, dirty: model.dirty,
     } : null,
     listen(dt = 1 / 60) {
       if (titleAudio()) sound.update(0, 0, true, dt, { menu: true })
@@ -4209,9 +4249,12 @@ async function start() {
     if (parts < 18) reportLoad(8 + 2 * ++parts)
     return item
   }
-  const [survey, maps] = await Promise.all([
+  // Observe all three loaders together. A missing high-detail rig may
+  // fail well before the larger terrain requests have settled.
+  const [survey, maps, [rig, prints]] = await Promise.all([
     openWorld(name => read(name).then(loaded), tier),
     loadMaps(tier, texture => loaded(handOver(renderer, texture)), renderer),
+    loading,
   ])
   world = survey
   atlas = maps
@@ -4223,7 +4266,6 @@ async function start() {
   probe = maps.light.probe
   reportLoad(46, 'Raising the mountain')
   await next()
-  const [rig, prints] = await loading
   reportLoad(50)
   pilot = rig
   debris = createDebris(scene, world)
@@ -4266,6 +4308,7 @@ async function start() {
   reportLoad(62, 'Building the resort')
   await next()
   sights.push((resort = await addResort(scene, world, maps, shadows, progress(62, 5))))
+  resort.homes.onReady = refreshModel
   reportLoad(67)
   await next()
   park = planPark(resort.places, world.base)
@@ -4388,8 +4431,20 @@ $('recover').onclick = () => {
   presetURL.searchParams.set('detail', 0)
   location.replace(presetURL.href)
 }
-start().catch((err) => {
+start().catch(async (err) => {
   opened()
+  // A captive hotspot may claim to be online while denying every extra
+  // file. Retry a verified Low installation once, without saving Low as
+  // the player's preference. ImageLoader rejects with an Event, not Error.
+  const assetFailure = err?.type === 'error' || err instanceof SyntaxError || /(Missing|fetch|network|load)/i.test(err?.message)
+  if (tier && assetFailure && !/WebGL/i.test(err?.message) && supported() && navigator.serviceWorker.controller) {
+    const { ready } = await saved().catch(() => ({}))
+    if (ready?.pack === 'low') {
+      $('progress').textContent = 'Opening saved graphics'
+      presetURL.searchParams.set('savedLow', '1')
+      return location.replace(presetURL.href)
+    }
+  }
   console.error(err)
   $('home').hidden = true
   document.querySelector('.tools').hidden = true

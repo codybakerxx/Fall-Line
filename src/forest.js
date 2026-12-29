@@ -242,7 +242,7 @@ function* plantSteps(world, bytes, quality) {
 }
 
 const look = /* glsl */ `
-vec3 foliage(vec3 albedo,vec3 n,vec3 p,float open,float occlusion,float shadow,float tint,float thin,float coverage){
+vec3 foliage(vec3 albedo,vec3 n,vec3 p,float open,float occlusion,float shadow,float tint,float thin,float coverage,float footprint){
   // Every tree is a slightly different green.
   float a=fract(tint*7.31),b=fract(tint*3.17);
   albedo*=mix(vec3(.80,.97,1.04),vec3(1.16,1.05,.80),a*a)*(.74+.46*b);
@@ -260,8 +260,11 @@ vec3 foliage(vec3 albedo,vec3 n,vec3 p,float open,float occlusion,float shadow,f
     float bark=smoothstep(.0,.016,albedo.r-albedo.g)*step(abs(n.y),.45);
     if(bark>0.)lie=mix(lie,dot(n.xz,vec2(-.62,.78))*.75+(texture2D(drift,vec2(dot(p.xz,vec2(.9,.6)),p.y*.16)/1.7).a-.5)*1.5+(texture2D(drift,p.xz/2.3+p.y/9.).g-.5)*.8-.25,bark);
     // Fine gaps in needles cover only part of a pixel. Temper the
-    // sunlit edge instead of alternating solid white and dark forest.
-    float load=white*smoothstep(.015,.91,lie)*mix(.50,1.,coverage);
+    // sunlit edge to avoid a white flash against dark forest.
+    // Integrate several needle tips into one snowy pad once they are smaller
+    // than a pixel. Resolve the branch base normally, even inside the grove.
+    float soft=footprint*(1.-bark);
+    float load=white*smoothstep(.015-.22*soft,.91+.26*soft,lie)*mix(.50,1.,coverage);
     float outer=smoothstep(.34,.96,occlusion+.13*n.y+near_*pad.g*.34);
     vec3 needles=albedo*vec3(.59,.67,.82)+vec3(.006,.009,.016);
     vec3 cap=mix(vec3(.101,.144,.208),vec3(.486,.557,.653),outer*mix(.55,1.,coverage));
@@ -269,7 +272,7 @@ vec3 foliage(vec3 albedo,vec3 n,vec3 p,float open,float occlusion,float shadow,f
     thin*=1.-load;
     // Snow rounds the branch and mutes the black-to-white flash as the
     // reverse of a needle card turns towards the camera.
-    n=normalize(n+vec3(.07,.34,.03)*load);
+    n=normalize(n+vec3(.07,.34+.28*soft,.03)*load);
   }
   float s=open*shadow*cloudShade(p);
   vec3 v=normalize(cameraPosition-p);
@@ -443,7 +446,9 @@ export async function addForest(scene, world, maps, shadows, read, bounds, progr
     vec2 st(vec2 q,vec2 g){q=clamp(q,.006,.994);return (slot+(g+vec2(q.x,1.-q.y))/8.)/vec2(4.,3.);}
     void main(){
       vec2 dx=dFdx(a)*vec2(1.,-1.)/vec2(32.,24.),dy=dFdy(a)*vec2(1.,-1.)/vec2(32.,24.);
-      float wide=max(length(dx*SHEET),length(dy*SHEET)),keep=min(${quality ? '.62' : '.86'},20./max(wide,1.));dx*=keep;dy*=keep;wide*=.62;
+      float width=max(length(dx*SHEET),length(dy*SHEET));
+      float keep=min(${quality ? '.62' : '.86'},20./max(width,1.));
+      dx*=keep;dy*=keep;
       vec2 A=st(a,ga),B=st(b,gb),C=st(c,gc);
       vec3 w=weight;
       #if BLEND
@@ -458,11 +463,14 @@ export async function addForest(scene, world, maps, shadows, read, bounds, progr
         vec4 q0=SEE(treeAlpha,M);float al=q0.r;
       #endif
       // Mipmaps thin out needles; widen them again as they shrink.
-      float mip=max(0.,log2(wide));
+      // Match the width sampled by textureGrad on the phone. Cell borders
+      // still need the uncapped projected width even at the last mip.
+      float mip=log2(max(1.,width*${quality ? '.62' : 'keep'}));
       al*=1.+.28*min(mip,6.);
       // Coarse mipmaps blend neighbouring cells, so fade out before the border.
-      vec2 rim=min(a,1.-a)*vec2(128.,256.)/exp2(max(0.,log2(max(wide,1.))));al*=smoothstep(.15,1.1,min(rim.x,rim.y));
+      vec2 rim=min(a,1.-a)*vec2(128.,256.)/max(1.,width*.62);al*=smoothstep(.15,1.1,min(rim.x,rim.y));
       float coverage=${quality ? '1.' : 'smoothstep(.42,1.,al)'};
+      float footprint=${quality ? '0.' : 'smoothstep(.7,3.6,mip)'};
       #ifdef ALPHA_TO_COVERAGE
         float edge=max(fwidth(al),.06);al=clamp((al-.40)/edge+.5,0.,1.);if(al<=.02)discard;
       #else
@@ -489,7 +497,7 @@ export async function addForest(scene, world, maps, shadows, read, bounds, progr
         col=aspenLeaf(col,P,dot(n,sunDir)*.62+(ao-.62)*.5+.10,1.,fract(floor(info.y)/255.));}
       vec3 site=siteLight(P.xz);
       float deep=mix(1.,.56+.44*smoothstep(-.35,.75,info.w),site.z*.8);
-      gl_FragColor=vec4(foliage(col,n,P,info.x,ao*deep,1.,fract(floor(info.y)/255.),.8,coverage),al);
+      gl_FragColor=vec4(foliage(col,n,P,info.x,ao*deep,1.,fract(floor(info.y)/255.),.8,coverage,footprint),al);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
     }`,
@@ -550,7 +558,7 @@ export async function addForest(scene, world, maps, shadows, read, bounds, progr
     void main(){
       // The single-sample phone pass needs a slightly wider footprint
       // for the snow on moving boughs. Keep matching colour and cutout mips.
-      const float bias=${quality || depth ? '0.' : '.38'};
+      const float bias=${quality || depth ? '0.' : '.58'};
       vec4 q=texture2D(boughAlpha,st,bias);float al=q.r;
       ${
         depth
@@ -560,6 +568,7 @@ export async function addForest(scene, world, maps, shadows, read, bounds, progr
       float d=distance(cameraPosition,P),fade=(1.-smoothstep(nearLimit*.88,nearLimit,d))*smoothstep(.9,3.6,d);
       vec2 e=fwidth(st)*vec2(4096.,3072.);float mip=max(0.,log2(max(e.x,e.y)));al*=1.+.22*min(mip,5.);
       float coverage=${quality ? '1.' : 'smoothstep(.42,1.,al)'};
+      float footprint=${quality ? '0.' : 'smoothstep(.7,3.6,mip)'};
       #ifdef ALPHA_TO_COVERAGE
         float edge=max(fwidth(al),.05);al=clamp((al-.40)/edge+.5,0.,1.);if(al<=.02)discard;
       #else
@@ -580,7 +589,7 @@ export async function addForest(scene, world, maps, shadows, read, bounds, progr
       vec3 site=siteLight(P.xz);
       float deep=mix(1.,.56+.44*smoothstep(-.35,.75,info.z),site.z*.8);
       float shadow=ridgeShade(P,n,d);
-      gl_FragColor=vec4(foliage(col,n,P,info.x,open*deep,shadow,fract(floor(info.y)/255.),1.,coverage),al);
+      gl_FragColor=vec4(foliage(col,n,P,info.x,open*deep,shadow,fract(floor(info.y)/255.),1.,coverage,footprint),al);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>`
       }

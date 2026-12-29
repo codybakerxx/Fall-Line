@@ -114,17 +114,13 @@ export function addHomes(scene, { homes, doors }, skins, built) {
       m.matrixAutoUpdate = false
       scene.add(m)
     }
-    return { k, i: -1, indoor, solid, glass, fire, used: 0 }
+    return { k, i: -1, indoor, solid, glass, fire }
   })
-  let asked = -1,
-    worker = null
-  function settle(i, room) {
-    // Into the slot that has been left alone the longest.
-    const slot = rooms.reduce((a, b) => (b.used < a.used ? b : a)),
-      H = homes[i],
+  let pending = null, worker = null, disabled = false, opening = null
+  function settle(slot, i, room) {
+    const H = homes[i],
       { indoor } = slot
     slot.i = i
-    slot.used = performance.now()
     for (const [mesh, part] of [[slot.solid, room.solid], [slot.glass, room.clear]]) {
       mesh.geometry.dispose()
       mesh.geometry = release(meshOf(part))
@@ -147,22 +143,41 @@ export function addHomes(scene, { homes, doors }, skins, built) {
     if (!H.furnished) for (const o of room.blocks) built.add({ ...o, soft: true })
     H.furnished = true
     skins.uniforms.live.value.setComponent(slot.k, i)
-    asked = -1
+    village.onReady?.(i)
   }
-  function furnishSoon(i, held) {
+  function retire() {
+    clearTimeout(pending.timer)
+    pending = null
+    worker?.terminate()
+    worker = null
+  }
+  function furnishSoon(slot, i, held) {
     const { site, glow, ...plan } = homes[i]
-    asked = i
-    if (held || typeof Worker === 'undefined') return settle(i, fit(plan))
-    if (!worker) {
-      worker = new Worker(new URL('./rooms.worker.js', import.meta.url), { type: 'module' })
-      worker.onmessage = ({ data }) => settle(data.i, data.room)
-      // Some browsers have none to give. Then it is done here, once.
-      worker.onerror = () => {
-        worker = { postMessage: (p) => settle(p.i, fit(p)) }
-        if (asked >= 0) worker.postMessage(homes[asked])
-      }
+    if (held || disabled || typeof Worker === 'undefined') return settle(slot, i, fit(plan))
+    const job = pending = { i, slot }
+    function fallback(event) {
+      event?.preventDefault?.()
+      if (pending !== job) return
+      disabled = true
+      retire()
+      settle(job.slot, i, fit(plan))
     }
-    worker.postMessage(plan)
+    try {
+      worker ??= new Worker(new URL('./rooms.worker.js', import.meta.url), { type: 'module' })
+      worker.onmessage = ({ data }) => {
+        if (pending !== job || data?.i !== i) return
+        if (!data.room) return fallback()
+        clearTimeout(job.timer)
+        pending = null
+        settle(job.slot, i, data.room)
+      }
+      worker.onerror = worker.onmessageerror = fallback
+      // A suspended worker can otherwise leave a door waiting forever.
+      job.timer = setTimeout(fallback, 3000)
+      worker.postMessage(plan)
+    } catch {
+      fallback()
+    }
   }
   const ready = (i) => rooms.some((r) => r.i === i)
 
@@ -199,19 +214,34 @@ export function addHomes(scene, { homes, doors }, skins, built) {
     // Start furnishing earlier during a quick approach. On a teleport,
     // ignore the apparent speed so the new room has first priority.
     const approach = !held && speed < 80 ? speed : 0
-    if (asked < 0 && (held || speed < 16 || speed > 150)) {
-      const from = (H) => min(hypot(H.x - point.x, H.z - point.z), hypot(H.x - camera.position.x, H.z - camera.position.z)) - (H.far ? H.far - REACH : 0)
-      let best = null,
-        away = REACH + min(16, approach * 1.2)
-      for (const H of homes) {
-        const q = from(H)
-        if (q < away && abs(H.top - point.y) < 30 && !ready(H.i)) (best = H), (away = q)
+    if (opening && (!opening.want || opening.open === 1 || abs(opening.y - point.y) > 5 ||
+      hypot(opening.at[0] - point.x, opening.at[1] - point.z) > 12)) opening = null
+    const scan = held || speed < 16 || speed > 150
+    if (pending || scan || opening) {
+      // A door in use wins over a view through a neighbouring window.
+      const from = (H) => H === opening?.house ? -Infinity :
+        min(hypot(H.x - point.x, H.z - point.z), hypot(H.x - camera.position.x, H.z - camera.position.z)) - (H.far ? H.far - REACH : 0)
+      let slot, far = -Infinity
+      for (const r of rooms) {
+        const q = r.i < 0 ? Infinity : from(homes[r.i])
+        if (q > far) slot = r, far = q
+        if (q === Infinity) break
       }
-      // Not at the cost of a closer one that is already there.
-      const kept = rooms.map((r) => (r.i < 0 ? Infinity : from(homes[r.i])))
-      if (best && kept.some((q) => q > away)) {
-        rooms.forEach((r, k) => (r.used = -kept[k]))
-        furnishSoon(best.i, held)
+      // A flight, map jump or replay seek can change both the requested
+      // house and the best slot while the worker is building the room.
+      const waiting = opening && !ready(opening.house.i)
+      if (pending) {
+        const H = homes[pending.i]
+        if ((waiting && H !== opening.house) || abs(H.top - point.y) >= 30 || from(H) >= min(far, REACH + 16)) retire()
+        else pending.slot = slot
+      }
+      if (!pending && (scan || waiting)) {
+        let best = null, away = min(far, REACH + min(16, approach * 1.2))
+        for (const H of homes) {
+          const q = from(H)
+          if (q < away && abs(H.top - point.y) < 30 && !ready(H.i)) (best = H), (away = q)
+        }
+        if (best) furnishSoon(slot, best.i, held)
       }
     }
     const eye = camera.position
@@ -293,9 +323,10 @@ export function addHomes(scene, { homes, doors }, skins, built) {
     }
     return best
   }
-  return {
+  const village = {
     homes,
     doors,
+    onReady: null,
     update,
     move,
     inside,
@@ -306,6 +337,7 @@ export function addHomes(scene, { homes, doors }, skins, built) {
     use(d, x, z) {
       if (d.want && hypot(d.at[0] - x, d.at[1] - z) < 0.62) return 0
       d.want = d.want ? 0 : 1
+      if (d.want) opening = d
       return d.want ? 1 : -1
     },
     // Project the actual flame position into the listener's stereo field.
@@ -323,6 +355,7 @@ export function addHomes(scene, { homes, doors }, skins, built) {
       }
     },
   }
+  return village
 }
 
 // Fire in a hearth: three sheets of flame that turn to face the camera.

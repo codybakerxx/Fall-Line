@@ -21,7 +21,10 @@ export default async function powerPlay(g) {
   await g.press('Escape')
   assert.equal((await g.state()).screen, 'play')
   const before = await g.state()
-  for (let i = 0; i < 4 && (await g.state()).clock - before.clock < .2; i++) await g.live(4)
+  for (let i = 0; i < 6; i++) {
+    await g.live(4)
+    if ((await g.state()).clock - before.clock >= .2 && await p.evaluate(() => !!fallLineTest.metrics().frame)) break
+  }
   const after = await g.state()
   assert.ok(after.clock > before.clock && Math.hypot(after.x - before.x, after.z - before.z) > 0)
   console.log('Live movement', after.clock - before.clock, await p.evaluate(() => fallLineTest.metrics()))
@@ -29,6 +32,16 @@ export default async function powerPlay(g) {
   await g.click('.timings summary')
   await p.evaluate(() => document.querySelector('.timings').scrollIntoView({ block: 'end' }))
   await g.still('timings')
+  // An offline browser can refuse the clipboard. The complete text must
+  // remain selectable, and clearing it must leave the active run alone.
+  await p.evaluate(() => Object.defineProperty(navigator, 'clipboard', { value: null, configurable: true }))
+  await g.click('#copyTimes')
+  const report = await p.inputValue('.timings textarea')
+  assert.match(report, /Terrain park.*Saver/i)
+  assert.match(report, /Median.*P95.*P99/)
+  await g.click('#resetTimes')
+  assert.deepEqual(await p.evaluate(() => fallLineTest.metrics()), {})
+  await p.evaluate(() => { delete navigator.clipboard })
   await g.click('#battery')
   assert.equal(await p.getAttribute('#battery', 'aria-checked'), 'false')
   await g.click('#perf')

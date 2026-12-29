@@ -10,8 +10,10 @@ const manager = launch.searchParams.has('download')
 const offline = byId('offline')
 let reload = false
 const go = () => {
-  launch.searchParams.set('download', '1')
-  location.assign(launch)
+  // A one-shot graphics recovery flag may have been consumed since boot.
+  const current = new URL(location.href)
+  current.searchParams.set('download', '1')
+  location.assign(current)
 }
 byId('loadOffline').onclick = offline.onclick = go
 
@@ -35,7 +37,7 @@ if (manager) {
     else initial.then(start)
     let checking, next = 0
     const check = (receipts, force = false) => {
-      if (reload || document.hidden || checking || (!force && performance.now() < next)) return
+      if (document.hidden || checking || (!force && performance.now() < next)) return
       checking = badge(receipts).catch(() => {}).finally(() => {
         checking = null
         next = performance.now() + 15000
@@ -81,9 +83,14 @@ function offerReload() {
 
 async function badge(receipts) {
   const { ready, pending } = await (receipts ?? saved())
+  if (!ready) {
+    // A different tab may have removed the installed release.
+    reload = false
+    offline.onclick = go
+    if (!pending) return showBadge('Offline', 'download', 'Offline play')
+  }
   if (reload) return
   if (pending) return showBadge('Resume', 'download', 'Resume download')
-  if (!ready) return
   const complete = await inventory(ready, true) === ready.bytes
   if (reload) return
   if (!complete) return showBadge('Repair', 'download', 'Repair offline game')

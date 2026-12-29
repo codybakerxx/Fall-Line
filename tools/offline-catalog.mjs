@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { readFileSync } from 'node:fs'
 import { readFile, readdir } from 'node:fs/promises'
 import { join, relative } from 'node:path'
 
@@ -6,6 +7,13 @@ import { join, relative } from 'node:path'
 // Never include the catalog in its own fingerprint.
 const exclude = new Set(['_headers', '404.html', 'sw.js', 'offline.json'])
 const digest = data => createHash('sha256').update(data).digest('hex')
+
+// The generated file uses its source revision in worldURL. Both the build
+// and the independent release check derive that revision from the inputs.
+export function groomRevision(placesHash) {
+  return digest(placesHash + readFileSync(new URL('../src/groom.js', import.meta.url)) +
+    readFileSync(new URL('./bake-groom.mjs', import.meta.url))).slice(0, 16)
+}
 
 export async function offlineCatalog(root) {
   const paths = []
@@ -25,8 +33,13 @@ export async function offlineCatalog(root) {
     // Unpaired maps (including the tree normals), chunks and workers survive.
     const high = (/^(pilot|rider)-hi\.glb$/.test(path) && built.has(path.replace('-hi.glb', '.glb'))) ||
       (/^(pilot|world)\/.+\.webp$/.test(path) && built.has(path.replace('.webp', '-low.webp')))
-    files.push({ path, bytes: data.length, sha256: digest(data), ...(high ? { high: true } : {}) })
+    // The groomer's URL is keyed to its inputs, unlike the other world
+    // files whose ?v= value is the first 16 characters of the file digest.
+    const file = { path, bytes: data.length, sha256: digest(data), ...(high ? { high: true } : {}) }
+    files.push(file)
     bytes += data.length
   }
+  const groom = files.find(f => f.path === 'world/groom.bin')
+  if (groom) groom.revision = groomRevision(files.find(f => f.path === 'world/places.json').sha256.slice(0, 16))
   return { version: digest(JSON.stringify(files)), bytes, files }
 }

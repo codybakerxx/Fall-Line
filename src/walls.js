@@ -396,7 +396,9 @@ export function addWalls(scene, world, shadows, stone, quality) {
     for (const net of nets) net.pick(eye, frustum)
   }
   const wall = touchWall(world)
-  return { meshes: nets.map((net) => net.mesh), update, collide: wall, solid: wall, live: () => nets.map((net) => net.live()), wanted: () => nets.map((net) => net.wanted()), missing: () => nets.map((net) => net.missing()) }
+  return { meshes: nets.map((net) => net.mesh), update, collide: wall, solid: wall,
+    needsMapDraw: () => nets.some(net => net.pending()),
+    live: () => nets.map((net) => net.live()), wanted: () => nets.map((net) => net.wanted()), missing: () => nets.map((net) => net.missing()) }
 }
 function hang(scene, world, shadows, stone, quality, { level, reach, inner, most, n, work }) {
   const size = 2 ** level,
@@ -620,6 +622,8 @@ function hang(scene, world, shadows, stone, quality, { level, reach, inner, most
     mesh,
     live: () => live.size,
     wanted: () => wanted.length,
+    // A saturated pool cannot fill another patch until the view moves.
+    pending: () => !full && cursor < wanted.length,
     // Distance to the nearest patch that should show by now and is not made.
     missing() {
       let d = Infinity

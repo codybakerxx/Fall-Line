@@ -82,3 +82,19 @@ test('Low keeps unpaired assets, has a distinct receipt and coalesces only passi
   assert.equal(parallelDownloads({ effectiveType: '2g' }), 1)
   assert.equal(parallelDownloads({ saveData: true }), 1)
 })
+
+test('groomed snow uses the same input revision in the game and the installed catalog', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'fall-line-groom-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  await mkdir(join(root, 'world'))
+  await writeFile(join(root, 'world/groom.bin'), 'snow')
+  const revision = async data => {
+    await writeFile(join(root, 'world/places.json'), data)
+    return (await offlineCatalog(root)).files.find(f => f.path === 'world/groom.bin')
+  }
+  const first = await revision('plan 1')
+  const next = await revision('plan 2')
+  assert.equal(first.sha256, next.sha256)
+  assert.match(first.revision, /^[a-f0-9]{16}$/)
+  assert.notEqual(first.revision, next.revision)
+})

@@ -69,7 +69,7 @@ function pageLoader() {
 }
 
 const MiB = 1024 * 1024
-export function detailStream({ low = true, parallel = 2, load = pageLoader(), now = () => performance.now() } = {}) {
+export function detailStream({ low = true, parallel = 2, load = pageLoader(), wake, now = () => performance.now() } = {}) {
   const pages = new Map(), active = new Set(), limit = (low ? 16 : 32) * MiB
   const ahead = { x: 0, y: 0, z: 0 }, previous = { ...ahead }
   let frame = 0, last = NaN, resident = 0, pending = 0, failures = 0, cancelled = 0, installed = 0
@@ -122,7 +122,12 @@ export function detailStream({ low = true, parallel = 2, load = pageLoader(), no
       pending += page.size = bytes.byteLength
     }).catch(() => {
       if (!controller.signal.aborted) fail(page)
-    }).finally(() => active.delete(job))
+    }).finally(() => {
+      active.delete(job)
+      // Also wake after a cancellation or error if it freed a slot for
+      // another request. A failed page waiting for retry cannot spin.
+      if (wake && (pending || closest('queued', now()))) wake()
+    })
     active.add(job)
   }
   function closest(state, clock) {
@@ -153,6 +158,8 @@ export function detailStream({ low = true, parallel = 2, load = pageLoader(), no
         console.warn('Could not show detail for ' + page.name, error)
       }
       page.bytes = null
+      // Mesh selection runs before installation, including on a still map.
+      wake?.()
     }
     while (resident > limit) {
       let oldest
