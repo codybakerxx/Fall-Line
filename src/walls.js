@@ -140,8 +140,7 @@ const presets = [
 const GRID = 0.8,
   PAD = 4,
   SIDE = Math.round((SLAB + 2 * PAD) / GRID) + 1
-function survey(world, x0, z0, wide = 1) {
-  const h = new Float32Array(SIDE * SIDE)
+function survey(world, x0, z0, wide, h) {
   let lo = Infinity,
     hi = -Infinity,
     steep = 0
@@ -166,7 +165,9 @@ function survey(world, x0, z0, wide = 1) {
   // The steps of the glacier are ice, not rock.
   if (world.onIce(x0 + (SLAB / 2) * wide, z0 + (SLAB / 2) * wide)) steep = 0
   const soft = loose(x0 + (SLAB / 2) * wide, z0 + (SLAB / 2) * wide)
-  return { h, lo, hi, steep: steep - soft, soft, ways, x0, z0, wide }
+  // Keep the samples only where a wall could actually be built. A whole
+  // valley of flat tiles can share the same scratch grid.
+  return { h: steep - soft >= STEEP[0] && hi >= 0.5 ? h : null, lo, hi, soft, ways, x0, z0, wide }
 }
 // Fill one patch: a net over the wall that hangs in the plane of height and
 // one map axis. `way` is that axis, 0 or 1, plus 2 for the side that climbs
@@ -278,7 +279,8 @@ export function weave(tile, k, way, n, out) {
       const e = r * wide + q,
         v = vertex + (r - 1) * n + q - 1
       if (!ok(e)) {
-        base.set([0, -999, 0], v * 3)
+        base[v * 3] = base[v * 3 + 2] = 0
+        base[v * 3 + 1] = -999
         continue
       }
       base[v * 3] = P[e * 8]
@@ -317,20 +319,26 @@ export function weave(tile, k, way, n, out) {
       b = abs(P[e * 8 + (axis ? 3 : 4)])
     return Q[e * 5 + 4] > 0 && a >= b * 0.72
   }
+  // Two triangles per cell. Keep their winding and alternating diagonal
+  // without building arrays and a distance function for every triangle.
+  const far = (a, b) => hypot(P[a * 8] - P[b * 8], P[a * 8 + 2] - P[b * 8 + 2]) > 3.2 * step + 0.6
+  function triangle(a, b, c, i, j, k) {
+    if (!ok(a) || !ok(b) || !ok(c)) return
+    if (!mine(a) && !mine(b) && !mine(c)) return
+    if (far(a, b) || far(b, c) || far(a, c)) return
+    index[out.first + count++] = i
+    index[out.first + count++] = j
+    index[out.first + count++] = k
+  }
   for (let r = 1; r < n; r++)
     for (let q = 1; q < n; q++) {
-      const e = [r * wide + q, (r + 1) * wide + q, r * wide + q + 1, (r + 1) * wide + q + 1]
-      const v = from + (r - 1) * n + q - 1,
-        c = [v, v + n, v + 1, v + n + 1]
-      for (const [i, j, k] of (r + q) & 1 ? [[0, 1, 2], [2, 1, 3]] : [[0, 1, 3], [0, 3, 2]]) {
-        if (!ok(e[i]) || !ok(e[j]) || !ok(e[k])) continue
-        if (!mine(e[i]) && !mine(e[j]) && !mine(e[k])) continue
-        // A line that jumps to another wall is no face.
-        const far = (a, b) => hypot(P[e[a] * 8] - P[e[b] * 8], P[e[a] * 8 + 2] - P[e[b] * 8 + 2]) > 3.2 * step + 0.6
-        if (far(i, j) || far(j, k) || far(i, k)) continue
-        index[out.first + count++] = c[i]
-        index[out.first + count++] = c[j]
-        index[out.first + count++] = c[k]
+      const a = r * wide + q, b = a + wide, v = from + (r - 1) * n + q - 1, w = v + n
+      if ((r + q) & 1) {
+        triangle(a, b, a + 1, v, w, v + 1)
+        triangle(a + 1, b, b + 1, v + 1, w, w + 1)
+      } else {
+        triangle(a, b, b + 1, v, w, w + 1)
+        triangle(a, b + 1, a + 1, v, w + 1, v + 1)
       }
     }
   return count
@@ -358,8 +366,12 @@ export function touchWall(world) {
 
 export function addWalls(scene, world, shadows, stone, quality) {
   const { step, reach, most, ms } = presets[quality],
-    n = Math.round(SLAB / step) + 1
-  const nets = reach.map((r, level) => hang(scene, world, shadows, stone, quality, { level, reach: r, inner: reach[level - 1] ?? 0, most: most[level], n }))
+    n = Math.round(SLAB / step) + 1,
+    // Survey and weave one patch at a time. Empty patches must never grow
+    // the pools, even at the very edge of a full one.
+    work = { base: new Float32Array(n * n * 3), push: new Float32Array(n * n * 3), facing: new Int8Array(n * n * 4),
+      index: new Uint16Array((n - 1) ** 2 * 6), vertex: 0, first: 0 }
+  const nets = reach.map((r, level) => hang(scene, world, shadows, stone, quality, { level, reach: r, inner: reach[level - 1] ?? 0, most: most[level], n, work }))
   const frustum = new T.Frustum(),
     both = new T.Matrix4()
   let turn = 0
@@ -369,37 +381,91 @@ export function addWalls(scene, world, shadows, stone, quality) {
     for (const net of nets) net.mesh.userData.viewer.copy(eye)
     // Looking around for new ground is spread over the frames.
     turn++
-    nets.forEach((net, i) => net.look(eye, all || turn % nets.length === i))
     frustum.setFromProjectionMatrix(both.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
+    for (let i = 0; i < nets.length; i++) nets[i].look(eye, frustum, all || turn % nets.length === i)
     // The middle net goes first: it stands in for the finest one until that is
     // ready, and the widest one is far enough off to wait for its turn.
     const until = performance.now() + (all ? 1e9 : ms)
-    for (const i of [1, 0, 2]) nets[i].fill(i === 2 ? until : performance.now() + (until - performance.now()) * 0.6)
+    nets[1].fill(performance.now() + (until - performance.now()) * 0.6)
+    nets[0].fill(performance.now() + (until - performance.now()) * 0.6)
+    nets[2].fill(until)
     // A net only makes way where the finer one is there to take over.
-    for (const i of [1, 2]) nets[i].yield(nets[i - 1].missing(), all)
+    for (let i = 1; i < nets.length; i++) nets[i].yield(nets[i - 1].missing(), all)
     for (const net of nets) net.pick(eye, frustum)
   }
   const wall = touchWall(world)
   return { meshes: nets.map((net) => net.mesh), update, collide: wall, solid: wall, live: () => nets.map((net) => net.live()), wanted: () => nets.map((net) => net.wanted()), missing: () => nets.map((net) => net.missing()) }
 }
-function hang(scene, world, shadows, stone, quality, { level, reach, inner, most, n }) {
+function hang(scene, world, shadows, stone, quality, { level, reach, inner, most, n, work }) {
   const size = 2 ** level,
     slab = SLAB * size,
     verts = n * n,
     faces = (n - 1) * (n - 1) * 6,
     scrap = level ? faces * 0.025 * (level + 1) : 0
-  const make = (A, size, normalized) => new T.BufferAttribute(new A(most * verts * size), size, normalized).setUsage(T.DynamicDrawUsage)
-  const geometry = new T.BufferGeometry(),
-    base = make(Float32Array, 3),
-    push = make(Float32Array, 3),
-    facing = make(Int8Array, 4, true),
-    // The faces of every patch, and of those in sight one after the other.
-    kept = new Uint16Array(most * faces),
-    index = new T.BufferAttribute(new Uint32Array(Math.ceil(most * faces * 0.5)), 1).setUsage(T.DynamicDrawUsage)
-  geometry.setAttribute('position', base)
-  geometry.setAttribute('push', push)
-  geometry.setAttribute('facing', facing)
-  geometry.setIndex(index)
+  // A small reserve and progressively larger pages, up to the original
+  // ceiling. Keep one mesh per level, including in every shadow pass.
+  const reserve = 8 * (level + 1), slots = [], live = new Map()
+  let base, push, facing, kept, index, dirty = true
+  function buffer(array, itemSize, normalized = false) {
+    const a = new T.BufferAttribute(array, itemSize, normalized).setUsage(T.DynamicDrawUsage)
+    return a.onUpload(() => a.clearUpdateRanges())
+  }
+  function move(to, from, width, i, j) {
+    to.set(from.subarray(i * width, (i + 1) * width), j * width)
+  }
+  function resize(capacity) {
+    const next = new T.BufferGeometry(),
+      position = buffer(new Float32Array(capacity * verts * 3), 3),
+      offset = buffer(new Float32Array(capacity * verts * 3), 3),
+      normal = buffer(new Int8Array(capacity * verts * 4), 4, true),
+      local = new Uint16Array(capacity * faces)
+    if (slots.length && capacity > slots.length) {
+      position.array.set(base.array)
+      offset.array.set(push.array)
+      normal.array.set(facing.array)
+      local.set(kept)
+    } else if (slots.length) {
+      // Compact live patches in draw order, including the hidden ones he can
+      // reveal by turning round. Only the stale cache entries are discarded.
+      let j = 0
+      for (const s of slots) {
+        if (s.used !== generation) {
+          live.delete(s.key)
+          continue
+        }
+        move(position.array, base.array, verts * 3, s.i, j)
+        move(offset.array, push.array, verts * 3, s.i, j)
+        move(normal.array, facing.array, verts * 4, s.i, j)
+        move(local, kept, faces, s.i, j)
+        s.i = j
+        slots[j++] = s
+      }
+      slots.length = j
+    }
+    while (slots.length < capacity) slots.push({ i: slots.length, key: null, used: 0, count: 0, shown: false, ball: new T.Sphere() })
+    base = position
+    push = offset
+    facing = normal
+    kept = local
+    // A small pool might be visible in its entirety. Retain the full draw
+    // budget, switching to 32 bits before crossing the 16-bit restart index.
+    const Index = capacity * verts <= 65535 ? Uint16Array : Uint32Array
+    index = buffer(new Index(min(capacity, most / 2) * faces), 1)
+    next.setAttribute('position', base)
+    next.setAttribute('push', push)
+    next.setAttribute('facing', facing)
+    next.setIndex(index)
+    next.setDrawRange(0, 0)
+    dirty = true
+    return next
+  }
+  function replace(capacity) {
+    // Three caches the old buffers and vertex bindings by geometry. Retire
+    // the whole geometry while it still owns all its original attributes.
+    const old = mesh.geometry
+    mesh.geometry = resize(capacity)
+    old.dispose()
+  }
   // Where it has grown out, where it starts to, and where it makes way for the
   // finer net, which is all the way out by then.
   const uniforms = { ...stone.uniforms, span: { value: new T.Vector4(reach * 0.7, reach, inner * 0.42, inner * 0.68) },
@@ -427,7 +493,8 @@ function hang(scene, world, shadows, stone, quality, { level, reach, inner, most
     fragmentShader: stone.fragment,
     side: T.DoubleSide,
   })
-  const mesh = new T.Mesh(geometry, material)
+  const mesh = new T.Mesh(resize(reserve), material)
+  mesh.visible = false
   mesh.userData.viewer = uniforms.viewer.value
   mesh.name = 'Cliff faces ' + level
   mesh.frustumCulled = false
@@ -435,15 +502,13 @@ function hang(scene, world, shadows, stone, quality, { level, reach, inner, most
   if (level < 2) shadows.add(mesh, new T.ShaderMaterial({ uniforms, vertexShader, // Its hem lies under the hill, but not everywhere under the coarser hill that is drawn.
     fragmentShader: 'varying float seen,proud;void main(){if(seen<-.05||proud<.3)discard;gl_FragColor=vec4(1.);}', side: T.DoubleSide }), 2)
 
-  const tiles = new Map(),
-    slots = Array.from({ length: most }, (_, i) => ({ i, key: null, used: 0, count: 0, ball: new T.Sphere() })),
-    live = new Map()
-  let frame = 0,
-    lastEye = new T.Vector3(1e9, 0, 0),
-    wanted = []
-  const way = new T.Vector3()
-  function gather(eye) {
-    wanted = []
+  const tiles = new Map(), wanted = [], lastEye = new T.Vector3(1e9, 0, 0),
+    way = new T.Vector3(), view = new T.Sphere(new T.Vector3(), slab * 0.87 + 4)
+  let frame = 0, generation = 0, cursor = 0, idle = 0, grid = new Float32Array(SIDE * SIDE)
+  function gather(eye, frustum) {
+    let count = 0
+    cursor = 0
+    generation++
     way.subVectors(eye, lastEye)
     // Standing still, or put down somewhere else.
     if (way.length() > 40 * size) way.set(0, 0, 0)
@@ -459,9 +524,13 @@ function hang(scene, world, shadows, stone, quality, { level, reach, inner, most
         if (dx * dx + dz * dz > R * R) continue
         const id = i * 8192 + j
         let tile = tiles.get(id)
-        if (!tile) tiles.set(id, (tile = survey(world, x0, z0, size)))
+        if (!tile) {
+          tile = survey(world, x0, z0, size, grid)
+          tiles.set(id, tile)
+          if (tile.h) grid = new Float32Array(SIDE * SIDE)
+        }
         tile.seen = frame
-        if (tile.steep < STEEP[0] || tile.hi < 0.5) continue
+        if (!tile.h) continue
         const from = floor(max(tile.lo, eye.y - R, 0) / c),
           to = floor(min(tile.hi, eye.y + R) / c)
         for (let k = from; k <= to; k++) {
@@ -470,57 +539,87 @@ function hang(scene, world, shadows, stone, quality, { level, reach, inner, most
           if (d > reach) continue
           // All of it so close that the finer net has taken over.
           if (inner && hypot(max(eye.x - x0, x0 + c - eye.x), max(eye.y - k * c, k * c + c - eye.y), max(eye.z - z0, z0 + c - eye.z)) < inner * 0.36) continue
-          // What he is moving towards comes before what he has passed.
+          // Give approaching walls a head start. Break near ties in favour
+          // of exposed faces, without starving the rock behind a quick turn.
+          view.center.set(x0 + c / 2, (k + 0.5) * c, z0 + c / 2)
           const ahead = (x0 + c / 2 - eye.x) * way.x + ((k + 0.5) * c - eye.y) * way.y + (z0 + c / 2 - eye.z) * way.z,
-            turn = d - 0.5 * ahead
-          for (let axis = 0; axis < 4; axis++) if (tile.ways[axis] > STEEP[0] * 0.55) wanted.push({ key: (id * 1024 + k) * 4 + axis, tile, k, axis, d, turn })
+            turn = d - 0.5 * ahead + (frustum.intersectsSphere(view) ? 0 : min(c * 0.5, d * 0.3))
+          for (let axis = 0; axis < 4; axis++) if (tile.ways[axis] > STEEP[0] * 0.55) {
+            const w = wanted[count] ?? (wanted[count] = {})
+            w.key = (id * 1024 + k) * 4 + axis
+            w.tile = tile
+            w.k = k
+            w.axis = axis
+            w.d = d
+            w.turn = turn
+            const slot = live.get(w.key)
+            if (slot) slot.used = generation
+            count++
+          }
         }
       }
+    wanted.length = count
     wanted.sort((a, b) => a.turn - b.turn)
     if (tiles.size > 900) for (const [id, t] of tiles) if (frame - t.seen > 240) tiles.delete(id)
   }
-  // Faces count their points from the first one of their patch.
-  const target = { base: base.array, push: push.array, facing: facing.array, index: kept, vertex: 0, first: 0, from: 0 }
   const settled = new Set()
+  function write(a, data, i) {
+    const start = i * data.length
+    a.array.set(data, start)
+    // A hidden mesh may go for minutes without an upload to clear ranges.
+    if (a.updateRanges.length >= slots.length) {
+      a.clearUpdateRanges()
+      a.addUpdateRange(0, a.array.length)
+    } else a.addUpdateRange(start, data.length)
+    a.needsUpdate = true
+  }
   function build(w) {
-    let slot = slots.find((s) => s.key === null)
-    if (!slot) {
-      slot = slots.reduce((a, b) => (b.used < a.used ? b : a))
-      if (slot.used >= frame) return false
-      live.delete(slot.key)
-    }
-    slot.key = w.key
-    slot.used = frame
-    live.set(w.key, slot)
-    target.vertex = slot.i * verts
-    target.first = slot.i * faces
-    slot.count = weave(w.tile, w.k, w.axis, n, target)
-    slot.ball.center.set(w.tile.x0 + slab / 2, (w.k + 0.5) * slab, w.tile.z0 + slab / 2)
-    slot.ball.radius = slab * 0.87 + 4
     // Nothing steep enough in it, or a scrap nobody would see from there:
     // remember that instead of keeping a place.
-    if (slot.count <= scrap) {
-      slot.count = 0
+    const count = weave(w.tile, w.k, w.axis, n, work)
+    if (count <= scrap) {
       settled.add(w.key)
       if (settled.size > 20000) settled.clear()
-      live.delete(w.key)
-      slot.key = null
       return true
     }
-    for (const [a, size, from] of [[base, verts * 3, target.vertex * 3], [push, verts * 3, target.vertex * 3], [facing, verts * 4, target.vertex * 4]]) {
-      a.addUpdateRange(from, size)
-      a.needsUpdate = true
+    let slot = slots[0]
+    for (const s of slots) {
+      if (s.used < slot.used) slot = s
+      if (slot.key === null) break
     }
+    if (slot.used === generation) {
+      if (slots.length >= most) return false
+      const first = slots.length
+      replace(min(most, 2 * first))
+      slot = slots[first]
+    }
+    if (slot.key !== null) live.delete(slot.key)
+    slot.key = w.key
+    slot.used = generation
+    live.set(w.key, slot)
+    slot.count = count
+    slot.ball.center.set(w.tile.x0 + slab / 2, (w.k + 0.5) * slab, w.tile.z0 + slab / 2)
+    slot.ball.radius = view.radius
+    write(base, work.base, slot.i)
+    write(push, work.push, slot.i)
+    write(facing, work.facing, slot.i)
+    kept.set(work.index, slot.i * faces)
+    dirty = true
     return true
   }
-  // Three.js uploads the marked parts after this frame's draw, then forgets.
-  for (const a of [base, push, facing]) a.onUpload(() => a.clearUpdateRanges())
   return {
     mesh,
     live: () => live.size,
     wanted: () => wanted.length,
     // Distance to the nearest patch that should show by now and is not made.
-    missing: () => wanted.reduce((d, w) => (w.d < d && !live.has(w.key) && !settled.has(w.key) ? w.d : d), Infinity),
+    missing() {
+      let d = Infinity
+      for (let i = cursor; i < wanted.length; i++) {
+        const w = wanted[i]
+        if (w.d < d && !live.has(w.key) && !settled.has(w.key)) d = w.d
+      }
+      return d
+    },
     yield(missing, now) {
       const { value } = uniforms.span,
         full = inner * 0.68,
@@ -528,37 +627,56 @@ function hang(scene, world, shadows, stone, quality, { level, reach, inner, most
       value.z = (w * 0.42) / 0.68
       value.w = w
     },
-    look(eye, mine) {
+    look(eye, frustum, mine) {
       frame++
       if (!mine || eye.distanceToSquared(lastEye) < 9 * size) return
-      gather(eye)
+      gather(eye, frustum)
       lastEye.copy(eye)
     },
     fill(until) {
-      for (const w of wanted) {
-        const slot = live.get(w.key)
-        if (slot) slot.used = frame
-      }
-      for (const w of wanted) {
+      while (cursor < wanted.length) {
+        const w = wanted[cursor++]
         if (live.has(w.key) || settled.has(w.key)) continue
-        if (!build(w) || performance.now() > until) break
+        if (!build(w)) {
+          cursor--
+          break
+        }
+        if (performance.now() > until) break
       }
     },
     // Only what he can see goes to the graphics card, and what is close enough
     // to throw a shadow into the picture.
     pick(eye, frustum) {
-      const all = index.array
-      let n = 0
+      let n = 0, active = 0
       for (const s of slots) {
-        if (s.key === null || s.used < frame || n + s.count > all.length) continue
-        if (!frustum.intersectsSphere(s.ball) && !(quality && level < 2 && s.ball.distanceToPoint(eye) < 70)) continue
+        const needed = s.key !== null && s.used === generation
+        if (needed) active++
+        const shown = needed && n + s.count <= index.count &&
+          (frustum.intersectsSphere(s.ball) || (quality > 0 && level < 2 && s.ball.distanceToPoint(eye) < 70))
+        if (s.shown !== shown) dirty = true
+        s.shown = shown
+        if (shown) n += s.count
+      }
+      // Leave generous slack across bends. Trim a sustained surplus after
+      // travelling from a cliff to the park, never in the middle of a build.
+      if (slots.length <= reserve || active * 3 > slots.length || cursor < wanted.length) idle = 0
+      else if (++idle >= 300) {
+        replace(max(reserve, 2 * active))
+        idle = 0
+      }
+      if (!dirty) return
+      dirty = false
+      const all = index.array
+      n = 0
+      for (const s of slots) {
+        if (!s.shown) continue
         const add = s.i * verts
         for (let i = s.i * faces, end = i + s.count; i < end; i++) all[n++] = kept[i] + add
       }
       index.clearUpdateRanges()
       index.addUpdateRange(0, n)
       index.needsUpdate = n > 0
-      geometry.setDrawRange(0, n)
+      mesh.geometry.setDrawRange(0, n)
       mesh.visible = n > 0
     },
   }

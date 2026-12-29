@@ -220,6 +220,9 @@ export async function openWorld(read, quality = 2) {
   gradeGlades(near, X0, Z0, CELLS, SPAN / CELLS, NEAR_STEP)
   gradePark(near, X0, Z0, CELLS, SPAN / CELLS, NEAR_STEP)
   Object.assign(hollows, readHollows(hollows.bytes, hollows.table))
+  // Everything from dig onward now lives in sparse gameplay fields or
+  // the openings texture. Never keep it alive behind a small mesh view.
+  hollows.bytes = new Uint8Array(hollows.bytes.subarray(0, hollows.table.maps.dig))
   const cell = SPAN / CELLS,
     farCell = (5 * SPAN) / FAR_CELLS
   const inside = (x, z) => x > X0 && z > Z0 && x < X0 + SPAN && z < Z0 + DEEP

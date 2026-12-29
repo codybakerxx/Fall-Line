@@ -1,5 +1,5 @@
 import './chart.css'
-import { reportLoad } from './startup.js'
+import { reportLoad, milestone, earlyChoice } from './startup.js'
 import './launch.css'
 import './rear.css'
 import { createHudLayout, activityOf } from './hud-layout.js'
@@ -2649,6 +2649,10 @@ function tick(dt) {
     const airborne = !!b?.air
     run.step(1 / 120, { turn: steer, forward, analog, run: modifier || sprint, stunt: stunt || !!swipe, reach: swipe || grabDirection,
       load: load || holding, preload: sprint ? 0 : jumpStroke.power, tilt: tilting() })
+    if (firstMotion && (turn || forward || load)) {
+      milestone('first steering or jump')
+      firstMotion = false
+    }
     if (b && airborne !== !!b.air) touchCircle.reset()
     const now = elapsed - acc + 1 / 120
     if (before === 'board' && run.mode === 'board') slopes.bump?.(from, run, now, sound)
@@ -3585,6 +3589,7 @@ function showReplay(dt) {
   }
   drawWorld(pilot.root.position, frame.clock, frame.speed)
 }
+let firstMotion = true
 function simulate(dt) {
   // Keep world motion (cabins, riders, water) on the same clock as the pilot.
   if (impact) {
@@ -3995,6 +4000,8 @@ async function start() {
   const reflections = (mirrored = skyReflections(renderer, maps.sky))
   if (tier) scene.environment = reflections
   scene.environmentIntensity = 0.62
+  reportLoad(52, 'Lighting the valley')
+  await next()
   ground = addGround(scene, renderer, world, maps, shadows)
   addWater(scene, world, maps, maps.sky)
   reportLoad(55)
@@ -4006,7 +4013,7 @@ async function start() {
   sights.push((ice = addIce(scene, world, maps, shadows)))
   reportLoad(62, 'Building the resort')
   await next()
-  sights.push((resort = await addResort(scene, world, maps, shadows, read)))
+  sights.push((resort = await addResort(scene, world, maps, shadows)))
   reportLoad(67)
   await next()
   park = planPark(resort.places, world.base)
@@ -4019,6 +4026,8 @@ async function start() {
   const red = [resort.places.river, ...resort.places.creeks]
   brooks.push(addStream(scene, world, red, [0.02, 0.105, 0.1]))
   brooks.push(addStream(scene, world, resort.places.melt, [0.03, 0.13, 0.17]))
+  reportLoad(74, 'Following the rivers')
+  await next()
   const river = addRivers(scene, world, resort.places.high.creeks, crags.all)
   brooks.push(river)
   const lakes = lakesOf(resort.places)
@@ -4037,6 +4046,8 @@ async function start() {
   hearWater = waterside(brooks)
   sights.push(addTurf(scene, world, maps, shadows))
   sights.push(addDesert(scene, world, maps, shadows, red.flat()))
+  reportLoad(76)
+  await next()
   sights.push(addAlpine(scene, world, maps, shadows, resort.places.high))
   sights.push((wilds = addBackcountry(scene, world, maps, shadows, resort)))
   sights.push(addValley(scene, world, resort))
@@ -4089,13 +4100,17 @@ async function start() {
   place(starts[site] ? site : 0, true)
   // place() selects Home. Keep the loader above it until the first frame.
   $('loading').hidden = false
-  if (run.snowy) await Promise.race([snowGear(), new Promise((r) => setTimeout(r, 6000))])
+  if (run.snowy || earlyChoice() === 'board') await Promise.race([snowGear(), new Promise((r) => setTimeout(r, 6000))])
   reportLoad(98, 'Drawing the first view')
   await next()
   render(0)
   reportLoad(100, 'Ready')
   await next()
   $('loading').hidden = !lost
+  const chosen = earlyChoice()
+  if (chosen) $('launch').querySelector('[data-activity="' + chosen + '"]')?.click()
+  $('earlyMenu').hidden = true
+  milestone('first view')
   opened()
   last = performance.now()
   requestAnimationFrame(loop)

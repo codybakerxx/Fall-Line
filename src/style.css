@@ -180,7 +180,19 @@ svg.brand {
   font: 600 .89rem/1.35 Manrope, sans-serif;
   color: #dbe9f3;
 }
-#loadTips h2 {
+#earlyMenu { width: min(100%,380px); text-align: left; margin-top: 10px }
+#earlyMenu div { display: grid; grid-template-columns: 1fr 1.25fr .94fr; gap: 6px }
+#earlyMenu button {
+  min-height: 46px;
+  padding: 0 3px;
+  font-size: clamp(.77rem,3.5vw,.92rem);
+  border: 1px solid #bbdef031;
+  background: #aecff315;
+  border-radius: 14px;
+}
+#earlyMenu button[aria-pressed=true] { background: #98dcff; color: #092337 }
+#recover:not([hidden]) ~ #earlyMenu { display: none }
+#earlyMenu h2, #loadTips h2 {
   font: 800 .72rem/1.4 Manrope, sans-serif;
   letter-spacing: .14em;
   text-transform: uppercase;
@@ -230,7 +242,8 @@ svg.brand {
   #loadStatus { margin-top: 6px; align-items: center }
   /* Keep the bar still when the stage wraps onto two lines. */
   #progress { display: flex; align-items: center; min-height: 2.7em; font-size: .8rem; line-height: 1.35 }
-  #loadTips { grid-row: 1 / 4; grid-column: 2; margin-top: 0 }
+  #earlyMenu { grid-column: 2; grid-row: 1; margin: 0 }
+  #loadTips { grid-row: 2 / 4; grid-column: 2; margin-top: 0 }
 }
 @media (max-height: 320px) {
   #loadTips p { padding-block: 4px }

@@ -392,8 +392,8 @@ export function ropeMesh(strands, size) {
   ropes.renderOrder = 6
   return ropes
 }
-export async function addResort(scene, world, maps, shadows, read) {
-  const places = JSON.parse(new TextDecoder().decode(await read('places.json')))
+export async function addResort(scene, world, maps, shadows) {
+  const { places } = maps
   const plan = planResort(places, world),
     { lift } = plan
   world.halls = plan.halls

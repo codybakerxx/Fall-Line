@@ -15,7 +15,7 @@ export function addWater(scene, world, maps, sky, lakes, mirror) {
       ground: { value: maps.ground },
       farGround: { value: maps.farGround },
       sky: { value: sky },
-      waves: { value: waveMap() },
+      waves: { value: maps.waves ??= waveMap() },
       ...mirror?.uniforms,
     },
     defines: { STEPS: [14, 22, 34, 46][world.quality], ...(lakes ? { LAKE: 1 } : {}) },

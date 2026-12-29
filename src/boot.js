@@ -1,7 +1,7 @@
 import './style.css'
 import './menus.css'
 import './offline.css'
-import { reportLoad } from './startup.js'
+import { reportLoad, earlyMenu } from './startup.js'
 import { saved, supported, latest, inventory } from './download.js'
 
 const byId = id => document.getElementById(id)
@@ -23,6 +23,7 @@ if (manager) {
   import('./offline.js').catch(failed)
 } else {
   byId('loadOffline').hidden = false
+  if (!launch.searchParams.has('site')) earlyMenu()
   reportLoad(2, 'Loading the game')
   import('./main.js').catch(failed)
   if (supported() && navigator.serviceWorker.controller) {

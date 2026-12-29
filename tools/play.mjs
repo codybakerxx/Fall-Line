@@ -952,6 +952,7 @@ async function browser() {
     '--enable-unsafe-swiftshader',
     '--ignore-gpu-blocklist',
   ]
+  if (process.env.CHROME) return chromium.launch({ executablePath: process.env.CHROME, args })
   let problem
   for (const channel of [undefined, 'chrome', 'msedge']) {
     try {

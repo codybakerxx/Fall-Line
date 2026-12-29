@@ -26,17 +26,39 @@ function sparse(samples) {
   return i => packed[offsets[i >>> 5] + (i & 31)]
 }
 
+// Decode only the occupied 32 m runs. The first pass counts storage, the
+// second fills it directly. Neither pass allocates a full 8 MB height map.
+function depths(bytes, at, nx, size) {
+  const offsets = new Uint32Array(size >>> 5)
+  let length = 32
+  for (let k = 0; k < size; k += nx) {
+    let v = 0
+    for (let i = k; i < k + nx; i++) {
+      const e = bytes[at + i] | (bytes[at + size + i] << 8)
+      v += (e >>> 1) ^ -(e & 1)
+      if (v && !offsets[i >>> 5]) {
+        offsets[i >>> 5] = length
+        length += 32
+      }
+    }
+  }
+  const packed = new Uint16Array(length)
+  for (let k = 0; k < size; k += nx) {
+    let v = 0
+    for (let i = k; i < k + nx; i++) {
+      const e = bytes[at + i] | (bytes[at + size + i] << 8)
+      v += (e >>> 1) ^ -(e & 1)
+      if (v) packed[offsets[i >>> 5] + (i & 31)] = v
+    }
+  }
+  return i => packed[offsets[i >>> 5] + (i & 31)]
+}
+
 export function readHollows(bytes, table) {
   const { nx, nz } = ICE,
     size = nx * nz,
     { dig: at, roof: over, gap, glow } = table.maps
-  const decoded = new Uint16Array(size) // centimetres
-  for (let j = 0, k = 0; j < nz; j++)
-    for (let i = 0, v = 0; i < nx; i++, k++) {
-      const e = bytes[at + k] | (bytes[at + size + k] << 8)
-      decoded[k] = v += (e >>> 1) ^ -(e & 1)
-    }
-  const dig = sparse(decoded),
+  const dig = depths(bytes, at, nx, size),
     roof = sparse(bytes.subarray(over, over + size)), // quarter metres, or OPEN
     light = sparse(bytes.subarray(glow, glow + size / 4))
   const cell = (x, z) => {

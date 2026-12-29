@@ -6,6 +6,24 @@ import { CELLS, ROWS, clamp, frostland, mix, smooth } from './world.js'
 // keeps the first (1.31 MiB) once the texture has gone to the GPU.
 export const GROOM = { x: -3568, z: -4290, width: 448, step: 1.28, feather: 1.6 }
 const { x: left, z: bottom, width, step, feather } = GROOM
+const parkCut = ({ points, half }, link = trail(1450, cliffAt + 114)) =>
+  [points[0][0], link[0][1], points[0][1], half]
+
+// Production packs the three alpha strips as separate planes of row deltas.
+// Only copy out the margin, so the two rendering planes can be reclaimed.
+export function unpackGroom(places, ways, planes) {
+  const size = width * ROWS
+  if (planes?.length !== 3 * size) return groomRuns(places, ways)
+  for (let band = 0; band < 3; band++) {
+    const start = band * size
+    for (let k = start + width; k < start + size; k++) planes[k] += planes[k - width]
+    for (let j = 0, k = start; j < ROWS; j++) {
+      let p = (j * CELLS + band * width) * 4 + 3
+      for (let i = 0; i < width; i++, p += 4) ways[p] = planes[k++]
+    }
+  }
+  return { margin: planes.slice(0, size), park: parkCut(places.park) }
+}
 
 // Positive inside the machine cut. A second coordinate follows individual
 // groomer passes, at finer resolution than the margin used by the skis.
@@ -75,7 +93,7 @@ export function groomRuns(places, ways) {
     for (let j = 0; j < ROWS; j++)
       for (let i = 0; i < width; i++) ways[(j * CELLS + i) * 4 + 3] = margin[j * width + i]
   // The park crew reopens the whole lane after a snowfall, landings included.
-  return { margin, park: [points[0][0], link[0][1], points[0][1], half] }
+  return { margin, park: parkCut(places.park, link) }
 }
 
 // Linear sampling at the texel centres, as in ground.js. No extra casts,

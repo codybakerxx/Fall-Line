@@ -2,6 +2,7 @@ import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { build } from 'vite'
 import { writeIcons } from './tools/app-icons.mjs'
+import { writeGroom } from './tools/bake-groom.mjs'
 import { offlineCatalog } from './tools/offline-catalog.mjs'
 
 export default {
@@ -11,6 +12,7 @@ export default {
     // Include public/ and the final hashed chunks, even when the play and
     // memory harnesses build into their own temporary directories.
     async writeBundle({ dir }) {
+      await writeGroom(dir)
       await writeIcons(dir)
       const catalog = await offlineCatalog(dir)
       await writeFile(join(dir, 'offline.json'), JSON.stringify(catalog))

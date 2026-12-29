@@ -892,17 +892,18 @@ vec2 runAt(vec2 p){
   const bounds = [makeBounds(world.near, NEAR_STEP, CELLS, ROWS, 16, SPAN / CELLS), makeBounds(world.far, FAR_STEP, FAR_CELLS, FAR_CELLS, 16, (5 * SPAN) / FAR_CELLS)]
   const frustum = new T.Frustum(),
     m = new T.Matrix4(),
-    box = new T.Box3()
+    box = new T.Box3(),
+    heights = [0, 0]
   const top = Math.log2(SPAN / leaf)
   let count = 0
   function visit(x, z, size, level, far, eye) {
     const b = bounds[far ? 1 : 0],
       ox = far ? X0 - 2 * SPAN : X0,
       oz = far ? Z0 - 2 * SPAN : Z0
-    const [lo, hi] = b.range((x - ox) / b.block, (z - oz) / b.block, size / b.block)
-    if (hi < -2) return
-    box.min.set(x, lo - 6, z)
-    box.max.set(x + size, hi + 6, z + size)
+    b.range((x - ox) / b.block, (z - oz) / b.block, size / b.block, heights)
+    if (heights[1] < -2) return
+    box.min.set(x, heights[0] - 6, z)
+    box.max.set(x + size, heights[1] + 6, z + size)
     if (!frustum.intersectsBox(box)) return
     const d = box.distanceToPoint(eye)
     if (level > (far ? Math.max(0, top - 4) : 0) && d < reach * 2 ** (level - 1)) {
@@ -980,23 +981,30 @@ export function drawnHeight(world, cell) {
   }
 }
 
-function makeBounds(h, metres, n, rows, step, width) {
+export function makeBounds(h, metres, n, rows, step, width) {
   // A square of blocks around the map. What lies past its end is never asked for.
   const w = 2 ** Math.ceil(Math.log2(Math.max(n, rows) / step)),
     levels = []
   let lo = new Float32Array(w * w).fill(1e9),
     hi = new Float32Array(w * w).fill(-1e9)
-  for (let j = 0; j < rows; j++)
-    for (let i = 0; i < n; i++) {
-      const v = h[j * n + i] * metres - 512
-      // Neighbouring blocks share the samples a curve can reach.
-      for (const a of [i, i + 2, i - 2])
-        for (const b of [j, j + 2, j - 2]) {
-          if (a < 0 || b < 0 || a >= n || b >= rows) continue
-          const k = Math.floor(b / step) * w + Math.floor(a / step)
-          if (v < lo[k]) lo[k] = v
-          if (v > hi[k]) hi[k] = v
+  // Cubic sampling reaches two samples into each adjoining block. Scan the
+  // expanded footprint in the graded integer grid, then convert just its ends.
+  for (let z = 0; z < rows; z += step)
+    for (let x = 0; x < n; x += step) {
+      const left = Math.max(0, x - 2),
+        right = Math.min(n, x + step + 2),
+        end = Math.min(rows, z + step + 2)
+      let low = 65535,
+        high = 0
+      for (let j = Math.max(0, z - 2); j < end; j++)
+        for (let i = j * n + left; i < j * n + right; i++) {
+          const v = h[i]
+          if (v < low) low = v
+          if (v > high) high = v
         }
+      const k = (z / step) * w + x / step
+      lo[k] = low * metres - 512
+      hi[k] = high * metres - 512
     }
   levels.push([lo, hi, w])
   while (levels.at(-1)[2] > 1) {
@@ -1015,11 +1023,13 @@ function makeBounds(h, metres, n, rows, step, width) {
   const cell = width * step
   return {
     block: cell,
-    range(x, z, size) {
+    range(x, z, size, out = [0, 0]) {
       const l = Math.max(0, Math.min(levels.length - 1, Math.round(Math.log2(Math.max(1, size)))))
       const [a, b, w] = levels[l],
         k = Math.min(w - 1, Math.floor(z / 2 ** l + 1e-6)) * w + Math.min(w - 1, Math.floor(x / 2 ** l + 1e-6))
-      return [a[k], b[k]]
+      out[0] = a[k]
+      out[1] = b[k]
+      return out
     },
   }
 }

@@ -2,12 +2,12 @@
 
 Where the game stands, for whoever carries on: Claude, Codex or Cody. The rules for working together are in [AGENTS.md](../AGENTS.md). **Update this page at the end of every change**, so that it always describes `main`.
 
-*Last updated 29 December 2026 for powder turns, rail speed, jump timing and directional tricks.*
+*Last updated 29 December 2026 for performance work on codex/mountain-performance.*
 
 ## Right now
 
-- Production baseline for this change is #43, merged at `3b68cd1`. The last verified build at https://fall-line.bomberbot.workers.dev had offline version `f3d6b75bdb2e`. Preview URLs from earlier reviews always serve their original builds. Check `/offline.json` after publishing. Offline players may see Reload on first reconnect.
-- Snow shortcuts, auto-carve, straighter flips and manual recovery in the Superpipe are live. The next riding changes are on `codex/snow-feel` for review. Keep the branch preview and verification results in the PR.
+- Production baseline is #44, merged at `dc64af5`. Last verified offline version `0d6db0e3cd45`. This branch is local. The snow controls in #44 are live.
+- Phase 1 covers the opening menu, timing marks, image decoding, grooming, terrain bounds, rock and ice memory and cliff pools. The raw world files are still the authoring source. Use `npm run memory -- --trace --routes --natural` to compare isolated starts. Only forced cleanup samples use the existing release limits.
 - The installer at `/?download=1` runs without WebGL. Test in a real build with `npm run build` and `node tools/offline-check.mjs`.
 - In the live game, the return arrow calls the same restart as R. Hold Grind and drag on touch, G and arrows on keyboard, or X and the right stick on a controller. Resolve riding mode before sampling grind input. The extended park, banked link to the cliff, assisted pipe, varied skier traffic, patrol, buried firs, stick pressure and corks are integrated. Keep the joystick reference box fixed during a drag. The Trails and BASE maps use the survey. Diorama temporarily uses the same camera and terrain as the game. Close it and release its render targets before resuming. Playtest with tools/freestyle.mjs, contest.mjs, arena.mjs, atlas.mjs and visitors.mjs. See #39 for test status.
 - The Low memory check in Chromium with the first animated audience measured 357 MB opening and 312 MB open, down from 372 MB and 326–327 MB. Limits are 380 and 330 MB. Keep the park mesh in chunks and repeat the check on its own after changing assets. Confirm the actual result on Safari.
