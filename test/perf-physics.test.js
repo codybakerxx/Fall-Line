@@ -9,9 +9,19 @@ import { places, world } from './mountain.js'
 
 const park = planPark(places, world.base)
 
+function reference({ x, y, z, b }) {
+  let prev = y - park.top(x, z)
+  for (let i = 1; i <= 50; i++) {
+    const t = 0.06 * i
+    const gap = y + b.vy * t - 0.5 * 9.81 * t * t - park.top(x + b.vx * t, z + b.vz * t)
+    if (gap <= 0) return prev > 0 ? t - 0.06 * gap / (gap - prev) : t
+    prev = gap
+  }
+  return 3
+}
+
 test('the landing shortcut returns the exact first crossing, including reversals, lips and the pipe', () => {
   const random = rng(431),
-    exact = new Ride({ ground: (x, z) => park.top(x, z) }),
     ride = new Ride({ ground: park.top })
   let skipped = 0, samples = 0
   const sample = ride.ground
@@ -24,7 +34,7 @@ test('the landing shortcut returns the exact first crossing, including reversals
     b.vz = (i % 2 ? -1 : 1) * random() * 39
     b.vy = random() * 18 - 9
     const r = { b, x, z, y: park.top(x, z) + random() * 16 }
-    const expected = exact.left(r)
+    const expected = reference(r)
     samples = 0
     assert.equal(ride.left(r), expected)
     skipped += Math.floor(expected / 0.06) + 1 - samples
@@ -58,4 +68,28 @@ test('a camera above the survey skips floor probes but always sees a suspended o
     assert.equal(chase(camera, pivot, yaw, pitch, 19, reduced), chase(camera, pivot, yaw, pitch, 19, floor))
   }
   assert.ok(count > 0)
+})
+
+test('preloading, grabbing and landing at 120 Hz agree across 30, 60 and 120 Hz displays and a stalled frame', () => {
+  function playback(ticksPerFrame, stall) {
+    const ground = (x, z) => 500 + 0.24 * z
+    const ride = new Ride({ ground, powder: () => 0, blocked: () => false })
+    const b = fresh()
+    b.vz = -17
+    const sole = { x: 0, y: 500, z: 0, yaw: 0, b }
+    const events = []
+    let tick = 0
+    while (tick < 480) {
+      const count = stall && tick === 120 ? 18 : ticksPerFrame
+      for (let i = 0; i < count && tick < 480; i++, tick++) {
+        const action = ride.step(sole, 1 / 120, { jump: tick < 120, grab: tick > 145 && tick < 200, reach: [-1, 1] })
+        if (action) events.push([tick, action, sole.x, sole.y, sole.z, b.load])
+      }
+    }
+    return { events, parts: b.parts, x: sole.x, y: sole.y, z: sole.z }
+  }
+  const baseline = playback(1, false)
+  assert.ok(baseline.events.some(e => e[1] === 'air'))
+  assert.ok(baseline.events.some(e => e[1] === 'land'))
+  for (const ticks of [2, 4]) for (const stall of [true, false]) assert.deepEqual(playback(ticks, stall), baseline)
 })

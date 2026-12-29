@@ -52,6 +52,7 @@ function samePatch(p, o, y) {
 function preparePatch(run) {
   const { f, flightInput, world } = run
   if (!f || !flightInput || run.flightGap > 18 || f.opening || f.rollTurn || f.loopTurn || flightInput.stunt || run.speed < 12) return
+  if (run.flightGap > 3 + 0.15 * Math.max(run.closing, -f.vy)) return
   const predicted = { ...f }, step = 1 / 120
   let { x, y, z } = run
   for (let i = 0; i < 16; i++) {
@@ -66,9 +67,14 @@ function preparePatch(run) {
     if (!samePatch(p, { x, y, z }, surfaceY)) p = run.impactPatch = { x, y, z, surfaceY, generation: ++generation, ready: 0 }
     // A short slice once per presented frame. Finish any remaining rows
     // synchronously on contact, or discard them after a change of course.
-    const height = world.surface ?? world.height, end = Math.min(rows, p.ready + 18)
-    sampleRows((u, v) => height(u, v, surfaceY), p, 1.6, 0, 0, p.ready, end)
-    p.ready = end
+    const height = world.surface ?? world.height, sample = (u, v) => height(u, v, surfaceY)
+    const until = performance.now() + 0.65, end = Math.min(rows, p.ready + 18)
+    while (p.ready < end) {
+      const next = Math.min(end, p.ready + 3)
+      sampleRows(sample, p, 1.6, 0, 0, p.ready, next)
+      p.ready = next
+      if (performance.now() >= until) break
+    }
     return
   }
 }

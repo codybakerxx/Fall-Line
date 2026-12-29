@@ -46,6 +46,7 @@ export class Run {
   // `start` is one of `starts`, its number, or any other place like them.
   reset(start = this.start, preview = false, lateral = 0, dropIn = 0) {
     this.flightGap = Infinity
+    this.closing = 0
     this.impactPatch = null
     if (typeof start === 'number') start = starts[start]
     this.start = start
@@ -177,7 +178,7 @@ export class Run {
   // What he would stand on there, if his boots are no higher than `feet`.
   under(x, z, feet) {
     const sea = this.sea(x, z), h = this.ground(x, z, this.y)
-    const solid = feet === this.y ? h : this.ground(x, z, feet)
+    const solid = feet === this.y || this.ground.layered?.(x, z) === false ? h : this.ground(x, z, feet)
     return Math.max(h < sea - 0.6 ? sea : -Infinity, solid, this.deck(x, z, feet))
   }
   // Walking, or in the middle of a jump or a roll.
@@ -583,7 +584,9 @@ export class Run {
       this.lift *= Math.exp(-dt * 8)
       this.nudge *= Math.exp(-dt * 8)
       const surface = this.under(this.x, this.z, this.y - 0.25)
-      this.flightGap = this.y - surface
+      const gap = this.y - surface
+      this.closing = Number.isFinite(this.flightGap) && dt > 0 ? (this.flightGap - gap) / dt : 0
+      this.flightGap = gap
       const feet = 0.96 - 0.58 * f.flight
       if (this.blocked(this.x, this.y, this.z)) {
         // Out of a wall of ice, or there would be nothing to fall on.

@@ -289,6 +289,7 @@ export async function openWorld(read, quality = 2) {
     const d = hollows.depth(x, z)
     return d && (y < t - 1.4 || !hollows.roofed(x, z)) ? t - d - hummock(x, z) : t
   }
+  surface.layered = (x, z) => x >= ICE.x && x <= ICE.x + ICE.nx && z >= ICE.z && z <= ICE.z + ICE.nz
   const height = (x, z) => surface(x, z)
   // Ice between the hollow and the sky, and the walls to either side of it.
   function buried(x, y, z) {
