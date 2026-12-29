@@ -404,6 +404,10 @@ export async function addForest(scene, world, maps, shadows, read, bounds, progr
   const photo = new T.ShaderMaterial({
     uniforms,
     side: T.DoubleSide,
+    // Keep the opaque depth pass and one draw per block. On Low and Medium
+    // blend the last few pixels over the landscape without a second pass.
+    blending: quality > 1 ? T.NoBlending : T.CustomBlending,
+    blendSrcAlpha: T.OneFactor,
     alphaToCoverage: quality > 1,
     defines: { BLEND: quality > 0 ? 1 : 0 },
     vertexShader: `
@@ -492,6 +496,9 @@ export async function addForest(scene, world, maps, shadows, read, bounds, progr
       #ifdef ALPHA_TO_COVERAGE
         al*=clamp(fade*1.25+(dither(gl_FragCoord.xy)-.5)*.25-.125,0.,1.);if(al<=.02)discard;
       #endif
+      // Below about three pixels tall a crown fills only part of a pixel.
+      // Use its projected width here, independent of the atlas filter cap.
+      al*=min(1.,84./max(1.,width));
       #if BLEND
         if(t<.004)discard;
         vec3 col=(${rgb('q0', 'A')}*s0+${rgb('q1', 'B')}*s1+${rgb('q2', 'C')}*s2)/t;
@@ -529,7 +536,8 @@ export async function addForest(scene, world, maps, shadows, read, bounds, progr
     g.boundingBox = box
     g.boundingSphere = box.getBoundingSphere(new T.Sphere())
     const mesh = new T.Mesh(g, photo)
-    mesh.renderOrder = 3
+    // The sky draws at 5. A partially covered ridge pixel needs its sky first.
+    mesh.renderOrder = quality > 1 ? 3 : 6
     mesh.matrixAutoUpdate = false
     mesh.layers.enable(MIRRORED)
     scene.add(mesh)
