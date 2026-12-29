@@ -206,6 +206,7 @@ svg.brand {
   #loadTips .forTouch { display: block }
 }
 @media (max-height: 530px) {
+  #loadTips .carveTip { display: none }
   #loading { gap: 7px }
   #loadStatus { gap: 6px; margin-top: 0 }
   #progress { font-size: .84rem }

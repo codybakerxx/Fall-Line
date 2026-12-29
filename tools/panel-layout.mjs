@@ -28,7 +28,13 @@ const server = await createServer({
           course = null
           run = { mode: 'board', start: starts.find(inPark), gear: 'board', ride: { safe: false } }
           screen('play')
-          if (panel === 'pause') return pause()
+          if (panel === 'pause') {
+            kit = { reset() {} }
+            run.b = { gear: run.gear, circle: new StickCircle() }
+            run.speed = 16
+            window.pausedRider = () => [run.gear, run.b.gear, activityOf(run), preference('gear', ''), run.speed]
+            return pause()
+          }
           const names = ['Great arch', 'Needle’s eye', 'Needle’s eye', 'Arch', 'Twin arch', 'Arch', 'Under the horn', 'The Gate']
           course = new Course(courses[0], names.map(name => ({ name })), true)
           course.marks = [17.6, 22.5, 33.6, 38.9, 52.3, 66, 70.1, 77.1].map(time => ({ hit: true, time }))
@@ -94,6 +100,31 @@ async function layout({ panel, side, top, bottom }) {
 
 async function navigate(page) {
   // A touch player must be able to return without dropping into gameplay.
+  const gear = page.locator('#pauseGear')
+  assert.equal(await gear.textContent(), 'Switch to skis')
+  await gear.tap()
+  assert.equal(await page.locator('#stage').getAttribute('data-screen'), 'pause')
+  assert.deepEqual(await page.evaluate(() => pausedRider()), ['ski','ski','ski','ski',16])
+  assert.match(await page.textContent('#kicker'), /Skiing/)
+  assert.equal(await gear.textContent(), 'Switch to board')
+  await page.locator('#pauseRuns').tap()
+  assert.equal(await page.locator('#snowRuns [data-run]').count(), 5)
+  assert.equal(await page.locator('#snowRuns [aria-current]').getAttribute('data-run'), 'terrain-park')
+  assert.ok(await page.locator('#kicker').evaluate(el => el.clientHeight >= el.scrollHeight))
+  for (const option of await page.locator('#snowRuns button').all()) {
+    await option.scrollIntoViewIfNeeded()
+    assert.ok(await option.evaluate(el => {
+      const r = el.getBoundingClientRect()
+      return r.height >= 44 && el.scrollWidth <= el.clientWidth + 1 && el.scrollHeight <= el.clientHeight + 1 &&
+        el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2))
+    }), 'Snow start not reachable')
+  }
+  await page.locator('#back').tap()
+  assert.equal(await page.locator('#stage').getAttribute('data-screen'), 'pause')
+  await gear.focus()
+  await page.keyboard.press('Enter')
+  assert.ok(await gear.evaluate(b => document.activeElement === b))
+  assert.deepEqual(await page.evaluate(() => pausedRider()), ['board','board','board','board',16])
   await page.getByRole('button', { name: 'Controls', exact: true }).tap()
   assert.ok(await page.locator('#details .keys').isVisible())
   await page.locator('#back').tap()

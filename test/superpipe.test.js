@@ -185,3 +185,59 @@ test('the opening bank climbs to the lip, holds contact over the roll and drops 
     assert.ok(returned && top > 6 && rise > 1.8)
   }
 })
+
+// Enter from the park after a landing, already partway across the pipe.
+// Start velocity is tangent to the real snow, even on the curved face.
+function midPipe(gear, u, across, backwards = false) {
+  const x = p.x + u, z = p.z - 80, b = fresh(p.yaw, gear)
+  ride.normal(b, x, z)
+  Object.assign(b, { vx: across, vz: -11, vy: (11 * b.nz - across * b.nx) / b.ny, switch: backwards })
+  return { x, z, y: park.top(x, z), yaw: Math.atan2(across, 11) + (backwards ? Math.PI : 0), b }
+}
+
+test('a short climb from the park gives the rider the opposite wall on demand, even in switch', () => {
+  for (const gear of ['board', 'ski']) for (const side of [-1, 1]) for (const backwards of [true, false]) {
+    const r = midPipe(gear, 4 * side, 0, backwards)
+    let peak = 0
+    for (let i = 0; i < 3 * 120; i++) {
+      const event = ride.step(r, 1 / 120, { x: i < 92 ? side : -side })
+      assert.equal(event, '')
+      assert.equal(r.b.switch, backwards)
+      peak = Math.max(peak, side * (r.x - p.x))
+    }
+    assert.ok(peak > 8 && peak < p.rim - .2, 'should turn below the lip')
+    assert.ok(side * (r.x - p.x) < -3, 'steering back was trapped on the first wall')
+  }
+})
+
+test('a missed lip rolls back into the assisted line, and a brake or opposite edge releases it', () => {
+  for (const side of [-1, 1]) for (const action of ['coast', 'brake', 'steer']) {
+    const coast = action === 'coast'
+    const r = midPipe('board', coast ? side * 5 : 0, coast ? side * 3 : 0)
+    Object.assign(r.b, { pipeAssist: true, pipeTarget: side })
+    for (let i = 0; i < (coast ? 360 : 240); i++) {
+      const x = action === 'steer' ? (i < 36 ? side : -side) : 0
+      const y = action === 'brake' && i < 42 ? -1 : 0
+      assert.equal(ride.step(r, 1 / 120, { x, y }), '')
+    }
+    assert.equal(r.b.pipeAssist, coast)
+    if (action === 'brake') assert.ok(Math.abs(r.x - p.x) < 3)
+    else assert.ok(side * (r.x - p.x) < -3)
+  }
+})
+
+test('releasing Jump on a short climb pops off the face without waiting for an unreachable lip', () => {
+  for (const gear of ['board', 'ski']) for (const side of [-1, 1]) {
+    const r = midPipe(gear, 4 * side, 0, true)
+    const events = []
+    for (let i = 0; i < 400; i++) {
+      const event = ride.step(r, 1 / 120, { x: i < 92 ? side : 0, jump: i >= 108 && i < 166 })
+      if (event) events.push(event)
+      if (event === 'air') {
+        assert.ok(i >= 166 && i < 185)
+        assert.ok(side * (r.x - p.x) < p.rim - .5)
+      }
+    }
+    assert.deepEqual(events, ['air', 'land'])
+  }
+})

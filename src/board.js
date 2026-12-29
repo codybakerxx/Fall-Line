@@ -1,3 +1,4 @@
+import { carveEdge, carveInput } from './autocarve.js'
 import { ridePipe } from './superpipe.js'
 import { StickCircle } from './revert.js'
 import { clamp, mix, smooth } from './world.js'
@@ -31,6 +32,7 @@ export const fresh = (yaw = 0, gear = 'board') => ({
   stale: null, edgeTime: 0, pitchTime: 0, revert: null, airTurn: null, circle: new StickCircle(), revertRequest: 0,
   // Travel the camera follows, turning rate, and the ground under the board.
   way: yaw, base: yaw, rate: 0, nx: 0, ny: 1, nz: 0,
+  autoCarve: null,
   pipeAssist: false, pipeTarget: 0, pipeBlend: 0, pipeSide: 0,
   // In the air: time, turned so far, somersault so far, their speeds.
   air: 0, whole: 0, spin: 0, flip: 0, spinning: 0, flipping: 0, grab: '', compact: 0, hand: 0, folded: 0, held: 0, grabs: [], tweak: 0, tall: 0, from: 0,
@@ -105,6 +107,14 @@ function spinRate(b, stick, zero, time, dt) {
   const hop = b.air + time < 0.75 || (b.intent && b.shortTurn)
   const limit = hop ? 56 : 28, maxRate = hop ? 10.5 : 9
   return clamp(v + dt * clamp(accel, -limit, limit), -maxRate, maxRate)
+}
+
+// Allow about 20° of thumb drift either side of straight down. Fade the
+// sideways component back in by 25° for a deliberate twisting backflip.
+// Filter the wind-up as well as the air input: a single sideways sample
+// at release can already have reserved a half turn before the first air tick.
+function flipSteer(x, y) {
+  return y < 0 ? x * smooth(-0.37 * y, -0.46 * y, abs(x)) : x
 }
 
 // Stick direction chooses the axis in the plane across the takeoff.
@@ -291,6 +301,7 @@ export class Ride {
   step(r, dt, { x = 0, y = 0, jump = false, grab = false, reach = null, grind = r.b.grindInput } = {}) {
     const b = r.b
     b.time += dt
+    if (b.autoCarve) carveInput(b, y, jump)
     this.sweep(r, x, y, jump, grab && !reach)
     // Soften steering only while actively tracing the second half of
     // the circle. A partial sweep followed by a brake must bite at once.
@@ -321,9 +332,10 @@ export class Ride {
     }
     // The first sampled button-down is a hop even on a fast display.
     const was = !jump && b.load ? max(0.035, b.load) : b.load
+    const twist = b.rail ? x : flipSteer(x, y)
     if (jump && !b.twoHands && (!b.air || (!b.popped && b.air < 0.17))) {
       b.load = min(1, b.load + dt / WINDUP)
-      b.wind += ((grab && !reach ? 0 : x) - b.wind) * (1 - exp(-dt * 7))
+      b.wind += ((grab && !reach ? 0 : twist) - b.wind) * (1 - exp(-dt * 7))
     }
     // A sustained stop between rails must actually let him brake instead
     // of snapping him onto the next feature. Allow presses once on steel.
@@ -332,7 +344,7 @@ export class Ride {
     let out
     // A short lateral press during leg extension also counts, even if
     // the player centres the stick before the boots leave the snow.
-    const launchTurn = (b.launch || (!jump && was > 0.02)) && abs(x) > 0.34 && (!grab || reach)
+    const launchTurn = (b.launch || (!jump && was > 0.02)) && abs(twist) > 0.34 && (!grab || reach)
     if (b.rail) out = this.slide(r, dt, x, y, jump, was, grind)
     else if (b.air > 0) {
       // Let go a moment after the lip, and it still counts.
@@ -356,6 +368,7 @@ export class Ride {
       out = this.fly(r, dt, x, y, grab, jump, reach)
     }
     else out = this.carve(r, dt, x, y, jump, was)
+    if (out && b.autoCarve) b.autoCarve = null
     if (b.launch && launchTurn) b.launch.direction = sign(x)
     if ((out === 'air' || out === 'off') && launchTurn) b.intent = sign(x)
     // During extension the edge can still check a wind-up in the wrong
@@ -397,6 +410,7 @@ export class Ride {
     }
     const loose = this.powder(r.x, r.z)
     let speed = hypot(b.vx, b.vy, b.vz)
+    if (b.autoCarve) x = carveEdge(r, this.park?.superpipe, dt, x, speed)
     b.deep += (loose - b.deep) * (1 - exp(-dt * 5))
     // Up on top of the snow at speed. Standing, the tail goes in, never the deck.
     b.sink += (b.deep * mix(0.06, 0, smooth(1, 6, speed)) - b.sink) * (1 - exp(-dt * 4))
@@ -741,13 +755,17 @@ export class Ride {
     }
     if (b.stale[0] && (x * b.stale[0] < 0.15 || abs(x) > abs(b.departX) + 0.32 && !b.handSteering && !b.handLatch)) b.stale[0] = 0
     if (b.stale[1] && y * b.stale[1] < 0.13) b.stale[1] = 0
-    if (!shared && !b.handLatch && !b.offRail) {
-      if (b.pitchUntil > b.time && abs(y) < 0.15) [x, y] = b.pitchTap
-      // Tilting off an existing tuck is also a deliberate turning flip.
-      if (abs(x) > 0.14 && abs(y) > max(0.21, abs(x) * 1.35)) {
-        b.stale[0] = b.stale[1] = 0
-      }
+    const free = !shared && !b.handLatch && !b.offRail
+    if (free && b.pitchUntil > b.time && abs(y) < 0.15) [x, y] = b.pitchTap
+    // Grab selection and circle gestures see the original direction.
+    // Keep the same radial pressure (and flip speed) when straightening.
+    const steer = flipSteer(x, y)
+    if (steer !== x) {
+      y = -sqrt(y * y + x * x - steer * steer)
+      x = steer
     }
+    // Tilting off an existing tuck is also a deliberate turning flip.
+    if (free && abs(x) > 0.14 && abs(y) > max(0.21, abs(x) * 1.35)) b.stale[0] = b.stale[1] = 0
     if (shared || b.stale[0]) x = 0
     if (shared || b.stale[1]) y = 0
     // The last direction traced by the thumb is part of the circle, not
