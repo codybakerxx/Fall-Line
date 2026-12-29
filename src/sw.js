@@ -29,9 +29,18 @@ self.addEventListener('message', event => {
   if (event.data === 'fall-line:check') event.waitUntil(check())
 })
 
+// A burst of asset requests shares just the outstanding receipt read.
+// Forget it as soon as it resolves, including a miss or storage error.
+// A subsequent launch or repair always observes the current installation.
+let reading
+function receipt() {
+  return reading ??= caches.match(catalog, { cacheName: 'fall-line:state' })
+    .finally(() => { reading = null })
+}
+
 async function serve(request, key, installer, path, revision) {
   try {
-    const record = await caches.match(catalog, { cacheName: 'fall-line:state' })
+    const record = await receipt()
     const version = record?.headers.get('X-Fall-Line-Version')
     if (version) {
       // A tab may still be loading the previous ride's binary and index.

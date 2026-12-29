@@ -86,8 +86,19 @@ export function sow(scene, world, maps, shadows, { kinds, planted, away, soft = 
       // edge it shrinks into the ground, so none ever pops up.
       void main(){float R=floor(spot.w/8.),yaw=spot.w-8.*R,away=distance(spot.xz,viewer.xz),c=cos(yaw),s=sin(yaw);
       float fade=(1.-smoothstep(R*.72,R*.97,away))*step(clearing.z,distance(spot.xz,clearing.xy));
-      vec3 v=position*more.x;
-      ${soft ? `float leaf=length(puff)*more.x;if(leaf>0.)v+=puff*more.x*max(0.,min(3.,${level ? '1.15' : '1.0'}*pixel*distance(spot.xyz,viewer)/leaf)-1.);` : ''}
+      vec3 v=position*more.x;C=paint*more.y;
+      ${soft ? `float leaf=length(puff)*more.x;
+      if(leaf>0.){
+        // Far flower heads expand to a pixel. The extra area should
+        // reflect meadow light instead of another full-strength petal.
+        float scale=clamp(${level ? '1.15' : '1.0'}*pixel*distance(spot.xyz,viewer)/leaf,1.,3.);
+        v+=puff*more.x*(scale-1.);
+        float area=(.18+.82/scale)*(.18+.82*fade);
+        #if LEVEL<2
+        area*=1.-.65*smoothstep(.45*R,.91*R,away);
+        #endif
+        C=mix(vec3(.13,.16,.06)*more.y,C,area);
+      }` : ''}
       v=vec3(c*v.x+s*v.z,v.y,-s*v.x+c*v.z);N=vec3(c*normal.x+s*normal.z,normal.y,-s*normal.x+c*normal.z);
       up=position.y;
       ${
@@ -99,7 +110,7 @@ export function sow(scene, world, maps, shadows, { kinds, planted, away, soft = 
           : ''
       }
       // Shrink the entire silhouette, including expanded petals and sway.
-      P=v*fade+spot.xyz;C=paint*more.y;gl_Position=projectionMatrix*viewMatrix*vec4(P,1.);}`,
+      P=v*fade+spot.xyz;gl_Position=projectionMatrix*viewMatrix*vec4(P,1.);}`,
     material = new T.ShaderMaterial({
       uniforms,
       defines: { LEVEL: level },
@@ -126,7 +137,7 @@ export function sow(scene, world, maps, shadows, { kinds, planted, away, soft = 
         #include <colorspace_fragment>
         }`,
     }),
-    depth = new T.ShaderMaterial({ uniforms, vertexShader, side: material.side, fragmentShader: 'void main(){gl_FragColor=vec4(1.);}' })
+    depth = new T.ShaderMaterial({ uniforms, defines: material.defines, vertexShader, side: material.side, fragmentShader: 'void main(){gl_FragColor=vec4(1.);}' })
   const crowd = (name, build, most, cast, reach) => {
     const b = new Builder()
     build(b)

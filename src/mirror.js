@@ -88,15 +88,21 @@ export function addMirror(renderer, scene, quality, tell) {
     share = [0.36, 0.42, 0.5, 0.6][quality],
     eye = new T.PerspectiveCamera(),
     size = new T.Vector2(),
+    position = new T.Vector3(),
+    rotation = new T.Quaternion(),
+    projection = new T.Matrix4(),
     ball = new T.Sphere(),
     frustum = new T.Frustum(),
     m = new T.Matrix4()
   let lakes = [], height,
     target = null,
-    skip = 0
+    skipped = 0,
+    absent = 0,
+    previous = null
   eye.layers.set(MIRRORED)
   return {
     uniforms,
+    invalidate() { previous = null },
     set lakes(list) {
       lakes = list
     },
@@ -129,17 +135,32 @@ export function addMirror(renderer, scene, quality, tell) {
       }
       uniforms.mirrorOn.value = min(1, on * 1.4)
       if (!best) {
-        skip = 0
+        previous = null
+        // Keep the target across a brief glance away, not an entire run.
+        if (target && ++absent >= 180) {
+          uniforms.mirror.value = null
+          target.dispose()
+          target = null
+        }
         return false
       }
-      // On a phone every other frame has to do. The picture is read with the
-      // view it was taken from, so it stays where it belongs.
-      const v = uniforms.mirrorLake.value,
-        same = v.x === best[1] && v.y === best[2]
-      if (!still && same && (economy || quality < 1) && skip++ % (economy ? 3 : 2)) return false
-      v.set(best[1], best[2], 1.45 * max(best[4], best[5]), best[3])
+      absent = 0
       const w = max(64, Math.round(size.x * share)),
         h = max(64, Math.round(size.y * share))
+      // Reproject only a recent view. A jump in viewpoint, lens, resolution
+      // or time of day would otherwise stretch the old shore across the lake.
+      if (!still && best === previous && skipped < (economy ? 2 : quality < 1 ? 1 : 0)
+          && target.width === w && target.height === h
+          && position.distanceToSquared(camera.position) < 4
+          && Math.abs(rotation.dot(camera.quaternion)) > 0.999
+          && projection.elements[8] === camera.projectionMatrix.elements[8]
+          && projection.elements[9] === camera.projectionMatrix.elements[9]
+          && Math.abs(projection.elements[5] - camera.projectionMatrix.elements[5]) < .025
+          && Math.abs(projection.elements[0] - camera.projectionMatrix.elements[0]) < .025) {
+        skipped++
+        return false
+      }
+      uniforms.mirrorLake.value.set(best[1], best[2], 1.45 * max(best[4], best[5]), best[3])
       target ??= new T.WebGLRenderTarget(w, h, { type: T.HalfFloatType, magFilter: T.LinearFilter, minFilter: T.LinearFilter })
       if (target.width !== w || target.height !== h) target.setSize(w, h)
       below(camera, best[3], eye, uniforms.mirrorAt.value)
@@ -155,6 +176,11 @@ export function addMirror(renderer, scene, quality, tell) {
         uniforms.mirror.value = target.texture
         tell(camera, false)
       }
+      skipped = 0
+      previous = best
+      position.copy(camera.position)
+      rotation.copy(camera.quaternion)
+      projection.copy(camera.projectionMatrix)
       return true
     },
   }

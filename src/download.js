@@ -79,9 +79,9 @@ async function transfer(url, file, signal, progress) {
     })
     if (response.status !== 200) throw Error('Download unavailable')
     if (!file) return await response.json()
-    const bytes = new Uint8Array(file.bytes)
     const reader = response.body?.getReader()
     if (!reader) return [await response.arrayBuffer(), response.headers]
+    const bytes = new Uint8Array(file.bytes)
     let at = 0
     for (;;) {
       const { done, value } = await reader.read()
@@ -241,10 +241,13 @@ export function download(catalog, signal, report, background = false) {
     let remaining = sizeOf(cached), verified = 0
     // One large terrain tile at a time. Parallelize the many small photos.
     const live = new Map()
+    let inFlight = 0
     const progress = (f, n) => {
+      if (background) return
+      inFlight += n - (live.get(f) ?? 0)
       if (n) live.set(f, n)
       else live.delete(f)
-      report(verified + remaining + Array.from(live.values()).reduce((a, b) => a + b, 0), bytes, f.path)
+      report(verified + remaining + inFlight, bytes, f.path)
     }
     const stop = new AbortController()
     const cancel = () => stop.abort()
@@ -253,7 +256,9 @@ export function download(catalog, signal, report, background = false) {
       signal.throwIfAborted()
       stop.signal.throwIfAborted()
       const url = urlFor(f.path)
-      const prior = await dest.match(url)
+      // The resume inventory already told us which keys can be present.
+      // A fresh install needs no per-file destination lookups.
+      const prior = cached.has(f) && await dest.match(url)
       const copy = prior || (previous && old.get(f.path) === f.sha256 && await previous.match(url))
       let stored = false
       if (copy) {
@@ -302,6 +307,7 @@ export function download(catalog, signal, report, background = false) {
         // chunks after the switch. Keep one generation of those hashes.
         const current = new Map(files.map(f => [f.path, f]))
         for (const file of ready.files) {
+          signal.throwIfAborted()
           const { path } = file, next = current.get(path)
           if (versionedAsset(path)) {
             if (next) continue
@@ -329,6 +335,7 @@ export function download(catalog, signal, report, background = false) {
           }
         }
         for (const [path, pair] of Object.entries(retained ?? {})) {
+          signal.throwIfAborted()
           const url = urlFor(path) + '?v=' + (pair[0] ?? 'legacy')
           const prior = await previous.match(url)
           if (prior) {

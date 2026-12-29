@@ -264,15 +264,17 @@ vec3 foliage(vec3 albedo,vec3 n,vec3 p,float open,float occlusion,float shadow,f
     // Integrate several needle tips into one snowy pad once they are smaller
     // than a pixel. Resolve the branch base normally, even inside the grove.
     float soft=footprint*(1.-bark);
-    float load=white*smoothstep(.015-.22*soft,.91+.26*soft,lie)*mix(.50,1.,coverage);
+    // Below one pixel a bright snow cap shares its footprint with
+    // darker needles. Fade its lighting with the outgoing branch as well.
+    float load=white*smoothstep(.015-.32*soft,.91+.38*soft,lie)*mix(.36,1.,coverage);
     float outer=smoothstep(.34,.96,occlusion+.13*n.y+near_*pad.g*.34);
     vec3 needles=albedo*vec3(.59,.67,.82)+vec3(.006,.009,.016);
-    vec3 cap=mix(vec3(.101,.144,.208),vec3(.486,.557,.653),outer*mix(.55,1.,coverage));
+    vec3 cap=mix(vec3(.101,.144,.208),vec3(.486,.557,.653),outer*mix(.46,1.,coverage)*(1.-.16*soft));
     albedo=mix(mix(albedo,needles,white),cap,load*.96);
     thin*=1.-load;
     // Snow rounds the branch and mutes the black-to-white flash as the
     // reverse of a needle card turns towards the camera.
-    n=normalize(n+vec3(.07,.34+.28*soft,.03)*load);
+    n=normalize(n+vec3(.07,.34+.50*soft,.03)*load);
   }
   float s=open*shadow*cloudShade(p);
   vec3 v=normalize(cameraPosition-p);
@@ -373,18 +375,26 @@ export async function addForest(scene, world, maps, shadows, read, bounds, progr
     [340, 90, 255],
   ][quality]
   const reach = [9000, 12000, 14000, 16000][quality]
+  // A null mask means the WebP pair shares one texture. Reuse that first
+  // sample after the discard. Separate masks can still skip colour entirely.
+  const packed = maps.treesAlpha === null
+  const mask = packed ? 'treeColor' : 'treeAlpha'
+  const alpha = packed ? 'a' : 'r'
+  const rgb = (sample, uv) => packed ? `${sample}.rgb` : `SEE(treeColor,${uv}).rgb`
   const uniforms = {
     ...air,
     ...shadows.uniforms,
     treeColor: { value: maps.trees },
-    treeAlpha: { value: maps.treesAlpha },
     treeNormal: { value: maps.treesNormal },
     boughColor: { value: maps.boughs },
-    boughAlpha: { value: maps.boughsAlpha },
     nearLimit: { value: near },
     share: { value: 1 },
     reach: { value: reach },
     halfHeight: { value: 384 },
+  }
+  if (!packed) {
+    uniforms.treeAlpha = { value: maps.treesAlpha }
+    uniforms.boughAlpha = { value: maps.boughsAlpha }
   }
   // --- photographs -------------------------------------------------------
   const buffer = new T.InstancedInterleavedBuffer(forest.data, STRIDE)
@@ -437,7 +447,7 @@ export async function addForest(scene, world, maps, shadows, read, bounds, progr
     }`,
     fragmentShader: `
     varying vec3 P;varying vec3 weight;varying vec2 a,b,c;varying vec4 info;flat varying vec2 slot,ga,gb,gc;varying float fade;flat varying float aspen;
-    uniform sampler2D treeColor,treeAlpha,treeNormal;
+    uniform sampler2D treeColor,treeNormal${packed ? '' : ',treeAlpha'};
     ${airGLSL}${look}${spin}
     // Cells are packed eight across, first row on top. Gradients come from
     // the smooth position inside a cell, so its border never smears.
@@ -451,16 +461,15 @@ export async function addForest(scene, world, maps, shadows, read, bounds, progr
       dx*=keep;dy*=keep;
       vec2 A=st(a,ga),B=st(b,gb),C=st(c,gc);
       vec3 w=weight;
+      #define SEE(m,q) textureGrad(m,q,dx,dy)
       #if BLEND
         w=w*w;w=w*w*w;w/=w.x+w.y+w.z;
-        #define SEE(m,q) textureGrad(m,q,dx,dy)
-        vec4 q0=SEE(treeAlpha,A),q1=SEE(treeAlpha,B),q2=SEE(treeAlpha,C);
-        float al=q0.r*w.x+q1.r*w.y+q2.r*w.z;
+        vec4 q0=SEE(${mask},A),q1=SEE(${mask},B),q2=SEE(${mask},C);
+        float s0=q0.${alpha}*w.x,s1=q1.${alpha}*w.y,s2=q2.${alpha}*w.z,t=s0+s1+s2;
+        float al=t;
       #else
         vec2 M=w.x>w.y?(w.x>w.z?A:C):(w.y>w.z?B:C);
-        
-        #define SEE(m,q) textureGrad(m,q,dx,dy)
-        vec4 q0=SEE(treeAlpha,M);float al=q0.r;
+        vec4 q0=SEE(${mask},M);float al=q0.${alpha};
       #endif
       // Mipmaps thin out needles; widen them again as they shrink.
       // Match the width sampled by textureGrad on the phone. Cell borders
@@ -469,7 +478,7 @@ export async function addForest(scene, world, maps, shadows, read, bounds, progr
       al*=1.+.28*min(mip,6.);
       // Coarse mipmaps blend neighbouring cells, so fade out before the border.
       vec2 rim=min(a,1.-a)*vec2(128.,256.)/max(1.,width*.62);al*=smoothstep(.15,1.1,min(rim.x,rim.y));
-      float coverage=${quality ? '1.' : 'smoothstep(.42,1.,al)'};
+      float coverage=${quality ? '1.' : 'smoothstep(.42,1.14,al*fade)'};
       float footprint=${quality ? '0.' : 'smoothstep(.7,3.6,mip)'};
       #ifdef ALPHA_TO_COVERAGE
         float edge=max(fwidth(al),.06);al=clamp((al-.40)/edge+.5,0.,1.);if(al<=.02)discard;
@@ -483,11 +492,11 @@ export async function addForest(scene, world, maps, shadows, read, bounds, progr
         al*=clamp(fade*1.25+(dither(gl_FragCoord.xy)-.5)*.25-.125,0.,1.);if(al<=.02)discard;
       #endif
       #if BLEND
-        float s0=q0.r*w.x,s1=q1.r*w.y,s2=q2.r*w.z,t=s0+s1+s2;if(t<.004)discard;
-        vec3 col=(SEE(treeColor,A).rgb*s0+SEE(treeColor,B).rgb*s1+SEE(treeColor,C).rgb*s2)/t;
+        if(t<.004)discard;
+        vec3 col=(${rgb('q0', 'A')}*s0+${rgb('q1', 'B')}*s1+${rgb('q2', 'C')}*s2)/t;
         vec3 h0=SEE(treeNormal,A).rgb,h1=SEE(treeNormal,B).rgb,h2=SEE(treeNormal,C).rgb,n=unfold(h0.xy)*s0+unfold(h1.xy)*s1+unfold(h2.xy)*s2;float ao=(h0.z*s0+h1.z*s1+h2.z*s2)/t;
       #else
-        vec3 col=SEE(treeColor,M).rgb,h0=SEE(treeNormal,M).rgb,n=unfold(h0.xy);float ao=h0.z;
+        vec3 col=${rgb('q0', 'M')},h0=SEE(treeNormal,M).rgb,n=unfold(h0.xy);float ao=h0.z;
       #endif
       n=normalize(turn(n,info.z));
       // A grove shades its own trunks. From afar they are grey, not white sticks.
@@ -553,13 +562,13 @@ export async function addForest(scene, world, maps, shadows, read, bounds, progr
       gl_Position=distance(root.xz,clearing.xy)<clearing.z?vec4(2.,2.,2.,1.):projectionMatrix*viewMatrix*vec4(P,1.);
     }`
   const boughFragment = (depth) => `
-    varying vec3 P,N,bulk;varying vec2 st;varying vec4 info;varying float open;flat varying float aspen;uniform sampler2D boughColor,boughAlpha;uniform float nearLimit;
+    varying vec3 P,N,bulk;varying vec2 st;varying vec4 info;varying float open;flat varying float aspen;uniform sampler2D boughColor${packed ? '' : ',boughAlpha'};uniform float nearLimit;
     ${depth ? '' : airGLSL + shadows.glsl + look}
     void main(){
       // The single-sample phone pass needs a slightly wider footprint
       // for the snow on moving boughs. Keep matching colour and cutout mips.
       const float bias=${quality || depth ? '0.' : '.58'};
-      vec4 q=texture2D(boughAlpha,st,bias);float al=q.r;
+      vec4 q=texture2D(${packed ? 'boughColor' : 'boughAlpha'},st,bias);float al=q.${alpha};
       ${
         depth
           ? 'if(al<.35)discard;gl_FragColor=vec4(1.);'
@@ -567,7 +576,7 @@ export async function addForest(scene, world, maps, shadows, read, bounds, progr
       // A bough right in front of the lens gives way.
       float d=distance(cameraPosition,P),fade=(1.-smoothstep(nearLimit*.88,nearLimit,d))*smoothstep(.9,3.6,d);
       vec2 e=fwidth(st)*vec2(4096.,3072.);float mip=max(0.,log2(max(e.x,e.y)));al*=1.+.22*min(mip,5.);
-      float coverage=${quality ? '1.' : 'smoothstep(.42,1.,al)'};
+      float coverage=${quality ? '1.' : 'smoothstep(.42,1.14,al*fade)'};
       float footprint=${quality ? '0.' : 'smoothstep(.7,3.6,mip)'};
       #ifdef ALPHA_TO_COVERAGE
         float edge=max(fwidth(al),.05);al=clamp((al-.40)/edge+.5,0.,1.);if(al<=.02)discard;
@@ -584,7 +593,7 @@ export async function addForest(scene, world, maps, shadows, read, bounds, progr
       // Light the side of the card that faces us, keep the crown rounded.
       vec3 face=normalize(cross(dFdx(P),dFdy(P)));if(dot(face,cameraPosition-P)<0.)face=-face;
       n=normalize(n+face*.35);
-      vec3 col=texture2D(boughColor,st,bias).rgb;
+      vec3 col=${packed ? 'q' : 'texture2D(boughColor,st,bias)'}.rgb;
       if(aspen>.5)col=aspenLeaf(col,P,dot(normalize(bulk+n*.30),sunDir)*1.25-.28,smoothstep(.20,1.05,length(bulk)),fract(floor(info.y)/255.));
       vec3 site=siteLight(P.xz);
       float deep=mix(1.,.56+.44*smoothstep(-.35,.75,info.z),site.z*.8);

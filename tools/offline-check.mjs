@@ -309,6 +309,7 @@ try {
         const meter = this.context.createAnalyser()
         connect.call(this, meter)
         const samples = new Float32Array(meter.fftSize)
+        window.audioState = () => this.context.state
         window.outputPeak = () => {
           meter.getFloatTimeDomainData(samples)
           return Math.max(...samples) - Math.min(...samples)
@@ -362,6 +363,7 @@ try {
   await audible()
   await page.locator('#mute').tap()
   await silent()
+  await page.waitForFunction(() => window.audioState() === 'suspended')
   await page.locator('#mute').tap()
   await audible()
   console.log('Offline title audio, speaker mute and unmute passed.')

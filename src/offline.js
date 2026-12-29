@@ -170,10 +170,23 @@ action.onclick = async () => {
       full = await latest(active.signal)
       target = await packFor(full, target.pack === 'low')
     }
-    await download(target, active.signal, (done, total, path) => {
-      meter(done, total, path)
-      if (done === total) $('packStatus').textContent = 'Checking files…'
-    })
+    // Hundreds of network chunks can arrive between paints. Only update
+    // the visible meter for the latest one. Never overwrite pause or error.
+    let frame, latestBytes, latestPath
+    const paint = () => {
+      frame = null
+      meter(latestBytes, target.bytes, latestPath)
+    }
+    try {
+      await download(target, active.signal, (done, total, path) => {
+        latestBytes = done
+        latestPath = path
+        frame ??= requestAnimationFrame(paint)
+        if (done === total && $('packStatus').textContent !== 'Checking files…') $('packStatus').textContent = 'Checking files…'
+      })
+    } finally {
+      if (frame != null) cancelAnimationFrame(frame)
+    }
     installed = target
     usable = true
     complete = true

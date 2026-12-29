@@ -1,16 +1,33 @@
 import * as T from 'three'
 import { sun } from './air.js'
 
+// Reserve the ground fragment shader's five surface maps, five sky and
+// lighting maps, detail and relief, one slope array and the pilot mask.
+export const GROUND_SAMPLERS = 14
+
 // Nested shadow volumes around the pilot. The survey already carries the
 // shadows of ridges and woods, so these only hold things near the camera:
 // the pilot, trees, rocks, huts and lift towers. Each caster brings its own
 // depth material, which lets instanced and cut-out foliage cast real shapes.
 export function cascades(renderer, scene, tier, pilotUniforms) {
-  const sizes = [[], [46], [15, 62, 230], [15, 62, 250]][tier]
+  // On a 16-slot GPU the shared slope array alone cannot free enough
+  // units for three depth maps. Retain both near cascades and hand off
+  // distant tree shadows to the survey earlier on those devices.
+  const slots = (renderer.capabilities?.maxTextures ?? 32) - GROUND_SAMPLERS
+  const sizes = [[], [46], [15, 62, 230], [15, 62, 250]][tier].slice(0, Math.max(0, slots))
   const resolution = [0, 1024, 1536, 2048][tier]
   const uniforms = { ...pilotUniforms }
   const casters = []
   let glsl = `uniform sampler2D silhouette;uniform mat4 sunMatrix;uniform float shadowStrength;
+  // Local sky occlusion remains visible under the trees and in blue ice.
+  // Squared 3D distance to each boot lets a lifted foot lose its own shade.
+  uniform vec3 bootLeft,bootRight;
+  float bootShade(vec3 p){
+    if(shadowStrength<=0.)return 1.;
+    vec3 a=p-bootLeft,b=p-bootRight;
+    vec2 cover=clamp(1.-vec2(dot(a,a),dot(b,b))*3.1,0.,1.);
+    return 1.-.33*shadowStrength*dot(cover,cover);
+  }
   float pilotShade(vec3 p){
     if(shadowStrength<=0.)return 1.;
     vec3 q=(sunMatrix*vec4(p,1.)).xyz*.5+.5;
@@ -21,6 +38,7 @@ export function cascades(renderer, scene, tier, pilotUniforms) {
   }\n`
   const splits = sizes.map((size, i) => {
     const target = new T.WebGLRenderTarget(resolution, resolution, {
+      format: T.RedFormat, // Only the depth attachment is sampled.
       depthTexture: new T.DepthTexture(resolution, resolution, T.UnsignedIntType),
     })
     target.depthTexture.compareFunction = T.LessEqualCompare

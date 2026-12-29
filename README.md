@@ -8,7 +8,7 @@
 
 1. On Wi-Fi, open **Offline** on the title screen or **Offline play** while the mountain loads. For a direct link, add `?download=1` to the site address.
 2. For an iPhone Home Screen icon, first use **Share → Add to Home Screen** in Safari. Open the icon, then choose **Offline** there. The icon and Safari can have separate storage.
-3. Pick **Low only** (about 51.4 MB) or **All graphics** (about 73.6 MB). Both include all 56 starts. Tap **Download game** and keep the page open until it says **Ready offline**. You can pause, resume or add the other graphics settings later.
+3. Pick **Low only** (about 51.5 MB) or **All graphics** (about 73.6 MB). Both include all 56 starts. Tap **Download game** and keep the page open until it says **Ready offline**. You can pause, resume or add the other graphics settings later.
 4. Before a trip, close the game, turn off Wi-Fi and cellular data and reopen it from the same icon or the same address in the same browser. Try a run.
 
 A preview and the live site keep separate copies. Opening the game online checks your saved copy. Small updates (up to 8 MiB of changed files) can download in the background. Choose **Reload** on the title screen or reopen the game to use them. An older installation can still show its previous layout on the first connected launch.

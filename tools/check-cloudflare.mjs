@@ -42,9 +42,13 @@ for (const prefix of ['ice', 'stone']) {
   const key = cores[0].slice(0, -5)
   assert.match(key, /-core-[a-f0-9]{16}$/)
   for (const ext of ['bin', 'json']) {
-    const i = required.indexOf('world/' + prefix + '.' + ext)
-    assert.ok(i >= 0)
-    required[i] = key + '.' + ext
+    // Both the prefetch list and the consuming loader name these files.
+    // All references must resolve to the one matching revision.
+    const file = 'world/' + prefix + '.' + ext
+    assert.ok(required.includes(file))
+    required.forEach((name, i) => {
+      if (name === file) required[i] = key + '.' + ext
+    })
   }
   const data = JSON.parse(await readFile(join(root, cores[0]), 'utf8'))
   const pages = prefix === 'ice' ? data.pages.map(p => p.file) :

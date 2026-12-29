@@ -59,7 +59,7 @@ export default async function route(g) {
       const [calls, triangles] = budgets[label]
       assert(view.calls <= calls, label + ' exceeded ' + calls + ' draw calls')
       assert(view.triangles <= triangles, label + ' exceeded ' + triangles + ' triangles')
-      assert(view.memory > 0 && view.memory < 445 * 1024 ** 2, label + ' texture and renderbuffer budget')
+      assert(view.memory > 0 && view.memory < 432 * 1024 ** 2, label + ' texture and renderbuffer budget')
     }
     assert(assets.core > 0 && assets.full < 75e6 && assets.low < 53e6 && assets.core < 5e6, 'Check download sizes')
   }

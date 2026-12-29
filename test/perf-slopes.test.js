@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import * as T from 'three'
 import { slopeLayout, slopeMaps } from '../src/ground.js'
+import { cascades, GROUND_SAMPLERS } from '../src/cascades.js'
 import { survey as chart } from '../src/corner.js'
 import { CELLS, FAR_CELLS, ROWS } from '../src/world.js'
 
@@ -60,7 +61,7 @@ test('the split slope textures fit the fragment budget and keep both original su
 })
 
 test('the shared array remains available when all fragment slots are occupied', () => {
-  const layout = slopeLayout(16, 3, 2)
+  const layout = slopeLayout(16, 2, 2)
   assert.ok(!layout.split)
   const { draws: [near, far], bytes } = capture(layout)
   assert.equal(bytes, 67108856)
@@ -79,5 +80,20 @@ test('the byte precision experiment is opt-in on Low and preserves the flat norm
   for (let i = -127; i <= 127; i++) {
     const value = i / layout.scale
     assert.equal((Math.round(value * layout.scale + 128) - 128) / layout.scale, value)
+  }
+})
+
+test('High and Ultra keep the ground program within the fragment sampler budget', () => {
+  for (const tier of [2, 3]) for (const maxTextures of [16, 17, 18, 32]) {
+    const renderer = { capabilities: { maxTextures } }
+    const shadows = cascades(renderer, new T.Scene(), tier, {})
+    const n = shadows.sizes.length
+    const { split } = slopeLayout(maxTextures, n, tier)
+    assert.equal(n, maxTextures === 16 ? 2 : 3)
+    assert.deepEqual(shadows.sizes.slice(0, 2), [15, 62])
+    assert.equal(split, maxTextures >= 18)
+    assert.equal(shadows.glsl.match(/sampler2DShadow/g).length, n)
+    assert.equal('shadowMap2' in shadows.uniforms, n === 3)
+    assert.ok(GROUND_SAMPLERS + n + Number(split) <= maxTextures)
   }
 })

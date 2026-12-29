@@ -1,3 +1,4 @@
+import { winterFile, riderPath } from './advance.js'
 import { makeCanopy } from './canopy.js'
 import * as T from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
@@ -384,7 +385,7 @@ export async function createPilot(tier = 0) {
   async function winterize(sew, quality = tier) {
     // An online High session can lose its connection before the first
     // snow run. Acquire the complete outfit before touching the live rig.
-    const load = q => Promise.all([new GLTFLoader().loadAsync(q ? './rider-hi.glb' : './rider.glb'), sew(q)])
+    const load = q => Promise.all([winterFile(riderPath(q), url => new GLTFLoader().loadAsync(url)), sew(q)])
     const [{ scene: other }, look] = await (quality ? load(quality).catch(() => load(0)) : load(0))
     const find = (name) => other.getObjectByName(name),
       body = new T.SkinnedMesh(find('Suit').geometry, look.suit)

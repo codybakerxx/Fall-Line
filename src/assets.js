@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { staging } from './advance.js'
 import { horizonRing } from './sky.js'
 import { CELLS, ROWS, gunzip } from './world.js'
 import { unpackGroom } from './groom.js'
@@ -14,6 +15,21 @@ async function request(name) {
 }
 export async function read(name) {
   return (await request(name)).arrayBuffer()
+}
+
+// Fetch the later survey groups while the opening maps are being decoded.
+// Delay ArrayBuffer allocation and decompression until their existing stage.
+export function sceneryReader(connection, signal) {
+  const ahead = staging()
+  const names = ['stone.bin', 'stone.json', 'rocks.bin', 'riders.bin', 'riders.json', 'trees.bin', 'boughs.bin']
+  if (connection?.saveData || /^(slow-2g|2g)$/.test(connection?.effectiveType)) return read
+  if (signal?.aborted) return read
+  signal?.addEventListener('abort', ahead.clear, { once: true })
+  for (const name of names) ahead.start(at(name))
+  return async name => {
+    const blob = await ahead.take(at(name))
+    return blob ? blob.arrayBuffer() : read(name)
+  }
 }
 
 // Reserve decoded pixels until the texture has reached the graphics card.
@@ -43,14 +59,14 @@ function mapJobs(low, give) {
   // In units of 1024² pixels. A northern sheet alone decodes to 64 MiB.
   // Keep downloads concurrent, but never expand two of those sheets together.
   const schedule = decodeQueue(24)
-  return async (pixels, names, build) => {
+  return async (pixels, names, build, parts = 1) => {
     const files = Array.isArray(names) ? names : [names]
-    if (!low) return give(await build(...files.map(at)))
+    if (!low) return give(await build(...files.map(at)), parts)
     const blobs = await Promise.all(files.map(async name => (await request(name)).blob()))
     return schedule(pixels, async () => {
       const urls = blobs.map(blob => URL.createObjectURL(blob))
       try {
-        return give(await build(...urls))
+        return give(await build(...urls), parts)
       } finally {
         for (const url of urls) URL.revokeObjectURL(url)
       }
@@ -71,7 +87,7 @@ async function picture(url, { color = false, anisotropy = 1, one = false } = {})
 
 // All these source images are opaque. Read synchronously in short strips on
 // the same 2 MiB canvas, including the 24 MiB paths map and the tile stacks.
-function strips(g, image, layers = 1, data, from = 0) {
+function strips(g, image, { layers = 1, data, from = 0, channel = 0 } = {}) {
   const n = image.width, tall = image.height / layers
   data ??= new Uint8Array(n * tall * 4)
   try {
@@ -81,8 +97,8 @@ function strips(g, image, layers = 1, data, from = 0) {
         g.drawImage(image, 0, i * tall + y, n, h, 0, 0, n, h)
         const px = g.getImageData(0, 0, n, h).data
         const offset = (from + y) * n * 4
-        if (layers === 1) data.set(px, offset)
-        else for (let k = 0; k < px.length; k += 4) data[offset + i + k] = px[k]
+        if (layers === 1 && !channel) data.set(px, offset)
+        else for (let k = 0; k < px.length; k += 4) data[offset + channel + i + k] = px[k]
       }
     return data
   } finally {
@@ -116,10 +132,27 @@ async function channels(g, urls, anisotropy, layers, rows) {
   for (const url of urls) {
     const image = await loader.loadAsync(url)
     const tall = image.height / layers
-    strips(g, image, layers, data, from)
+    strips(g, image, { layers, data, from })
     from += tall
   }
   return filter(new T.DataTexture(data, CELLS, rows), anisotropy)
+}
+
+// Keep the colour at transparent edges for mip filtering. Both sources are
+// opaque on the canvas, and only the shared byte array ever contains alpha.
+export async function foliageSheet(g, color, mask, anisotropy) {
+  const image = await loader.loadAsync(color)
+  const { width, height } = image
+  const data = strips(g, image)
+  const alpha = await loader.loadAsync(mask)
+  if (alpha.width !== width || alpha.height !== height) {
+    putAway(alpha)
+    throw Error('Mismatched foliage sheets')
+  }
+  strips(g, alpha, { data, channel: 3 })
+  const t = new T.DataTexture(data, width, height)
+  t.colorSpace = T.SRGBColorSpace
+  return filter(t, anisotropy)
 }
 
 // Preserve the footpaths in RGB and share the groomed snow map in alpha.
@@ -180,8 +213,19 @@ export async function loadMaps(quality, give = (t) => t, renderer) {
       return t
     })
   }
+  // Keep full names literal so the release check can verify both pairs.
+  async function foliage([rgb, mask], pixels, anisotropy = 1) {
+    if (fine || decoder) return Promise.all([
+      color(pixels, rgb, anisotropy),
+      job(pixels, mask, url => picture(url, { anisotropy, one: true })),
+    ])
+    // Reserve the output and one decoded source. Both files still count
+    // towards opening progress, but only one texture goes to the renderer.
+    const sheet = await job(2 * pixels, [rgb, mask], (c, m) => foliageSheet(g, c, m, anisotropy), 2)
+    return [sheet, null]
+  }
   try {
-    const [places, ground, farGround, cover, light, farLight, ways, sky, detail, relief, trees, treesAlpha, treesNormal, boughs, boughsAlpha] = await Promise.all([
+    const [places, ground, farGround, cover, light, farLight, ways, sky, detail, relief, [trees, treesAlpha], treesNormal, [boughs, boughsAlpha]] = await Promise.all([
       layout,
       color(fine ? 24 : 6, fine ? 'ground.webp' : 'ground-low.webp', a),
       color(4, 'far-ground.webp', far),
@@ -192,11 +236,9 @@ export async function loadMaps(quality, give = (t) => t, renderer) {
       color(fine ? 4 : 1, fine ? 'sky.webp' : 'sky-low.webp', 1, true),
       job(quality ? 12 : 3, quality ? 'detail.webp' : 'detail-low.webp', url => stack(g, url, a)),
       job(quality ? 12 : 3, quality ? 'relief.webp' : 'relief-low.webp', url => stack(g, url, reliefFilter)),
-      color(fine ? 24 : 6, fine ? 'trees.webp' : 'trees-low.webp'),
-      job(fine ? 24 : 6, fine ? 'trees-a.webp' : 'trees-a-low.webp', url => picture(url, { one: true })),
+      foliage(fine ? ['trees.webp', 'trees-a.webp'] : ['trees-low.webp', 'trees-a-low.webp'], fine ? 24 : 6),
       job(6, 'trees-n.webp', picture),
-      color(fine ? 12 : 3, fine ? 'boughs.webp' : 'boughs-low.webp', bough),
-      job(fine ? 12 : 3, fine ? 'boughs-a.webp' : 'boughs-a-low.webp', url => picture(url, { anisotropy: bough, one: true })),
+      foliage(fine ? ['boughs.webp', 'boughs-a.webp'] : ['boughs-low.webp', 'boughs-a-low.webp'], fine ? 12 : 3, bough),
     ])
     return { places, ground, farGround, cover, light, farLight, ways, sky, detail, relief, trees, treesAlpha, treesNormal, boughs, boughsAlpha, horizon, give }
   } finally {

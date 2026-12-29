@@ -35,7 +35,7 @@ export class Line {
     for (let i = 1; i < rows.length; i++) this.along.push(this.along[i - 1] + hypot(rows[i][0] - rows[i - 1][0], rows[i][1] - rows[i - 1][1]))
     this.length = this.along.at(-1)
   }
-  at(s) {
+  at(s, point = {}) {
     const { rows, along } = this,
       n = rows.length
     let i = max(0, min(n - 2, floor((s / this.length) * (n - 1))))
@@ -45,7 +45,13 @@ export class Line {
       a = rows[i],
       b = rows[i + 1]
     // Beyond both ends it runs straight on, deep in the rock.
-    return { x: a[0] + (b[0] - a[0]) * t, z: a[1] + (b[1] - a[1]) * t, y: a[2] + (b[2] - a[2]) * t, yaw: atan2(b[0] - a[0], b[1] - a[1]), gap: a[3] && b[3], under: s < 0 || s > this.length || !!(a[4] || b[4]) }
+    point.x = a[0] + (b[0] - a[0]) * t
+    point.z = a[1] + (b[1] - a[1]) * t
+    point.y = a[2] + (b[2] - a[2]) * t
+    point.yaw = atan2(b[0] - a[0], b[1] - a[1])
+    point.gap = a[3] && b[3]
+    point.under = s < 0 || s > this.length || !!(a[4] || b[4])
+    return point
   }
 }
 
@@ -423,12 +429,80 @@ const trains = [
   { cars: make([['engine', 9.2], ['tender', 6.4], ['coach', 13.8], ['coach', 13.8], ['open', 13.8], ['coach', 13.8], ['open', 13.8]]), from: 0 },
   { cars: make([['engine', 9.2], ['tender', 6.4], ['hopper', 7.6], ['hopper', 7.6], ['hopper', 7.6], ['hopper', 7.6], ['hopper', 7.6], ['caboose', 8.4]]), from: 0.52 },
 ]
+
+// Set the clock before each physics step. Only evaluate poses when a
+// nearby collision probe or a draw needs them. Canopy and body probes
+// on the same step see the very same carriages, even between pictures.
+export function trainMotion(line) {
+  const around = line.length + 260, rolling = [], a = {}, b = {}
+  const fleet = trains.map((t, train) => ({
+    from: t.from,
+    cars: t.cars.map(c => ({
+      ...c, train, half: c.long / 2 - 0.2,
+      tall: c.kind === 'tender' || c.kind === 'hopper' ? 2.7 : c.kind === 'engine' ? 3.6 : 4,
+    })),
+  }))
+  // A car crossing a portal still has at least one end on the line.
+  // Include the other end even if it is beyond the surveyed track.
+  const span = max(...trains.flatMap(t => t.cars.map(c => c.long * 0.64)))
+  const start = line.at(-span), end = line.at(line.length + span)
+  let bottom = min(start.y, end.y), top = max(start.y, end.y)
+  for (const row of line.rows) {
+    bottom = min(bottom, row[2])
+    top = max(top, row[2])
+  }
+
+  let clock = 0, sampled = NaN
+  function tick(time) {
+    clock = time
+  }
+  function sample(time = clock) {
+    clock = time
+    if (sampled === time) return
+    sampled = time
+    rolling.length = 0
+    for (const t of fleet) {
+      t.head = ((time * PACE + t.from * around) % around) - 60
+      for (const c of t.cars) {
+        const s = t.head - c.back
+        line.at(s + c.long * 0.32, a)
+        line.at(s - c.long * 0.32, b)
+        c.x = (a.x + b.x) / 2
+        c.z = (a.z + b.z) / 2
+        c.y = (a.y + b.y) / 2 + 0.008 * sin(s * 1.6)
+        c.yaw = atan2(a.x - b.x, a.z - b.z)
+        c.tilt = -atan2(a.y - b.y, hypot(a.x - b.x, a.z - b.z))
+        c.hidden = a.under && b.under
+        if (c.hidden) continue
+        c.cos = cos(c.yaw)
+        c.sin = sin(c.yaw)
+        rolling.push(c)
+      }
+    }
+  }
+  function collide(x, y, z) {
+    // Include the 8 mm motion on the joints and the tallest roof.
+    if (y < bottom - 0.21 || y > top + 4.01) return false
+    sample()
+    for (const o of rolling) {
+      const dx = x - o.x, dz = z - o.z
+      if (abs(dx) > 9 || abs(dz) > 9 || y < o.y - 0.2 || y > o.y + o.tall) continue
+      if (abs(dx * o.cos - dz * o.sin) < 1.3 && abs(dx * o.sin + dz * o.cos) < o.half) return true
+    }
+    return false
+  }
+  return {
+    fleet, rolling, tick, sample, collide,
+    near: (x, y, z, yaw) => trainSound(rolling, sampled || 0, x, y, z, yaw),
+  }
+}
+
 const PUFFS = 46,
   LIFE = 11
 
 export function addRailway(scene, world, shadows, resort, far = 460) {
   const rows = resort.places.high?.rail
-  if (!rows) return { update() {} }
+  if (!rows) return { tick() {}, update() {} }
   const { line, chunks, first, last, veil } = planRailway(rows, world, resort.built, far),
     { skins } = resort,
     parts = chunks.filter((c) => c.i.length).map((c) => {
@@ -494,9 +568,6 @@ export function addRailway(scene, world, shadows, resort, far = 460) {
     main = new Builder()
   main.box(0, -0.05, 1.35, 0.05, 0.1, 2.7, hex(0xb9bdc0), STEEL)
   const mains = skins.fleet(main, trains.length * 2)
-  const around = line.length + 260,
-    // When a train is where: it goes round and round, most of the way in sight.
-    place = (t, time) => ((time * PACE + t.from * around) % around) - 60
   // Smoke: every puff was let go where the stack was then, and has drifted since.
   const plane = new T.PlaneGeometry(2, 2),
     q = new T.InstancedBufferGeometry()
@@ -530,28 +601,17 @@ export function addRailway(scene, world, shadows, resort, far = 460) {
   smoke.frustumCulled = false
   smoke.renderOrder = 8
   scene.add(smoke)
-  const rolling = []
-  let clock = 0
+  const motion = trainMotion(line), { rolling } = motion, puffPoint = {}
   function move(time) {
-    clock = time
+    motion.sample(time)
     for (const k in stock) stock[k].n = 0
-    rolling.length = 0
     let w = 0,
       m = 0
-    trains.forEach((t, j) => {
-      const head = place(t, time)
+    motion.fleet.forEach((t, j) => {
+      const head = t.head
       for (const c of t.cars) {
-        const s = head - c.back,
-          a = line.at(s + c.long * 0.32),
-          b = line.at(s - c.long * 0.32),
+        const { x, y, z, yaw, tilt, hidden } = c,
           o = stock[c.kind],
-          yaw = atan2(a.x - b.x, a.z - b.z),
-          x = (a.x + b.x) / 2,
-          z = (a.z + b.z) / 2,
-          hidden = a.under && b.under,
-          // It rocks a little on the joints.
-          y = (a.y + b.y) / 2 + 0.008 * sin(s * 1.6),
-          tilt = -atan2(a.y - b.y, hypot(a.x - b.x, a.z - b.z)),
           lean = 0.006 * sin(time * 2.3 + c.back)
         o.spot.setXYZW(o.n, x, hidden ? y - 400 : y, z, yaw)
         if (c.kind === 'open') {
@@ -564,7 +624,6 @@ export function addRailway(scene, world, shadows, resort, far = 460) {
           if (c.kind === 'engine') for (let i = 0; i < 2; i++) (rods.spot.setXYZW(m, x, y - 400, z, yaw), mains.spot.setXYZW(m++, x, y - 400, z, yaw))
           continue
         }
-        rolling.push({ x, y, z, yaw, cos: cos(yaw), sin: sin(yaw), half: c.long / 2 - 0.2, tall: c.kind === 'tender' || c.kind === 'hopper' ? 2.7 : c.kind === 'engine' ? 3.6 : 4.0, kind: c.kind, train: j })
         if (c.kind !== 'engine') continue
         const turn = head / R
         for (const at of axles) {
@@ -589,8 +648,8 @@ export function addRailway(scene, world, shadows, resort, far = 460) {
       for (let i = 0; i < PUFFS; i++) {
         const id = born - i,
           age = time - id * gap,
-          then = head - age * PACE - 4.6 + 0,
-          p = line.at(then + 0),
+          then = head - age * PACE - 4.6,
+          p = line.at(then, puffPoint),
           k = j * PUFFS + (((id % PUFFS) + PUFFS) % PUFFS),
           r1 = ((id * 0.618034) % 1 + 1) % 1,
           r2 = ((id * 0.754877) % 1 + 1) % 1,
@@ -610,23 +669,15 @@ export function addRailway(scene, world, shadows, resort, far = 460) {
     for (const o of [...Object.values(stock), spin, rods, mains]) o.spot.needsUpdate = o.tilt.needsUpdate = true
     puff.needsUpdate = look.needsUpdate = true
   }
-  const hit = (x, y, z, pad = 0) => {
-    for (const o of rolling) {
-      const dx = x - o.x,
-        dz = z - o.z
-      if (abs(dx) > 9 || abs(dz) > 9 || y < o.y - 0.2 || y > o.y + o.tall + pad) continue
-      if (abs(dx * o.cos - dz * o.sin) < 1.3 + pad && abs(dx * o.sin + dz * o.cos) < o.half + pad) return o
-    }
-    return null
-  }
   const fleetMeshes = [...Object.values(stock), spin, rods, mains]
   const middle = line.at((line.along[first] + line.along[last]) / 2)
   return {
     line,
     move,
     rolling,
-    near: (x, y, z, yaw) => trainSound(rolling, clock, x, y, z, yaw),
-    collide: (x, y, z) => abs(x - middle.x) < 1500 && abs(z - middle.z) < 1300 && !!hit(x, y, z),
+    tick: motion.tick,
+    near: motion.near,
+    collide: (x, y, z) => abs(x - middle.x) < 1500 && abs(z - middle.z) < 1300 && motion.collide(x, y, z),
     update(camera, time) {
       const eye = camera.position,
         here = hypot(eye.x - middle.x, eye.z - middle.z) < 4600 && eye.z > 2600

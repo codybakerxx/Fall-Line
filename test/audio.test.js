@@ -475,3 +475,31 @@ test('a short effect plays once more at the settled level and the title mix fade
   t.mock.timers.tick(2000)
   assert.equal(sound.audition, null)
 })
+
+test('mute drains then suspends, and a quick reversal never leaves the audio thread parked', async t => {
+  const { sound, c } = record()
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  let stopped = 0, resolve
+  c.suspend = () => {
+    stopped++
+    return new Promise(done => { resolve = () => { c.state = 'suspended'; done() } })
+  }
+  c.resume = () => { c.state = 'running' }
+  sound.enabled = false
+  t.mock.timers.tick(220)
+  sound.enabled = true
+  t.mock.timers.tick(400)
+  assert.equal(stopped, 0)
+  sound.volume = 0
+  t.mock.timers.tick(310)
+  assert.equal(stopped, 1)
+  sound.volume = .75
+  resolve()
+  await Promise.resolve()
+  assert.equal(c.state, 'running')
+  sound.enabled = false
+  t.mock.timers.tick(310)
+  resolve()
+  await Promise.resolve()
+  assert.equal(c.state, 'suspended')
+})

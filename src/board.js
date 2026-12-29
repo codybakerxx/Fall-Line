@@ -46,6 +46,16 @@ export const fresh = (yaw = 0, gear = 'board') => ({
   parts: [], done: null,
 })
 
+// One call per 120 Hz physics step. The landing counts as the first
+// sample, so 48 more quiet steps give the rider 0.4 s to link a trick.
+// A catch-up frame can contain both the landing and the next takeoff.
+export function stepCombo(combo, b) {
+  if (b?.air || b?.rail) combo.quiet = 0
+  else if (++combo.quiet > 48)
+    return Math.round((combo.points * (1 + 0.25 * (combo.names.length - 1))) / 10) * 10
+  return null
+}
+
 const SPIN = 7.6,
   WINDUP = 1.1 // seconds to full charge for a held snow jump
 // Metres a second upwards. A tap is a hop of forty centimetres. All the way

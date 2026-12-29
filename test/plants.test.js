@@ -75,3 +75,24 @@ test('vertical zoom finishes planting without further input even on slow frames'
   assert(!plants.needsMapDraw())
   assert(scene.children.every(m => m.visible && m.geometry.instanceCount === 1))
 })
+
+test('meadow shadows compile the shared flower vertex program at the same graphics level', () => {
+  for (const quality of [0, 1, 2, 3]) {
+    const scene = new Scene()
+    let count = 0
+    const shadows = {
+      add(mesh, depth) {
+        assert.equal(depth.vertexShader, mesh.material.vertexShader)
+        assert.equal(depth.defines.LEVEL, quality)
+        assert.equal(mesh.material.defines.LEVEL, quality)
+        count++
+      },
+    }
+    const kind = {
+      name: 'meadow', step: 4, share: 1, reach: [20, 30, 40, 50],
+      builds: [b => b.box(0, 0, 0, 1, 1, 1, [.5, .4, .2], 0)],
+    }
+    sow(scene, { quality }, {}, shadows, { kinds: [kind], soft: true })
+    assert.ok(count > 0)
+  }
+})

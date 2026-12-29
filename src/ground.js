@@ -8,6 +8,7 @@ import { handOver, thrift } from './thrift.js'
 import { MIRRORED } from './mirror.js'
 import { valleyGLSL } from './valley.js'
 import { GROOM } from './groom.js'
+import { GROUND_SAMPLERS } from './cascades.js'
 
 // How far off the insides of the glacier are drawn.
 export const ICE_REACH = 1500
@@ -70,7 +71,7 @@ export function surveyMaps(world) {
 // cascades. When there is room for one more, give the distant map its
 // native square target. The precision experiment never changes heights.
 export function slopeLayout(maxTextures, cascades, quality, experiment) {
-  const split = maxTextures >= 15 + cascades && experiment !== 'array'
+  const split = maxTextures > GROUND_SAMPLERS + cascades && experiment !== 'array'
   const scale = quality === 0 && experiment === 'rg8' ? 25 : 0
   return { split, scale }
 }
@@ -459,6 +460,7 @@ export function addGround(scene, renderer, world, maps, shadows) {
   const quality = world.quality
   const experiment = import.meta.env?.MODE === 'harness' ? new URL(location.href).searchParams.get('slopes') : null
   const layout = slopeLayout(renderer.capabilities.maxTextures, shadows.sizes.length, quality, experiment)
+  const treeFade = shadows.sizes.length === 2 ? [40, 56] : [[0, 1], [30, 46], [108, 142], [155, 200]][quality]
   const [leaf, grid, reach] = [
     [80, 24, 112],
     [40, 24, 78],
@@ -899,7 +901,7 @@ vec2 runAt(vec2 p){
       // the same rock and must not throw a shade on it.
       float shadow=ridgeShade(P+flatN*1.7*smoothstep(.62,1.05,max(length(s),length(fwidth(P.y))/max(length(fwidth(P.xz)),.001)*.8))*smoothstep(6.,20.,dist),flatN,dist);
       // Past the live shadows, single trees keep the shade baked for them.
-      if(here)shadow*=mix(1.,texture2D(lightMap,st).a,LEVEL<1?1.-.65*high*smoothstep(.3,.8,site.z):smoothstep(LEVEL<2?30.:LEVEL<3?108.:155.,LEVEL<2?46.:LEVEL<3?142.:200.,dist)*(1.-smoothstep(.3,.8,site.z)));
+      if(here)shadow*=mix(1.,texture2D(lightMap,st).a,LEVEL<1?1.-.65*high*smoothstep(.3,.8,site.z):smoothstep(${num(treeFade[0])},${num(treeFade[1])},dist)*(1.-smoothstep(.3,.8,site.z)));
       // Scraped and frozen overnight: a dull shine, and grey ice where many have turned.
       float slick=0.;if(fresh<-.5&&white>.01&&here){slick=smoothstep(-feather,feather,runAt(P.xz).y)*white*snow*smoothstep(.40,.62,texture2D(drift,P.xz*vec2(1.,.3)/23.).a*.6+texture2D(drift,P.xz/7.).g*.4)*(1.-smoothstep(200.,500.,dist));albedo=mix(albedo,albedo*vec3(.80,.90,.99),slick*.7);}
       vec3 c=lit(albedo,n,P,site,shadow,clamp(ao,.35,1.15),cameraPosition,mix(mix(rough,.35,snow),.06,slick));
@@ -927,7 +929,7 @@ vec2 runAt(vec2 p){
         }
       }
       c+=blue*vec3(.02,.10,.15)*site.y*(.5+.5*site.x)*skyDim();
-      c=haze(c,P,cameraPosition);
+      c=haze(c*bootShade(P),P,cameraPosition);
       gl_FragColor=vec4(c,1.);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>

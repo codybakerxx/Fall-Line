@@ -50,6 +50,14 @@ async function measure(site, collect, repeat) {
     const numbers = collect ? `(limits ${LIMIT.opening} / ${LIMIT.open} MB)` : '(natural, diagnostic only)'
     console.log(`site ${site} #${repeat}: opening ${opening.toFixed(1)} MB at ${stage}%, open ${open.toFixed(1)} MB ${numbers}`)
     if (phases) {
+      console.table(await page.evaluate(() => {
+        const raised = performance.getEntriesByName('Fall Line / 46 Raising the mountain')[0]?.startTime
+        return performance.getEntriesByType('resource').flatMap(entry => {
+          const file = new URL(entry.name).pathname.split('/').pop()
+          if (!/^(stone(-core-.*)?|rocks|riders|trees|boughs)\.(bin|json)$|^rider(-hi)?\.glb$|^snow(-[ns])?(-low)?\.webp$/.test(file)) return []
+          return [{ file, startedMs: Math.round(entry.startTime), beforeConstruction: entry.startTime < raised }]
+        })
+      }))
       console.table(await page.evaluate(() => performance.getEntriesByType('mark')
         .filter(m => m.name.startsWith('Fall Line / '))
         .map((m, i, all) => ({

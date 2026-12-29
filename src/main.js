@@ -6,6 +6,7 @@ import { reportLoad, milestone, earlyChoice } from './startup.js'
 import './launch.css'
 import './rear.css'
 import { createHudLayout, activityOf } from './hud-layout.js'
+import { HudReadings } from './hud-readings.js'
 import { lowOnly, saved, supported } from './download.js'
 import { launchMenu, launches, previousStep } from './launch.js'
 import { keepScale } from './scale.js'
@@ -32,7 +33,8 @@ import { CornerMap } from './corner.js'
 import { colours, rampCSS, runBook, steepColour } from './runs.js'
 import { describe, downhill, fromAbove, onFoot, standing } from './spots.js'
 import { openWorld, starts, fields, goalOf, highland, redland, frostland, clamp, mix, smooth, DEEP, SPAN, X0, Z0 } from './world.js'
-import { read, loadMaps } from './assets.js'
+import { warmWinter, clearWinter } from './advance.js'
+import { read, loadMaps, sceneryReader } from './assets.js'
 import { handOver, thrift } from './thrift.js'
 import { uniforms as air, glsl as airGLSL, driftMap, airOnMaterials, sun } from './air.js'
 import { addSky } from './sky.js'
@@ -64,7 +66,7 @@ import { Sound, channels } from './audio.js'
 import { footing as groundMaterial } from './footing.js'
 import { gunzip } from './world.js'
 import { planPark, lines as parkLines } from './park.js'
-import { Ride, snowOf, grabAt, railSweep } from './board.js'
+import { Ride, snowOf, grabAt, railSweep, stepCombo } from './board.js'
 import { unpack } from './riders.js'
 import { addKit, poise } from './kit.js'
 
@@ -197,6 +199,7 @@ for (const name of ['pointerdown', 'pointerup', 'touchend', 'keydown'])
 function silenceGame() {
   sound.stopPreview()
   sound.update(0, 0, false, 0)
+  sound.rest()
 }
 function titleAudio() {
   return mode === 'home' || (overlayOrigin === 'home' && (mode === 'settings' || mode === 'select'))
@@ -469,7 +472,7 @@ function place(start = run.start, home = false, quiet = false) {
   run.reset(start, home, lane?.right, lane?.ahead)
   if (run.b && lane?.key === 'pipe') run.b.pipeAssist = true
   air.clearing.value.set(run.x, run.z, home ? 8 : 0)
-  cheered = alarm = chained = 0
+  cheered = chained = 0
   resort.cabins.take(-1)
   slopes.take(null)
   slopes.reserve(lane?.key)
@@ -625,7 +628,7 @@ function settings() {
         lever('cornerMap', 'Map in the corner', $('corner').dataset.hud !== 'hidden') +
         (document.fullscreenEnabled ? lever('full', 'Full screen', document.fullscreenElement) : '') +
         lever('perf', 'Show frame rate', statsVisible) +
-        (statsVisible ? timingPanel(stats, saver) : '') +
+        (statsVisible ? timingPanel(stats, saver, session) : '') +
         '</div>' + worldSettings() + mixer(),
       [
         pending === tier
@@ -657,7 +660,7 @@ function settings() {
       const report = $('deviceSettings').querySelector('.timings')
       if (!report) return
       const open = report.open
-      report.outerHTML = timingPanel(stats, saver)
+      report.outerHTML = timingPanel(stats, saver, session)
       $('deviceSettings').querySelector('.timings').open = open
     }
     $('deviceSettings').onclick = async e => {
@@ -1831,7 +1834,12 @@ function roll() {
 // Whatever is within reach: a gondola to board, its door, the next station.
 // One button, one key. `use` is what it would do now, or null.
 let use = null
-const reach = () => mode === 'play' && !impact && use?.act()
+function reach() {
+  // A dismount, closed door or takeoff may precede the next HUD refresh.
+  if (mode !== 'play' || impact || !use) return
+  const current = within()
+  if (current?.label === use.label) current.act()
+}
 // Behind a curtain, for steps that move him or the clock at once. While it
 // falls the game stands still in a screen of its own: a crash that has just
 // come to rest or a landing that is over would open the results otherwise, and
@@ -1902,6 +1910,7 @@ const choose = {
     save('time', kind)
     if (kind === daylight.kind) return
     daylight.set(kind)
+    mirror.invalidate()
     adapted = 0
   },
   // Groomed as every morning, a foot of new snow, or hard and fast.
@@ -2115,7 +2124,7 @@ function pollPad(dt) {
     if (p.pressed(1)) run.mode === 'board' ? strap() : roll()
     // In the wings the triggers lay him over.
     if (p.pressed(7) && run.mode !== 'air') dive()
-    if (p.pressed(2) && (run.mode !== 'board' || within())) reach()
+    if (p.pressed(2)) reach()
     if (p.pressed(9)) pause()
     if (p.pressed(3)) switchCam()
   } else {
@@ -2745,21 +2754,16 @@ function tally(told) {
   }
   b.done = null
 }
-function settleTricks(dt) {
-  if (!combo) return
-  if (run.b?.air || run.b?.rail) combo.quiet = 0
-  else if ((combo.quiet += dt) > 0.4) {
-    // More things in one go are worth more than the sum of them.
-    const n = combo.names.length,
-      total = Math.round((combo.points * (1 + 0.25 * (n - 1))) / 10) * 10
-    if (total >= 60) {
-      tour.points += total
-      const best = record('trick', total)
-      banner(combo.names.slice(-3).join(' + '), '+' + fmt(total) + (best.fresh && best.last ? ' · your best' : run.b?.sketchy ? ' · sketchy' : ''))
-      sound.pulse(0.2, 0.18, 620 + Math.min(500, total * 0.3))
-    }
-    combo = null
+function settleTricks() {
+  const total = stepCombo(combo, run.b)
+  if (total === null) return
+  if (total >= 60) {
+    tour.points += total
+    const best = record('trick', total)
+    banner(combo.names.slice(-3).join(' + '), '+' + fmt(total) + (best.fresh && best.last ? ' · your best' : run.b?.sketchy ? ' · sketchy' : ''))
+    sound.pulse(0.2, 0.18, 620 + Math.min(500, total * 0.3))
   }
+  combo = null
 }
 // Show the direction that the rider actually received. Passing across a
 // spoke should never light it on the button or flash a second trick.
@@ -2843,6 +2847,8 @@ function tick(dt) {
     }
     const steer = b ? readTurn(b, turn, forward) : turn
     const airborne = !!b?.air
+    const now = elapsed - acc + 1 / 120
+    rail.tick(now)
     run.step(1 / 120, { turn: steer, forward, analog, run: modifier || sprint, stunt: stunt || !!swipe, reach: swipe || grabDirection,
       load: load || holding, preload: sprint ? 0 : jumpStroke.power, tilt: tilting() })
     if (firstMotion && (turn || forward || load)) {
@@ -2850,7 +2856,6 @@ function tick(dt) {
       firstMotion = false
     }
     if (b && airborne !== !!b.air) touchCircle.reset()
-    const now = elapsed - acc + 1 / 120
     if (before === 'board' && run.mode === 'board') slopes.bump?.(from, run, now, sound)
     if (before === 'air' && (run.mode === 'air' || run.mode === 'crashed')) {
       // Sweep the flight segment. A thin basket wall or an entire panel
@@ -2866,6 +2871,7 @@ function tick(dt) {
     }
     if (run.mode === before && (before === 'board' || before === 'air'))
       forest.brush.pass(from, run, now, sound)
+    readings.step(run, from[1])
     if (run.b && run.mode === 'board') {
       if (run.told || run.b.parts.length) tally(run.told)
       kit.ride(run, now, 1 / 120, acc < 2 / 120)
@@ -2874,6 +2880,7 @@ function tick(dt) {
       planted = run.b.plant
     }
     if (run.mode !== before) changed(before)
+    if (combo) settleTricks()
     if (run.mode === 'walk' && run.speed > 0.3 && resort.stop(run.x, run.z)) {
       const car = resort.cabins.entered(run.x, run.y, run.z)
       if (car) boardCabin(car)
@@ -2891,7 +2898,6 @@ function tick(dt) {
   }
   if (run.mode === 'chair' && run.carriedUp(elapsed)) leaveChair()
   if (run.mode === 'air') Impact?.prepare(run)
-  settleTricks(dt)
   kit.flush()
   if (run.mode === 'crashed' && Impact) {
     // Keep the final animated pose, then let rigid bodies take control.
@@ -3062,23 +3068,10 @@ function celebrate() {
   const notes = run.landing.ring < 2 ? [523, 659, 784, 1047] : [523, 659, 784]
   notes.forEach((f, i) => setTimeout(() => sound.pulse(0.34, i === notes.length - 1 ? 0.5 : 0.16, f), 120 * i))
 }
-// Skimming a slope is the point of the flight, so being low is no alarm by
-// itself. Ask for the canopy when the best glide would meet the ground soon,
-// and hold the message long enough to read.
-let alarm = 0,
-  kick = 0,
+let kick = 0,
   eyeLevel = 0,
   behind = 0,
   hurry = 0
-function outOfSlope() {
-  const ux = Math.sin(run.yaw),
-    uz = -Math.cos(run.yaw)
-  let short = run.clearance < 150 && run.y < 260
-  for (let d = 70; d <= 300 && !short; d += 46)
-    short = run.y - d / 2.55 < floor(run.x + ux * d, run.z + uz * d) + 3
-  alarm = short ? Math.min(alarm + 1, 90) : Math.max(0, alarm - 2)
-  return alarm > 24
-}
 // How high the ground is under a boot, compared with under the pilot.
 const footing = (ahead, side) => {
   const s = Math.sin(run.yaw),
@@ -3115,10 +3108,12 @@ const boardStatus = () => {
   return [flips ? (b.flip > 0 ? 'Backflip' : 'Front flip') : '', turn, b.held > 0.04 ? b.grab : ''].filter(Boolean).join(' ') || 'Air'
 }
 // The ride since he put his board on.
-const tour = { name: '', next: '', asked: -9, top: 0, down: 0, last: 0, points: 0 }
+const readings = new HudReadings()
+const tour = { name: '', next: '', asked: -9, points: 0 }
 function freshTour() {
+  readings.reset()
   const name = inPark(run.start) && parkLine.key === 'pro' ? 'Pro Line' : book?.under(run.x, run.z)?.name ?? 'Off-piste'
-  Object.assign(tour, { name, next: name, asked: elapsed, top: run.y, down: 0, last: run.y, points: 0 })
+  Object.assign(tour, { name, next: name, asked: elapsed, points: 0 })
 }
 // The map in the corner, twenty times a second at most.
 let drawnAt = -9, cornerWidth = 0, cornerHeight = 0
@@ -3168,7 +3163,7 @@ function hud(clearance) {
     snowHeight = boarding && run.b.air > 0 ? run.height : 0,
     wings = snowHeight > 14
   const h = air ? clearance : wings ? snowHeight : run.y - 0.96
-  const danger = air && !open && f.time > 3.2 && outOfSlope()
+  const danger = air && !open && readings.warning
   setText(
     $('status'),
     air
@@ -3218,17 +3213,12 @@ function hud(clearance) {
           : run.start.name,
   )
   // On the snow: the name of the run, how far down he has come, his points.
-  if (boarding) {
-    if (elapsed - tour.asked > 0.4 || elapsed < tour.asked) {
-      tour.asked = elapsed
-      const r = book.under(run.x, run.z)?.name ?? (frostland(run.x, run.z) > 0.5 ? 'Off-piste' : 'Wild ground')
-      // A corner of another run is not a change of run.
-      if (r === tour.next || held) tour.name = r
-      tour.next = r
-    }
-    tour.top = Math.max(tour.top, run.y)
-    tour.down += Math.max(0, tour.last - run.y)
-    tour.last = run.y
+  if (boarding && (elapsed - tour.asked > 0.4 || elapsed < tour.asked)) {
+    tour.asked = elapsed
+    const r = book.under(run.x, run.z)?.name ?? (frostland(run.x, run.z) > 0.5 ? 'Off-piste' : 'Wild ground')
+    // A corner of another run is not a change of run.
+    if (r === tour.next || held) tour.name = r
+    tour.next = r
   }
   $('runName').hidden = $('pace').hidden = !boarding
   if (boarding) {
@@ -3244,7 +3234,7 @@ function hud(clearance) {
     if (u.getAttribute('href') !== sign) u.setAttribute('href', sign)
   }
   hudNumber($('spd'), Math.abs(run.speed) * 3.6)
-  hudNumber($('alt'), boarding && !wings ? tour.down : h)
+  hudNumber($('alt'), boarding && !wings ? readings.down : h)
   $('alt').parentElement.classList.toggle('near', air && f.time > 2 && h < 25)
   setText($('heightUnit'), air || wings ? 'm to ground' : boarding ? 'm down' : 'm above sea')
   const climbing = air && f.vy > 0.1
@@ -4011,6 +4001,7 @@ function testControls() {
     refreshHud: () => { if (mode === 'play' && !impact) hud(aboveLedges(run.x, run.y, run.z)) },
     hour(kind) {
       daylight.set(kind)
+      mirror.invalidate()
       adapted = 0
     },
     shove,
@@ -4160,6 +4151,7 @@ function skyReflections(renderer, map) {
   maker.dispose()
   return texture
 }
+const openingMenu = new AbortController()
 async function start() {
   reportLoad(5, 'Starting graphics')
   renderer = new T.WebGLRenderer({
@@ -4245,17 +4237,30 @@ async function start() {
   // Four survey files and fourteen textures arrive in parallel. Count
   // each as it finishes, preserving the low-memory texture handoff.
   let parts = 0
-  const loaded = item => {
-    if (parts < 18) reportLoad(8 + 2 * ++parts)
+  const loaded = (item, count = 1) => {
+    if (parts >= 18) return item
+    parts = Math.min(18, parts + count)
+    reportLoad(8 + 2 * parts)
     return item
   }
   // Observe all three loaders together. A missing high-detail rig may
   // fail well before the larger terrain requests have settled.
-  const [survey, maps, [rig, prints]] = await Promise.all([
+  const opening = Promise.all([
     openWorld(name => read(name).then(loaded), tier),
-    loadMaps(tier, texture => loaded(handOver(renderer, texture)), renderer),
+    loadMaps(tier, (texture, count) => loaded(handOver(renderer, texture), count), renderer),
     loading,
   ])
+  const later = sceneryReader(navigator.connection, openingMenu.signal)
+  const site = Number(presetURL.searchParams.get('site'))
+  const initial = starts[site]
+  const wantSnow = () => {
+    if (earlyChoice() === 'board' || initial?.board ||
+        (initial?.foot && !initial.car && frostland(initial.x, initial.z) > .5)) warmWinter(tier)
+    else clearWinter()
+  }
+  wantSnow()
+  $('earlyMenu').addEventListener('click', wantSnow, { signal: openingMenu.signal })
+  const [survey, maps, [rig, prints]] = await opening
   world = survey
   atlas = maps
   maps.survey = surveyMaps(world)
@@ -4284,7 +4289,7 @@ async function start() {
   addWater(scene, world, maps, maps.sky)
   reportLoad(55)
   await next()
-  const crags = await addCrags(scene, world, maps, shadows, read, stream)
+  const crags = await addCrags(scene, world, maps, shadows, later, stream)
   sights.push(crags)
   reportLoad(59)
   await next()
@@ -4313,7 +4318,7 @@ async function start() {
   await next()
   park = planPark(resort.places, world.base)
   park.loose = snowOf(resort.places, world, maps.ways.groom)
-  const [people, table] = await Promise.all([read('riders.bin').then(gunzip), read('riders.json')])
+  const [people, table] = await Promise.all([later('riders.bin').then(gunzip), later('riders.json')])
   sights.push((slopes = await addSlopes(scene, world, resort, shadows, ice, { park, drawn: ground.drawn, progress: progress(67, 5), crew: unpack(people, JSON.parse(new TextDecoder().decode(table)), park) })))
   reportLoad(72)
   await next()
@@ -4353,7 +4358,7 @@ async function start() {
   sights.push((aloft = addAloft(scene, resort, river)))
   reportLoad(82, 'Planting the forest')
   await next()
-  sights.push((forest = await addForest(scene, world, maps, shadows, read, ground.bounds, progress(82, 7))))
+  sights.push((forest = await addForest(scene, world, maps, shadows, later, ground.bounds, progress(82, 7))))
   reportLoad(89)
   await next()
   // Last, because the room it needs would only be in the way until now.
@@ -4391,12 +4396,13 @@ async function start() {
   shadow.add(kit.shades)
   book = runBook(resort.places, world.height, resort.lift.up.map((t) => [t.x, t.z]))
   controls()
-  const site = Number(presetURL.searchParams.get('site'))
+  openingMenu.abort()
   if (inPark(starts[site])) step = 'ready'
   place(starts[site] ? site : 0, true)
   // place() selects Home. Keep the loader above it until the first frame.
   $('loading').hidden = false
   if (run.snowy || earlyChoice() === 'board') await Promise.race([snowGear(), new Promise((r) => setTimeout(r, 6000))])
+  clearWinter()
   reportLoad(98, 'Drawing the first view')
   await next()
   render(0)
@@ -4422,7 +4428,7 @@ async function start() {
   opened()
   last = performance.now()
   requestAnimationFrame(loop)
-  if (preference('time', 'day') !== 'day') daylight.set(preference('time', 'day'))
+  if (preference('time', 'day') !== 'day') choose.time(preference('time', 'day'))
   choose.snow(preference('snow', 'groomed'))
   choose.safe(preference('safe', '0') === '1')
   if (import.meta.env.MODE === 'harness') window.fallLineTest = testControls()
@@ -4432,6 +4438,8 @@ $('recover').onclick = () => {
   location.replace(presetURL.href)
 }
 start().catch(async (err) => {
+  openingMenu.abort()
+  clearWinter()
   opened()
   // A captive hotspot may claim to be online while denying every extra
   // file. Retry a verified Low installation once, without saving Low as

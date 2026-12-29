@@ -111,7 +111,7 @@ export function addIce(scene, world, maps, shadows, stream) {
       float f=pow(1.-max(dot(n,v),0.),4.)*(1.-snow);
       c+=f*(skyColor*D.y*.55+vec3(.16,.42,.62)*(.20+.75*deep));
       c+=(1.-snow*.8)*sunColor*sun*shadow*pow(max(dot(n,normalize(v+sunDir)),0.),90.)*.55;
-      gl_FragColor=vec4(haze(c,P,cameraPosition),1.);
+      gl_FragColor=vec4(haze(c*bootShade(P),P,cameraPosition),1.);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
     }`,

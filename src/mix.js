@@ -121,6 +121,23 @@ export class Mixer {
     if (sample) sample.gain.gain.setTargetAtTime(gainFor(this.level(sample.id)), t, 0.008)
   }
 
+  // A silent gain still leaves every looping source and processor running.
+  // Give the master fade and audio output queue time to drain, then suspend.
+  // A normal pause leaves the context available for effect previews.
+  rest() {
+    const c = this.ctx
+    clearTimeout(this.sleepTimer)
+    if (!c?.suspend || c.state !== 'running' || this.enabled && this.volume && !globalThis.document?.hidden) return
+    this.sleepTimer = setTimeout(() => {
+      if (this.ctx !== c || c.state !== 'running' || this.enabled && this.volume && !globalThis.document?.hidden) return
+      // A mute may be reversed while the audio thread is still stopping.
+      c.suspend().then(() => {
+        if (this.ctx === c && this.enabled && this.volume && !globalThis.document?.hidden && c.state === 'suspended')
+          return c.resume()
+      }).catch(() => {})
+    }, 300)
+  }
+
   output() {
     if (!this.ctx) return
     const on = this.active && this.enabled && this.volume > 0 && !globalThis.document?.hidden
@@ -132,6 +149,7 @@ export class Mixer {
     }
     this.on = !!on
     this.balance()
+    this.rest()
   }
 
   // All components of a cue go to the same fader. Nested sounds like a

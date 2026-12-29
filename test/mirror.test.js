@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
-import { below, sharpness } from '../src/mirror.js'
+import { below, sharpness, addMirror } from '../src/mirror.js'
 import { scenery, world } from './mountain.js'
 
 const lake = ['l', 0, 0, 100, 60, 80]
@@ -48,4 +48,51 @@ test('trees on a crest go down with the coarser land that is drawn far off', asy
   // A few on the ridges, not the woods.
   assert.ok(sunk > 200 && sunk < forest.count * 0.25, sunk + ' of ' + forest.count)
   assert.ok(world.near)
+})
+
+test('a reflection survives a glance but refreshes on a camera cut, resize or sky change', () => {
+  const camera = new T.PerspectiveCamera(60, 2, .5, 20000)
+  camera.position.set(12, 108, 70)
+  let width = 512, draws = 0, disposed = 0, target
+  const renderer = {
+    autoClear: true, getDrawingBufferSize: v => v.set(width, 512),
+    getRenderTarget: () => null, setRenderTarget(t) { if (t) target = t }, render() { draws++ },
+  }
+  const lakeView = addMirror(renderer, {}, 0, () => {})
+  lakeView.lakes = [lake]
+  const draw = (saver = false) => {
+    camera.updateMatrixWorld()
+    return lakeView.draw(camera, false, saver)
+  }
+  assert.equal(draw(), true)
+  assert.equal(draw(), false)
+  assert.equal(draw(), true)
+  camera.position.x += 3
+  assert.equal(draw(), true)
+  camera.rotation.y += .25
+  assert.equal(draw(), true)
+  camera.fov += 12
+  camera.updateProjectionMatrix()
+  assert.equal(draw(), true)
+  width *= 2
+  assert.equal(draw(), true)
+  lakeView.invalidate()
+  assert.equal(draw(), true)
+  assert.equal(draw(true), false)
+  assert.equal(draw(true), false)
+  assert.equal(draw(true), true)
+  assert.equal(draws, 8)
+  camera.setViewOffset(512, 256, 0, 10, 512, 256)
+  assert.equal(draw(), true)
+  camera.clearViewOffset()
+  assert.equal(draw(), true)
+  target.addEventListener('dispose', () => disposed++)
+  camera.position.y = 1200
+  assert.equal(draw(), false)
+  assert.equal(disposed, 0)
+  for (let i=0; i<180; i++) draw()
+  assert.equal(disposed, 1)
+  assert.equal(lakeView.uniforms.mirror.value, null)
+  camera.position.y = 108
+  assert.equal(draw(), true)
 })

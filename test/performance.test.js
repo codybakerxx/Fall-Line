@@ -74,3 +74,38 @@ test('copyable report preserves the first interval and bounds later samples by p
   assert.deepEqual(log.lines(), [])
   assert.deepEqual(stats.all(), {})
 })
+
+test('minute summaries separate starts, gear and power while aggregating repeat laps', async () => {
+  const { playLog, timingText, frameStats } = await import('../src/performance.js')
+  const log = playLog()
+  const lap = (ms, name = 'Glades', gear = 'ski', saver = false) => {
+    for (let i = 0; i < 60000 / ms; i++) log.record(ms, name, gear, saver, 390, 844)
+  }
+  lap(20)
+  lap(30, 'Park')
+  lap(60, 'Glades', 'board')
+  lap(60, 'Glades', 'ski', true)
+  assert.equal(log.minutes().length, 2)
+  assert.match(log.minutes()[0], /battery saver/)
+  for (let i = 0; i < 19; i++) lap(40)
+  assert.match(log.minutes()[1], /Min 1 · 20.0 ms P95/)
+  assert.match(log.minutes()[2], /Min 20 · 40.0 ms P95 · 0.0% over 50 ms · 390×844/)
+  log.record(30, 'Glades', 'On foot', false, 390, 844)
+  const copy = timingText(frameStats(), log, 'Low')
+  assert.match(copy, /1200 s played/)
+  assert.match(copy, /Min 20 · 40.0 ms/)
+  assert.match(copy, /Glades · On foot · normal power/)
+  log.reset()
+  assert.deepEqual(log.minutes(), [])
+})
+
+test('a stall crossing the minute boundary does not shorten the next recorded lap', async () => {
+  const { playLog } = await import('../src/performance.js')
+  const log = playLog()
+  const sample = ms => log.record(ms, 'Ridge', 'Flight', false, 390, 844)
+  for (let i = 0; i < 5999; i++) sample(10)
+  sample(2000)
+  for (let i = 0; i < 5801; i++) sample(10)
+  assert.match(log.minutes()[0], /120 s played/)
+  assert.match(log.minutes()[2], /Min 2 · 10.0 ms/)
+})
