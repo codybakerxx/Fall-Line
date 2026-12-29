@@ -49,6 +49,20 @@
 .packSummary h2 { font-size: 1.65rem; line-height: 1.1 }
 .packSummary strong { white-space: nowrap; font-size: .95rem }
 #downloads p { margin: 5px 0 0; color: #c0d1df; font-size: .86rem; line-height: 1.5; font-weight: 550 }
+#packChoices { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 16px }
+#packChoices button {
+  min-height: 62px;
+  display: grid;
+  place-content: center;
+  gap: 2px;
+  background: #ffffff0a;
+  border: 1px solid #ffffff2b;
+  border-radius: 14px;
+  font-size: .94rem;
+}
+#packChoices small { font-size: .79rem; font-variant-numeric: tabular-nums; font-weight: 600; color: #c0d1df }
+#packChoices [aria-pressed=true] { border-color: var(--accent); background: #79d7ff21; color: var(--accent) }
+#packChoices [aria-pressed=true] small { color: inherit }
 .packTrack { border-top: 1px solid var(--line); margin-top: 21px; padding-top: 18px }
 .packReadout { font-weight: 800; font-size: .91rem; font-variant-numeric: tabular-nums }
 .packReadout.sub { color: #b4c6d3; font-size: .77rem; font-weight: 650; min-height: 1rem }
@@ -81,7 +95,7 @@
 @media (max-width: 520px) and (orientation: portrait) {
   #downloads { padding: 0; background: #102230 }
   .packPanel { margin: 0 auto; border: 0; border-radius: 0; box-shadow: none; width: 100% }
-  .packPhoto { min-height: clamp(158px, 34dvh, 340px) }
+  .packPhoto { min-height: clamp(158px, 28dvh, 300px) }
   .packPhoto .wordmark { top: calc(var(--top) + 10px) }
   #packClose { top: var(--top); right: var(--side) }
   .packBody { padding-bottom: calc(var(--bottom) + 4px) }

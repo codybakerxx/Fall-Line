@@ -8,6 +8,26 @@ const urlFor = path => path === 'index.html' ? root.href : new URL(path, root).h
 const digest = async bytes => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)),
   b => b.toString(16).padStart(2, '0')).join('')
 
+// A Low selection has its own verified cache and commit receipt. Keep the
+// full release ID separately for update comparisons and legacy installs.
+export const releaseOf = catalog => catalog.release ?? catalog.version
+export async function packFor(catalog, low) {
+  if (!low || catalog.pack === 'low') return catalog
+  const files = catalog.files.filter(f => !f.high)
+  if (files.length === catalog.files.length) return catalog
+  const version = await digest(new TextEncoder().encode(JSON.stringify({ release: catalog.version, files })))
+  return { version, release: catalog.version, pack: 'low', files, bytes: sizeOf(files) }
+}
+
+let installedLow = false
+export const lowOnly = () => installedLow && !navigator.onLine
+
+export function parallelDownloads(connection) {
+  if (connection?.saveData || /^(slow-2g|2g)$/.test(connection?.effectiveType) || connection?.downlink < 1) return 1
+  if (connection?.type === 'cellular' || connection?.effectiveType === '3g' || connection?.downlink < 4) return 2
+  return 3
+}
+
 export function supported() {
   try {
     return !!(window.isSecureContext && navigator.serviceWorker && window.caches && crypto.subtle)
@@ -43,6 +63,7 @@ async function register() {
 // End a stalled transfer even if the connection still claims to be online.
 // Reset the timer on every chunk so a slow but working connection can finish.
 async function transfer(url, file, signal, progress) {
+  signal?.throwIfAborted()
   const request = new AbortController()
   const stop = () => request.abort()
   signal?.addEventListener('abort', stop, { once: true })
@@ -94,8 +115,13 @@ export async function latest(signal) {
     paths.add(file.path)
     total += file.bytes
   }
-  if (!paths.has('index.html') || !paths.has('world/places.json') || total !== bytes ||
+  if (!paths.has('index.html') || !paths.has('world/places.json') || catalog.pack || catalog.release || total !== bytes ||
       version !== await digest(new TextEncoder().encode(JSON.stringify(files)))) throw Error('Incomplete release')
+  for (const { path, high } of files) if (high) {
+    const required = /^(pilot|rider)-hi\.glb$/.test(path) ? path.replace('-hi.glb', '.glb')
+      : /^(pilot|world)\/.+\.webp$/.test(path) ? path.replace('.webp', '-low.webp') : null
+    if (!required || !paths.has(required)) throw Error('Incomplete Low pack')
+  }
   return catalog
 }
 
@@ -105,6 +131,7 @@ export async function saved() {
     return record ? record.json() : null
   }))
   // The page may have closed between committing and clearing the pending receipt.
+  installedLow = ready?.pack === 'low'
   return { ready, pending: pending?.version === ready?.version ? null : pending }
 }
 
@@ -119,10 +146,25 @@ function sizeOf(files) {
   return size
 }
 
-export async function inventory(catalog) {
+async function scan(catalog) {
   if (!catalog || !(await caches.has(prefix + catalog.version))) return 0
   const cache = await caches.open(prefix + catalog.version)
   return sizeOf(await present(cache, catalog.files))
+}
+
+// Reconnect, focus and visibility events often arrive together. Only the
+// passive title badge can reuse a recent success. Installation, repair and
+// the commit check always read the current contents of Cache Storage.
+let recent
+export function inventory(catalog, badge = false) {
+  if (!badge) return scan(catalog)
+  if (recent?.version === catalog.version && performance.now() < recent.until) return recent.result
+  const result = scan(catalog)
+  recent = { version: catalog.version, until: performance.now() + 60000, result }
+  result.then(size => {
+    if (size !== catalog.bytes && recent?.result === result) recent = null
+  }, () => { if (recent?.result === result) recent = null })
+  return result
 }
 
 const lock = async task => navigator.locks
@@ -140,6 +182,8 @@ async function prune(keep) {
 
 export const removePack = () => lock(async () => {
   await caches.delete(stateName)
+  installedLow = false
+  recent = null
   await prune([])
 })
 
@@ -153,13 +197,13 @@ export function download(catalog, signal, report, background = false) {
     if (background) {
       // Only refresh an existing, complete download. Respect a pause and
       // leave large updates or repairs to the progress screen.
-      if (!ready || pending || version === ready.version) return false
+      if (!ready || pending || version === ready.version || ready.pack !== catalog.pack) return false
       const changed = files.filter(f => old.get(f.path) !== f.sha256)
       if (sizeOf(changed) > 8 * 1024 ** 2 || await inventory(ready) !== ready.bytes) return false
     }
     const state = await caches.open(stateName)
     const receipt = () => new Response(JSON.stringify(catalog), {
-      headers: { 'Content-Type': 'application/json', 'X-Fall-Line-Version': version },
+      headers: { 'Content-Type': 'application/json', 'X-Fall-Line-Version': version, 'X-Fall-Line-Release': releaseOf(catalog) },
     })
     if (!background) await state.put(pendingURL, receipt())
     await prune([version, ready?.version])
@@ -216,7 +260,7 @@ export function download(catalog, signal, report, background = false) {
       const next = async () => {
         while (small.length) await save(small.shift())
       }
-      const jobs = [next(), next(), next()]
+      const jobs = Array.from({ length: parallelDownloads(navigator.connection) }, next)
       try { await Promise.all(jobs) }
       catch (e) {
         cancel()
@@ -239,6 +283,8 @@ export function download(catalog, signal, report, background = false) {
         signal.throwIfAborted()
       }
       await state.put(catalogURL, receipt())
+      installedLow = catalog.pack === 'low'
+      recent = null
       // An interruption during cleanup must not mark the committed copy as failed.
       await state.delete(pendingURL).catch(() => {})
       await prune([version]).catch(() => {})

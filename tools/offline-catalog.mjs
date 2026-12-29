@@ -16,11 +16,16 @@ export async function offlineCatalog(root) {
   }
   let bytes = 0
   const files = []
+  const built = new Set(paths)
   // Read one resource at a time and keep the version independent of the
   // order the filesystem returned, the absolute build path and timestamps.
   for (const path of paths.sort()) {
     const data = await readFile(join(root, path))
-    files.push({ path, bytes: data.length, sha256: digest(data) })
+    // Only omit a high-detail file if its Low counterpart actually ships.
+    // Unpaired maps (including the tree normals), chunks and workers survive.
+    const high = (/^(pilot|rider)-hi\.glb$/.test(path) && built.has(path.replace('-hi.glb', '.glb'))) ||
+      (/^(pilot|world)\/.+\.webp$/.test(path) && built.has(path.replace('.webp', '-low.webp')))
+    files.push({ path, bytes: data.length, sha256: digest(data), ...(high ? { high: true } : {}) })
     bytes += data.length
   }
   return { version: digest(JSON.stringify(files)), bytes, files }

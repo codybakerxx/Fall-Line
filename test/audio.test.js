@@ -3,6 +3,9 @@ import test from 'node:test'
 import { Sound, channels } from '../src/audio.js'
 import { target } from '../src/mix.js'
 
+// The Sound tab warms the optional audition module before testing cues.
+await new Sound().preparePreview()
+
 // Record calls to the real mixer, including scheduled gain changes and source
 // lifetimes. No speakers, Web Audio polyfill or timing-sensitive waits in CI.
 function record({ stereo = true } = {}) {

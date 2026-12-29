@@ -4,10 +4,10 @@ import { CELLS, ROWS, gunzip } from './world.js'
 import { unpackGroom } from './groom.js'
 import { bedProbe } from './footing.js'
 import { putAway } from './thrift.js'
+import { worldURL as at } from './world-url.js'
 
-const at = (name) => './world/' + name
 async function request(name) {
-  const r = await fetch(at(name))
+  const r = await fetch(at(name), { priority: /^(near|ice|far|places)\./.test(name) ? 'high' : 'auto' })
   if (!r.ok) throw Error('Missing ' + name)
   return r
 }
@@ -129,43 +129,78 @@ async function waysAndRuns(g, url, layout, baked) {
   return filter(t)
 }
 
+// Keep grazing detail on groomed snow and near rock. The distant survey,
+// mountain lighting and branch atlas have their own, lower filtering limit.
+export function filtering(quality) {
+  return {
+    ground: [2, 4, 8, 16][quality],
+    far: [1, 2, 4, 4][quality],
+    bough: [2, 2, 4, 8][quality],
+    relief: [2, 2, 4, 8][quality],
+  }
+}
+
 // `give` takes each picture as soon as it is ready and may keep nothing of it.
-export async function loadMaps(quality, give = (t) => t) {
-  const fine = quality > 1, a = [2, 4, 8, 16][quality]
+export async function loadMaps(quality, give = (t) => t, renderer) {
+  const fine = quality > 1, { ground: a, far, bough, relief: reliefFilter } = filtering(quality)
   const job = mapJobs(!fine, give)
+  const decoder = import.meta.env.VITE_KTX2 === '1' && !quality && renderer
+    ? import('./color-mips.js').then(m => m.colorDecoder(renderer)).catch(() => null) : null
   const layout = request('places.json').then(r => r.json())
-  const baked = import.meta.env?.PROD ? read('groom.bin').then(gunzip).catch(() => null) : null
+  const baked = import.meta.env.PROD ? read('groom.bin').then(gunzip).catch(() => null) : null
   const scratch = document.createElement('canvas')
   scratch.width = CELLS
   scratch.height = 256
   const g = scratch.getContext('2d', { willReadFrequently: true })
   let horizon
+  async function color(pixels, name, anisotropy = 1, dome = false) {
+    const codec = decoder && await decoder
+    const texture = codec && await codec.load(at(name.replace('.webp', '.ktx2')), !dome)
+    if (texture) {
+      texture.anisotropy = anisotropy
+      if (dome) {
+        // Keep the original horizon row for matching atmospheric haze.
+        const image = await loader.loadAsync(at(name))
+        horizon = horizonRing(image)
+        putAway(image)
+        texture.wrapS = T.RepeatWrapping
+      }
+      const original = texture.image
+      const result = give(texture)
+      if (texture.image !== original) for (const level of texture.mipmaps) level.data = null
+      return result
+    }
+    return job(pixels, name, async url => {
+      const t = await picture(url, { color: !dome, anisotropy })
+      if (dome) {
+        t.wrapS = T.RepeatWrapping
+        horizon = horizonRing(t.image)
+      }
+      return t
+    })
+  }
   try {
     const [places, ground, farGround, cover, light, farLight, ways, sky, detail, relief, trees, treesAlpha, treesNormal, boughs, boughsAlpha] = await Promise.all([
       layout,
-      job(fine ? 24 : 6, fine ? 'ground.webp' : 'ground-low.webp', url => picture(url, { color: true, anisotropy: a })),
-      job(4, 'far-ground.webp', url => picture(url, { color: true, anisotropy: a })),
+      color(fine ? 24 : 6, fine ? 'ground.webp' : 'ground-low.webp', a),
+      color(4, 'far-ground.webp', far),
       job(16, ['cover.webp', 'cover-south.webp'], (...urls) => channels(g, urls, a, 4, ROWS).then(probed(3))),
       job(16, ['light.webp', 'light-south.webp'], (...urls) => channels(g, urls, a, 4, ROWS).then(probed(0))),
-      job(12, 'far-light.webp', url => channels(g, [url], a, 3, CELLS)),
+      job(12, 'far-light.webp', url => channels(g, [url], far, 3, CELLS)),
       job(6, 'ways.webp', url => waysAndRuns(g, url, layout, baked)),
-      job(fine ? 4 : 1, fine ? 'sky.webp' : 'sky-low.webp', async url => {
-        const t = await picture(url)
-        t.wrapS = T.RepeatWrapping
-        horizon = horizonRing(t.image)
-        return t
-      }),
+      color(fine ? 4 : 1, fine ? 'sky.webp' : 'sky-low.webp', 1, true),
       job(quality ? 12 : 3, quality ? 'detail.webp' : 'detail-low.webp', url => stack(g, url, a)),
-      job(quality ? 12 : 3, quality ? 'relief.webp' : 'relief-low.webp', url => stack(g, url, Math.max(2, a / 2))),
-      job(fine ? 24 : 6, fine ? 'trees.webp' : 'trees-low.webp', url => picture(url, { color: true })),
+      job(quality ? 12 : 3, quality ? 'relief.webp' : 'relief-low.webp', url => stack(g, url, reliefFilter)),
+      color(fine ? 24 : 6, fine ? 'trees.webp' : 'trees-low.webp'),
       job(fine ? 24 : 6, fine ? 'trees-a.webp' : 'trees-a-low.webp', url => picture(url, { one: true })),
       job(6, 'trees-n.webp', picture),
-      job(fine ? 12 : 3, fine ? 'boughs.webp' : 'boughs-low.webp', url => picture(url, { color: true, anisotropy: a })),
-      job(fine ? 12 : 3, fine ? 'boughs-a.webp' : 'boughs-a-low.webp', url => picture(url, { anisotropy: a, one: true })),
+      color(fine ? 12 : 3, fine ? 'boughs.webp' : 'boughs-low.webp', bough),
+      job(fine ? 12 : 3, fine ? 'boughs-a.webp' : 'boughs-a-low.webp', url => picture(url, { anisotropy: bough, one: true })),
     ])
     return { places, ground, farGround, cover, light, farLight, ways, sky, detail, relief, trees, treesAlpha, treesNormal, boughs, boughsAlpha, horizon, give }
   } finally {
     putAway(scratch)
+    if (decoder) (await decoder)?.dispose()
   }
 }
 // One channel of a map at a point on the ground, for things decided on the CPU.

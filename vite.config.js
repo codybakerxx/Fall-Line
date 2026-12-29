@@ -1,11 +1,25 @@
 import { writeFile } from 'node:fs/promises'
+import { readFileSync, readdirSync } from 'node:fs'
+import { createHash } from 'node:crypto'
 import { join } from 'node:path'
 import { build } from 'vite'
 import { writeIcons } from './tools/app-icons.mjs'
+import { writeColors } from './tools/bake-colors.mjs'
 import { writeGroom } from './tools/bake-groom.mjs'
 import { offlineCatalog } from './tools/offline-catalog.mjs'
 
+const digest = data => createHash('sha256').update(data).digest('hex').slice(0, 16)
+function revisions() {
+  const world = 'public/world'
+  const files = Object.fromEntries(readdirSync(world, { withFileTypes: true })
+    .filter(entry => entry.isFile())
+    .map(({ name }) => [name, digest(readFileSync(join(world, name)))]))
+  files['groom.bin'] = digest(files['places.json'] + readFileSync('src/groom.js') + readFileSync('tools/bake-groom.mjs'))
+  return files
+}
+
 export default {
+  define: { __WORLD_FILES__: JSON.stringify(revisions()) },
   plugins: [{
     name: 'fall-line-offline',
     apply: 'build',
@@ -13,6 +27,7 @@ export default {
     // memory harnesses build into their own temporary directories.
     async writeBundle({ dir }) {
       await writeGroom(dir)
+      if (process.env.VITE_KTX2 === '1') await writeColors(dir)
       await writeIcons(dir)
       const catalog = await offlineCatalog(dir)
       await writeFile(join(dir, 'offline.json'), JSON.stringify(catalog))

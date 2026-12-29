@@ -1,9 +1,18 @@
-import { download, inventory, latest, removePack, saved, supported } from './download.js'
+import { download, inventory, latest, removePack, saved, supported, packFor, releaseOf } from './download.js'
 
 const $ = id => document.getElementById(id)
 const pane = $('downloads'), action = $('packAction'), play = $('packPlay'), remove = $('packRemove')
 const mb = size => (size / 1e6).toFixed(1)
-let active, installed, target, usable, removeTimer, checks = 0
+let active, installed, target, usable, removeTimer, full, low, checks = 0
+const choices = document.createElement('div')
+choices.id = 'packChoices'
+choices.setAttribute('role', 'group')
+choices.setAttribute('aria-label', 'Graphics available offline')
+choices.hidden = true
+choices.innerHTML = '<button id="packLow">Low only<small></small></button><button id="packFull">All graphics<small></small></button>'
+pane.querySelector('.packTrack').before(choices)
+$('packLow').onclick = () => choose(low)
+$('packFull').onclick = () => choose(full)
 const url = new URL(location.href)
 url.searchParams.delete('download')
 const home = () => location.replace(url)
@@ -23,6 +32,7 @@ function show(state, status, help, button = '', icon = 'download') {
     ? 'Want a Home Screen icon? In Safari, tap Share → Add to Home Screen first. Open the icon, then download there.'
     : 'This copy stays in this browser. A Home Screen icon needs its own download.'
   pane.dataset.state = state
+  choices.hidden = state !== 'idle' || !low
   $('packStatus').textContent = status
   $('packHelp').textContent = help
   action.hidden = !button
@@ -30,8 +40,25 @@ function show(state, status, help, button = '', icon = 'download') {
   action.querySelector('span').textContent = button
   action.querySelector('use').setAttribute('href', '#' + icon)
   play.hidden = !usable || !!active
-  play.className = button ? 'soft' : 'hot'
+  play.className = button && state !== 'ready' ? 'soft' : 'hot'
+  action.className = state === 'ready' ? 'soft' : 'hot'
   remove.hidden = !!active || !(installed || state === 'paused' || state === 'error' || state === 'ready')
+}
+
+async function choose(pack) {
+  if (active || !pack) return
+  target = pack
+  $('packLow').setAttribute('aria-pressed', pack === low)
+  $('packFull').setAttribute('aria-pressed', pack === full)
+  $('packLow').querySelector('small').textContent = mb(low.bytes) + ' MB'
+  $('packFull').querySelector('small').textContent = mb(full.bytes) + ' MB'
+  const help = pack === low
+    ? 'Save ' + mb(full.bytes - low.bytes) + ' MB now. You can add higher detail later on Wi-Fi.'
+    : 'Every graphics setting. Keep this screen open until the game is ready offline.'
+  show('idle', 'Save for offline play', help, 'Download game')
+  meter(0, pack.bytes)
+  const done = await inventory(pack).catch(() => 0)
+  if (!active && target === pack && pane.dataset.state === 'idle') meter(done, pack.bytes)
 }
 
 function meter(done, total, file = '', complete = false) {
@@ -47,7 +74,16 @@ function meter(done, total, file = '', complete = false) {
 
 function ready() {
   meter(installed.bytes, installed.bytes, '', true)
-  show('ready', 'Ready offline', 'You can close Fall Line and reopen it here without Wi-Fi.')
+  if (installed.pack !== 'low') {
+    show('ready', 'Ready offline', 'All graphics are saved. Reopen Fall Line here without Wi-Fi.')
+    return
+  }
+  const upgrade = navigator.onLine && full?.version === releaseOf(installed)
+  target = upgrade ? full : installed
+  show('ready', 'Ready offline', upgrade
+    ? 'Low graphics are saved. Add the other settings without downloading the mountain again.'
+    : 'Low graphics are saved. Connect to Wi-Fi to add the other settings.',
+    upgrade ? 'Add all graphics · ' + mb(full.bytes - installed.bytes) + ' MB' : '')
 }
 
 function failure(error) {
@@ -63,13 +99,17 @@ async function check() {
     return
   }
   const current = ++checks
+  choices.hidden = true
+  full = low = null
   action.hidden = play.hidden = remove.hidden = true
   pane.dataset.state = 'checking'
   $('packStatus').textContent = 'Checking downloads…'
   try {
     const { ready: existing, pending } = await saved()
+    if (current !== checks) return
     installed = existing
     usable = !!existing && !!navigator.serviceWorker.controller && await inventory(existing) === existing.bytes
+    if (current !== checks) return
     // On flaky Wi-Fi let a saved copy launch while we check for an update.
     if (usable && !pending) {
       if (!navigator.onLine) return ready()
@@ -81,17 +121,26 @@ async function check() {
       try { remote = await latest() } catch { /* A complete local copy still works. */ }
     }
     if (current !== checks) return
-    target = remote || pending || existing
+    full = remote
+    if (remote && (!existing || existing.pack === 'low' || pending?.pack === 'low')) {
+      const small = await packFor(remote, true)
+      if (current !== checks) return
+      if (small.pack === 'low') low = small
+    }
+    const preferLow = (pending ?? existing)?.pack === 'low'
+    target = (preferLow && low) || remote || pending || existing
     if (!target) {
       meter(0, 0)
       show('unavailable', 'Connect to download', 'Join Wi-Fi to check the game size and save it here.', 'Retry')
       return
     }
     if (usable && target.version === existing.version) return ready()
+    if (!pending && !installed && low) return choose(full)
     const done = await inventory(target)
+    if (current !== checks) return
     meter(done, target.bytes)
     if (pending?.version === target.version) {
-      show('paused', 'Download paused', 'Resume on Wi-Fi. Finished files will be checked and reused.', 'Resume download')
+      show('paused', 'Download paused', (target.pack === 'low' ? 'Low only. ' : 'All graphics. ') + 'Finished files will be checked and reused.', 'Resume download')
     } else if (usable) {
       show('update', 'Update available', 'Your saved game works offline until the update is complete.', 'Update game')
     } else if (installed) {
@@ -118,7 +167,8 @@ action.onclick = async () => {
   let complete = false
   try {
     if (navigator.onLine && (await saved()).pending) {
-      target = await latest(active.signal)
+      full = await latest(active.signal)
+      target = await packFor(full, target.pack === 'low')
     }
     await download(target, active.signal, (done, total, path) => {
       meter(done, total, path)
@@ -167,6 +217,9 @@ function resetRemove() {
 }
 window.addEventListener('pageshow', e => {
   if (e.persisted && !active) check()
+})
+window.addEventListener('online', () => {
+  if (!active && pane.dataset.state !== 'idle') check()
 })
 if (supported()) navigator.serviceWorker.addEventListener('message', event => {
   if (event.data === 'fall-line:updated' && !active) check()

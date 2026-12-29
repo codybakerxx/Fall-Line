@@ -4,7 +4,7 @@ import { reportLoad, milestone, earlyChoice } from './startup.js'
 import './launch.css'
 import './rear.css'
 import { createHudLayout, activityOf } from './hud-layout.js'
-import { editHud } from './hud-editor.js'
+import { lowOnly } from './download.js'
 import { launchMenu, launches, previousStep } from './launch.js'
 import { keepScale } from './scale.js'
 import { carveSpeed, toggleCarve, carveInput } from './autocarve.js'
@@ -26,8 +26,7 @@ import { addRailway } from './railway.js'
 import { addAloft, planAloft } from './aloft.js'
 import { addDesert } from './desert.js'
 import { lakesOf, thinAir, waterLevels } from './highland.js'
-import { Diorama } from './diorama.js'
-import { CornerMap, LEAN, MountainMap } from './map.js'
+import { CornerMap } from './corner.js'
 import { colours, rampCSS, runBook, steepColour } from './runs.js'
 import { describe, downhill, fromAbove, onFoot, standing } from './spots.js'
 import { openWorld, starts, fields, goalOf, highland, redland, frostland, clamp, mix, smooth, DEEP, SPAN, X0, Z0 } from './world.js'
@@ -103,7 +102,7 @@ const requested = Number(
 // and stay with it until somebody chooses another.
 const broke = preference('opening', '') !== ''
 if (broke) save('tier', 0)
-const tier = broke ? 0 : Number.isInteger(requested) && profiles[requested] ? requested : 1
+const tier = broke || lowOnly() ? 0 : Number.isInteger(requested) && profiles[requested] ? requested : 1
 thrift.on = tier < 2
 save('opening', tier)
 const opened = () => {
@@ -117,7 +116,34 @@ let lens,
   forest,
   shadows,
   statsVisible = preference('perf', '0') === '1'
-const hudLayout = createHudLayout(stage, touch, editHud)
+// Load optional tools separately. Keep the current screen active while the
+// chunk arrives and ignore stale taps after a change of mode.
+let Diorama, MountainMap, LEAN, mapLoading, editorLoading, editHud
+const hudLayout = createHudLayout(stage, touch, (...args) => editHud(...args))
+function loadEditor() {
+  return editorLoading ??= import('./hud-editor.js').then(m => { editHud = m.editHud })
+    .catch(e => { editorLoading = null; throw e })
+}
+function loadAtlas() {
+  return mapLoading ??= Promise.all([import('./map.js'), import('./diorama.js')])
+    .then(([map, model]) => {
+      MountainMap = map.MountainMap
+      LEAN = map.LEAN
+      Diorama = model.Diorama
+    }).catch(e => { mapLoading = null; throw e })
+}
+function toolsUnavailable(e) {
+  console.warn('Optional tool unavailable', e)
+  if (mode === 'play') pause()
+  const label = mode === 'home' ? $('launch') : $('details')
+  if (label && !label.querySelector('[data-unavailable]')) {
+    const note = document.createElement('p')
+    note.dataset.unavailable = ''
+    note.setAttribute('role', 'alert')
+    note.textContent = 'Could not load this tool. Check your connection and try again.'
+    label.prepend(note)
+  }
+}
 stage.classList.toggle('tiltOnLeft', preference('tiltSide', 'right') === 'left')
 const stats = frameStats()
 let gpu = null, gpuMs = 0, submission = 0
@@ -552,6 +578,8 @@ function settings() {
   overlayOrigin = mode
   let pending = tier
   const draw = () => {
+    const limited = lowOnly()
+    if (limited) pending = 0
     dialog(
       'settings',
       '',
@@ -563,8 +591,8 @@ function settings() {
         '<div id="deviceSettings"><button id="customizeHud">' + icon('gridIcon') +
         '<span>Customize HUD<small>Move, resize and fade controls</small></span>' + icon('backIcon') + '</button>' +
         '<h4>Picture</h4><div class="segments" role="group" aria-label="Picture quality">' +
-        profiles.map(([name], i) => '<button data-tier="' + i + '" aria-pressed="' + (i === pending) + '">' + name + '</button>').join('') +
-        '</div><p class="aside">' + profiles[pending][1] + '.' +
+        profiles.map(([name], i) => '<button' + (limited && i ? ' disabled' : '') + ' data-tier="' + i + '" aria-pressed="' + (i === pending) + '">' + name + '</button>').join('') +
+        '</div><p class="aside">' + (limited ? 'Low is saved offline. Connect or install all graphics in Offline play.' : profiles[pending][1] + '.') +
         (pending === tier ? '' : overlayOrigin === 'home' ? ' Reloads the level.' : ' This flight ends, and the level reloads.') +
         '</p>' +
         '<h4>Default camera</h4>' + segments('view', [['chase', 'Chase'], ['eyes', 'Helmet']], preference('view', 'chase')) +
@@ -579,6 +607,7 @@ function settings() {
           : [
               'Reload in ' + profiles[pending][0],
               () => {
+                if (pending && lowOnly()) return draw()
                 save('tier', pending)
                 presetURL.searchParams.set('detail', pending)
                 presetURL.searchParams.set('site', Math.max(0, run.index))
@@ -588,7 +617,14 @@ function settings() {
       ],
     )
     document.querySelectorAll('[data-tier]').forEach((b) => (b.onclick = () => ((pending = +b.dataset.tier), draw())))
-    $('customizeHud').onclick = () => hudLayout.open(overlayOrigin === 'pause' ? activityOf(run) : undefined)
+    const customize = $('customizeHud')
+    customize.onclick = async () => {
+      try {
+        if (!editHud) await loadEditor()
+        if (mode === 'settings' && customize.isConnected && !$('deviceSettings').hidden)
+          hudLayout.open(overlayOrigin === 'pause' ? activityOf(run) : undefined)
+      } catch (e) { toolsUnavailable(e) }
+    }
     $('perf').onclick = () => (togglePerf(), draw())
     bindSettingsTabs()
     bindWorld()
@@ -628,6 +664,7 @@ function bindSettingsTabs() {
   const sections = { gameSettings: 'deviceSettings', worldTab: 'worldSettings', soundSettings: 'mixChannels' }
   for (const id of Object.keys(sections)) $(id).onclick = () => {
     if (id !== 'soundSettings') sound.stopPreview()
+    else sound.preparePreview().catch(toolsUnavailable)
     $('mixControls').hidden = id !== 'soundSettings'
     for (const [tab, panel] of Object.entries(sections)) {
       $(tab).setAttribute('aria-pressed', tab === id)
@@ -936,8 +973,18 @@ function showMapStyle(open) {
   chart.stale = true
   if (open) mapStyle()
 }
-function openMap(layer, target = null) {
+let chartRequest = 0
+async function openMap(layer, target = null) {
   if (mode === 'map') return
+  if (!MountainMap) {
+    const request = ++chartRequest, from = mode
+    // Never leave a live descent unattended while waiting for the atlas.
+    if (from === 'play') pause()
+    const waiting = mode
+    try { await loadAtlas() } catch (e) { return toolsUnavailable(e) }
+    if (request !== chartRequest || waiting !== mode) return
+    if (from === 'play') screen('play')
+  }
   chartFrom = mode
   if (!chart) drawChart()
   screen('map')
@@ -2978,6 +3025,12 @@ function cornerMap(boarding, air) {
     shown_ = indoors < 0.5 && !impact && !run.touch && !(ice.shade(run.x, run.y, run.z) > 0.3)
   if (box.hidden === shown_) box.hidden = !shown_
   if (!shown_ || box.dataset.hud === 'hidden' || (Math.abs(elapsed - drawnAt) < 0.05 && !held)) return
+  if (!cornerWidth || !cornerHeight) {
+    const canvas = $('cornerOpen').firstElementChild
+    cornerWidth = canvas.clientWidth
+    cornerHeight = canvas.clientHeight
+    if (!cornerWidth || !cornerHeight) return
+  }
   drawnAt = elapsed
   if (!corner) drawCorner()
   const goal = course ? course.def.gates[course.i] && course.gates[course.i] : air ? goalOf(run.start) : null
@@ -4058,12 +4111,10 @@ async function start() {
   mist = createSplash(tier < 2)
   scene.add(mist)
   // Preload physics in parallel so the large WASM module never stalls an exit.
-  const ready = import('./impact.js')
-    .then(async (m) => {
-      await m.preparePhysics()
-      Impact = m.Impact
-    })
-    .catch((e) => console.warn('Impact effects unavailable', e))
+  const physics = import('./impact.js').catch(e => {
+    console.warn('Impact effects unavailable', e)
+    return null
+  })
   // Four survey files and fourteen textures arrive in parallel. Count
   // each as it finishes, preserving the low-memory texture handoff.
   let parts = 0
@@ -4073,7 +4124,7 @@ async function start() {
   }
   const [survey, maps] = await Promise.all([
     openWorld(name => read(name).then(loaded), tier),
-    loadMaps(tier, texture => loaded(handOver(renderer, texture))),
+    loadMaps(tier, texture => loaded(handOver(renderer, texture)), renderer),
   ])
   world = survey
   atlas = maps
@@ -4109,6 +4160,14 @@ async function start() {
   reportLoad(59)
   await next()
   sights.push((ice = addIce(scene, world, maps, shadows)))
+  // Separate network transfer from WASM allocation. Ice and the rock
+  // occupancy field have released their uncompressed authoring buffers.
+  const ready = physics.then(async m => {
+    if (!m) return
+    await m.preparePhysics()
+    Impact = m.Impact
+    milestone('impact ready')
+  }).catch(e => console.warn('Impact effects unavailable', e))
   reportLoad(62, 'Building the resort')
   await next()
   sights.push((resort = await addResort(scene, world, maps, shadows)))
@@ -4210,6 +4269,18 @@ async function start() {
   if (chosen) $('launch').querySelector('[data-activity="' + chosen + '"]')?.click()
   $('earlyMenu').hidden = true
   milestone('first view')
+  // The small map remains independent. Warm tools after the first view on
+  // unmetered connections, including in the deterministic play harness.
+  if (!navigator.connection?.saveData) {
+    const warm = () => {
+      if (document.hidden) return
+      loadAtlas().catch(() => {})
+      loadEditor().catch(() => {})
+    }
+    if (held) await Promise.allSettled([loadAtlas(), loadEditor()])
+    else if (window.requestIdleCallback) requestIdleCallback(warm, { timeout: 4000 })
+    else setTimeout(warm, 1500)
+  }
   opened()
   last = performance.now()
   requestAnimationFrame(loop)

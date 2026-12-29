@@ -38,3 +38,44 @@ test('the offline catalog covers the full build and changes on a same-size terra
   assert.equal(updated.bytes, original.bytes)
   assert.notEqual(updated.version, original.version)
 })
+
+test('Low keeps unpaired assets, has a distinct receipt and coalesces only passive checks', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'fall-line-low-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  const shared = ['index.html', 'assets/map.js', 'world/places.json', 'world/trees-n.webp', 'pilot.glb', 'pilot/snow-low.webp', 'world/detail-low.webp']
+  const extras = ['pilot-hi.glb', 'pilot/snow.webp', 'world/detail.webp']
+  for (const path of [...shared, ...extras]) {
+    await mkdir(dirname(join(root, path)), { recursive: true })
+    await writeFile(join(root, path), path)
+  }
+  const full = await offlineCatalog(root)
+  let scans = 0
+  const location = { href: 'https://game.example/' }
+  const keys = shared.map(f => ({ url: new URL(f === 'index.html' ? './' : f, location.href).href }))
+  const caches = {
+    has: async () => true,
+    open: async () => ({ keys: async () => { scans++; return keys } }),
+  }
+  for (const [key, value] of Object.entries({ location, caches })) {
+    const prior = Object.getOwnPropertyDescriptor(globalThis, key)
+    Object.defineProperty(globalThis, key, { value, configurable: true })
+    t.after(() => prior ? Object.defineProperty(globalThis, key, prior) : delete globalThis[key])
+  }
+  const { inventory, packFor, releaseOf, parallelDownloads } = await import('../src/download.js')
+  const low = await packFor(full, true)
+  assert.equal(low.pack, 'low')
+  assert.equal(releaseOf(low), full.version)
+  assert.notEqual(low.version, full.version)
+  assert.deepEqual(low.files.map(f => f.path), shared.sort())
+  assert.equal(low.bytes, full.bytes - extras.join('').length)
+  assert.equal(await packFor(full, false), full)
+  assert.deepEqual(await Promise.all([inventory(low, true), inventory(low, true)]), [low.bytes, low.bytes])
+  assert.equal(scans, 1)
+  keys.pop()
+  assert.ok(await inventory(low) < low.bytes, 'manual repair must bypass the badge cache')
+  assert.equal(scans, 2)
+  assert.equal(parallelDownloads(), 3)
+  assert.equal(parallelDownloads({ type: 'cellular' }), 2)
+  assert.equal(parallelDownloads({ effectiveType: '2g' }), 1)
+  assert.equal(parallelDownloads({ saveData: true }), 1)
+})

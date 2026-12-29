@@ -1,4 +1,4 @@
-// npm run build && node tools/offline-check.mjs
+// npm run build && node tools/offline-check.mjs [--low]
 // Test the public build. No harness hooks, network routes or cached HTTP responses.
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
@@ -8,16 +8,20 @@ import { join } from 'node:path'
 import { chromium } from 'playwright-core'
 import { preview } from 'vite'
 
-const catalog = JSON.parse(await readFile('dist/offline.json', 'utf8'))
+const outDir = process.env.OFFLINE_DIST ?? 'dist'
+const low = process.argv.includes('--low')
+const catalog = JSON.parse(await readFile(join(outDir, 'offline.json'), 'utf8'))
 const damaged = '/world/stone.json'
-const corrupt = await readFile('dist' + damaged)
+const corrupt = await readFile(outDir + damaged)
 corrupt[0] ^= 1 // Same length, wrong digest. This must never be reported as ready.
 const update = structuredClone(catalog)
 const digest = data => createHash('sha256').update(data).digest('hex')
+const installedVersion = ({ version, files }) => low
+  ? digest(JSON.stringify({ release: version, files: files.filter(f => !f.high) })) : version
 // An installed client has an older control layout. Give the previous
 // HTML a genuine receipt, then publish the new build at the same origin.
 const previous = structuredClone(catalog)
-const oldPage = (await readFile('dist/index.html', 'utf8')).replace('</head>',
+const oldPage = (await readFile(join(outDir, 'index.html'), 'utf8')).replace('</head>',
   '<style>.boarding .snowActions {flex-direction:row}</style></head>')
 const oldEntry = previous.files.find(f => f.path === 'index.html')
 previous.bytes += Buffer.byteLength(oldPage) - oldEntry.bytes
@@ -32,6 +36,7 @@ let broken = true, offline = false, updating = false
 const requests = new Map(), leaks = []
 const server = await preview({
   logLevel: 'error',
+  build: { outDir },
   preview: { port: 0, host: '127.0.0.1' },
   plugins: [{
     name: 'interrupt-download',
@@ -83,6 +88,10 @@ try {
   ctx = await openBrowser()
   const install = ctx.pages()[0] ?? await ctx.newPage()
   await install.goto(download)
+  await install.locator('#downloads[data-state=idle]').waitFor()
+  assert.equal(await install.getAttribute('#packFull', 'aria-pressed'), 'true')
+  if (low) await install.locator('#packLow').tap()
+  if (process.env.OFFLINE_SHOT) await install.screenshot({ path: process.env.OFFLINE_SHOT })
   await install.locator('#packAction').tap()
   await install.locator('#downloads[data-state=error]').waitFor()
   assert.ok(requests.has(damaged), 'Download failed before the simulated interruption')
@@ -107,7 +116,7 @@ try {
     const record = await caches.match('./offline.json', { cacheName: 'fall-line:state' })
     return record?.headers.get('X-Fall-Line-Version')
   })
-  assert.equal(await installed(), previous.version)
+  assert.equal(await installed(), installedVersion(previous))
   legacy = false
   requests.clear()
   await install.evaluate(() => new Promise((resolve, reject) => {
@@ -121,11 +130,43 @@ try {
     navigator.serviceWorker.addEventListener('message', done)
     navigator.serviceWorker.controller.postMessage('fall-line:check')
   }))
-  assert.equal(await installed(), catalog.version)
+  assert.equal(await installed(), installedVersion(catalog))
   await install.locator('#downloads[data-state=ready]').waitFor()
   assert.equal(requests.get('/'), 1)
   assert.deepEqual([...requests.keys()].filter(path => path.startsWith('/world/')), [])
   console.log('Refreshed saved controls automatically without redownloading terrain.')
+
+  if (low) {
+    const extras = catalog.files.filter(f => f.high).map(f => '/' + f.path).sort()
+    assert.ok(extras.length > 0)
+    const cached = await install.evaluate(async version =>
+      (await (await caches.open('fall-line:pack:' + version)).keys()).map(r => new URL(r.url).pathname), await installed())
+    assert.deepEqual(extras.filter(path => cached.includes(path)), [])
+    offline = true
+    await ctx.setOffline(true)
+    const game = await ctx.newPage()
+    game.on('pageerror', err => console.error(err.message))
+    await game.goto(origin + '/?detail=3&site=31&line=pipe')
+    await game.waitForFunction(() => !document.querySelector('#home').hidden || !document.querySelector('#recover').hidden)
+    assert.ok(await game.locator('#home').isVisible(), await game.textContent('#progress'))
+    await game.locator('#settings').tap()
+    assert.equal(await game.getAttribute('[data-tier="0"]', 'aria-pressed'), 'true')
+    assert.equal(await game.locator('[data-tier]:disabled').count(), 3)
+    console.log('Low graphics locked on offline launch with an Ultra URL.')
+    await game.close()
+    assert.deepEqual(leaks, [])
+    offline = false
+    await ctx.setOffline(false)
+    await install.reload()
+    await install.locator('#downloads[data-state=ready] #packAction').waitFor()
+    requests.clear()
+    await install.locator('#packAction').tap()
+    await install.locator('#downloads[data-state=ready] #packAction').waitFor({ state: 'hidden' })
+    await install.locator('#downloads[data-state=ready]').waitFor()
+    assert.equal(await installed(), catalog.version)
+    assert.deepEqual([...requests.keys()].filter(f => !['/offline.json', '/sw.js'].includes(f)).sort(), extras)
+    console.log('Low forced offline at Ultra URL and upgraded in place using only %d extra files.', extras.length)
+  }
 
   // Simulate eviction of one cached file and restore just that resource.
   await install.evaluate(async ({ version, path }) => {
@@ -261,6 +302,8 @@ try {
   // Open the exact Home Screen start URL without any preset or query string.
   const launch = await page.goto(origin + '/')
   assert.ok(launch.fromServiceWorker())
+  for (const pick of ['[data-activity=flight]', '[data-mode=free]', '[data-area=fjord]', '[data-start="0"]'])
+    await page.locator('#launch ' + pick).tap()
   await page.locator('#enter').tap()
   await page.locator('#stage:not(.boarding) #hud').waitFor()
   await page.keyboard.down('w')

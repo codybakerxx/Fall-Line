@@ -1,4 +1,4 @@
-import { download, latest, saved } from './download.js'
+import { download, latest, saved, packFor, releaseOf } from './download.js'
 
 // Each release embeds its catalog version in the worker. A browser with
 // the old cache-first worker can upgrade even before it loads the new UI.
@@ -9,10 +9,11 @@ async function refresh() {
   const network = navigator.connection
   if (!navigator.onLine || network?.saveData || network?.type === 'cellular' || !navigator.locks) return
   const { ready, pending } = await saved()
-  if (!ready || pending || ready.version === __PACK_VERSION__) return
+  if (!ready || pending || releaseOf(ready) === __PACK_VERSION__) return
   const next = await latest()
   if (next.version !== __PACK_VERSION__) return
-  const done = await download(next, new AbortController().signal, () => {}, true)
+  const pack = await packFor(next, ready.pack === 'low')
+  const done = await download(pack, new AbortController().signal, () => {}, true)
   if (done) {
     for (const page of await self.clients.matchAll({ includeUncontrolled: true }))
       page.postMessage('fall-line:updated')
@@ -36,7 +37,7 @@ async function serve(request, key, installer) {
       const saved = await caches.match(key, { cacheName: 'fall-line:pack:' + version, ignoreVary: true })
       // An old entry point may import an evicted chunk that no longer
       // exists online. Keep the repair screen reachable after a deploy.
-      if (installer && version !== __PACK_VERSION__ && navigator.onLine) {
+      if (installer && (record.headers.get('X-Fall-Line-Release') ?? version) !== __PACK_VERSION__ && navigator.onLine) {
         try {
           const current = await fetch(request, { cache: 'no-store', signal: AbortSignal.timeout(3000) })
           if (current.ok && current.headers.get('content-type')?.includes('text/html')) return current

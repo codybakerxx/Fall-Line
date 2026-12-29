@@ -2,7 +2,7 @@ import './style.css'
 import './menus.css'
 import './offline.css'
 import { reportLoad, earlyMenu } from './startup.js'
-import { saved, supported, latest, inventory } from './download.js'
+import { saved, supported, latest, inventory, releaseOf } from './download.js'
 
 const byId = id => document.getElementById(id)
 const launch = new URL(location.href)
@@ -25,18 +25,32 @@ if (manager) {
   byId('loadOffline').hidden = false
   if (!launch.searchParams.has('site')) earlyMenu()
   reportLoad(2, 'Loading the game')
-  import('./main.js').catch(failed)
-  if (supported() && navigator.serviceWorker.controller) {
-    const check = () => badge().catch(() => {})
+  const controlled = supported() && navigator.serviceWorker.controller
+  const start = () => import('./main.js').catch(failed)
+  if (controlled) {
+    // Read the receipt before choosing a graphics tier when offline. Never
+    // wait for the inventory or a network request to start the actual game.
+    const initial = saved().catch(() => ({}))
+    if (navigator.onLine) start()
+    else initial.then(start)
+    let checking, next = 0
+    const check = (receipts, force = false) => {
+      if (reload || document.hidden || checking || (!force && performance.now() < next)) return
+      checking = badge(receipts).catch(() => {}).finally(() => {
+        checking = null
+        next = performance.now() + 15000
+      })
+    }
     navigator.serviceWorker.addEventListener('message', event => {
       if (event.data === 'fall-line:updated') offerReload()
     })
-    window.addEventListener('online', check)
+    window.addEventListener('online', () => check(undefined, true))
+    window.addEventListener('focus', () => check())
     document.addEventListener('visibilitychange', () => {
       if (!document.hidden) check()
     })
-    check()
-  }
+    check(initial)
+  } else start()
 }
 
 function failed(error) {
@@ -65,19 +79,19 @@ function offerReload() {
   offline.onclick = () => location.reload()
 }
 
-async function badge() {
-  const { ready, pending } = await saved()
+async function badge(receipts) {
+  const { ready, pending } = await (receipts ?? saved())
   if (reload) return
   if (pending) return showBadge('Resume', 'download', 'Resume download')
   if (!ready) return
-  const complete = await inventory(ready) === ready.bytes
+  const complete = await inventory(ready, true) === ready.bytes
   if (reload) return
   if (!complete) return showBadge('Repair', 'download', 'Repair offline game')
   // A suspended Home Screen window may have missed the worker message.
   const entry = document.querySelector('script[type=module][src]')?.src
   if (entry && !ready.files.some(f => new URL(f.path, location.href).href === entry)) return offerReload()
   showBadge('Saved', 'saved', 'Offline play')
-  if (!navigator.onLine || (await latest()).version === ready.version || reload) return
+  if (!navigator.onLine || (await latest()).version === releaseOf(ready) || reload) return
   showBadge('Update', 'download', 'Update offline game')
   // A Home Screen app may have stayed open while the device was offline.
   const registration = await navigator.serviceWorker.ready

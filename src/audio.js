@@ -3,7 +3,7 @@ import { airflow } from './airflow.js'
 import { footstep } from './footing.js'
 import { Recordings } from './recordings.js'
 import { Ambience } from './ambience.js'
-import { Audition } from './audition.js'
+let Audition, loading
 export { channels }
 
 const groups = {
@@ -151,11 +151,23 @@ export class Sound extends Mixer {
     })
   }
 
+  preparePreview() {
+    return loading ??= import('./audition.js').then(m => { Audition = m.Audition })
+      .catch(e => { loading = null; throw e })
+  }
+
   preview(id) {
     if (!this.enabled || !this.volume || !Object.hasOwn(this.mix, id) || !this.mix[id] || globalThis.document?.hidden)
       return this.stopPreview()
     if (this.ctx?.state !== 'running') this.start()
     if (!this.ctx || this.ctx.state === 'closed') return
+    if (!Audition) {
+      const pending = this.pendingPreview = { id }
+      this.preparePreview().then(() => {
+        if (pending === this.pendingPreview) this.preview(id)
+      }).catch(() => this.stopPreview())
+      return
+    }
     if (this.audition?.id === id) return this.audition.extend()
     this.stopPreview()
     this.audition = new Audition(this, id)
@@ -165,6 +177,7 @@ export class Sound extends Mixer {
   }
 
   stopPreview() {
+    this.pendingPreview = null
     if (!this.audition) return
     this.audition.stop()
     this.audition = null

@@ -66,46 +66,97 @@ export function surveyMaps(world) {
     hummocks: { value: floatMap(micro, MICRO) },
   }
 }
-// Slopes, filtered and mipmapped, so relief survives far past the mesh. The
-// near survey and the far one are two layers of one texture, because a phone
-// lets a shader read only sixteen.
-function slopeMaps(renderer, { survey, ranges }) {
-  const target = new T.WebGLArrayRenderTarget(CELLS, ROWS, 2, {
-    type: T.HalfFloatType,
+// The single-array path needs 14 fragment samplers plus the shadow
+// cascades. When there is room for one more, give the distant map its
+// native square target. The precision experiment never changes heights.
+export function slopeLayout(maxTextures, cascades, quality, experiment) {
+  const split = maxTextures >= 15 + cascades && experiment !== 'array'
+  const scale = quality === 0 && experiment === 'rg8' ? 25 : 0
+  return { split, scale }
+}
+
+export function slopeMaps(renderer, { survey, ranges }, { split, scale }) {
+  const options = {
+    type: scale ? T.UnsignedByteType : T.HalfFloatType,
     format: T.RGFormat,
     depthBuffer: false,
     generateMipmaps: true,
     minFilter: T.LinearMipmapLinearFilter,
     magFilter: T.LinearFilter,
-  })
-  target.texture.anisotropy = 4
+    anisotropy: 4,
+  }
+  const near = new T.WebGLArrayRenderTarget(CELLS, ROWS, split ? 1 : 2, options)
+  const far = split ? new T.WebGLArrayRenderTarget(FAR_CELLS, FAR_CELLS, 1, options) : near
   const uniforms = { h: { value: null }, wide: { value: 1 } }
   const pass = new FullScreenQuad(
     new T.ShaderMaterial({
       uniforms,
       vertexShader: 'void main(){gl_Position=vec4(position.xy,0.,1.);}',
-      fragmentShader: `uniform highp usampler2D h;uniform float wide;float at(int x,int y){return float(texelFetch(h,ivec2(x,y),0).r);}void main(){ivec2 p=min(ivec2(gl_FragCoord.xy),textureSize(h,0)-1),a=max(p-1,0),b=min(p+1,textureSize(h,0)-1);
-        gl_FragColor=vec4(vec2(at(b.x,p.y)-at(a.x,p.y),at(p.x,b.y)-at(p.x,a.y))/wide,0.,1.);}`,
+      fragmentShader: `uniform highp usampler2D h;uniform float wide;
+        float at(int x,int y){return float(texelFetch(h,ivec2(x,y),0).r);}
+        void main(){
+          ivec2 p=min(ivec2(gl_FragCoord.xy),textureSize(h,0)-1),a=max(p-1,0),b=min(p+1,textureSize(h,0)-1);
+          vec2 s=vec2(at(b.x,p.y)-at(a.x,p.y),at(p.x,b.y)-at(p.x,a.y))/wide;
+          ${scale ? `s=(clamp(s*${num(scale)},-127.,127.)+128.)/255.;` : ''}
+          gl_FragColor=vec4(s,0.,1.);
+        }`,
       depthTest: false,
     }),
   )
-  for (const [layer, map, cell] of [[0, survey, SPAN / CELLS / NEAR_STEP], [1, ranges, (5 * SPAN) / FAR_CELLS / FAR_STEP]]) {
-    uniforms.h.value = map.value
-    uniforms.wide.value = 2 * cell
-    // Smaller copies are made once, when both layers are there.
-    target.texture.generateMipmaps = layer === 1
-    renderer.setRenderTarget(target, layer)
-    pass.render(renderer)
+  const previous = renderer.getRenderTarget()
+  try {
+    for (const [target, layer, map, cell] of [
+      [near, 0, survey, SPAN / CELLS / NEAR_STEP],
+      [far, split ? 0 : 1, ranges, (5 * SPAN) / FAR_CELLS / FAR_STEP],
+    ]) {
+      uniforms.h.value = map.value
+      uniforms.wide.value = 2 * cell
+      // For the shared array, generate mips only after filling both layers.
+      target.texture.generateMipmaps = split || layer === 1
+      renderer.setRenderTarget(target, layer)
+      pass.render(renderer)
+    }
+  } finally {
+    renderer.setRenderTarget(previous)
+    pass.dispose()
   }
-  renderer.setRenderTarget(null)
-  pass.dispose()
-  return target.texture
+  return {
+    slopes: { value: near.texture },
+    farSlopes: { value: far.texture },
+    separateSlopes: { value: split },
+    slopeScale: { value: scale },
+  }
 }
+
+// Ground and both charts read the exact same layers. The single-array
+// variant compiles out the extra sampler on devices already at the limit.
+export const slopeGLSL = /* glsl */ `
+uniform highp sampler2DArray slopes;
+uniform float slopeScale;
+#ifndef SHARED_SLOPES
+uniform highp sampler2DArray farSlopes;
+uniform bool separateSlopes;
+#endif
+vec2 unpackSlope(vec2 s){return slopeScale>0.?(s*255.-128.)/slopeScale:s;}
+vec2 nearSlope(vec2 st){return unpackSlope(texture(slopes,vec3(st,0.)).xy);}
+vec2 nearSlopeLod(vec2 st,float l){return unpackSlope(textureLod(slopes,vec3(st,0.),l).xy);}
+vec2 farSlope(vec2 st){
+  #ifndef SHARED_SLOPES
+  if(separateSlopes)return unpackSlope(texture(farSlopes,vec3(st,0.)).xy);
+  #endif
+  return unpackSlope(texture(slopes,vec3(st*vec2(1.,${num(FAR_CELLS / ROWS)}),1.)).xy);
+}
+vec2 farSlopeLod(vec2 st,float l){
+  #ifndef SHARED_SLOPES
+  if(separateSlopes)return unpackSlope(textureLod(farSlopes,vec3(st,0.),l).xy);
+  #endif
+  return unpackSlope(textureLod(slopes,vec3(st*vec2(1.,${num(FAR_CELLS / ROWS)}),1.),l).xy);
+}
+`
 
 // The layers of detail.webp and relief.webp.
 export const surfaceGLSL = /* glsl */ `
 uniform highp sampler2DArray detail,relief;
-uniform highp sampler2DArray slopes;
 vec3 tone(float layer,vec2 p){vec3 c=texture(detail,vec3(p,layer)).rgb;return c*c*4.;}
 vec3 bump(float layer,vec2 p){vec3 c=texture(relief,vec3(p,layer)).rgb;return vec3(c.xy*2.-1.,c.z);}
 // Two turned copies, swapped by a slow noise, so no tile can be counted.
@@ -113,8 +164,6 @@ vec3 looseTone(float l,vec2 p,float k){vec3 a=tone(l,p),b=tone(l,mat2(.78,.63,-.
 // On a steep bank a picture laid from above smears: there it is laid from the side.
 vec3 bankTone(float l,vec3 p,float s){return mix(tone(l,p.xy),tone(l,p.zy),s);}
 vec3 looseBump(float l,vec2 p,float k){return mix(bump(l,p),bump(l,p.yx*.83+.37),k);}
-// The outer map fills only the upper part of its layer.
-vec2 slopeAt(vec2 p){return isNear(p)?texture(slopes,vec3(nearAt(p),0.)).xy:texture(slopes,vec3(farAt(p)*vec2(1.,${num(FAR_CELLS / ROWS)}),1.)).xy;}
 // Project one layer from three sides. n is nudged, the colour ratio returned.
 vec3 wrapStone(float layer,vec3 p,vec3 w,inout vec3 n,float strength,inout float cavity){
   vec3 c=vec3(0.),d=vec3(0.);float h=0.;vec3 b;
@@ -408,6 +457,8 @@ function openingsMap(data) {
 }
 export function addGround(scene, renderer, world, maps, shadows) {
   const quality = world.quality
+  const experiment = import.meta.env?.MODE === 'harness' ? new URL(location.href).searchParams.get('slopes') : null
+  const layout = slopeLayout(renderer.capabilities.maxTextures, shadows.sizes.length, quality, experiment)
   const [leaf, grid, reach] = [
     [80, 24, 112],
     [40, 24, 78],
@@ -418,7 +469,7 @@ export function addGround(scene, renderer, world, maps, shadows) {
     ...air,
     ...maps.survey,
     ...shadows.uniforms,
-    slopes: { value: slopeMaps(renderer, maps.survey) },
+    ...slopeMaps(renderer, maps.survey, layout),
     ground: { value: maps.ground },
     farGround: { value: maps.farGround },
     cover: { value: maps.cover },
@@ -451,7 +502,7 @@ export function addGround(scene, renderer, world, maps, shadows) {
   geo.setAttribute('node', nodes)
   const material = new T.ShaderMaterial({
     uniforms,
-    defines: { GRID: grid, LEVEL: quality },
+    defines: { GRID: grid, LEVEL: quality, ...(!layout.split && { SHARED_SLOPES: 1 }) },
     vertexShader:
       `attribute vec4 node;varying vec3 P,G;${surveyGLSL}
     void main(){
@@ -498,6 +549,7 @@ vec2 runAt(vec2 p){
 }
 ` +
       airGLSL +
+      slopeGLSL +
       surfaceGLSL +
       targetGLSL +
       shadows.glsl +
@@ -521,7 +573,7 @@ vec2 runAt(vec2 p){
       if(min(cut.x,cut.y)>0.&&max(cut.x,cut.y)<1.){gap=texture2D(openings,cut).r*15.94-8.;if(gap<0.&&away<${ICE_REACH - 60}.)discard;}
       vec2 st=nearAt(P.xz),sf=farAt(P.xz);bool here=isNear(P.xz);
       float dist=distance(P,cameraPosition);
-      vec2 s=slopeAt(P.xz);
+      vec2 s=here?nearSlope(st):farSlope(sf);
       // On a sheer wall five metres of survey span fifty of rock. Its ribs would
       // read as bark, so let the photographed stone shape the face instead.
       float hand=here&&dot(G,G)>.3?1.-smoothstep(45.,120.,dist):0.;
@@ -533,11 +585,11 @@ vec2 runAt(vec2 p){
       float beyond=here?smoothstep(.10,-.06,dot(normalize(vec3(-s.x,1.,-s.y)),look)):0.;
       s=mix(s,-drawn.xz/max(drawn.y,.08),beyond);
       float sheer=smoothstep(1.3,2.8,length(s));
-      if(here&&sheer>0.)s=mix(s,textureLod(slopes,vec3(st,0.),3.2).xy*1.08,sheer*.85*(1.-hand)*(1.-.8*highland(P.xz)));
+      if(here&&sheer>0.)s=mix(s,nearSlopeLod(st,3.2)*1.08,sheer*.85*(1.-hand)*(1.-.8*highland(P.xz)));
       if(!here){
         // The outer map is coarse. Borrow gullies from the finer survey.
         vec2 q=abs(fract(P.xz/11200.+.13)*2.-1.)*.62+.30;
-        vec2 e=texture(slopes,vec3(q,0.)).xy-textureLod(slopes,vec3(q,0.),6.).xy;
+        vec2 e=nearSlope(q)-nearSlopeLod(q,6.);
         s+=e*(.12+.30*smoothstep(.15,.7,length(s)))*smoothstep(4.,90.,P.y);
       }
       vec3 n=normalize(vec3(-s.x,1.,-s.y)),flatN=n;
@@ -548,7 +600,7 @@ vec2 runAt(vec2 p){
         float crown=texture2D(drift,P.xz/173.).a-.5,tip=texture2D(drift,P.xz/61.).b-.5,woods=smoothstep(.40,.60,site.z+(texture2D(drift,P.xz/710.).a-.5)*.7+crown*.5+tip*.35);
         base=mix(base,mix(vec3(.030,.043,.021),vec3(.21,.24,.27),white)*(1.+1.5*crown+1.3*tip),woods);
         n=normalize(n+vec3(texture2D(drift,P.xz/97.).a-.5,0.,texture2D(drift,P.zx/97.).b-.5)*1.5*woods);
-        if(high>.5&&P.z>8400.)valley(P.xz,length(fwidth(P.xz))*.7,length(textureLod(slopes,vec3(sf*vec2(1.,${num(FAR_CELLS / ROWS)}),1.),3.).xy),base,n);
+        if(high>.5&&P.z>8400.)valley(P.xz,length(fwidth(P.xz))*.7,length(farSlopeLod(sf,3.)),base,n);
         float crag=smoothstep(.80,1.08,length(s)),up=P.y+500.*(texture2D(drift,P.xz/5200.).g-.5);
         base=mix(base,high>.5?highRock(P,n):red>.01?mix(vec3(.115,.112,.108),sandstone(P,normalize(vec3(-s.x,1.,-s.y))),red):vec3(.115,.112,.108)*(1.+.8*(texture2D(drift,P.xz/390.).a-.5)),crag*.85*(1.-woods));
         float cold=dot(normalize(vec3(s.x,0.,s.y)+1e-4),normalize(vec3(sunDir.x,0.,sunDir.z)))*90.;
