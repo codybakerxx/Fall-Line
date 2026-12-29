@@ -190,7 +190,15 @@ const aboveLedges = (x, y, z) =>
     0,
     y - 0.96 - sights.reduce((top, s) => Math.max(top, s.floor?.(x, y, z) ?? -1), floor(x, z)),
   )
-const fmt = (n) => Math.round(n).toLocaleString('en-US')
+const numberFormat = new Intl.NumberFormat('en-US')
+const fmt = n => numberFormat.format(Math.round(n))
+const lastNumber = new WeakMap()
+function hudNumber(el, value) {
+  const n = Math.round(value)
+  if (lastNumber.get(el) === n) return
+  lastNumber.set(el, n)
+  setText(el, numberFormat.format(n))
+}
 const next = () => new Promise((done) => requestAnimationFrame(done))
 const keys = new Set()
 let atlas,
@@ -207,15 +215,22 @@ function earYaw() {
   const m = camera.matrixWorld.elements
   return Math.atan2(m[2], m[0])
 }
+let ambient = null
 function surroundings({ x, y, z }) {
   if (!sound.ctx || !sound.enabled || !sound.volume) return {}
   const yaw = earYaw(), buried = ice.shade(x, y, z)
   const house = indoors > 0.01 ? resort.homes.hearthAt(x, y, z, yaw) : null
+  // Footstep changes at the waterline and pans on a sharp turn are
+  // immediate. Distant, slowly moving beds can reuse their last sample.
+  const now = performance.now()
+  if (!ambient || now - ambient.at > 70 || Math.abs(yaw - ambient.yaw) > .06 ||
+      Math.max(Math.abs(x - ambient.x), Math.abs(y - ambient.y), Math.abs(z - ambient.z)) > 2 ||
+      ambient.brook > .12 || ambient.roar > .2 || ambient.wet || run.onFoot) {
+    ambient = { x, y, z, yaw, at: now, ...hearWater(x, y, z, yaw), ...forest.habitat(x, y, z, yaw),
+      train: z > 2600 ? rail.near(x, y, z, yaw) : null }
+  }
   return {
-    ...hearWater(x, y, z, yaw),
-    ...forest.habitat(x, y, z, yaw),
-    ...house,
-    train: z > 2600 ? rail.near(x, y, z, yaw) : null,
+    ...ambient, ...house,
     burner: z > 2600 ? aloft.burner(x, y, z) : Infinity,
     night: daylight.now.night,
     indoors: Math.max(indoors, 0.35 * buried),
@@ -280,11 +295,15 @@ const pos = new T.Vector3(),
 const setText = (el, text) => {
   if (el.textContent !== text) el.textContent = text
 }
+let viewportW = 1, viewportH = 1
 function resize() {
   const w = Math.max(1, canvas.clientWidth),
     h = Math.max(1, canvas.clientHeight)
+  viewportW = w
+  viewportH = h
   camera.aspect = w / h
   stage.classList.toggle('compact', w < 530)
+  if (import.meta.env.MODE === 'harness') stage.classList.toggle('testLightGlass', presetURL.searchParams.get('glass') === 'light')
   const d = Math.min(
     cap,
     devicePixelRatio,
@@ -295,6 +314,11 @@ function resize() {
   lens?.resize()
   if (scene) renderer.getDrawingBufferSize((scene.userData.size ??= new T.Vector2()))
   camera.updateProjectionMatrix()
+}
+let knobPending = false, knobX = 0, knobY = 0
+function paintKnob() {
+  knobPending = false
+  if (stick) knob.style.transform = `translate3d(${knobX}px, ${knobY}px, 0)`
 }
 function centerStick() {
   if (stick && run?.b?.autoCarve) carveInput(run.b, 0, false)
@@ -340,6 +364,10 @@ function clear() {
   mouse = pinch = riderTap = carveNotice = null
 }
 function screen(name) {
+  if (mode !== name) {
+    frames = fps = 0
+    wake()
+  }
   if (hudLayout.editing) hudLayout.cancel()
   // A fall has its own fixed recovery controls, even with a custom HUD.
   if (name !== 'play' || impact) hudLayout.leave()
@@ -399,6 +427,17 @@ function place(start = run.start, home = false, quiet = false) {
   eyeLevel = run.y
   $('thread').classList.remove('show')
   screen(home ? 'home' : 'play')
+  if (!home && run.snowy) snowGear()
+  // Begin the readback before the first interactive frame. The collapsed
+  // icon path creates neither a render target nor a vector index.
+  if (!home && $('corner').dataset.hud !== 'hidden') {
+    if (!corner) drawCorner()
+    const width = run.b ? 1150 : 760
+    if (!corner.busy && (!corner.at || Math.hypot(run.x - corner.at.x, run.z - corner.at.z) > width * .45)) {
+      corner.wide = width
+      corner.print(run.x, run.z, width * 2.1)
+    }
+  }
   if (!home) sound.start()
   freshTour()
   head = !home && preference('view', 'chase') === 'eyes'
@@ -2215,7 +2254,12 @@ function controls() {
       sy = -rest(dy / range, 0.07)
     }
     const limit = Math.max(1, distance / (box.width / 2)) * (Number(pad.style.scale) || 1)
-    knob.style.transform = `translate3d(${dx / limit}px, ${dy / limit}px, 0)`
+    knobX = dx / limit
+    knobY = dy / limit
+    if (!knobPending) {
+      knobPending = true
+      requestAnimationFrame(paintKnob)
+    }
   }
   pad.onpointerdown = (e) => {
     if (e.button || mode !== 'play') return
@@ -2697,6 +2741,7 @@ function tick(dt) {
     }
   }
   if (run.mode === 'chair' && run.carriedUp(elapsed)) leaveChair()
+  if (run.mode === 'air') Impact?.prepare(run)
   settleTricks(dt)
   kit.flush()
   if (run.mode === 'crashed' && Impact) {
@@ -2927,15 +2972,16 @@ function freshTour() {
   Object.assign(tour, { name, next: name, asked: elapsed, top: run.y, down: 0, last: run.y, points: 0 })
 }
 // The map in the corner, twenty times a second at most.
-let drawnAt = -9
+let drawnAt = -9, cornerWidth = 0, cornerHeight = 0
 function cornerMap(boarding, air) {
   const box = $('corner'),
     shown_ = indoors < 0.5 && !impact && !run.touch && !(ice.shade(run.x, run.y, run.z) > 0.3)
   if (box.hidden === shown_) box.hidden = !shown_
   if (!shown_ || box.dataset.hud === 'hidden' || (Math.abs(elapsed - drawnAt) < 0.05 && !held)) return
   drawnAt = elapsed
+  if (!corner) drawCorner()
   const goal = course ? course.def.gates[course.i] && course.gates[course.i] : air ? goalOf(run.start) : null
-  corner.draw(run.x, run.z, boarding ? run.b.way : run.yaw, air ? 3600 : boarding ? 1150 : run.mode === 'chair' || run.mode === 'ride' ? 1500 : 760, goal && { x: goal.x, z: goal.z, color: course ? '#e0a520' : undefined })
+  corner.draw(run.x, run.z, boarding ? run.b.way : run.yaw, air ? 3600 : boarding ? 1150 : run.mode === 'chair' || run.mode === 'ride' ? 1500 : 760, goal && { x: goal.x, z: goal.z, color: course ? '#e0a520' : undefined }, cornerWidth, cornerHeight)
 }
 function drawCorner() {
   corner = new CornerMap(renderer, atlas, ground.uniforms, $('cornerOpen').firstElementChild)
@@ -2950,6 +2996,12 @@ function drawCorner() {
   corner.dot(lodge[0], lodge[1], '#c0561f')
 }
 function hud(clearance) {
+  const mapCanvas = $('cornerOpen').firstElementChild
+  if ($('corner').dataset.hud === 'hidden') cornerWidth = cornerHeight = 0
+  else if (!cornerWidth || Math.abs(elapsed - drawnAt) >= .05 || held) {
+    cornerWidth = mapCanvas.clientWidth
+    cornerHeight = mapCanvas.clientHeight
+  }
   const f = run.mode === 'air' ? run.f : null,
     air = !!f,
     open = f?.opening > 0,
@@ -3036,8 +3088,8 @@ function hud(clearance) {
       sign = run.gear === 'ski' ? '#snowboard' : '#ski'
     if (u.getAttribute('href') !== sign) u.setAttribute('href', sign)
   }
-  setText($('spd'), fmt(Math.abs(run.speed) * 3.6))
-  setText($('alt'), fmt(boarding && !wings ? tour.down : h))
+  hudNumber($('spd'), Math.abs(run.speed) * 3.6)
+  hudNumber($('alt'), boarding && !wings ? tour.down : h)
   $('alt').parentElement.classList.toggle('near', air && f.time > 2 && h < 25)
   setText($('heightUnit'), air || wings ? 'm to ground' : boarding ? 'm down' : 'm above sea')
   const climbing = air && f.vy > 0.1
@@ -3181,7 +3233,7 @@ function hud(clearance) {
     riding ||
     sitting ||
     // On a short screen the lift diamond can land on the top riding hint.
-    (boarding && (run.speed > 3 || (hint.textContent && (0.5 - 0.5 * landing.y) * canvas.clientHeight < 110))) ||
+    (boarding && (run.speed > 3 || (hint.textContent && (0.5 - 0.5 * landing.y) * viewportH < 110))) ||
     indoors > 0.5 ||
     dist < (air ? 71 : 26) ||
     landing.z >= 1 ||
@@ -3191,9 +3243,9 @@ function hud(clearance) {
     (air && f.time < 1.8) ||
     // Hide a projected lift behind the touch controls as a whole. Leaving
     // part of its caption visible beside Grab or Dive looks like a button.
-    (touch && !air && (1 - landing.x) * canvas.clientWidth / 2 < 155) ||
+    (touch && !air && (1 - landing.x) * viewportW / 2 < 155) ||
     // The small map lies there, and shows the same.
-    (!$('corner').hidden && 0.5 + landing.x * 0.5 > 1 - (corner.canvas.clientWidth + 74) / canvas.clientWidth && 0.5 - landing.y * 0.5 < (corner.canvas.clientHeight + 104) / canvas.clientHeight) ||
+    (cornerWidth && !$('corner').hidden && 0.5 + landing.x * 0.5 > 1 - (cornerWidth + 74) / viewportW && 0.5 - landing.y * 0.5 < (cornerHeight + 104) / viewportH) ||
     (Math.abs(landing.x) < 0.14 && landing.y < 0.01 && landing.y > -0.41)
   if (!label.hidden) {
     label.style.setProperty('--field-x', 50 + landing.x * 50 + 'vw')
@@ -3238,7 +3290,7 @@ function beacon() {
   // Leave the ring centered on the goal. In portrait the pilot flies just
   // below center, so put the caption over a low ring when there is room.
   // Use two thresholds so a slight change of pitch cannot flicker the text.
-  const h = canvas.clientHeight
+  const h = viewportH
   const size = (g.r / dist / Math.tan((camera.fov * Math.PI) / 360)) * h * 0.5
   const radius = out ? 22 : clamp(size + 6, 22, 150)
   const upperEdge = (0.5 - y * 0.5) * h - radius
@@ -3581,7 +3633,7 @@ function drawWorld(point, time, speed = impact ? 0 : run.speed, finish = null) {
   if (statsVisible) stats.sample('scene', submitting - preparing)
   gpu?.begin()
   shadow.draw()
-  shadows.draw(point)
+  shadows.draw(point, time * 1000)
   mirror.draw(camera, held)
   if (finish) finish()
   else lens.render(smooth(26, 104, speed))
@@ -3639,11 +3691,20 @@ function playSound(dt, listener, clearance) {
     underwater: !!impact && impact.center.y < impact.sea,
   })
 }
+let lastInput = 0
+const wake = () => { lastInput = performance.now() }
+for (const event of ['pointerdown', 'pointermove', 'wheel', 'keydown']) addEventListener(event, wake, { passive: true })
 function loop(now) {
   requestAnimationFrame(loop)
   if (document.hidden || lost || held) return
   const raw = (now - last) * 0.001,
     dt = clamp(raw, 0, 0.15)
+  // Let the background rest without reducing gamepad polling or changing
+  // the rate of simulation during play. Leave last at the last presentation.
+  if (mode === 'home' && now - lastInput > 2500 && raw < .039) {
+    pollPad(0)
+    return
+  }
   last = now
   pollPad(dt)
   // Keep the title score playing when browsing places and sound settings.
@@ -3673,7 +3734,7 @@ function loop(now) {
     const { x, y, z } = listener
     clearance = aboveLedges(x, y, z)
     if (mode === 'play') playSound(dt, listener, clearance)
-    if (raw < 10) {
+    if (mode === 'play' && raw < 10) {
       fps += raw
       frames++
     }
@@ -3769,6 +3830,8 @@ function testControls() {
     gear: choose.gear,
     snow: choose.snow,
     dressed: () => !run.snowy || pilot.dressed,
+    mapReady: () => !corner || !corner.busy,
+    refreshHud: () => { if (mode === 'play' && !impact) hud(aboveLedges(run.x, run.y, run.z)) },
     hour(kind) {
       daylight.set(kind)
       adapted = 0
@@ -4110,6 +4173,7 @@ async function start() {
   const rocks = sights[0]
   arches = rocks.arches.length
   run = new Run(world, blocked, rocks.thread)
+  floor.ceiling = world.cameraCeiling
   run.gear = preference('gear', 'board') === 'ski' ? 'ski' : 'board'
   // The snow of the park counts as a floor, and there is no walking into it.
   run.deck = (x, z, feet) => {
@@ -4118,6 +4182,7 @@ async function start() {
   }
   run.ride = new Ride({
     ground: (x, z) => Math.max(0, park.top(x, z)),
+    ceiling: park.top.ceiling,
     powder: (x, z) => (air.fresh.value > 0 && park.over(x, z) < 0.03 ? park.loose.fresh(x, z) : park.loose(x, z)),
     park,
     blocked,
@@ -4128,7 +4193,6 @@ async function start() {
   kit = addKit(scene, resort.skins, { park, dust: slopes.dust, ink: slopes.ink }, snowline, tier < 1)
   shadow.add(kit.shades)
   book = runBook(resort.places, world.height, resort.lift.up.map((t) => [t.x, t.z]))
-  drawCorner()
   controls()
   const site = Number(presetURL.searchParams.get('site'))
   if (inPark(starts[site])) step = 'ready'

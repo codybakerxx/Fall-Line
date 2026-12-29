@@ -36,7 +36,8 @@ function drape(b, p, park, height, low) {
     for (let i = 0; i <= nu; i++) {
       const q = p.from + ((p.to - p.from) * j) / nq,
         u = -p.half + (2 * p.half * i) / nu,
-        h = p.h(min(p.to - 1e-3, max(p.from + 1e-3, q)), u),
+        row = min(p.to - 1e-3, max(p.from + 1e-3, q)),
+        h = p.column ? p.column(row, i, nu) : p.h(row, u),
         [x, z] = park.from(p, q, u)
       const e = 0.3,
         nx = (park.top(x - e, z) - park.top(x + e, z)) / (2 * e),

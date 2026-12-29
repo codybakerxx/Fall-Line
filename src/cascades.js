@@ -70,16 +70,16 @@ export function cascades(renderer, scene, tier, pilotUniforms) {
       mesh.userData.depth = depth
       casters.push(mesh)
     },
-    draw(center, before) {
+    draw(center, now = performance.now()) {
       if (!splits.length) return
       const target = renderer.getRenderTarget()
       splits.forEach((s, i) => {
         const moved = s.last.distanceToSquared(center)
         // Keep nearby moving shadows live. A stationary distant split can
         // coast briefly, with a time limit for lifts even on a slow device.
-        const now = performance.now(), still = moved < (s.size * 0.001) ** 2
+        const still = moved < (s.size * 0.001) ** 2
         const cadence = i === 1 ? 2 : still ? 8 : 5
-        if (i && moved < (s.size * 0.04) ** 2 && frame - s.frame < cadence && now - s.updated < 125) return
+        if (i && moved < (s.size * 0.04) ** 2 && frame - s.frame < cadence && Math.abs(now - s.updated) < 125) return
         s.frame = frame
         s.updated = now
         s.last.copy(center)

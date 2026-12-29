@@ -17,7 +17,7 @@ function miniature(renderer, scene, camera) {
   const uniforms = {
     picture: { value: target.texture }, depth: { value: target.depthTexture },
     tap: { value: new T.Vector2() }, stepSize: { value: new T.Vector2() },
-    focus: { value: 1 }, clip: { value: new T.Vector2() },
+    moving: { value: false }, focus: { value: 1 }, clip: { value: new T.Vector2() },
   }
   const quad = (fragmentShader) => new FullScreenQuad(new T.ShaderMaterial({
     uniforms, depthTest: false, depthWrite: false,
@@ -30,7 +30,7 @@ function miniature(renderer, scene, camera) {
     varying vec2 st;
     uniform sampler2D picture,depth;
     uniform vec2 stepSize,clip;
-    uniform float focus;
+    uniform float focus; uniform bool moving;
     void main(){
       float z=texture2D(depth,st).r;
       float dist=clip.x/(1.-z*(1.-clip.x/clip.y));
@@ -39,10 +39,11 @@ function miniature(renderer, scene, camera) {
       if(blur>.03){
         vec3 sum=rgb*2.;
         for(int i=0;i<10;i++){
+          if(moving && i>=5) break;
           float a=float(i)*2.39996;
-          sum+=texture2D(picture,st+stepSize*vec2(cos(a),sin(a))*sqrt(float(i)+.5)*blur).rgb;
+          sum+=texture2D(picture,st+stepSize*vec2(cos(a),sin(a))*sqrt((float(i)+.5)*(moving?2.:1.))*blur).rgb;
         }
-        rgb=sum/12.;
+        rgb=sum/(moving?7.:12.);
       }
       rgb=mix(vec3(dot(rgb,vec3(.2126,.7152,.0722))),rgb,1.13);
       rgb*=1.-.12*dot(st-.5,st-.5);
@@ -60,7 +61,8 @@ function miniature(renderer, scene, camera) {
     }`)
   const bytes = new Uint8Array(4)
   return {
-    draw(focus) {
+    draw(focus, moving) {
+      uniforms.moving.value = moving
       renderer.getDrawingBufferSize(size)
       target.setSize(size.x, size.y)
       uniforms.stepSize.value.set(1 / size.x, 1 / size.y).multiplyScalar(Math.min(1.8, renderer.getPixelRatio()))
@@ -289,7 +291,7 @@ export class Diorama {
     camera.fov = 36 + 14 * clamp(1 - camera.aspect)
     camera.updateProjectionMatrix()
     camera.updateMatrixWorld()
-    this.show(pivot, () => this.display.draw(range))
+    this.show(pivot, () => this.display.draw(range, !force && this.dirty === 1))
     el.parentElement.style.setProperty('--north', -this.turn + 'rad')
     el.querySelector('output').textContent = Math.round(pivot.y).toLocaleString('en-US') + ' m  ·  ' + (range < 1000 ? Math.round(range) + ' m' : (range / 1000).toFixed(1) + ' km') + ' view'
   }

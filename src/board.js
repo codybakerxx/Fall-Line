@@ -234,8 +234,15 @@ export function railSweep(b, x, y) {
 // `ground(x, z)` is the snow without its ripples, `powder(x, z)` how loose it
 // is, 0 to 1. `park` may be null.
 export class Ride {
-  constructor({ ground, powder, park, blocked }) {
-    Object.assign(this, { ground, powder, park, blocked })
+  constructor({ ground, powder, park, blocked, ceiling = ground?.ceiling }) {
+    Object.assign(this, { ground, powder, park, blocked, ceiling })
+    // Scratch records never join the persistent rider or replay state.
+    this.nextNormal = {}
+    this.railProbe = {}
+    this.along = {}
+    this.barPoint = {}
+    this.nose = {}
+    this.tail = {}
     // He cannot fall, if that is what somebody wants. And how the snow is today.
     this.safe = false
     this.glide = this.grip = 1
@@ -404,7 +411,12 @@ export class Ride {
   carve(r, dt, x, y, jump, was) {
     const b = r.b,
       { ground } = this
-    this.normal(b, r.x, r.z)
+    const last = this.nextNormal
+    if (this.ceiling && r.x === last.x && r.z === last.z) {
+      b.nx = last.nx
+      b.ny = last.ny
+      b.nz = last.nz
+    } else this.normal(b, r.x, r.z)
     // When he has already lined up a bar, the lateral input during a
     // preload winds his shoulders. It must not carve him off the run-in.
     if ((was || jump || b.launch) && !b.brakingIn && this.park?.approach) {
@@ -585,8 +597,10 @@ export class Ride {
     const y1 = r.y + b.vy * dt - 0.5 * G * dt * dt,
       g1 = ground(x1, z1)
     // Would the snow have to fall away faster than his legs can follow?
-    const o = { nx, ny, nz }
+    const o = this.nextNormal
     this.normal(o, x1, z1)
+    o.x = x1
+    o.z = z1
     const away = b.vx * o.nx + b.vy * o.ny + b.vz * o.nz
     r.x = x1
     r.z = z1
@@ -694,12 +708,26 @@ export class Ride {
   // Seconds until the snow, straight on from here.
   left(r) {
     const b = r.b
-    // Interpolate the crossing instead of steering and posing in 60 ms steps.
-    let y = r.y - this.ground(r.x, r.z)
+    // Reuse the last prediction only to skip provably clear approach
+    // samples. A lip, a reversal or an uncertain cell gets the exact test.
+    // Always interpolate the same first pair as the full 60 ms scan.
+    const approach = this.ceiling && b.left ? min(49, Math.floor(b.left / 0.06) - 1) : 0
+    let y
     for (let i = 1; i <= 50; i++) {
-      const t = i * 0.06,
-        gap = r.y + b.vy * t - 0.5 * G * t * t - this.ground(r.x + b.vx * t, r.z + b.vz * t)
-      if (gap <= 0) return y > 0 ? t - 0.06 * gap / (gap - y) : t
+      const t = i * 0.06, x = r.x + b.vx * t, z = r.z + b.vz * t,
+        altitude = r.y + b.vy * t - 0.5 * G * t * t
+      if (i <= approach && altitude > this.ceiling(x, z)) {
+        y = undefined
+        continue
+      }
+      const gap = altitude - this.ground(x, z)
+      if (gap <= 0) {
+        if (y === undefined) {
+          const prev = (i - 1) * 0.06
+          y = r.y + b.vy * prev - 0.5 * G * prev * prev - this.ground(r.x + b.vx * prev, r.z + b.vz * prev)
+        }
+        return y > 0 ? t - 0.06 * gap / (gap - y) : t
+      }
       y = gap
     }
     return 3
@@ -969,9 +997,9 @@ export class Ride {
   catch(r, flying) {
     const b = r.b
     if (!this.park || b.missed || b.brakingIn) return false
-    const near = this.park.rail(r.x, r.y, r.z, flying ? 0.56 : 0.42)
+    const near = this.park.rail(r.x, r.y, r.z, flying ? 0.56 : 0.42, this.railProbe)
     if (!near || near.up > (flying ? 0.16 : 0.12) || near.up < (flying ? -0.32 : -0.2) || b.vy > 1.4 || abs(wrap(b.flip)) > 1) return false
-    const o = this.park.on(near.r, near.s),
+    const o = this.park.on(near.r, near.s, this.along),
       v = b.vx * o.dx + b.vz * o.dz + b.vy * o.dy,
       alongFlat = (b.vx * o.dx + b.vz * o.dz) / hypot(o.dx, o.dz)
     if (abs(v) < 1.5 || alongFlat * sign(v) < hypot(b.vx, b.vz) * 0.72 || (v > 0 ? near.r.long - near.s : near.s) < 0.4 || v * o.dy - b.vy > 13) return false
@@ -1016,7 +1044,7 @@ export class Ride {
   slide(r, dt, x, y, jump, was, grind) {
     const b = r.b,
       bar = b.rail,
-      o = this.park.on(bar, b.s)
+      o = this.park.on(bar, b.s, this.along)
     // s is distance along the 3D centreline. The tangent already includes
     // pitch. Using the horizontal velocity here loses speed on steep bars.
     const dir = sign(b.pace) || 1
@@ -1030,7 +1058,7 @@ export class Ride {
     const prev = b.s
     b.s = clamp(b.s + b.pace * dt, 0, bar.long)
     b.slid += abs(b.s - prev)
-    const p = this.park.on(bar, b.s),
+    const p = this.park.on(bar, b.s, this.barPoint),
       left = (dir > 0 ? bar.long - b.s : b.s) / max(0.5, abs(b.pace))
     if (grind) {
       // The right thumb sets a stance, the left pivots from it. Apply only
@@ -1132,8 +1160,8 @@ export class Ride {
     if (!finish && !sideInput && side && b.settled >= 0.16 && abs(b.pivot) < 1.5) b.heldSlides.add(move)
     // Look a board length along the feature. The contact follows the
     // steel precisely, but the shoulders and pitch ease through each kink.
-    const tail = this.park.on(bar, max(0, b.s - 0.76)),
-      nose = this.park.on(bar, min(bar.long, b.s + 0.76)),
+    const tail = this.park.on(bar, max(0, b.s - 0.76), this.tail),
+      nose = this.park.on(bar, min(bar.long, b.s + 0.76), this.nose),
       dx = nose.x - tail.x, dz = nose.z - tail.z,
       grade = (nose.y - tail.y) / (dx * dx + dz * dz),
       along = atan2(dx, -dz) + (dir < 0 ? PI : 0)

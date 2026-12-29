@@ -99,8 +99,10 @@ export function groomRuns(places, ways) {
 // Linear sampling at the texel centres, as in ground.js. No extra casts,
 // scene lookups or allocations in the physics loop.
 export function snowOf(places, world, { margin, park } = groomRuns(places)) {
-  function loose(x, z) {
-    const cold = frostland(x, z)
+  // Outside the widest possible sinusoidal frost boundary the snow
+  // factor is exactly zero. Off the groomed map, keep all natural powder.
+  const winter = (x, z) => x >= -2155 || x <= -10100 || z <= -5000 || z >= 2020 ? 0 : frostland(x, z)
+  function loose(x, z, cold = winter(x, z)) {
     if (!cold) return 0
     const u = (x - left) / step, v = (z - bottom) / step
     let packed = 0
@@ -114,10 +116,12 @@ export function snowOf(places, world, { margin, park } = groomRuns(places)) {
     return cold * (1 - packed) * (world.onIce?.(x, z) ? 0.25 : 1)
   }
   loose.fresh = (x, z) => {
+    const cold = winter(x, z)
+    if (!cold) return 0
     const q = clamp(-1338 - z, 0, cliffAt + 114)
     const dx = x - centre(q), dz = z + 1338 + q, half = widthAt(q)
     const snowfall = smooth(half - 6, half, Math.sqrt(dx * dx + dz * dz))
-    return Math.max(loose(x, z), 0.62 * frostland(x, z) * snowfall)
+    return Math.max(loose(x, z, cold), 0.62 * cold * snowfall)
   }
   return loose
 }

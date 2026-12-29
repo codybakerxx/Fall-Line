@@ -71,7 +71,13 @@ export class Audition {
     const { sound, id } = this, t = sound.ctx.currentTime
     this.gain.gain.setTargetAtTime(0, t, 0.008)
     for (const src of this.hits) src.stop(t + 0.05)
-    if (id === 'music' && !sound.active) sound.recordings.cache.delete('first-light')
+    if (!sound.active) {
+      for (const key of assets[id] ?? []) {
+        if (id === 'music' || sound.recordings.cache.get(key)?.pending) sound.recordings.forget(key)
+      }
+      sound.recordings.nextTrim = 0
+      sound.recordings.trim(t)
+    }
   }
 
   // Short stretches of the same filtered noise used by the continuous

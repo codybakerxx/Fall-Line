@@ -339,11 +339,21 @@ export async function createPilot(tier = 0) {
   let phase = 0
   let ragdoll = false
   let close = true
+  // Helmet view can hide the suit without hiding its shadow. Keep all limb
+  // anchors live for suspension lines, impact and replay. A shadow pass can
+  // still demand the exact current mesh, even when the root is hidden.
+  function flushCloth() {
+    if (!cloth.pending || cloth.off) return
+    for (const panel of panels) panel(close, cloth)
+    cloth.pending = false
+  }
   // Only the cloth has a coarser version: its cost is on the processor.
   function lod(distance) {
-    if (!detail || (close ? distance < 9 : distance > 7.9)) return
-    close = !close
-    if (!cloth.off) for (const panel of panels) panel(close, cloth)
+    if (detail && (close ? distance >= 9 : distance <= 7.9)) {
+      close = !close
+      cloth.pending = !cloth.off
+    }
+    if (root.visible) flushCloth()
   }
   // Put on the printed materials from src/outfit.js.
   function wear(look) {
@@ -420,7 +430,8 @@ export async function createPilot(tier = 0) {
     // the captured arm span so a tucked crash never reopens the wings.
     const reach = sides[1].cuff.x - sides[0].cuff.x
     cloth.tuck = ragdoll ? min(1, max(0, (1.52 - reach) / 1.06)) : tuck
-    if (!cloth.off) for (const panel of panels) panel(close, cloth)
+    cloth.pending = !cloth.off
+    if (root.visible) flushCloth()
   }
 
   // Physics owns the fifteen local transforms until update() resumes.
@@ -635,5 +646,5 @@ export async function createPilot(tier = 0) {
     canopy.update(crashed ? 0 : chute, bank, time, sides, trim, airspeed, stuntRate, loop, touch, footing)
   }
   update()
-  return { root, update, joints, refreshCloth, lod, wear, dress, winterize, pose, get snowing() { return cloth.off }, get dressed() { return !!winter } }
+  return { root, update, joints, bones, refreshCloth, flushCloth, lod, wear, dress, winterize, pose, get snowing() { return cloth.off }, get dressed() { return !!winter } }
 }

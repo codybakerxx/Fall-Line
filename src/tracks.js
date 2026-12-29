@@ -70,12 +70,36 @@ function ribbonMaterial() {
 }
 const CROSS = ACROSS.length
 
+// A frame may run several simulation ticks, or skip drawing an invisible
+// object. Preserve unconsumed changes until Three uploads them. Sequential
+// writes to a ring make at most two spans, one on each side of the wrap.
+function changed(a, start, count) {
+  const spans = a.updateRanges
+  let end = start + count
+  for (let i = spans.length - 1; i >= 0; i--) {
+    const b = spans[i]
+    if (b.start > end || b.start + b.count < start) continue
+    if (spans.length === 1 || b.start <= start && end <= b.start + b.count) {
+      const stop = Math.max(end, b.start + b.count)
+      b.start = Math.min(start, b.start)
+      b.count = stop - b.start
+      return
+    }
+    start = Math.min(start, b.start)
+    end = Math.max(end, b.start + b.count)
+    spans.splice(i, 1)
+  }
+  a.addUpdateRange(start, end - start)
+}
+
 // A growing track for whoever is alive, or a finished one laid at once.
 export class Track {
-  constructor(size, material) {
+  constructor(size, material, tile = false) {
     this.size = size
     this.n = 0
     this.total = 0
+    this.tile = tile
+    this.tipValues = new Float64Array(11)
     const g = (this.geometry = new T.BufferGeometry())
     this.at = new T.BufferAttribute(new Float32Array(size * CROSS * 3), 3)
     this.lie = new T.BufferAttribute(new Float32Array(size * CROSS * 3), 3)
@@ -87,13 +111,15 @@ export class Track {
     const index = []
     // Repeat only the indices so a single open strip can cross the end of
     // the vertex buffer. Never draw from the live tip back to the oldest row.
-    for (let i = 0; i < 2 * size - 2; i++) {
+    for (let i = 0; !tile && i < 2 * size - 2; i++) {
       const j = (i + 1) % size,
         a = (i % size) * CROSS,
         b = j * CROSS
       index.push(a, b, a + 1, a + 1, b, b + 1)
     }
-    g.setIndex(size * CROSS > 65535 ? new T.Uint32BufferAttribute(index, 1) : new T.Uint16BufferAttribute(index, 1))
+    const Index = size * CROSS > 65535 ? Uint32Array : Uint16Array
+    g.setIndex(new T.BufferAttribute(new Index(tile ? size * 6 : index), 1))
+    g.setDrawRange(0, 0)
     this.mesh = new T.Mesh(g, material)
     this.mesh.frustumCulled = false
     this.mesh.renderOrder = 2
@@ -103,14 +129,28 @@ export class Track {
   // Another cross-section: where, which way on, how wide, how deep. A depth of
   // nothing leaves a gap.
   add(x, y, z, dx, dz, nx, ny, nz, wide, deep, kind = 0) {
+    // A snow tile can contain independent ribbons. Only index adjacent
+    // sections on the same line, never a bridge between two riders.
+    if (this.tile && this.last) {
+      const a = (this.n - 1) * CROSS, b = a + CROSS, g = this.geometry
+      const k = g.drawRange.count
+      g.index.setXYZ(k, a, b, a + 1)
+      g.index.setXYZ(k + 3, a + 1, b, b + 1)
+      changed(g.index, k, 6)
+      g.drawRange.count += 6
+    }
     if (this.last) this.run += hypot(x - this.last[0], z - this.last[2])
-    this.last = [x, y, z]
+    this.last ??= [0, 0, 0]
+    this.last[0] = x
+    this.last[1] = y
+    this.last[2] = z
     this.section(this.n, x, y, z, dx, dz, nx, ny, nz, wide, deep, kind, this.run)
     this.n = (this.n + 1) % this.size
     this.total++
-    if (this.total >= this.size) {
+    if (!this.tile && this.total >= this.size) {
       const oldest = (this.n + 1) % this.size
       for (let k = 0; k < CROSS; k++) this.mark.setZ(oldest * CROSS + k, 0)
+      changed(this.mark, oldest * CROSS * 4, CROSS * 4)
     }
     this.ahead = false
     this.dirty = true
@@ -118,6 +158,20 @@ export class Track {
   // Where the board is now. The next one to be added takes its place.
   tip(x, y, z, dx, dz, nx, ny, nz, wide, deep, kind = 0) {
     if (!this.last) return
+    const a = this.tipValues
+    if (this.ahead && a[0] === x && a[1] === y && a[2] === z && a[3] === dx && a[4] === dz &&
+        a[5] === nx && a[6] === ny && a[7] === nz && a[8] === wide && a[9] === deep && a[10] === kind) return
+    a[0] = x
+    a[1] = y
+    a[2] = z
+    a[3] = dx
+    a[4] = dz
+    a[5] = nx
+    a[6] = ny
+    a[7] = nz
+    a[8] = wide
+    a[9] = deep
+    a[10] = kind
     this.section(this.n, x, y, z, dx, dz, nx, ny, nz, wide, deep, kind, this.run + hypot(x - this.last[0], z - this.last[2]))
     this.dirty = this.ahead = true
   }
@@ -127,29 +181,95 @@ export class Track {
       sy = dz * nx - dx * nz,
       sz = dx * ny
     const l = hypot(sx, sy, sz) || 1
-    ACROSS.forEach((c, k) => {
+    for (let k = 0; k < CROSS; k++) {
+      const c = ACROSS[k]
       const v = i * CROSS + k,
         w = (c * wide) / 2 / l
       this.at.setXYZ(v, x + sx * w, y + sy * w + 0.012, z + sz * w)
       this.lie.setXYZ(v, nx, ny, nz)
       this.mark.setXYZW(v, c, run, deep, wide + 10 * kind)
-    })
+    }
+    changed(this.at, i * CROSS * 3, CROSS * 3)
+    changed(this.lie, i * CROSS * 3, CROSS * 3)
+    changed(this.mark, i * CROSS * 4, CROSS * 4)
   }
   flush() {
     if (!this.dirty) return
     for (const a of [this.at, this.lie, this.mark]) a.needsUpdate = true
     const rows = Math.min(this.total, this.size - 1)
     const start = (this.n + this.size - rows) % this.size
-    this.geometry.setDrawRange(start * 6, max(0, rows - (this.ahead ? 0 : 1)) * 6)
+    if (this.tile) this.geometry.index.needsUpdate = true
+    else this.geometry.setDrawRange(start * 6, max(0, rows - (this.ahead ? 0 : 1)) * 6)
     this.dirty = false
   }
   clear() {
     this.n = this.total = this.run = 0
     this.ahead = false
     this.last = null
-    this.mark.array.fill(0)
-    this.dirty = true
-    this.flush()
+    this.geometry.setDrawRange(0, 0)
+    for (const a of [this.at, this.lie, this.mark, this.geometry.index]) a.clearUpdateRanges()
+    this.dirty = false
+  }
+}
+
+// Pool short, disconnected strips in local snow tiles. A returning camera
+// can reuse a hidden tile until its slot is needed elsewhere. The closest
+// unfinished tile gets one more stretch per frame.
+export function remoteTracks(scene, ink, segments, rows, capacity, lay) {
+  const tiles = [], recent = new Map(), slots = [], per = 4
+  for (const b of segments) {
+    const key = Math.floor(b.x / 260) + ',' + Math.floor(b.z / 260)
+    let tile = recent.get(key)
+    if (!tile || tile.bits.length === per) {
+      tile = { bits: [], slot: null }
+      tiles.push(tile)
+      recent.set(key, tile)
+    }
+    tile.bits.push(b)
+  }
+  let frame = 0
+  return (eye, range) => {
+    let best = null, nearest = range * range
+    frame++
+    for (const tile of tiles) {
+      let d = Infinity
+      if (range) for (const b of tile.bits)
+        d = Math.min(d, (b.x - eye.x) ** 2 + (b.y - eye.y) ** 2 + (b.z - eye.z) ** 2)
+      const slot = tile.slot
+      if (slot) {
+        slot.track.mesh.visible = d < range * range
+        if (slot.track.mesh.visible) slot.seen = frame
+        if (slot.n === tile.bits.length) continue
+      }
+      if (d < nearest) {
+        nearest = d
+        best = tile
+      }
+    }
+    if (!best) return
+    let slot = best.slot
+    if (!slot) {
+      if (slots.length < capacity) {
+        slot = { track: new Track(per * rows, ink, true) }
+        slots.push(slot)
+        scene.add(slot.track.mesh)
+      } else {
+        for (const s of slots) if (s.seen < frame && (!slot || s.seen < slot.seen)) slot = s
+        if (!slot) return
+        slot.owner.slot = null
+        slot.track.clear()
+      }
+      best.slot = slot
+      slot.owner = best
+      slot.n = 0
+      slot.seen = frame
+      slot.track.mesh.visible = true
+    }
+    const track = slot.track
+    track.last = null
+    track.run = 0
+    lay(best.bits[slot.n++], track)
+    track.flush()
   }
 }
 
@@ -210,6 +330,8 @@ export function spray(count) {
           float d=max(.25,-v.z),px=size*projectionMatrix[1][1]*tall*.5/d;
           gl_PointSize=clamp(px,1.,tall*${count <= 900 ? '.105' : '.155'});
           see=smoothstep(0.,.04,u)*pow(1.-u,1.32)*min(1.,px)*smoothstep(.8,2.35,d);
+          see*=mix(1.,smoothstep(.08,.60,px),smoothstep(26.,70.,d));
+          if(see<.005)gl_Position=vec4(2.,2.,2.,1.);
         }`,
       fragmentShader: `varying float see,grain,old;varying vec3 run,light,ambient;varying vec2 seed;
         uniform sampler2D drift;
@@ -226,7 +348,7 @@ export function spray(count) {
             // Break the edges of each thin, curling veil, not just its
             // brightness. Advect the two scales at slightly different rates.
             vec2 sheet=vec2(along,aside*(1.28+.76*run.z+.46*seed.x));
-            if(abs(sheet.y)>1.34)discard;
+            if(abs(sheet.y)>1.34||dot(q,q)>=1.)discard;
             vec2 uv=sheet*vec2(.38,.61)+seed;
             vec4 eddy=texture2D(drift,uv+vec2(-.12,.06)*old)-.5;
             vec4 dust=texture2D(drift,uv.yx*2.6+eddy.gb*.22+old*.16)-.5;
@@ -253,29 +375,43 @@ export function spray(count) {
     uniforms.tall.value = target ? target.height : renderer.domElement.height
   }
   let next = 0,
+    filled = 0,
+    firstPuff = Infinity,
     lastPuff = -Infinity,
     dirty = false
   return {
     mesh,
     puff(time, x, y, z, vx, vy, vz, big) {
+      firstPuff = Math.min(firstPuff, time)
       lastPuff = Math.max(time, lastPuff)
       at.setXYZW(next, x, y, z, time)
       go.setXYZW(next, vx, vy, vz, big)
+      changed(at, next * 4, 4)
+      changed(go, next * 4, 4)
+      filled = Math.min(count, filled + 1)
       next = (next + 1) % count
       dirty = true
     },
     clear() {
-      for (let i = 0; i < count; i++) at.array[i * 4 + 3] = -99
-      next = 0
+      next = filled = 0
+      firstPuff = Infinity
       lastPuff = -Infinity
-      dirty = true
+      dirty = false
+      at.clearUpdateRanges()
+      go.clearUpdateRanges()
+      mesh.visible = false
+      g.setDrawRange(0, 0)
     },
     update(time) {
       // The longest-lived veil in the shader settles within 1.32 s.
-      mesh.visible = time - lastPuff < 1.35
+      mesh.visible = time >= firstPuff && time - lastPuff < 1.35
+      if (!mesh.visible) return
       uniforms.now.value = time
-      if (dirty) at.needsUpdate = go.needsUpdate = true
-      dirty = false
+      if (dirty) {
+        at.needsUpdate = go.needsUpdate = true
+        g.setDrawRange(0, filled)
+        dirty = false
+      }
     },
   }
 }

@@ -6,7 +6,7 @@ import { visitors } from './ski-suits.js'
 export { planCrew } from './ski-traffic.js'
 import { buildPark } from './parkview.js'
 import { buildPiste } from './piste.js'
-import { Track, ribbonMaterial, spray } from './tracks.js'
+import { remoteTracks, ribbonMaterial, spray } from './tracks.js'
 import { uniforms as air } from './air.js'
 import { BOARDS, Builder, CLOTH, GLASS, MATTE, PAINT, PLAIN, STEEL, dark, hex, steel, wood } from './build.js'
 import { person, skinTones } from './people.js'
@@ -561,11 +561,13 @@ export function addSlopes(scene, world, { skins, places, size, built }, shadows,
       .filter((p, i) => !low || i % 2 === 0)
       .flatMap((p) => Array.from({ length: Math.ceil(p.l.n / LONG) }, (_, i) => {
         const at = spot(p, ((i + 0.5) * LONG) / crew.rate, {})
-        return { p, i, x: at.x, y: at.y, z: at.z, track: null, seen: 0 }
+        return { p, i, x: at.x, y: at.y, z: at.z }
       }))
-  function lay({ p, i }) {
+  // 24 and 88 tiles in the densest parts of the present course, with
+  // some room for the last few bends when turning round.
+  const grooves = remoteTracks(scene, ink, bits, LONG + 1, low ? 32 : 104, lay)
+  function lay({ p, i }, track) {
     const n = min(LONG + 1, p.l.n - i * LONG),
-      track = new Track(n + 1, ink),
       ski = p.kind === 'ski' ? 1 : 0
     for (let k = 0; k < n; k++) {
       const t = (i * LONG + k) / crew.rate
@@ -575,11 +577,9 @@ export function addSlopes(scene, world, { skins, places, size, built }, shadows,
         dz = was.z - c.z,
         l = hypot(dx, dz) || 1,
         soft = park.loose(c.x, c.z),
-        deep = c.deep > 0.05 ? mix(0.34, 1, soft) * min(1, k ? 1 : 1) : 0
+        deep = c.deep > 0.05 ? mix(0.34, 1, soft) : 0
       track.add(c.x, snow(c.x, c.z), c.z, dx / l, dz / l, ...normal(c.x, c.z), mix(ski ? 0.62 : 0.4, ski ? 1.25 : 1.1, soft), deep, ski)
     }
-    track.flush()
-    return track
   }
   const terminals = lifts.flatMap(l => [l.masts[0], l.masts.at(-1)])
   const moving = [row, wheels, chairs, ...bodies.rows, ...rows, ...crowd]
@@ -610,10 +610,10 @@ export function addSlopes(scene, world, { skins, places, size, built }, shadows,
     for (const group of groups) shade.gear(group, eye, snow)
     for (const p of hill.all) {
       if (!hill.enabled(p)) continue
-      hill.sample(p, time, c)
+      const range = low ? 500 : 1000
+      if (!hill.sample(p, time, c, true, eye, range)) continue
       const far = hypot(c.x - eye.x, c.z - eye.z)
-      if (far > (low ? 500 : 1000)) continue
-      hill.sample(p, time, c, true)
+      if (far > range) continue
       if (c.deep > 0 && far < 260) c.y += H(c.x, c.z) - world.base(c.x, c.z)
       const edge = fitRider(c, p.kind === 'ski', far, snow, !!p.role)
       if (!p.role || p.role === 'lookout') {
@@ -627,7 +627,7 @@ export function addSlopes(scene, world, { skins, places, size, built }, shadows,
       if (dt && far < 110 && c.speed > 1.2 && c.deep > 0.24) {
         const load = max(c.brake, clamp(abs(c.roll - c.cross) * 1.6))
         const near = clamp((60 - far) / 34), pace = clamp(c.speed / 11)
-        const rate = (low ? 8 : 17) * (.37 + load * (1 + 2.5 * near)) * pace
+        const rate = (low ? 8 : 17) * (.37 + load * (1 + 2.5 * near)) * pace * clamp((110 - far) / 50)
         p.spray = (p.spray || 0) + dt * rate
         while (p.spray >= 1) {
           p.spray--
@@ -706,17 +706,7 @@ export function addSlopes(scene, world, { skins, places, size, built }, shadows,
       }
       // The player can ride powder beyond the chairlifts' draw distance.
       dust.update(time)
-      // One new stretch of track a frame is plenty.
-      let work = 1
-      for (const b of bits) {
-        const d = shown ? hypot(b.x - eye.x, b.y - eye.y, b.z - eye.z) : Infinity,
-          near = d < (low ? 420 : 620)
-        if (near && !b.track && work-- > 0) {
-          b.track = lay(b)
-          scene.add(b.track.mesh)
-        }
-        if (b.track) b.track.mesh.visible = near
-      }
+      grooves(eye, shown ? low ? 420 : 620 : 0)
       const cold = frostland(eye.x, eye.z) * (1 - ice.shade(eye.x, eye.y, eye.z))
       // On a powder day it has not stopped yet.
       flakes.update(eye, time, cold * (1 + 1.6 * max(0, air.fresh.value)))

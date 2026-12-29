@@ -115,12 +115,14 @@ export function festivities(scene, height, low) {
     },
     stop() {
       born = thrown = -1e9
+      floor.visible = shower.visible = false
     },
     update(time) {
-      now.value = time - born
-      floor.visible = now.value >= 0 && now.value < 6
-      flight.value = time - thrown
-      shower.visible = flight.value >= 0 && flight.value < 9
+      if (born === -1e9) return
+      floor.visible = time >= born && time < born + 6
+      shower.visible = thrown !== -1e9 && paper.instanceCount > 0 && time >= thrown && time < thrown + 9
+      if (floor.visible) now.value = time - born
+      if (shower.visible) flight.value = time - thrown
     },
   }
 }

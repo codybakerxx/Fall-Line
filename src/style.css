@@ -1710,3 +1710,10 @@ button:focus-visible {
     --stick: clamp(106px, 46vw - var(--side) - 24px, 130px);
   }
 }
+
+/* Isolate the compositor cost in the harness without moving hit targets. */
+.testLightGlass .touch button, .testLightGlass.touchDevice #swap {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  background-color: #09203784;
+}

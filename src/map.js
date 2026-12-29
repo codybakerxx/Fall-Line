@@ -594,11 +594,11 @@ export class CornerMap {
     this.busy = false
   }
   // `wide` is how many metres fit across it.
-  draw(x, z, yaw, wide, goal = null) {
+  draw(x, z, yaw, wide, goal = null, width, height) {
     const { canvas, g } = this,
       ratio = min(3, devicePixelRatio || 1),
-      w = canvas.clientWidth,
-      h = canvas.clientHeight
+      w = width ?? canvas.clientWidth,
+      h = height ?? canvas.clientHeight
     if (!w) return
     const requested = wide, previous = this.wide
     this.wide += (wide - this.wide) * 0.12
@@ -629,30 +629,38 @@ export class CornerMap {
       g.imageSmoothingQuality = 'high'
       g.drawImage(this.sheet, X(this.at.x) - s / 2, Y(this.at.z) - s / 2, s, s)
     }
+    // Retain native paths at the settled zoom. Translation changes with
+    // the rider, while line thickness, dashes and dash phase stay fixed.
+    g.save()
+    g.translate(w / 2 - x * k, h / 2 - z * k)
     g.lineJoin = g.lineCap = 'round'
     for (const l of this.lines) {
       const [x0, z0, x1, z1] = l.box
       if (X(x1) < -4 || X(x0) > w + 4 || Y(z1) < -4 || Y(z0) > h + 4) continue
-      g.beginPath()
-      let skip = -9
-      l.points.forEach((p, i) => {
-        const u = X(p[0]),
-          v = Y(p[1])
-        // No finer than can be seen.
-        if (i && i < l.points.length - 1 && hypot(u - skip[0], v - skip[1]) < 1.6) return
-        skip = [u, v]
-        i ? g.lineTo(u, v) : g.moveTo(u, v)
-      })
+      if (l.scale !== k) {
+        l.scale = k
+        l.path = new Path2D()
+        let lastX = 0, lastZ = 0
+        for (let i = 0; i < l.points.length; i++) {
+          const u = l.points[i][0] * k, v = l.points[i][1] * k
+          if (i && i < l.points.length - 1 && (u-lastX)**2 + (v-lastZ)**2 < 2.56) continue
+          lastX = u
+          lastZ = v
+          if (i) l.path.lineTo(u, v)
+          else l.path.moveTo(u, v)
+        }
+      }
       g.setLineDash(l.dash ?? [])
       if (l.width > 1.5) {
         g.strokeStyle = '#ffffffcc'
         g.lineWidth = l.width + 1.6
-        g.stroke()
+        g.stroke(l.path)
       }
       g.strokeStyle = l.color
       g.lineWidth = l.width
-      g.stroke()
+      g.stroke(l.path)
     }
+    g.restore()
     g.setLineDash([])
     // Quiet the village markers as the view widens. Keep the target and
     // heading arrow prominent even over a group of buildings.

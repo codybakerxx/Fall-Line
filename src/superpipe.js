@@ -29,10 +29,22 @@ export function pipe({ long, tall }) {
     return derivative ? Math.sign(u) * tall * 6 * t * (1 - t) / (rim - flat) : tall * t * t * (3 - 2 * t)
   }
   const taper = q => smooth(0, 14, q) * smooth(0, 21, long - q)
+  // Every rendered row uses the same 76 transverse vertices. Cache only
+  // those fixed sections. Rider contact always uses its actual coordinate.
+  const columns = 75, section = new Float64Array(columns + 1), shoulder = new Float64Array(columns + 1)
+  for (let i = 0; i <= columns; i++) {
+    const u = -half + (2 * half * i) / columns
+    section[i] = wall(u)
+    shoulder[i] = Math.abs(u) < rim ? entry(u, false) - section[i] : 0
+  }
   return {
     // 75 columns place the last upright sample at ±9.996 m. A coarser
     // fraction of the wall under the lip must not cut across the deck.
     slope, taper, from: 0, to: long, half, fine: 2 * half / 75, rim, tall,
+    column(q, i, n) {
+      if (n !== columns) return this.h(q, -half + (2 * half * i) / n)
+      return (q < 27 ? section[i] + smooth(27, 18, q) * shoulder[i] : section[i]) * taper(q)
+    },
     h(q, u) {
       const h = wall(u)
       return (q < 27 && Math.abs(u) < rim ? h + smooth(27, 18, q) * (entry(u, false) - h) : h) * taper(q)

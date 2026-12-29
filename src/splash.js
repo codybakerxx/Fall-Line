@@ -80,11 +80,12 @@ export function createSplash(low) {
   )
   root.visible = false
   root.userData.animate = (t) => {
+    root.visible = t <= 4.2
+    if (!root.visible) return
     age.value = Math.max(0, t)
     ring.scale.setScalar(0.8 + 3.4 * Math.sqrt(age.value))
     crown.visible = age.value < 1
     spray.visible = age.value < 2.3
-    if (t > 4.2) root.visible = false
   }
   return root
 }

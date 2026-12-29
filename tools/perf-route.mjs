@@ -4,9 +4,11 @@ import assert from 'node:assert/strict'
 export default async function route(g) {
   const frame = async (label, pair = false) => {
     await g.page.evaluate(() => fallLineTest.step())
+    await g.page.waitForFunction(() => fallLineTest.mapReady(), null, { timeout: 120000 })
     const stats = await g.page.evaluate(() => fallLineTest.cost())
     console.log(label, JSON.stringify(stats))
     assert(stats.calls && stats.triangles)
+    await g.page.evaluate(() => fallLineTest.refreshHud())
     await g.still(label)
     if (pair) {
       await g.run(1 / 60)

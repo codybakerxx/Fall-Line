@@ -353,6 +353,40 @@ export function visitors(skins, people, fans = []) {
     p.slot = i
     p.suit = outfit(p)
   })
+  // Keep individual boot positions, clothing and gestures. Only the update
+  // clocks are shared. The eight phases spread the work across frames.
+  const stands = new Map()
+  for (const p of fans) {
+    const x = Math.floor(p.x / 48), z = Math.floor(p.z / 48), key = x + ',' + z
+    if (!stands.has(key)) stands.set(key, { x: x * 48 + 24, z: z * 48 + 24, crowd: [] })
+    stands.get(key).crowd.push(p)
+  }
+  const cache = new WeakMap(), bones = BONES * 16
+  function animate(p, state, edge, time, near, point) {
+    if (near) {
+      pose(data, p.slot, p, state, edge, time, point)
+      const saved = cache.get(p)
+      if (saved) saved.tick = -Infinity
+      return
+    }
+    const t = time * 12 + (p.seed & 7) / 8, tick = Math.floor(t), f = t - tick
+    let saved = cache.get(p)
+    if (!saved) {
+      saved = { tick: -Infinity, from: new Float32Array(bones), to: new Float32Array(bones) }
+      cache.set(p, saved)
+    }
+    const at = p.slot * STRIDE * 4
+    if (saved.tick !== tick || time < saved.time) {
+      const jump = tick !== saved.tick + 1
+      saved.from.set(saved.to)
+      pose(data, p.slot, p, state, edge, time, point)
+      saved.to.set(data.subarray(at, at + bones))
+      if (jump) saved.from.set(saved.to)
+      saved.tick = tick
+    }
+    saved.time = time
+    for (let j = 0; j < bones; j++) data[at + j] = mix(saved.from[j], saved.to[j], f)
+  }
   return {
     rows,
     begin() {
@@ -360,31 +394,40 @@ export function visitors(skins, people, fans = []) {
     },
     watch(time, eye, point, shade) {
       const row = rows[2]
-      for (const p of fans) {
-        const dist = Math.hypot(p.x - eye.x, p.z - eye.z)
-        if (dist >= 225) continue
-        const i = row.mesh.geometry.instanceCount++
-        // A spectator only occupies a few pixels on the far side of the
-        // stadium. Keep the last pose between distant updates.
-        if (dist < 75 || !(Math.abs(time - p.last) < .11)) {
-          pose(data, p.slot, p, p, 0, time, point)
-          p.last = time
+      for (const stand of stands.values()) {
+        if ((stand.x - eye.x) ** 2 + (stand.z - eye.z) ** 2 > 259 ** 2) continue
+        for (const p of stand.crowd) {
+          const dist = Math.hypot(p.x - eye.x, p.z - eye.z)
+          if (dist >= 225) continue
+          const i = row.mesh.geometry.instanceCount++
+          const reacting = (p.x - point.x) ** 2 + (p.z - point.z) ** 2 < 50 ** 2
+          animate(p, p, 0, time, dist < 75 || reacting, point)
+          row.spot.setXYZW(i, p.x, p.y - 1.5 * smooth(185, 225, dist), p.z, 0)
+          row.index.setX(i, p.slot)
+          if (dist < 42) shade.audience(p, dist)
         }
-        row.spot.setXYZW(i, p.x, p.y - 1.5 * smooth(185, 225, dist), p.z, 0)
-        row.index.setX(i, p.slot)
-        if (dist < 42) shade.audience(p, dist)
       }
     },
     add(p, s, edge, time, far) {
       const f = rows[far < 53 ? 1 : 0]
       const i = f.mesh.geometry.instanceCount++
-      pose(data, p.slot, p, s, edge, time)
+      animate(p, s, edge, time, far < 125 || s.deep < .25 || s.stagger || s.drop)
       f.spot.setXYZW(i, s.x, s.y, s.z, 0)
       f.index.setX(i, p.slot)
     },
     flush() {
-      for (const f of rows) f.spot.needsUpdate = f.index.needsUpdate = true
-      texture.needsUpdate = true
+      let visible = false
+      for (const f of rows) {
+        const n = f.mesh.geometry.instanceCount
+        if (!n) continue
+        visible = true
+        for (const attribute of [f.spot, f.index]) {
+          attribute.clearUpdateRanges()
+          attribute.addUpdateRange(0, n * attribute.itemSize)
+          attribute.needsUpdate = true
+        }
+      }
+      if (visible) texture.needsUpdate = true
     },
   }
 }

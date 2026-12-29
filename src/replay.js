@@ -4,40 +4,112 @@ import { mix, clamp, smooth } from './world.js'
 
 // A run records trajectory samples, then the actual rotations of the 15 bodies.
 // Sampling follows simulation steps so slow devices still capture contact.
-const fields = [
-  'x',
-  'y',
-  'z',
-  'speed',
-  'yaw',
-  'pitch',
-  'bank',
-  'tilt',
-  'cycle',
-  'walk',
-  'pace',
-  'roll',
-  'loop',
-  'tuck',
-  'stuntRate',
-  'trim',
-  'flight',
-  'spread',
-  'chute',
-  'curl',
-  'spring',
-]
+const motion = ['x', 'y', 'z', 'speed']
+const suit = ['yaw', 'pitch', 'bank', 'tilt', 'roll', 'loop', 'tuck', 'stuntRate', 'trim', 'flight', 'spread', 'chute', 'curl', 'spring']
+const fields = [...motion, 'cycle', 'walk', 'pace', ...suit]
 const rotation = new Quaternion()
 const before = new Quaternion()
 
+// Index a long recording directly without keeping a JS object and typed array
+// per sample. All simulation values, including time and unwrapped rotations,
+// stay doubles. Joint poses use exactly the previous Float32 precision.
+const PAGE = 128
+class Samples {
+  constructor(names) {
+    this.names = names
+    this.stride = names.length + 1
+    this.blocks = []
+    this.poses = []
+    this.length = 0
+  }
+  clear() {
+    this.length = 0
+    // Keep the first page warm for restarts. Release any long flight or slide.
+    if (this.blocks.length) this.blocks.length = 1
+    if (this.poses.length) this.poses.length = 1
+  }
+  append(t, x, y, z, speed, run) {
+    const index = this.length++
+    const block = this.blocks[Math.floor(index / PAGE)] ??= new Float64Array(PAGE * this.stride)
+    let i = (index % PAGE) * this.stride
+    block[i++] = t
+    block[i++] = x
+    block[i++] = y
+    block[i++] = z
+    block[i++] = speed
+    if (run) {
+      block[i++] = run.cycle || 0
+      block[i++] = run.walk || 0
+      block[i++] = run.pace || 0
+      for (const field of suit) block[i++] = run.f[field] || 0
+    }
+    return index
+  }
+  time(i) {
+    return this.blocks[Math.floor(i / PAGE)][(i % PAGE) * this.stride]
+  }
+  // Last sample at or before a time. Also used for debris when seeking back.
+  floor(t) {
+    let lo = -1, hi = this.length
+    while (hi - lo > 1) {
+      const m = (lo + hi) >> 1
+      if (this.time(m) <= t) lo = m
+      else hi = m
+    }
+    return lo
+  }
+  read(i, out) {
+    const a = this.blocks[Math.floor(i / PAGE)]
+    let j = (i % PAGE) * this.stride
+    out.t = a[j++]
+    for (const name of this.names) out[name] = a[j++]
+    return out
+  }
+  interpolate(t, out) {
+    const lo = Math.max(0, Math.min(this.length - 2, this.floor(t)))
+    const hi = Math.min(this.length - 1, lo + 1)
+    const a = this.blocks[Math.floor(lo / PAGE)], b = this.blocks[Math.floor(hi / PAGE)]
+    let i = (lo % PAGE) * this.stride, j = (hi % PAGE) * this.stride
+    const ratio = hi === lo ? 0 : clamp((t - a[i]) / (b[j] - a[i]))
+    for (const name of this.names) out[name] = mix(a[++i], b[++j], ratio)
+    if (out.hit) {
+      out.poseA = this.pose(lo)
+      out.poseB = this.pose(hi)
+      out.ratio = ratio
+    }
+  }
+  capture(index, parts) {
+    const page = Math.floor(index / PAGE)
+    const width = this.width = parts.length * 4
+    if (this.poses[page]?.length !== width * PAGE) this.poses[page] = new Float32Array(width * PAGE)
+    const block = this.poses[page], offset = (index % PAGE) * width
+    for (let i = 0; i < parts.length; i++) {
+      const { parent, body } = parts[i]
+      rotation.copy(body.rotation())
+      if (parent) rotation.premultiply(before.copy(parent.rotation()).invert())
+      rotation.normalize().toArray(block, offset + i * 4)
+    }
+  }
+  pose(i) {
+    const start = (i % PAGE) * this.width
+    return this.poses[Math.floor(i / PAGE)].subarray(start, start + this.width)
+  }
+}
+
 export class FlightTape {
   constructor() {
+    this.frames = new Samples(fields)
+    this.hits = new Samples(motion)
+    this.last = {}
+    this.first = {}
     this.reset()
   }
   reset(start = 0) {
     this.start = start
-    this.frames = []
-    this.hits = []
+    this.generation = (this.generation ?? 0) + 1
+    this.last.yaw = this.last.chute = 0
+    this.frames.clear()
+    this.hits.clear()
     this.contact = null
     this.strike = null
     this.splash = null
@@ -49,57 +121,25 @@ export class FlightTape {
     if (!f) return
     const t = f.time
     if (f.opening && this.deploy === null) this.deploy = t
-    if (this.frames.length && (t <= this.duration || (!force && t < this.duration + 1 / 30 - 1e-6)))
-      return
-    const frame = {
-      t,
-      x: run.x,
-      y: run.contactY ?? run.y,
-      z: run.z,
-      speed: run.speed,
-      yaw: f.yaw,
-      pitch: f.pitch,
-      bank: f.bank,
-      tilt: f.tilt || 0,
-      roll: f.roll || 0,
-      loop: f.loop || 0,
-      tuck: f.tuck || 0,
-      stuntRate: f.stuntRate || 0,
-      cycle: run.cycle || 0,
-      walk: run.walk || 0,
-      pace: run.pace || 0,
-      trim: f.trim || 0,
-      flight: f.flight,
-      spread: f.spread,
-      chute: f.chute,
-      curl: f.curl || 0,
-      spring: f.spring || 0,
-    }
+    if (this.frames.length && (t <= this.duration || (!force && t < this.duration + 1 / 30 - 1e-6))) return
+    this.frames.append(t, run.x, run.contactY ?? run.y, run.z, run.speed, run)
     this.duration = t
-    this.frames.push(frame)
   }
   capture(impact, force = false) {
     if (this.contact === null) {
       this.contact = this.duration
+      if (this.frames.length) this.frames.read(this.frames.length - 1, this.last)
       if (impact.strike) this.strike = { kind: impact.strike.kind, speed: impact.strike.speed ?? impact.speed }
     }
     const t = this.contact + impact.time
-    const p = impact.pelvis.translation(),
-      origin = impact.origin
-    const x = p.x + origin.x,
-      y = p.y + origin.y,
-      z = p.z + origin.z
-    if (impact.water && !this.splash) this.splash = { t, x, y: impact.sea, z }
-    if (this.hits.length && (t <= this.duration || (!force && t < this.duration + 1 / 60 - 1e-6)))
-      return
-    const pose = new Float32Array(impact.parts.length * 4)
-    for (let i = 0; i < impact.parts.length; i++) {
-      const { parent, body } = impact.parts[i]
-      rotation.copy(body.rotation())
-      if (parent) rotation.premultiply(before.copy(parent.rotation()).invert())
-      rotation.normalize().toArray(pose, i * 4)
-    }
-    this.hits.push({ t, x, y, z, speed: impact.speed, pose })
+    const splash = impact.water && !this.splash
+    if (this.hits.length && (t <= this.duration || (!splash && !force && t < this.duration + 1 / 60 - 1e-6))) return
+    const p = impact.pelvis.translation(), origin = impact.origin
+    const x = p.x + origin.x, y = p.y + origin.y, z = p.z + origin.z
+    if (splash) this.splash = { t, x, y: impact.sea, z }
+    const index = this.hits.append(t, x, y, z, impact.speed)
+    this.hits.capture(index, impact.parts)
+    if (!index) this.hits.read(0, this.first)
     this.duration = t
   }
   sample(time) {
@@ -107,34 +147,16 @@ export class FlightTape {
     const hit = this.contact !== null && t >= this.contact
     const list = hit ? this.hits : this.frames
     if (!list.length) return null
-    let lo = 0,
-      hi = list.length - 1
-    while (hi - lo > 1) {
-      const m = (lo + hi) >> 1
-      if (list[m].t <= t) lo = m
-      else hi = m
-    }
-    const a = list[lo],
-      b = list[hi],
-      ratio = hi === lo ? 0 : clamp((t - a.t) / (b.t - a.t))
     const sample = { t, hit, clock: this.start + t }
+    list.interpolate(t, sample)
     if (hit) {
-      for (const field of ['x', 'y', 'z', 'speed']) sample[field] = mix(a[field], b[field], ratio)
-      sample.yaw = this.frames.at(-1).yaw
+      sample.yaw = this.last.yaw ?? 0
       sample.chute = sample.bank = sample.spread = 0
       sample.after = t - this.contact
-      sample.poseA = a.pose
-      sample.poseB = b.pose
-      sample.ratio = ratio
-    } else {
-      for (const field of fields) sample[field] = mix(a[field], b[field], ratio)
+    } else if (this.contact !== null && this.contact - t < 0.085) {
       // Ease out the small centre-to-first-contact correction from the solver.
-      if (this.contact !== null && this.contact - t < 0.085) {
-        const k = smooth(this.contact - 0.085, this.contact, t)
-        const last = this.frames.at(-1),
-          first = this.hits[0]
-        for (const field of ['x', 'y', 'z']) sample[field] += (first[field] - last[field]) * k
-      }
+      const k = smooth(this.contact - 0.085, this.contact, t)
+      for (const field of ['x', 'y', 'z']) sample[field] += (this.first[field] - this.last[field]) * k
     }
     return sample
   }
@@ -167,10 +189,10 @@ export class FlightTape {
       })
     } else {
       root.quaternion.identity()
-      pilot.root.getObjectByName('Container').scale.z = 1 - 0.42 * this.frames.at(-1).chute
+      pilot.root.getObjectByName('Container').scale.z = 1 - 0.42 * (this.last.chute || 0)
       pilot.joints.Pelvis.position.set(0, 0, 0)
       let i = 0
-      for (const node of Object.values(pilot.joints)) {
+      for (const node of pilot.bones ?? Object.values(pilot.joints)) {
         node.quaternion
           .fromArray(sample.poseA, i)
           .slerp(rotation.fromArray(sample.poseB, i), sample.ratio)

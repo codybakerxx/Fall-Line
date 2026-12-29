@@ -69,7 +69,13 @@ export function readStone(bytes, table) {
   // Hash by 64 m so a probe meets only what is beside it.
   const grid = new Map(),
     G = 64
+  // A short sweep, camera orbit or pair of body-height tests usually
+  // stays in this cube. It contains only static rocks. Every moving body
+  // and newly furnished room still goes through its own collision path.
+  const candidates = []
+  let active, cx = NaN, cy = NaN, cz = NaN
   const put = (o) => {
+    active = null
     for (let i = Math.floor((o.x - o.r) / G); i <= Math.floor((o.x + o.r) / G); i++)
       for (let j = Math.floor((o.z - o.r) / G); j <= Math.floor((o.z + o.r) / G); j++) {
         const k = i * 4096 + j
@@ -103,7 +109,18 @@ export function readStone(bytes, table) {
   function solid(x, y, z) {
     const list = near(x, z)
     if (!list) return false
-    for (const o of list)
+    if (active !== list || Math.abs(cx - x) > 4 || Math.abs(cy - y) > 4 || Math.abs(cz - z) > 4) {
+      active = list
+      cx = x
+      cy = y
+      cz = z
+      candidates.length = 0
+      for (const o of list) {
+        const pad = 4 + o.r
+        if (Math.abs(x - o.x) <= pad && Math.abs(y - o.y) <= pad && Math.abs(z - o.z) <= pad) candidates.push(o)
+      }
+    }
+    for (const o of candidates)
       if ((x - o.x) ** 2 + (y - o.y) ** 2 + (z - o.z) ** 2 < o.r * o.r && inside(o, x, y, z)) return true
     return false
   }

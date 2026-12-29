@@ -35,6 +35,7 @@ export function pilotShadow(renderer, pilot, world) {
     const altitude = p.y - (world.surface ?? world.height)(p.x, p.z, p.y)
     uniforms.shadowStrength.value = 1 - smooth(14, 24, altitude)
     if (!uniforms.shadowStrength.value) return
+    pilot.flushCloth?.()
     // Frame the complete canopy and suspension lines when deployed.
     const wide = canopy?.visible
     light.zoom = wide ? 0.225 : 1

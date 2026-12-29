@@ -43,22 +43,28 @@ export function createDebris(scene, world) {
   mesh.visible = false
   mesh.frustumCulled = false
   scene.add(mesh)
+  const frame = {}, prev = {}
+  let previousTime, previousCount, generation
   return function draw(tape, time) {
+    const hits = tape.hits
+    if (time === previousTime && hits.length === previousCount && generation === tape.generation) return
+    previousTime = time
+    previousCount = hits.length
+    generation = tape.generation
     mesh.visible = false
-    if (tape.contact === null || time < tape.contact) return
+    if (tape.contact === null || time < tape.contact || time > tape.duration + 1) return
     let j = 0
-    for (let k = tape.hits.length - 1; k >= 0 && j < count; k--) {
-      const frame = tape.hits[k],
-        t = time - frame.t
-      if (t < 0) continue
+    for (let k = 3 * Math.floor(hits.floor(time) / 3); k >= 0 && j < count; k -= 3) {
+      hits.read(k, frame)
+      const t = time - frame.t
       if (t > 1) break
       const v = frame.speed
-      if (v < 4 || k % 3 !== 0 || frame.y < 0.1) continue
+      if (v < 4 || frame.y < 0.1) continue
       const h = world.surface(frame.x, frame.z, frame.y)
       if (h <= 0 || Math.abs(frame.y - h) > 0.68) continue
       const grass = h < 600 ? 1 : 0
       const strength = clamp(v / 40, 0.2, 1)
-      const prev = tape.hits[Math.max(0, k - 1)]
+      hits.read(Math.max(0, k - 1), prev)
       const dx = (frame.x - prev.x) * 60,
         dz = (frame.z - prev.z) * 60
       for (let i = 0; i < Math.ceil(strength * 13) && j < count; i++) {
@@ -76,7 +82,11 @@ export function createDebris(scene, world) {
     }
     if (!j) return
     geo.setDrawRange(0, j)
-    pos.needsUpdate = style.needsUpdate = true
+    for (const a of [pos, style]) {
+      a.clearUpdateRanges()
+      a.addUpdateRange(0, 3 * j)
+      a.needsUpdate = true
+    }
     mesh.visible = true
   }
 }

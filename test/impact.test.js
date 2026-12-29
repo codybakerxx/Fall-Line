@@ -252,3 +252,37 @@ test('replay callbacks see identical fixed-step motion across variable render in
   assert.ok(fixed.length > 40)
   assert.deepEqual(variable, fixed)
 })
+
+test('a predicted impact reuses exact rows, and moving a practice crash cannot overwrite a live collider', async t => {
+  const { Run } = await import('../src/run.js')
+  const pilot = await loadPilot(t)
+  let samples = 0
+  const run = new Run({ height: (x) => { samples++; return 20 + x * 0.01 } })
+  run.reset({ x: 0, z: 0, yaw: 0, air: 4 })
+  run.f.vy = -38
+  run.f.time = 2
+  while (run.mode === 'air') {
+    run.step(1 / 120)
+    if (run.mode === 'air') Impact.prepare(run)
+  }
+  assert.equal(run.mode, 'crashed')
+  const p = run.impactPatch
+  assert.equal(p.x, run.x)
+  assert.equal(p.z, run.z)
+  assert.equal(p.y, run.contactY)
+  assert.ok(p.ready > 0)
+  samples = 0
+  const first = new Impact(pilot, run)
+  t.after(() => first.dispose())
+  assert.ok(samples < 141 * 141)
+  const positions = first.ground.vertices(), faces = first.ground.indices()
+  assert.equal(faces.length, 39200 * 3)
+  run.x += 50
+  samples = 0
+  const second = new Impact(pilot, run)
+  t.after(() => second.dispose())
+  assert.ok(samples >= 141 * 141)
+  assert.deepEqual(first.ground.vertices(), positions)
+  assert.deepEqual(second.ground.indices(), faces)
+  assert.notEqual(second.ground.vertices()[1], positions[1])
+})
