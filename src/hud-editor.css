@@ -5,7 +5,7 @@
   background: linear-gradient(112deg,#3652669e,#314355a6);
   font-weight: 800;
 }
-#customizeHud svg:first-child { color: #ff966f; width: 24px; height: 24px }
+#customizeHud svg:first-child { color: var(--accent); width: 24px; height: 24px }
 #customizeHud svg:last-child { transform: rotate(180deg); width: 17px; margin-left: auto }
 #details #customizeHud small { font-size: .77rem; margin-top: 1px }
 .hudSafe {
@@ -54,8 +54,8 @@
 #layoutRing {
   position: absolute;
   pointer-events: none;
-  border: 2.5px solid #ff7946;
-  box-shadow: 0 0 0 1px #60210b47, 0 2px 7px #06112135;
+  border: 2.5px solid var(--accent);
+  box-shadow: 0 0 0 1px #09233999, 0 2px 7px #06112170;
 }
 #hudEditor { z-index: 4 }
 #hudEditor header {
@@ -139,15 +139,15 @@
   border: 1px solid #ffffff20;
 }
 .activitySelect { margin: 0 0 8px }
-.activitySelect svg { color: #ff9565; width: 18px }
-#layoutPanel :focus-visible { outline: 2px solid #ff9765; outline-offset: -2px; border-radius: 10px }
+.activitySelect svg { color: var(--accent); width: 18px }
+#layoutPanel :focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 10px }
 .hudSlider {
   display: grid;
   grid-template-columns: 1fr auto;
   align-items: center;
   margin-top: 13px;
 }
-.hudSlider output { color: #ffad84; font-variant-numeric: tabular-nums; font-weight: 800 }
+.hudSlider output { color: var(--accent-light); font-variant-numeric: tabular-nums; font-weight: 800 }
 .hudSlider input {
   appearance: none;
   -webkit-appearance: none;
@@ -156,7 +156,7 @@
   width: 100%;
   height: 36px;
   cursor: pointer;
-  background: linear-gradient(to right,#ff7744 var(--fill),#ffffff36 var(--fill)) center/100% 5px no-repeat;
+  background: linear-gradient(to right,var(--accent) var(--fill),#ffffff36 var(--fill)) center/100% 5px no-repeat;
   clip-path: inset(0 round 20px);
 }
 .hudSlider input::-webkit-slider-thumb {
@@ -171,12 +171,12 @@
 .layoutRow { justify-content: space-between; border-top: 1px solid #ffffff21; margin: 6px 0 }
 .layoutRow button { gap: 5px; font-size: .76rem; min-height: 42px; color: #dbe9f2 }
 .layoutRow svg { width: 16px }
-#layoutUndo { color: #ffa275; min-width: 44px }
+#layoutUndo { color: var(--accent-light); min-width: 44px }
 #layoutUndo:disabled { opacity: .58; color: #dae2e9; cursor: default }
 #layoutPanel footer { gap: 9px; padding: 0 13px 13px; flex: none }
 #layoutPanel footer button { flex: 1; height: 46px; font-size: .9rem; border-radius: 14px; background: #ffffff18 }
-#layoutPanel #layoutSave { background: #ff7040; color: #101e2a }
-#layoutError { margin: 0 0 10px; color: #ffbf9b }
+#layoutPanel #layoutSave { background: var(--accent); color: var(--accent-ink); outline-color: var(--accent-ink) }
+#layoutError { margin: 0 0 10px; color: #ffb6b6 }
 @media (max-width: 365px) {
   #hudEditor p { width: 135px; font-size: .74rem }
   #layoutBody { padding: 0 9px }

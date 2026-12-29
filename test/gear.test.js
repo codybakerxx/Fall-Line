@@ -130,6 +130,45 @@ test('all twenty grabs bring a palm to the equipment without releasing a heel', 
   }
 })
 
+test('Method keeps the heel-edge grip as the tail kicks up at mid-air, then unwinds smoothly', async t => {
+  const pilot = await dress(t), ride = new Ride({ ground: () => 0, blocked: () => false, powder: () => 0 })
+  for (const release of [false, true]) {
+    const b = fresh(0), run = { b, x: 0, y: 0, z: 0, yaw: 0 },
+      q = new T.Quaternion(), last = new T.Quaternion(), tail = new T.Vector3()
+    b.vz = -15
+    b.vy = 8.5
+    ride.leave(run, 0, true)
+    let landed = false, peak = false, closing = false
+    for (let i = 0; i < 240; i++) {
+      const event = ride.step(run, 1 / 120, { grab: !release || b.air < 0.88, reach: [-1, 1] })
+      pilot.update({ snow: posture(run) })
+      checkBoots(pilot, 'board')
+      const d = pilot.pose.deck
+      q.setFromEuler(new T.Euler(d.pitch, -d.yaw, -d.roll, 'YXZ'))
+      assert.ok(q.angleTo(last) < 0.24, 'abrupt board turn at ' + b.air)
+      last.copy(q)
+      tail.set(0, 0.115, 0.79).applyQuaternion(q).add(d)
+      if (b.compact === 1) {
+        const palm = pilot.joints.GloveL.localToWorld(new T.Vector3(0, -0.078, 0))
+        assert.ok(inGear(palm, d).distanceTo(new T.Vector3(-0.13, 0.03, -0.1)) < 0.001)
+        if (Math.abs(b.air - b.left) < 0.04) {
+          peak = true
+          const head = pilot.joints.Helmet.getWorldPosition(new T.Vector3())
+          assert.ok(tail.y > head.y + 0.35)
+          assert.ok(head.y - pilot.pose.drop < 0.36)
+        }
+        if (b.air < 0.33 || b.left < 0.33) assert.ok(tail.y < pilot.pose.drop)
+      } else if (peak && b.compact > 0) closing = true
+      if (event === 'land') {
+        landed = true
+        break
+      }
+    }
+    assert.ok(peak && closing && landed)
+    assert.equal(b.grab, '')
+  }
+})
+
 test('ski Melon catches the outside edge behind the heel and both Mutes reach across in front', async (t) => {
   const pilot = await dress(t)
   for (const [grab, glove, ski, x, z] of [

@@ -2,12 +2,12 @@
 
 Where the game stands, for whoever carries on: Claude, Codex or Cody. The rules for working together are in [AGENTS.md](../AGENTS.md). **Update this page at the end of every change**, so that it always describes `main`.
 
-*Last updated 28 December 2026 for HUD customization, startup progress and the mountain mark.*
+*Last updated 28 December 2026 for Superpipe drop-ins, airborne turns and the blue snow update.*
 
 ## Right now
 
-- Production baseline for this change is #40, merged at `d8d20aa`. The last verified build at https://fall-line.bomberbot.workers.dev had offline version `691ef543ed13`. Preview URLs from earlier reviews always serve their original builds. Check `/offline.json` after publishing. Offline players may see Reload on first reconnect.
-- HUD editing, the startup meter and mountain branding are on `codex/hud-studio`. No new world or audio assets. The installed app icons are generated during the Vite build.
+- Production baseline for this change is #41, merged at `6e2ae85`. The last verified build at https://fall-line.bomberbot.workers.dev had offline version `6898a6f0ac6d`. Preview URLs from earlier reviews always serve their original builds. Check `/offline.json` after publishing. Offline players may see Reload on first reconnect.
+- HUD editing, startup progress and the mountain logo are live. [PR #42](https://github.com/codybakerxx/Fall-Line/pull/42) on `codex/bluebird-park` has the new riding changes for review. The latest preview link belongs in the PR.
 - The installer at `/?download=1` runs without WebGL. Test in a real build with `npm run build` and `node tools/offline-check.mjs`.
 - In the live game, the return arrow calls the same restart as R. Hold Grind and drag on touch, G and arrows on keyboard, or X and the right stick on a controller. Resolve riding mode before sampling grind input. The extended park, banked link to the cliff, assisted pipe, varied skier traffic, patrol, buried firs, stick pressure and corks are integrated. Keep the joystick reference box fixed during a drag. The Trails and BASE maps use the survey. Diorama temporarily uses the same camera and terrain as the game. Close it and release its render targets before resuming. Playtest with tools/freestyle.mjs, contest.mjs, arena.mjs, atlas.mjs and visitors.mjs. See #39 for test status.
 - The Low memory check in Chromium with the first animated audience measured 357 MB opening and 312 MB open, down from 372 MB and 326–327 MB. Limits are 380 and 330 MB. Keep the park mesh in chunks and repeat the check on its own after changing assets. Confirm the actual result on Safari.
@@ -27,6 +27,15 @@ One mountain, 10 by 15 km, that opens in a browser. Cody plays it on an iPhone i
 The home screen now starts with an activity. There are 28 free flight launches, 5 snow starts and 23 walking starts. Checkpoints and time trials share eight courses. The landing challenge has eight starts. The three upcoming sports are labels only.
 
 ## Latest changes
+
+### Superpipe entry, 180s, Method and the glades in #42
+
+- Pick Superpipe (`/?site=31&line=pipe`). Coast to ride up the left shoulder or steer right early to mirror the approach. The rounded entrance carries the bases up and over the lip. The opposite wall still launches the rider. Brake to take control. Riders coming straight from Big Air keep the open centre.
+- A clockwise or counterclockwise circle of the left stick on skis or board gives a 180° after takeoff, or a revert on snow. Z also works. Complete the circle with at least 0.17 s of air left. Clear both touch and physics gesture state on transitions so a landing cannot turn an unfinished circle into a revert.
+- For Method, drag Grab diagonally up-left and hold through the apex on a snowboard. The free arm extends as the tail kicks up. On portrait screens the chase camera frames the hand above Grind. Preserve the side of the wall on screen when tuning the angle. Check both walls with `test/superpipe.test.js`. The scarf has blue fabric and black stripes in both meshes. UI highlights are light blue. Course markings, medals and warnings keep their meanings.
+- Reset takes the top centre on the first impact frame, outside custom HUD positions. Use the same restart as the return arrow. Restore the saved layout when play resumes.
+- Fir now drops 305 m, Raven 363 m. Raven starts 5 m farther east to clear Viking. Grade the survey before planting and keep both groomed exits fixed. Both High menu photos were recaptured. Run `node tools/riders.mjs` after changing the pipe. Its old recorded line went through the new snow.
+- Run `npm run play -- --site 31 --size portrait2x --script tools/bluebird.mjs` for the climb, adjacent drop and Method frames, both directions of spin, landing switch and first-frame Reset. Also ran `tools/glades.mjs`, the HUD, startup and panel layout checks, and `npm run check:cloudflare` (403 tests and the dry run). Low memory in Chromium was 360 MB opening and 313 MB open. Touch timing, sound and frame rate on a physical iPhone still need a device pass.
 
 ### Per-activity HUD layouts, startup and mountain logo
 
@@ -81,7 +90,7 @@ The home screen now starts with an activity. There are 28 free flight launches, 
 
 ### Sound previews and tilt placement on `codex/sound-preview-tilt`
 
-- Moving any of the 18 sound sliders previews it through the master. The orange speaker identifies the active sound. Keep previews outside the scene gain and underwater filter so nothing else wakes up during pause. Cancel on mute, screen changes and page hide. A late recording must never play after switching channels. Check short effects after a slow drag too.
+- Moving any of the 18 sound sliders previews it through the master. The light blue speaker identifies the active sound. Keep previews outside the scene gain and underwater filter so nothing else wakes up during pause. Cancel on mute, screen changes and page hide. A late recording must never play after switching channels. Check short effects after a slow drag too.
 - The touch switch in Settings → Game moves both tilt buttons. The default is right. `fall-line.tiltSide` also applies under canopy. A wingsuit tilt must be released during deployment. The smaller joystick reaches full input at 43% of pad width and the knob tracks the finger out to 50%. Keep the measurement centered on the fixed pad.
 - All 370 tests and the Cloudflare dry run passed. The #34 offline copy updated six files without fetching new terrain or audio. Phone-sized Storegg checks cover the title and pause previews, both layouts, simultaneous steering and tilting, and deployment. Use `tools/sound-preview.mjs` and `tools/thumbs.mjs`. See #35 for final results. Confirm loudness, reach and frame rate on a physical iPhone.
 

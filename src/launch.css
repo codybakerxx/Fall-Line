@@ -45,6 +45,7 @@
 }
 #launch, #launch * { touch-action:pan-y }
 #launch :focus-visible { outline-offset:-4px }
+#launch .hot:focus-visible { outline-color:var(--accent-ink) }
 .launchBody, #launch nav { display:grid; gap:var(--gap) }
 .launchBody { margin-top:auto }
 #launch nav { margin-bottom:auto }
@@ -71,7 +72,7 @@
   text-transform:uppercase;
   color:#d5e4f2;
 }
-#launch .stepTitle small { color:#ffbb9e; margin:0 0 5px; text-shadow:0 1px 4px #021221,0 0 14px #061521cc }
+#launch .stepTitle small { color:var(--accent-light); margin:0 0 5px; text-shadow:0 1px 4px #021221,0 0 14px #061521cc }
 #launch #descent { margin-inline:9px }
 #launch #descent b { font-size:clamp(.69rem, 3.2vw, .84rem); text-shadow:0 1px 5px #051728 }
 #launch #descent .goal { box-shadow:0 0 0 2px #fff }
@@ -139,28 +140,28 @@
   color:#dbeaf5;
   text-shadow:0 1px 6px #001320;
 }
-.sports small svg { width:20px; height:18px; color:#ffa17e }
+.sports small svg { width:20px; height:18px; color:var(--accent) }
 #launch .launchBody button[aria-current='true']::after {
-  border:2px solid #ff9874;
+  border:2px solid var(--accent);
 }
-#launch .launchBody button[aria-current='true'] .next { color:#ffae91 }
+#launch .launchBody button[aria-current='true'] .next { color:var(--accent-light) }
 .objective {
   display:flex;
   align-items:flex-start;
   gap:12px;
-  border-left:3px solid #ff7953;
+  border-left:3px solid var(--accent);
   background:linear-gradient(100deg,#071e31ef,#081e33b3);
   border-radius:0 14px 14px 0;
   padding:13px 15px;
 }
-.objective svg { width:25px; height:25px; color:#ffa17e; flex:none }
+.objective svg { width:25px; height:25px; color:var(--accent); flex:none }
 #launch .objective p { font-size:clamp(.86rem,1.75vh,1rem); line-height:1.45; text-shadow:none }
 .objective strong {
   display:block;
   font-size:.68rem;
   letter-spacing:.14em;
   text-transform:uppercase;
-  color:#ffb195;
+  color:var(--accent-light);
   margin-bottom:4px;
 }
 
@@ -212,7 +213,7 @@
 #launch nav #enter { background:#eaf5ff21; border:1px solid #ffffff4a; color:white; line-height:1.15; text-align:left; font-size:.83rem }
 #launch nav #enter span, #launch nav #enter b { overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
 #launch nav #enter b { display:block; font:.72rem/1.4 Manrope,sans-serif; color:#cddfea }
-#launch nav #enter svg { color:#ff9874; width:16px }
+#launch nav #enter svg { color:var(--accent); width:16px }
 .choices button, .regions button {
   color:#c3d4e1;
   font-size:.865rem;
@@ -221,7 +222,7 @@
   padding-top:12px;
   padding-bottom:12px;
 }
-.choices button > svg { color:#ff9877 }
+.choices button > svg { color:var(--accent) }
 .choices b, .regions b { margin-bottom:4px }
 .choices.starts {
   overflow:auto;

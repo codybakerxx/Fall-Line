@@ -264,28 +264,28 @@ export function neckwear(torso, material, flow = new T.Vector4(), high, head) {
   return { mesh: cloth.mesh, update, reset() { last = NaN } }
 }
 
-// One double-sided draw for the folded neck and the tail, with two cream
-// stripes, a ribbed border and a slightly rolled cut edge.
+// One double-sided draw for the folded neck and the tail. Black ribbing
+// frames the blue wool, with two wide black bands across the loose end.
 function scarfMesh(material, high) {
   const across = high ? 8 : 5, around = high ? 36 : 22, loops = 8, rows = count * 2
   const start = around * (loops + 1), n = start + (rows + 1) * (across + 1)
   const geo = new T.BufferGeometry(), vertices = new T.BufferAttribute(new Float32Array(n * 3), 3)
   const color = new T.BufferAttribute(new Float32Array(n * 3), 3)
-  const faces = [], ember = new T.Color(0xd54525), oat = new T.Color(0xffdc96)
+  const faces = [], blue = new T.Color(0x157cff), black = new T.Color(0x070b13)
   const quad = (a, b, stride) => faces.push(a, b, a + stride, b, b + stride, a + stride)
-  const dye = (i, k, c = ember) => color.setXYZ(i, k * c.r, k * c.g, k * c.b)
+  const dye = (i, k, c) => color.setXYZ(i, k * c.r, k * c.g, k * c.b)
   for (let j = 0; j <= loops; j++) for (let i = 0; i < around; ++i) {
     const a = i * 2 * PI / around, b = j / loops, k = j * around + i
     const crease = sin(3 * PI * b + 0.75 * cos(a * 2))
     const radius = 0.141 + 0.012 * cos(a) + 0.008 * crease + 0.004 * cos(5 * a) - 0.022 * b
     vertices.setXYZ(k, sin(a) * radius, 0.421 + 0.093 * b + 0.009 * cos(3 * a + 5 * b), cos(a) * radius)
-    dye(k, (0.77 + 0.17 * crease) * (j === loops || !j ? 0.63 : 1))
+    dye(k, 0.77 + 0.17 * crease, j === loops || j < 2 ? black : blue)
     if (j < loops) quad(k, j * around + (i + 1) % around, around)
   }
   for (let j = 0; j <= rows; ++j) for (let i = 0; i <= across; ++i) {
     const k = start + j * (across + 1) + i
-    const stripe = j === rows - 5 || j === rows - 3
-    dye(k, (!i || i === across || j === rows ? 0.52 : 1.12) * (1 - 0.1 * cos(2 * i)), stripe ? oat : ember)
+    const band = abs(rows - j - 5) <= 1 || abs(rows - j - 12) <= 1
+    dye(k, 1.12 - 0.1 * cos(2 * i), band || !i || i === across || j === rows ? black : blue)
     if (i < across && j < rows) quad(k, k + 1, across + 1)
   }
   vertices.setUsage(T.DynamicDrawUsage)

@@ -32,13 +32,17 @@ test('the installed game opens inside its offline scope with opaque home screen 
     const pixels = inflateSync(Buffer.concat(chunks))
     const stride = 1 + n * 3
     assert.equal(pixels.length, stride * n)
-    // The white mountain needs to survive circular and squircle crops.
-    let mountain = 0
+    // Both the blue mountain and its snowcaps must survive the OS mask.
+    let mountain = 0, snow = 0
     for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
-      if (pixels[y * stride + x * 3 + 2] < 250) continue
+      const i = y * stride + x * 3 + 1
+      const r = pixels[i], g = pixels[i + 1], b = pixels[i + 2]
+      if (b < 245) continue
       assert.ok(Math.hypot(x + .5 - n / 2, y + .5 - n / 2) < .4 * n)
-      mountain++
+      if (r < g && g < b) mountain++
+      if (r >= 245 && g >= 245) snow++
     }
     assert.ok(mountain > n * n * .05)
+    assert.ok(snow > n * n * .01)
   }
 })

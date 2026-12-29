@@ -86,8 +86,11 @@ export class SnowFollow {
         smooth(0.6, 1, Math.cos(yaw - b.way) * Math.cos(tilt))
       pitch -= reveal * Math.max(0, pitch - tilt + 0.59)
     }
-    yaw += 0.095 * side + 0.33 * this.pressView * follow
-    pitch += 0.11 * pipe
+    // Ease inside the channel and lower the lens at the apex, keeping
+    // the kicked-up tail clear of the far rim. Return before touchdown.
+    const high = b.air ? pipe * smooth(0, 0.82, b.air) * smooth(0, 0.82, b.left ?? 1) : 0
+    yaw += (0.095 + 0.235 * high) * side + 0.33 * this.pressView * follow
+    pitch += 0.11 * pipe + 0.29 * high
     if (!roof) {
       const dx = -Math.sin(yaw), dz = Math.cos(yaw)
       pivot.y = Math.max(pivot.y, floor(pivot.x, pivot.z) + 0.35)
@@ -127,7 +130,15 @@ export class SnowFollow {
     if (open < this.room || cut) this.room = open
     else this.room += (open - this.room) * ease(6, dt)
     if (this.room < open) camera.position.lerp(pivot, 1 - this.room / open)
-    if (side) camera.rotateY(Math.min(0.19, 0.22 * camera.aspect) * side)
+    if (pipe) {
+      // Reserve a little space for Grab and Grind on upright phones.
+      const portrait = smooth(1, 0.59, camera.aspect)
+      camera.rotateY(Math.min(0.19, camera.aspect * (0.22 - 0.025 * portrait)) * side -
+        0.06 * camera.aspect * portrait * pipe)
+      // On the right wall frame the outstretched hand above Grind.
+      // Keep the rider on the same side as the lip throughout the air.
+      camera.rotateX(-(0.095 + 0.12 * portrait * Math.max(0, side)) * high)
+    }
     return this.room
   }
 }

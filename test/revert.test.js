@@ -91,3 +91,55 @@ test('running out of speed during an uphill revert does not compound the pivot',
     assert.equal(b.parts.length, 1)
   }
 })
+
+test('a full airborne circle lands a single 180 in either stance without an accidental flip', () => {
+  const ride = new Ride({ ground: () => 0, blocked: () => false, powder: () => 0 })
+  for (const gear of ['board', 'ski']) for (const dir of [-1, 1]) for (const hz of [30, 60, 120])
+    for (const switched of [false, true]) for (const start of [0, 1.5, 3, 4.5])
+      for (const [vy, seconds] of [[2.5, 0.22], [5.5, 0.55], [11, 0.72]]) {
+        const yaw = switched ? Math.PI : 0, b = fresh(yaw, gear)
+        const r = { x: 0, y: 0, z: 0, yaw, b }
+        Object.assign(b, { switch: switched, analog: true, vz: -14, vy })
+        ride.leave(r, 0, true)
+        let peak = 0
+        for (let i = 0; i < 3 * hz; i++) {
+          const t = i / (seconds * hz), a = start + dir * tau * Math.min(1, t)
+          // A lingering thumb must not convert the end of the circle into a flip.
+          const point = t <= 1.1 ? { x: Math.sin(a), y: Math.cos(a) } : {}
+          const before = b.spin
+          const event = ride.step(r, 1 / hz, point)
+          peak = Math.max(peak, Math.abs(b.flip))
+          assert.ok(Math.abs(b.spin - before) <= 19.01 / hz)
+          if (event) {
+            assert.equal(event, 'land')
+            assert.ok(Math.abs(before - Math.PI * dir) < 0.1, [gear, dir, hz, vy, before].join(' '))
+            break
+          }
+        }
+        assert.equal(b.air, 0)
+        assert.ok(peak < 0.75)
+        assert.equal(b.switch, !switched)
+        assert.match(b.parts[0].name, /^(Frontside|Backside) 180$/)
+        assert.equal(b.revert, null)
+        assert.equal(b.circle.angle, null)
+      }
+})
+
+test('a queued aerial 180 survives a quick lift, preserves a separate grab and stays out of the ground input', () => {
+  const ride = new Ride({ ground: () => 0, blocked: () => false, powder: () => 0 })
+  const b = fresh(), r = { x: 0, y: 0, z: 0, yaw: 0, b }
+  Object.assign(b, { vz: -12, vy: 9 })
+  ride.leave(r, 0, true)
+  for (let i = 0; i < 220; i++) {
+    if (i === 24) b.revertRequest = -1
+    const event = ride.step(r, 1 / 120, { grab: i < 150, reach: [-.7, .7] })
+    if (i === 102) {
+      assert.equal(b.grab, 'Method')
+      assert.ok(Math.abs(b.spin + Math.PI) < .01)
+    }
+    assert.ok(!event || event === 'land')
+    assert.equal(b.revert, null)
+  }
+  assert.match(b.parts[0].name, /Frontside 180 Method/)
+  assert.equal(b.switch, true)
+})

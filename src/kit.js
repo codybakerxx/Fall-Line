@@ -331,6 +331,7 @@ export function posture(run) {
     rel,
     air,
     airtime: b.air || 9,
+    left: b.left,
     rise: b.air ? min(1, 0.35 + (b.jumped ?? 0)) * (b.popped ? 1 : 0) : 0,
     reach: follow('reach', b.reach, 28),
     load: follow('load', b.air ? 0 : b.load, 18),

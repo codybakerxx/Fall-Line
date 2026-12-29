@@ -192,6 +192,23 @@ const SKI_GRABS = {
   'Truck driver': { hands: [[0, 0, 0, -0.66], [1, 1, 0, -0.66]], pitch: 0.55 },
 }
 
+// Lay the whole Method over about the rider's centre of mass. Rotate the
+// pelvis and deck together after IK so the palm and bindings stay pinned.
+function layOutMethod(pose, amount) {
+  const d = pose.deck, centre = -0.30
+  pivot.setFromEuler(angle.set(-0.31 * amount, -1.32 * amount, -1.65 * amount, 'YZX'))
+  joint.set(pose.sway, pose.drop - centre, pose.slide).applyQuaternion(pivot)
+  pose.sway = joint.x
+  pose.drop = joint.y + centre
+  pose.slide = joint.z
+  chain.setFromEuler(angle.set(...pose.pelvis, 'XYZ')).premultiply(pivot)
+  store(pose.pelvis, chain, 'XYZ')
+  joint.set(d.x, d.y - centre, d.z).applyQuaternion(pivot)
+  chain.setFromEuler(angle.set(d.pitch, -d.yaw, -d.roll, 'YXZ')).premultiply(pivot)
+  angle.setFromQuaternion(chain, 'YXZ')
+  lay(d, joint.x, joint.y + centre, joint.z, angle.x, -angle.y, -angle.z)
+}
+
 // On a snowboard. `crouch` 0 to 1, `lean` in radians (right, on his toes, is
 // positive), `rel` how far to the right of the nose he is going.
 export function riding(pose, o) {
@@ -204,7 +221,12 @@ export function riding(pose, o) {
     toe = max(0, edge) + 0.9 * brake * (rel > 0 ? 0 : 1),
     g = grab ? BOARD_GRABS[grab] : null,
     k = g ? (o.compact ?? smooth(0, 0.2, held)) : 0,
-    deep = 0.82 + 0.3 * tweak
+    deep = 0.82 + 0.3 * tweak,
+    // Catch the heel edge first. Stretch out around mid-air, then bring
+    // the tail back down while the glove still holds the same spot.
+    elapsed = o.airtime ?? held, left = o.left ?? elapsed,
+    method = grab === 'Method' ? k * smooth(0.12, 0.36, held) * (0.78 + 0.22 * tweak) *
+      smooth(0.11, 0.47, min(elapsed, left) / max(0.01, elapsed + left)) : 0
   const deck = (pose.deck ??= plank()),
     press = o.press ?? 0,
     rail = o.rail ?? 0, side = o.slideSide ?? 0,
@@ -218,14 +240,16 @@ export function riding(pose, o) {
   const ollie = 0.34 * rise * bell(-0.02, 0.05, 0.12, 0.42, o.airtime ?? 1)
   lay(
     deck,
-    -0.14 * (g?.back ?? 0) * k,
+    -0.14 * (g?.back ?? 0) * k - 0.13 * method,
     -STAND + 0.08 * k + 0.12 * straight,
-    k * (g?.slide ?? 0),
-    (ollie + 0.19 * straight) * -front + k * (g?.pitch ?? 0) * deep,
-    k * (g?.yaw ?? 0) * deep - 0.39 * front * straight,
-    k * (g?.roll ?? 0) * deep - 0.14 * straight,
+    k * (g?.slide ?? 0) + 0.15 * method,
+    (ollie + 0.19 * straight) * -front + k * (g?.pitch ?? 0) * deep - 0.18 * method,
+    k * (g?.yaw ?? 0) * deep - 0.39 * front * straight + 0.18 * method,
+    k * (g?.roll ?? 0) * deep - 0.14 * straight + 0.11 * method,
   )
-  o.settle?.(deck)
+  // A laid-out Method is airborne. Check snow clearance once the deck
+  // has its final orientation. A grounded board needs support before IK.
+  if (!method) o.settle?.(deck)
   const pressure = o.pressure ?? 0,
     sitting = smooth(0.08, 0.78, -lean) * (1 - air),
     lead = clamp(edge - lean, -0.75, 0.75) * smooth(2, 8, speed) * (1 - air),
@@ -259,8 +283,9 @@ export function riding(pose, o) {
   balance(pose, feet)
   for (let i = 0; i < 2; i++) {
     const s = i * 2 - 1,
-      yaw = -PI / 2 - s * DUCK + (i === backFoot ? stride * s * 1.61 : 0)
-    step(pose, i, feet[i], deck, yaw, s * (0.16 + 0.09 * low + 0.16 * sitting + 0.11 * k) + 0.38 * open + 0.08 * lead + 0.12 * sitting * front)
+      yaw = -PI / 2 - s * DUCK + (i === backFoot ? stride * s * 1.61 : 0),
+      twist = s * (0.16 + 0.09 * low + 0.16 * sitting + 0.11 * k) + 0.38 * open + 0.08 * lead + 0.12 * sitting * front
+    step(pose, i, feet[i], deck, yaw, twist + (i ? 0.12 : 0.59) * method)
   }
   const breath = 0.02 * sin(time * 2.1),
     // His back stays nearer to upright than the board does.
@@ -296,8 +321,16 @@ export function riding(pose, o) {
     if (g.hands.length === 1) {
       const i = 1 - g.hands[0][0],
         s = i * 2 - 1
-      hold(pose, i, [g.back ? 0.42 : -0.12, pose.drop + 0.62, s * 0.52], k, 0.2)
+      hold(pose, i, [
+        (g.back ? 0.42 : -0.12) - 0.66 * method,
+        pose.drop + 0.62 + 0.64 * method,
+        s * 0.52 - 0.82 * method,
+      ], k, 0.2)
     }
+  }
+  if (method) {
+    layOutMethod(pose, method)
+    o.settle?.(deck)
   }
   return pose
 }

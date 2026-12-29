@@ -1,5 +1,5 @@
 /* The title, the places, and the sheets for pause, settings and results.
-   Dark glass over the mountain, one orange button on every screen, and names in
+   Dark glass over the mountain, one light blue button on every screen, and names in
    the narrow letters of a race bib. */
 :root {
   --glass: #0f1f2bb8;
@@ -36,8 +36,8 @@ h2 {
 #mute span { display: none }
 #mute.muted {
   background: #112534b5;
-  border-color: #ffb29c;
-  color: #ffb29c;
+  border-color: var(--accent-light);
+  color: var(--accent-light);
 }
 @media (min-width: 540px) {
   [data-screen='home'] #mute {
@@ -78,6 +78,7 @@ h2 {
 .wordmark .brand { width: 38px }
 .wordmark .brand, .hudHead .brand {
   color: var(--accent);
+  filter: drop-shadow(0 1px 2px #031624a6);
 }
 /* The line he will fly: the true profile from the edge to the target. */
 .descent {
@@ -391,10 +392,12 @@ h2 {
 /* One button calls out on every screen, that of the main place. */
 .level:not(.main) .hot {
   background: #ffffff21;
+  color: white;
 }
 @media (hover: hover) {
   .level:not(.main) .hot:hover {
     background: var(--accent);
+    color: var(--accent-ink);
   }
 }
 .level.main {
@@ -596,6 +599,7 @@ h2 {
   background: var(--accent);
 }
 .lever[aria-checked='true'] i::before {
+  background: var(--accent-ink);
   transform: translateX(21px);
 }
 
@@ -702,11 +706,11 @@ h2 {
 #mixChannels button svg { width: 20px; height: 20px }
 #mixChannels .previewing button[aria-checked='true'] {
   background: var(--accent);
-  color: white;
-  box-shadow: 0 0 0 3px #ff582527;
+  color: var(--accent-ink);
+  box-shadow: 0 0 0 3px var(--accent-wash);
 }
 .channel.previewing output { color: white }
-#mixChannels button[aria-checked='false'] { color: #ffb29c; background: #ff58251a }
+#mixChannels button[aria-checked='false'] { color: var(--accent-light); background: var(--accent-wash) }
 .channel:has([aria-checked='false']) { color: var(--haze) }
 @media (min-width: 770px) and (min-height: 521px) {
   .dialog:has(#mixChannels:not([hidden])) { width: min(100%, 800px) }
@@ -769,7 +773,7 @@ h2 {
   fill: #eceae2;
 }
 .face .odd {
-  fill: #ff572d;
+  fill: var(--accent-deep);
 }
 .face .spot {
   fill: #0b1017;
@@ -822,7 +826,7 @@ h2 {
   font-size: 0.74rem;
   font-weight: 800;
   color: #10202c;
-  background: var(--metal, #ffb163);
+  background: var(--metal, var(--accent));
 }
 .tiles {
   display: grid;
@@ -881,6 +885,7 @@ h2 {
   padding: 7px 20px 8px;
   border-radius: 30px;
   background: var(--accent);
+  color: var(--accent-ink);
   font: italic 900 1.55rem/1 'Barlow Condensed';
   text-transform: uppercase;
   text-shadow: none;
@@ -1054,7 +1059,7 @@ h2 {
   height: .74em;
   margin-right: 7px;
   transform: skew(-20deg);
-  background: repeating-linear-gradient(90deg,#ff864f 0 3px,transparent 3px 5px);
+  background: repeating-linear-gradient(90deg,var(--accent) 0 3px,transparent 3px 5px);
 }
 :is([data-screen="pause"],[data-screen="result"]) #buttons {
   display: flex;
@@ -1097,7 +1102,7 @@ h2 {
 }
 #buttons .actionGroup > button:last-child:nth-child(even) { grid-column: 1 / -1 }
 #buttons .actionGroup svg { color: #bee3fc; flex: none }
-#buttons .actionGroup:first-child svg { color: #ffab7d }
+#buttons .actionGroup:first-child svg { color: var(--accent) }
 #buttons .actionGroup button[aria-pressed='true'] svg { color: #7cead7 }
 #buttons .actionGroup:last-child:not(:first-child) button { background: #a0c9ec0a }
 #buttons .actionGroup:not(:first-child) button:not([aria-pressed])::after,
@@ -1139,11 +1144,10 @@ h2 {
   #buttons .actionGroup > button:hover { background: #c1e3ff28 }
 }
 :is([data-screen="pause"],[data-screen="result"]) #buttons .hot {
-  color: #1c1513;
   min-height: 48px;
   height: clamp(50px,7.8dvh,60px);
   border-radius: 32px;
-  background: linear-gradient(155deg,#ff9963,#ff6835 88%);
+  background: linear-gradient(155deg,var(--accent-light),var(--accent) 88%);
   box-shadow: inset 0 1px 0 #fff6, 0 5px 19px #040f1930;
 }
 #buttons > button { flex: none }
@@ -1166,7 +1170,7 @@ h2 {
 [data-screen="pause"] #details.open + #buttons { flex:none }
 #parkLines button { padding:11px 5px; border-bottom-color:var(--line); outline-offset:-3px }
 #parkLines button:last-child { border-bottom:none }
-#parkLines button svg { color:#ff9874; flex:none }
+#parkLines button svg { color:var(--accent); flex:none }
 #parkLines button:hover { background:#ffffff0e }
 
 /* A race reads like a scorecard. The ordered split numbers distinguish
@@ -1197,7 +1201,7 @@ h2 {
   font: 700 .75rem/1 Manrope,sans-serif;
   text-transform: none;
   letter-spacing: 0;
-  color: #ffbe9f;
+  color: var(--accent-light);
 }
 [data-screen="result"] #details h3:first-child { margin-top: 0 }
 [data-screen="result"] .report {
@@ -1254,7 +1258,7 @@ h2 {
 .splits .missed span:first-child { color: #f8c8bc }
 .splits .target::before { content: none }
 .splits .target svg { flex: none; height: 12px; width: 12px; stroke-width: 2.5 }
-.splits .target, .splits .target span { color: #ffb392 }
+.splits .target.hit, .splits .target.hit span { color: var(--accent-light) }
 .splits .bonus::before { content: '+'; width: 12px; text-align: center }
 [data-screen="result"] .tiles div {
   background: #9cdbff0d;

@@ -152,3 +152,36 @@ test('tap and held jumps both leave the snow on the assisted approach and rejoin
     assert.ok(tap > .2 && charged > tap + .7)
   }
 })
+
+test('the opening bank climbs to the lip, holds contact over the roll and drops into an opposite wall air', () => {
+  for (const gear of ['board', 'ski']) for (const edge of [-1, 0, 1]) {
+    const b = fresh(p.yaw, gear), x = p.x, z = p.z + 36
+    const r = { x, y: park.top(x, z), z, yaw: p.yaw, b }
+    ride.normal(b, x, z)
+    Object.assign(b, { pipeAssist: true, vz: -4.5, vy: b.nz * 4.5 / b.ny })
+    const bank = edge || -1
+    let rise = 0, top = -Infinity, lowest = Infinity, dropped = false, air = false, returned = false
+    for (let i = 0; i < 12 * 120; i++) {
+      const event = ride.step(r, 1 / 120, { x: i < 90 ? edge : 0 })
+      const q = p.z - r.z, u = (r.x - p.x) * bank
+      assert.ok(Math.abs(u) < p.rim)
+      if (!air && !event) {
+        assert.equal(r.y, park.top(r.x, r.z))
+        lowest = Math.min(lowest, r.y)
+        if (u > 8 && q > 0 && q < 16) {
+          top = Math.max(top, r.y - park.top(p.x, r.z))
+          rise = Math.max(rise, r.y - lowest)
+        }
+        if (q > 14 && Math.abs(u) < 1 && b.vy < 0) dropped = true
+      } else if (event === 'air') {
+        assert.ok(dropped && u < -9.8)
+        air = true
+      } else if (event === 'land') {
+        assert.ok(air && u < -6)
+        returned = true
+        break
+      } else assert.equal(event, '')
+    }
+    assert.ok(returned && top > 6 && rise > 1.8)
+  }
+})

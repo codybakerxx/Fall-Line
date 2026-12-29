@@ -128,7 +128,7 @@ export const lines = [
   { key: 'bigair', label: 'Big Air', right: -23, ahead: -49, note: 'High-speed drop · one giant kicker' },
   { key: 'pro', label: 'Pro line', right: 0, ahead: 616, note: 'Three rail hits · four competition jumps' },
   { key: 'cliff', label: 'Cliff', right: -270, ahead: 2558, note: 'Cliff jump · aim for the snowfield target' },
-  { key: 'pipe', label: 'Superpipe', right: -23, ahead: 245, note: '440 m · 6.7 m walls · carve up either side' },
+  { key: 'pipe', label: 'Superpipe', right: -23, ahead: 245, note: '440 m · Steer early to pick your drop-in wall' },
 ]
 
 export function planPark(places, height) {

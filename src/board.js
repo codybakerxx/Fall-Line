@@ -28,7 +28,7 @@ export const fresh = (yaw = 0, gear = 'board') => ({
   // The board against the way it moves, how hard it scrapes, how deep it is in.
   slip: 0, scrape: 0, deep: 0, sink: 0,
   // Remember a held carve or tuck separately from new air input.
-  stale: null, edgeTime: 0, pitchTime: 0, revert: null, circle: new StickCircle(), revertRequest: 0,
+  stale: null, edgeTime: 0, pitchTime: 0, revert: null, airTurn: null, circle: new StickCircle(), revertRequest: 0,
   // Travel the camera follows, turning rate, and the ground under the board.
   way: yaw, base: yaw, rate: 0, nx: 0, ny: 1, nz: 0,
   pipeAssist: false, pipeTarget: 0, pipeBlend: 0, pipeSide: 0,
@@ -229,17 +229,37 @@ export class Ride {
   // A revert is a grounded pivot around the moving feet. The body turns
   // through 180 while the velocity keeps travelling down the fall line.
   // Only the residual edge grip and skid drag can steer or slow that path.
-  sweep(r, dt, x, y, jump) {
+  sweep(r, x, y, jump, shared) {
     const { b } = r
     const request = b.revertRequest
     b.revertRequest = 0
-    if (b.air || b.rail || b.launch || jump || b.revert || hypot(b.vx, b.vz) < 2) {
+    if (b.airTurn || b.rail || b.launch || b.revert || (b.air ? shared : jump || hypot(b.vx, b.vz) < 2)) {
       b.circle.reset()
       return
     }
     const dir = request || b.circle.sample(x, y, b.time)
     if (!dir) return
     const travel = atan2(b.vx, -b.vz)
+    if (b.air) {
+      b.circle.reset()
+      const left = b.left ?? this.left(r)
+      // Leave room to rotate. A last-frame swipe cannot pivot the board
+      // instantly and must never carry over into a ground revert.
+      if (left < 0.17) return
+      const zero = across(travel - b.base)
+      // Start from the last completed half turn, with a small tolerance
+      // for a previous 180 that has only just settled into switch.
+      const half = Math.trunc((b.spin - zero + 0.06 * sign(b.spin - zero)) / PI)
+      b.airTurn = {
+        start: b.air, duration: min(0.58, left - 0.025), goal: zero + (half + dir) * PI,
+        spin: b.spin, flip: b.flip, spinning: b.spinning, flipping: b.flipping,
+      }
+      b.tapTime = b.pitchUntil = b.intent = b.flipIntent = 0
+      b.wantFlipTilt = b.wantSpinTilt = 0
+      b.flipGoal = Math.round(b.flip / TAU) * TAU
+      if (!b.flipGoal) b.corkPeak = 0
+      return
+    }
     const slip = across(r.yaw - travel)
     b.revert = { t: 0, dir, slip, travel, duration: mix(0.62, 0.48, smooth(3, 17, hypot(b.vx, b.vz))) }
     b.circle.reset()
@@ -271,7 +291,7 @@ export class Ride {
   step(r, dt, { x = 0, y = 0, jump = false, grab = false, reach = null, grind = r.b.grindInput } = {}) {
     const b = r.b
     b.time += dt
-    this.sweep(r, dt, x, y, jump)
+    this.sweep(r, x, y, jump, grab && !reach)
     // Soften steering only while actively tracing the second half of
     // the circle. A partial sweep followed by a brake must bite at once.
     if (b.revert || (abs(b.circle.sweep) > PI && b.time - b.circle.last < 0.042)) {
@@ -618,6 +638,8 @@ export class Ride {
       b.revert = null
     }
     b.launch = b.stroke = null
+    b.circle.reset()
+    b.airTurn = null
     if (!popped) b.jumped = 0
     b.air = 1e-4
     b.spin = b.flip = 0
@@ -679,7 +701,7 @@ export class Ride {
         b.sure = 0
       }
       b.sure += dt
-      if (name !== b.grab && b.sure > 0.03) b.hand = max(0, b.hand - dt * 12)
+      if (name !== b.grab && b.sure > 0.03) b.hand = max(0, b.hand - dt * (b.grab === 'Method' ? 7 : 12))
       else b.hand = min(1, b.hand + dt * 7)
       if (!b.grab || (name !== b.grab && !b.hand && b.sure >= 0.1)) {
         b.grab = name
@@ -690,8 +712,11 @@ export class Ride {
       b.grabs.at(-1).held += dt
       b.tweak += (min(1, hypot(handX, handY)) - b.tweak) * (1 - exp(-dt * 6))
     } else if (b.grab) {
-      b.hand = max(0, b.hand - dt * 8)
-      b.held = max(0, min(0.22, b.held) - dt * 1.2)
+      // Give a laid-out Method time to unwind. Fade it with the hand alone,
+      // so releasing at full extension doesn't also snap the hold timer back.
+      const method = b.grab === 'Method'
+      b.hand = max(0, b.hand - dt * (method ? 5 : 8))
+      if (!method) b.held = max(0, min(0.22, b.held) - dt * 1.2)
       if (!b.hand) {
         b.grab = b.wanted = ''
         b.held = 0
@@ -725,6 +750,25 @@ export class Ride {
     }
     if (shared || b.stale[0]) x = 0
     if (shared || b.stale[1]) y = 0
+    // The last direction traced by the thumb is part of the circle, not
+    // a fresh flip. Centre the stick to steer again on longer jumps.
+    const tracing = abs(b.circle.sweep) > 0.85 && b.time - b.circle.last < 0.07
+    if (tracing) {
+      // Suppress the opposite flicks as the thumb rounds the rim, before
+      // they can commit the rider to an unrequested flip or a second spin.
+      x = y = 0
+      b.intent = b.flipIntent = 0
+      if (abs(b.flip) < 1.5) b.flipGoal = null
+      if (abs(b.spin) < 1.5) b.spot = null
+    }
+    if (b.airTurn) {
+      if (b.air >= b.airTurn.start + b.airTurn.duration && hypot(x, y) < 0.15) {
+        b.spot = b.airTurn.goal
+        b.airTurn = null
+        b.spinning = b.flipping = 0
+        if (!b.flipGoal) b.flipPeriod = 0
+      } else x = y = 0
+    }
     b.air += dt
     b.edge *= exp(-dt * 5)
     b.pressure *= exp(-dt * 12)
@@ -760,9 +804,24 @@ export class Ride {
     // A strong diagonal shares one takeoff impulse across both axes. Avoid
     // doubling angular speed where a tilted spin becomes a twisting flip.
     const share = smooth(0.36, 0.82, angle) * smooth(0.38, 1, strength)
-    b.flipping = invert(b, x, y, left, dt, strength, share)
-    const twist = b.flipPeriod ? (1 - 0.4 * share) * sign(x) * clamp((abs(x) - 0.07 * strength) / 0.85) : turn
-    b.spinning = spinRate(b, twist, travel - b.base, left, dt)
+    if (b.airTurn) {
+      // Shorten the same cubic as a spotted spin to finish before contact.
+      // Undo incidental pitch from crossing the top and bottom of the stick.
+      const a = b.airTurn, f = clamp((b.air - a.start) / a.duration)
+      const settle = (at, from, to, rate) => {
+        const target = mix(from, to, smooth(0, 1, f)) + a.duration * rate * f * (1 - f) ** 2
+        return clamp((target - at) / dt, -19, 19)
+      }
+      b.spinning = settle(b.spin, a.spin, a.goal, a.spinning)
+      b.flipping = settle(b.flip, a.flip, b.flipGoal, a.flipping)
+      b.flipTilt *= exp(-12 * dt)
+      b.spinTilt *= exp(-12 * dt)
+      b.cork *= exp(-12 * dt)
+    } else {
+      b.flipping = invert(b, x, y, left, dt, strength, share)
+      const twist = b.flipPeriod ? (1 - 0.4 * share) * sign(x) * clamp((abs(x) - 0.07 * strength) / 0.85) : turn
+      b.spinning = spinRate(b, twist, travel - b.base, left, dt)
+    }
     b.spin += b.spinning * dt
     b.flip += b.flipping * dt
     r.yaw = b.base + b.spin
@@ -795,6 +854,8 @@ export class Ride {
       soft = 1 + max(0.4 * loose, 0.36 * apron)
     const air = b.air
     b.air = 0
+    b.airTurn = null
+    b.circle.reset()
     b.vx += hit * b.nx
     b.vy += hit * b.ny
     b.vz += hit * b.nz
@@ -904,6 +965,8 @@ export class Ride {
     b.pace = v
     if (flying) this.mount(r, b)
     b.air = 0
+    b.airTurn = null
+    b.circle.reset()
     const along = atan2(o.dx, -o.dz) + (v < 0 ? PI : 0)
     // Let the shoulders settle just ahead of the incoming rotation.
     b.turn = across(r.yaw - along)
@@ -1094,6 +1157,8 @@ export class Ride {
   fall(r, reason) {
     const b = r.b
     if (this.safe) {
+      b.airTurn = null
+      b.circle.reset()
       // A stumble instead: slower, shaken, still on his feet.
       const solid = reason.startsWith('Hit')
       b.vx *= solid ? -0.25 : 0.6

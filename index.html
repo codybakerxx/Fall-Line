@@ -147,8 +147,8 @@
             <span class="forKeys">On snow, press <b>W</b> for speed and <b>S</b> to brake.</span>
           </p>
           <p><svg aria-hidden="true"><use href="#spin"/></svg>
-            <span class="forTouch">Circle the stick on snow for a <b>180° revert</b>.</span>
-            <span class="forKeys">Press <b>Z</b> on snow to revert 180°.</span>
+            <span class="forTouch">Circle the stick for a <b>180°</b> in the air or a revert on snow.</span>
+            <span class="forKeys">Press <b>Z</b> for a 180° in the air or a revert on snow.</span>
           </p>
         </aside>
       </div>
@@ -180,7 +180,7 @@
           <svg><use href="#gear" /></svg><span>Settings</span>
         </button>
         <button title="Return to start (R)" aria-label="Return to start" id="restart" hidden>
-          <svg><use href="#reset" /></svg>
+          <svg><use href="#reset" /></svg><span>Reset</span>
         </button>
         <button id="lookBack" title="Hold to look back (L)" aria-label="Hold to look back" aria-keyshortcuts="L" aria-pressed="false" hidden>
           <svg aria-hidden="true" viewBox="0 0 24 24">
@@ -244,9 +244,6 @@
         <button id="stand" class="blur" hidden>
           <svg><use href="#boot"></use></svg>Get up
         </button>
-        <button id="skip" class="blur">
-          <svg><use href="#reset"></use></svg>Try again
-        </button>
       </div>
       <section id="map" hidden aria-label="Map of the mountain">
         <div id="marks"></div>
@@ -266,7 +263,7 @@
             <button class="blur" id="closeMap" aria-label="Close map"><svg><use href="#close" /></svg></button>
           </div>
           <button class="blur" id="lean" aria-label="Tilt the map">3D</button>
-          <button class="blur" id="compass" aria-label="Turn north up, or drag to turn"><svg viewBox="0 0 24 24"><path fill="#ff5427" stroke="none" d="M12 1.5 16 12H8z" /><path fill="#fff" stroke="none" d="M12 22.5 8 12h8z" /></svg></button>
+          <button class="blur" id="compass" aria-label="Turn north up, or drag to turn"><svg viewBox="0 0 24 24"><path fill="var(--accent)" stroke="none" d="M12 1.5 16 12H8z" /><path fill="#fff" stroke="none" d="M12 22.5 8 12h8z" /></svg></button>
           <button class="blur" id="mapLook" aria-label="Look of the map" aria-expanded="false"><svg><use href="#layers" /></svg></button>
           <button class="blur" id="findMe" aria-label="Find me"><svg><use href="#locate" /></svg><span>Find me</span></button>
           <button class="blur" id="nearer" aria-label="Zoom in">+</button>
