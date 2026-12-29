@@ -388,7 +388,6 @@ export async function addForest(scene, world, maps, shadows, read, bounds, progr
     treeNormal: { value: maps.treesNormal },
     boughColor: { value: maps.boughs },
     nearLimit: { value: near },
-    share: { value: 1 },
     reach: { value: reach },
     halfHeight: { value: 384 },
   }
@@ -408,7 +407,7 @@ export async function addForest(scene, world, maps, shadows, read, bounds, progr
     alphaToCoverage: quality > 1,
     defines: { BLEND: quality > 0 ? 1 : 0 },
     vertexShader: `
-    attribute vec4 root,trait;uniform float nearLimit,share,reach,halfHeight;uniform vec3 clearing;
+    attribute vec4 root,trait;uniform float nearLimit,reach,halfHeight;uniform vec3 clearing;
     varying vec3 P;varying vec3 weight;varying vec2 a,b,c;varying vec4 info;flat varying vec2 slot,ga,gb,gc;varying float fade;flat varying float aspen;
     ${spin}${broad}
     // Undo the camera's position on the view hemisphere.
@@ -422,15 +421,16 @@ export async function addForest(scene, world, maps, shadows, read, bounds, progr
       float size=root.w,rank=fract(trait.w);
       float kind=mod(trait.y,16.),sink=floor(trait.y/16.)*.5*smoothstep(260.,1900.,distance(cameraPosition,root.xyz));
       vec3 center=root.xyz+vec3(0.,size*.5-sink,0.),view=cameraPosition-center;float L=length(view);
-      float grow=1.-smoothstep(share-.08,share,rank);
-      // Stagger only tiny distant silhouettes by stable planting rank.
+      // Use planting rank only for subpixel trees. Every photograph should
+      // match its full-size branches when the pilot flies into the grove.
       float footprint=size*projectionMatrix[1][1]*halfHeight/max(L,1.);
-      if(L>2400.)grow*=mix(1.,smoothstep(.08,.54,footprint-rank*.15),smoothstep(2400.,3600.,L));
+      float grow=mix(1.,smoothstep(.08,.54,footprint-rank*.15),smoothstep(2400.,3600.,L));
       fade=smoothstep(nearLimit*.74,nearLimit*.88,distance(cameraPosition,root.xyz));
       grow*=(1.-smoothstep(reach*.86,reach,L))*step(clearing.z,distance(root.xz,clearing.xy));
       if(fade<=0.||grow<=0.){gl_Position=vec4(2.,2.,2.,1.);return;}
       vec3 z=view/L,x=normalize(vec3(z.z,0.,-z.x)+vec3(1e-5,0.,0.)),y=cross(z,x);
       vec3 q=(x*position.x*.30+y*position.y*.56);
+      center.y-=size*.5*(1.-grow);
       P=center+(q+x*position.x*.30*(broad(kind,trait.w)-1.))*size*grow;aspen=step(10.5,kind);
       vec3 cam=turn(view,-trait.x)/size,v=turn(q,-trait.x);
       vec3 d=normalize(cam);d.y=max(d.y,.015);d/=abs(d.x)+abs(d.y)+abs(d.z);
@@ -472,12 +472,13 @@ export async function addForest(scene, world, maps, shadows, read, bounds, progr
         vec4 q0=SEE(${mask},M);float al=q0.${alpha};
       #endif
       // Mipmaps thin out needles; widen them again as they shrink.
-      // Match the width sampled by textureGrad on the phone. Cell borders
-      // still need the uncapped projected width even at the last mip.
+      // Match the width sampled by textureGrad on the phone.
       float mip=log2(max(1.,width*${quality ? '.62' : 'keep'}));
       al*=1.+.28*min(mip,6.);
-      // Coarse mipmaps blend neighbouring cells, so fade out before the border.
-      vec2 rim=min(a,1.-a)*vec2(128.,256.)/max(1.,width*.62);al*=smoothstep(.15,1.1,min(rim.x,rim.y));
+      // Only the sampled footprint can cross into the next atlas cell.
+      // Letting the guard grow past the gradient cap erases entire crowns.
+      vec2 rim=min(a,1.-a)*vec2(128.,256.)/max(1.,width*keep);
+      al*=smoothstep(.15,1.1,min(rim.x,rim.y));
       float coverage=${quality ? '1.' : 'smoothstep(.42,1.14,al*fade)'};
       float footprint=${quality ? '0.' : 'smoothstep(.7,3.6,mip)'};
       #ifdef ALPHA_TO_COVERAGE
