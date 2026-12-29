@@ -806,14 +806,12 @@ kbd {
   --second: calc(var(--base) + var(--primary) + var(--gap));
   --tilts: calc(var(--second) + var(--step));
 }
-/* Leave a clear strip below the map even with both Safari bars open.
-   Snow has one fewer button and can sit a little higher. */
+/* Leave a clear strip below the map even with both Safari bars open. */
 @media (min-height: 521px), (max-width: 479px) {
   .flying .touch {
     --stack: calc(var(--primary) + 3 * var(--step));
     --base: min(max(var(--bottom) + 34px, min(14.5dvh, 124px)), 100dvh - var(--top) - 157px - var(--stack));
   }
-  .boarding .touch { --base: min(16dvh, 138px) }
 }
 #jump { bottom: var(--base) }
 #stunt, #grind, #dive, #roll, #ride, .tilt {
@@ -977,10 +975,49 @@ kbd {
   }
   #jump { font-size: .74rem; gap: 1px }
 }
-@media (max-width: 479px) {
-  .touchDevice:is(.boarding,.onFoot) .touch {
-    --base: min(16dvh, 138px, 100dvh - var(--top) - 200px - var(--primary) - 2 * var(--step));
+/* The binding switch gets its own slot below Jump. Reserve it while
+   moving too, so braking to a stop never shifts the action targets. */
+#ride.bindings {
+  right: calc(var(--edge) + (var(--primary) - 90px) / 2);
+  width: 90px;
+  height: 44px;
+  padding: 0;
+  bottom: clamp(env(safe-area-inset-bottom) + 4px, 5dvh, var(--base) - 60px);
+  border-radius: 24px;
+  font-size: .83rem;
+  white-space: nowrap;
+}
+@media (min-height: 521px), (max-width: 479px) {
+  /* Keep the upper button clear of the gear picker on short phones. */
+  .touchDevice:is(.boarding, .onFoot) .touch {
+    --floor: max(72px, env(safe-area-inset-bottom) + 64px);
+    --ceiling: calc(100dvh - var(--top) - 200px - var(--primary) - 2 * var(--step));
+    --base: clamp(var(--floor), 16dvh, min(138px, var(--ceiling)));
   }
+  /* The circles in the portrait reference are 116.5px apart at 725px
+     high. Allow for the larger Jump radius to keep centres equidistant. */
+  .touchDevice.boarding .touch {
+    --extra: calc((var(--primary) - var(--secondary)) / 2);
+    --gap: max(20px, min(16.05dvh, 130px) - var(--secondary) - var(--extra));
+    --base: clamp(var(--floor), 16.55dvh - var(--primary) / 2, 112px);
+  }
+  .boarding #grind { margin-bottom: var(--extra) }
+}
+@media (max-height: 520px) and (min-width: 480px) {
+  .touchDevice:is(.boarding, .onFoot) .touch {
+    --base: calc(env(safe-area-inset-bottom) + 64px);
+    --edge: calc(var(--side) + max(4px, (80px - var(--primary)) / 2));
+    --primary: clamp(48px, (100dvh - var(--top) - var(--base) - 32px) / 3 + 10px, 84px);
+    --secondary: clamp(44px, var(--primary) - 16px, 68px);
+    --gap: clamp(16px, (100dvh - var(--top) - var(--base) - var(--primary) - 2 * var(--secondary)) / 2, 34px);
+  }
+  .touchDevice:is(.boarding, .onFoot)[data-screen='play'] .tools { right: calc(var(--side) + 100px) }
+  #ride.bindings {
+    width: 80px;
+    right: calc(var(--edge) + (var(--primary) - 80px) / 2);
+    bottom: calc(env(safe-area-inset-bottom) + 4px);
+  }
+  :is(.boarding,.onFoot) #ride:not(.bindings) { bottom: var(--bottom); right: calc(var(--side) + 110px) }
 }
 @media (max-height: 650px) {
   .boarding #grind, .boarding #stunt, .flying #stunt { font-size: .78rem }

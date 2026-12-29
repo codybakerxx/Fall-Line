@@ -1,6 +1,13 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { MountainMap } from '../src/map.js'
+import { CornerMap, MountainMap } from '../src/map.js'
+
+test('the corner map starts minimized and remembers size choices', () => {
+  assert.equal(CornerMap.initialSize(), 'small')
+  assert.equal(CornerMap.initialSize('1'), 'small')
+  assert.equal(CornerMap.initialSize('0'), 'hidden')
+  for (const size of ['full', 'small', 'hidden']) assert.equal(CornerMap.initialSize(size), size)
+})
 
 function sheet(t) {
   t.mock.timers.enable({ apis: ['setTimeout'] })

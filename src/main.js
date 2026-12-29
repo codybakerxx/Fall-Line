@@ -547,7 +547,7 @@ function settings() {
       $('tiltSide').setAttribute('aria-checked', left)
     }
     $('cornerMap').onclick = () => {
-      cornerSize($('corner').dataset.hud === 'hidden' ? 'full' : 'hidden')
+      cornerSize($('corner').dataset.hud === 'hidden' ? 'small' : 'hidden')
       draw()
     }
     document.querySelectorAll('[data-view]').forEach((b) => (b.onclick = () => (save('view', b.dataset.view), (head = b.dataset.view === 'eyes'), draw())))
@@ -868,10 +868,10 @@ function sizeMapHud(view, button, name, size, symbol) {
   button.setAttribute('aria-label', button.title)
   button.querySelector('use').setAttribute('href', '#' + (symbol ?? verb.toLowerCase() + 'Map'))
 }
-function cornerSize(size) {
+function cornerSize(size, remember = true) {
   const symbol = { full: 'shrinkCorner', small: 'hideMap', hidden: 'restoreCorner' }[size]
   sizeMapHud($('corner'), $('cornerMode'), 'corner map', size, symbol)
-  save('corner', size === 'full' ? '1' : size === 'hidden' ? '0' : 'small')
+  if (remember) save('corner', size)
   drawnAt = -9
 }
 function atlasSize(size) {
@@ -1925,8 +1925,7 @@ function controls() {
   $('mapFind').onclick = () => seekOnMap(true)
   $('clearMapCard').onclick = () => chosen(null)
   $('mapListClose').onclick = () => seekOnMap(false)
-  const savedCorner = preference('corner', '1')
-  cornerSize(savedCorner === '0' ? 'hidden' : savedCorner === 'small' ? 'small' : 'full')
+  cornerSize(CornerMap.initialSize(preference('corner', 'small')), false)
   // The second thumb may never fire a click while the first steers. Commit
   // on release over the same button. A cancelled press has no effect.
   const cornerButton = $('cornerMode')
@@ -3120,6 +3119,7 @@ function hud(clearance) {
     glyph = $('jump').querySelector('use')
   if (glyph.getAttribute('href') !== icon) glyph.setAttribute('href', icon)
   $('ride').hidden = !use
+  $('ride').classList.toggle('bindings', use?.act === strap)
   if (use) setText($('ride'), use.label)
   const state = use
     ? use.label
@@ -3203,6 +3203,9 @@ function hud(clearance) {
     Math.abs(landing.x) > 0.92 ||
     Math.abs(landing.y) > 0.82 ||
     (air && f.time < 1.8) ||
+    // Hide a projected lift behind the touch controls as a whole. Leaving
+    // part of its caption visible beside Grab or Roll looks like a button.
+    (touch && !air && (1 - landing.x) * canvas.clientWidth / 2 < 155) ||
     // The small map lies there, and shows the same.
     (!$('corner').hidden && 0.5 + landing.x * 0.5 > 1 - (corner.canvas.clientWidth + 74) / canvas.clientWidth && 0.5 - landing.y * 0.5 < (corner.canvas.clientHeight + 104) / canvas.clientHeight) ||
     (Math.abs(landing.x) < 0.14 && landing.y < 0.01 && landing.y > -0.41)

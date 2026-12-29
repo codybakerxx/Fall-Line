@@ -535,6 +535,12 @@ export { LEAN }
 // The small one in the corner. The graphics card draws a sheet of paper some way
 // round him, now and then, and the rest is a few lines on a canvas.
 export class CornerMap {
+  static initialSize(saved) {
+    // Old builds wrote '1' even if the player never touched the map.
+    // Only an explicit selection now saves 'full'.
+    if (saved === '0' || saved === 'hidden') return 'hidden'
+    return saved === 'full' ? 'full' : 'small'
+  }
   constructor(renderer, maps, ground, canvas) {
     this.renderer = renderer
     this.canvas = canvas

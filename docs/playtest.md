@@ -6,6 +6,7 @@
 node tools/hud-layout.mjs
 node tools/panel-layout.mjs
 npm run play -- --script tools/trial-ui.mjs --size portrait2x
+npm run play -- --site 32 --size portrait2x --script tools/snow-hud.mjs
 npm run play -- --script tools/flick.mjs --site 32 --size phone
 npm run play -- --script tools/activity.mjs --size phone
 npm run play -- --script tools/activity.mjs --size landscape
@@ -15,7 +16,7 @@ npm run play -- --script tools/rear-view.mjs --site 0 --size phone
 npm run play -- --script tools/rear-view.mjs --site 31 --size landscape
 ```
 
-The HUD layout check covers 27 screen and safe area combinations with the full, small and hidden corner map. The panel check exercises Pause and results with touch and keyboard navigation at 12 sizes. The trial script flies Ridge line and lands, checks two consecutive frames, opens the small map, toggles view and sound in Pause, pages through results and switches to the park. The 430 × 725 portrait preset renders at double density in Chromium. Verify the live game with Safari's bars open and closed on the phone too.
+The HUD layout check covers 56 screen and safe area combinations, seven action layouts and three map sizes. The snow script checks the positions marked in the Powder Keg pictures, brakes to a stop and uses Walk, Strap in and Skis on. Check that each binding button sits under Jump and that stopping keeps Jump in place. The panel check exercises Pause and results with touch and keyboard navigation at 12 sizes. The trial script flies Ridge line and lands, checks two consecutive frames, opens the small map, toggles view and sound in Pause, pages through results and switches to the park. The 430 × 725 portrait preset renders at double density in Chromium. Verify the live game with Safari's bars open and closed on the phone too.
 
 In the park, swipe Grab left for Mute and right for Melon on a snowboard and on skis. Try a long flick up through Grab from Jump. The rider should jump without starting a grab.
 
@@ -23,7 +24,7 @@ Try all four flight modes. Check the objective, regional choices and individual 
 
 Switch between Game, World and Sound. Change equipment and snow, then return to the selected park line. After starting, open Park lines and back out. Open Controls and back out. Choose a different line and check the next pause opens the main choices.
 
-Keep one thumb on the stick while the other taps **−** on the corner map. Hide and restore the map with that same thumb. Drag outside the size button before releasing to cancel. Tap the eye next to Pause for a hint, then hold it and release. Check the hint disappears while looking back and that the other thumb keeps steering.
+On a fresh visit the corner map starts small. Tap it to open the atlas. After closing the atlas, keep one thumb on the stick and use the corner control with the other thumb to hide the map, show it at full size and minimize it again. Reload after choosing a different size and check it was remembered. Drag outside the size button before releasing to cancel. Tap the eye next to Pause for a hint, then hold it and release. Check the hint disappears while looking back and that the other thumb keeps steering.
 
 Open the Diorama from a launch list and return to the same list. Verify that a triple tap zooms out without briefly zooming in. Cycle the full, compact and hidden controls. On foot and on snow compare a tap with a hold and release. Keep moving while holding the eye arrow, then release outside its bounds. The view should come back without changing your course.
 

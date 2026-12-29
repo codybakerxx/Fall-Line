@@ -39,17 +39,6 @@ export default async function trialInterface(g) {
       clear: timer.right < map.left && timer.width > 0,
     }
   })
-  // At 20 map updates per second even a fast glide should have a
-  // continuous sheet of contours. Detect bare canvas after the time skip.
-  const checkMap = () => page.evaluate(() => {
-    const c = document.querySelector('#cornerOpen canvas')
-    const pixels = c.getContext('2d').getImageData(0, 0, c.width, c.height).data
-    let bare = 0
-    for (let i = 0; i < pixels.length; i += 4) {
-      if (pixels[i] === 223 && pixels[i+1] === 230 && pixels[i+2] === 228) bare++
-    }
-    return bare < c.width * c.height * .05
-  })
   // The harness skips 38 seconds of rendering to reach the gate.
   // Allow a few normal map updates here before comparing consecutive frames.
   for (let i = 0; i < 4; i++) {
@@ -58,14 +47,14 @@ export default async function trialInterface(g) {
   }
   await g.fly(gate.airtime + .25)
   const settleMap = async () => {
-    for (let i = 0; i < 8 && !(await checkMap()); i++) {
+    for (let i = 0; i < 8 && !(await g.cornerPainted()); i++) {
       await page.evaluate(() => new Promise(requestAnimationFrame))
       await page.evaluate(() => fallLineTest.draw())
     }
   }
   await settleMap()
   await g.shot('Ridge line time trial')
-  assert.ok(await checkMap(), 'Map did not finish painting the contours')
+  assert.ok(await g.cornerPainted(), 'Map did not finish painting the contours')
   const a = await controls()
   assert.ok(a.clear, 'Clock covers the map')
   assert.deepEqual(a.tools, ['restart','lookBack','menu'])
@@ -73,13 +62,13 @@ export default async function trialInterface(g) {
   await g.fly(gate.airtime + .25 + 1 / 60)
   await page.evaluate(() => fallLineTest.draw())
   await g.still('Next frame')
-  assert.ok(await checkMap(), 'Missing map contours on the next frame')
+  assert.ok(await g.cornerPainted(), 'Missing map contours on the next frame')
   assert.deepEqual((await controls()).actions, a.actions)
-  await g.click('#cornerMode')
+  assert.equal(await page.getAttribute('#corner', 'data-hud'), 'small')
   await g.click('#cornerOpen')
   assert.equal((await g.state()).screen, 'map')
   await g.click('#closeMap')
-  for (const size of ['hidden', 'full']) {
+  for (const size of ['hidden', 'full', 'small']) {
     await g.click('#cornerMode')
     assert.equal(await page.getAttribute('#corner', 'data-hud'), size)
   }
@@ -129,7 +118,7 @@ export default async function trialInterface(g) {
   }
   await settleMap()
   await g.shot('Terrain park')
-  assert.ok(await checkMap(), 'Missing terrain around the park')
+  assert.ok(await g.cornerPainted(), 'Missing terrain around the park')
   await g.pause()
   await checkHeader('terrain-park')
   await g.still('Pause park')

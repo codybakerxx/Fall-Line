@@ -984,6 +984,17 @@ function player(page, scene, shots) {
     url,
     touch,
     state: () => call('state'),
+    // After fast-forwarding, check for bare paper while the renderer fetches
+    // terrain under the trail markings on the small map.
+    cornerPainted: () => page.evaluate(() => {
+      const c = document.querySelector('#cornerOpen canvas')
+      const pixels = c.getContext('2d').getImageData(0, 0, c.width, c.height).data
+      let bare = 0
+      for (let i = 0; i < pixels.length; i += 4) {
+        if (pixels[i] === 223 && pixels[i+1] === 230 && pixels[i+2] === 228) bare++
+      }
+      return bare < c.width * c.height * .05
+    }),
     // Runs game time without drawing. `until` runs in the page, so it can
     // only use the state it is given.
     run: (seconds, until) =>
