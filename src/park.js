@@ -132,6 +132,7 @@ export const lines = [
 ]
 
 export function planPark(places, height) {
+  let west = Infinity, east = -Infinity, north = Infinity, south = -Infinity
   const pieces = [],
     rails = [],
     cells = new Map()
@@ -148,6 +149,12 @@ export function planPark(places, height) {
     const p = { ...frame(x, z, a), ...shape, ...more },
       r = max(p.half, -p.from, p.to) + 1
     pieces.push(p)
+    // Conservative even for rotated side hits in the glades.
+    const span = r + p.half
+    west = min(west, x - span)
+    east = max(east, x + span)
+    north = min(north, z - span)
+    south = max(south, z + span)
     // Which squares it reaches into, along its whole length.
     const seen = new Set()
     for (let q = p.from; q <= p.to + 4; q += 4)
@@ -161,8 +168,11 @@ export function planPark(places, height) {
   }
   // How high the snow of any piece stands over the ground here.
   function over(x, z) {
+    if (x < west || x > east || z < north || z > south) return 0
+    const nearby = cells.get(floor(x / CELL) * 65536 + floor(z / CELL))
+    if (!nearby) return 0
     let best = 0
-    for (const p of cells.get(floor(x / CELL) * 65536 + floor(z / CELL)) ?? []) {
+    for (const p of nearby) {
       const dx = x - p.x,
         dz = z - p.z,
         q = dx * p.s - dz * p.c,
@@ -261,6 +271,7 @@ export function planPark(places, height) {
     slide(...from(o, 0, u), a, 'hand', n, { kicker: false })
   }
   const top = (x, z) => height(x, z) + over(x, z)
+  if (height.ceiling) top.ceiling = (x, z) => max(0, height.ceiling(x, z) + over(x, z))
   for (const { o, line, ...def } of laid) {
     // The first and last point carry the bar. What lies between hangs from
     // them, or it would follow every ripple of the snow.
@@ -276,10 +287,28 @@ export function planPark(places, height) {
     const x = (p[0][0] + p.at(-1)[0]) * 0.5, z = (p[0][2] + p.at(-1)[2]) * 0.5
     rails.push({ ...def, p, s, long: s.at(-1), x, z, r: s.at(-1) / 2 + 2 })
   }
-  const bins = new Map()
+  // Include both ends and both sides of every individual segment. Keep
+  // original rail and segment order so ties at joints resolve identically.
+  const bins = new Map(), segments = []
   for (const r of rails)
-    for (let i = floor((r.x - r.r) / CELL); i <= floor((r.x + r.r) / CELL); i++)
-      for (let j = floor((r.z - r.r) / CELL); j <= floor((r.z + r.r) / CELL); j++) bins.set(i * 65536 + j, [...(bins.get(i * 65536 + j) ?? []), r])
+    for (let i = 1; i < r.p.length; i++) {
+      const [ax, ay, az] = r.p[i - 1], [bx, by, bz] = r.p[i],
+        l = hypot(bx - ax, bz - az), pad = r.wide / 2 + 1,
+        segment = { r, i, ax, ay, az, by, l, tx: (bx - ax) / l, tz: (bz - az) / l }
+      segments.push(segment)
+      for (let u = floor((min(ax, bx) - pad) / CELL); u <= floor((max(ax, bx) + pad) / CELL); u++)
+        for (let v = floor((min(az, bz) - pad) / CELL); v <= floor((max(az, bz) + pad) / CELL); v++) {
+          const key = u * 65536 + v
+          if (!bins.has(key)) bins.set(key, [])
+          bins.get(key).push(segment)
+        }
+    }
+  const entries = new Map()
+  for (const a of approaches)
+    for (let i = floor((a.s - 18) / CELL); i <= floor(a.s / CELL); i++) {
+      if (!entries.has(i)) entries.set(i, [])
+      entries.get(i).push(a)
+    }
   // Aim beside each standard rather than at its base. Stagger the
   // pools of cool white light across the pipe, rails and landing decks.
   function floodlights(paint) {
@@ -335,7 +364,9 @@ export function planPark(places, height) {
     }
     const u = (x - x0) * park.c + (z - z0) * park.s
     if (abs(u) > 8) return
-    for (const a of approaches) {
+    const options = entries.get(floor(q / CELL))
+    if (!options) return
+    for (const a of options) {
       if (a.s < q) continue
       if (a.s - q > 18) return
       if (abs(u - a.u) < 1.95) return { distance: a.s - q, cross: u - a.u }
@@ -344,7 +375,9 @@ export function planPark(places, height) {
   // Only assist a straight approach to a competition lip. Measure the
   // remaining time along the actual velocity, including a slow approach.
   function toLip(x, z, vx, vz) {
-    for (const p of cells.get(floor(x / CELL) * 65536 + floor(z / CELL)) ?? []) {
+    const nearby = cells.get(floor(x / CELL) * 65536 + floor(z / CELL))
+    if (!nearby) return 0
+    for (const p of nearby) {
       if (!p.jump) continue
       const dx = x - p.x, dz = z - p.z, remaining = dz * p.c - dx * p.s,
         along = vx * p.s - vz * p.c, across = vx * p.c + vz * p.s
@@ -357,7 +390,9 @@ export function planPark(places, height) {
   // Extra snow laid down on the landings. Fade it out on the knuckle
   // and the shoulders instead of granting softer hits anywhere in the park.
   function landing(x, z) {
-    for (const p of cells.get(floor(x / CELL) * 65536 + floor(z / CELL)) ?? []) {
+    const nearby = cells.get(floor(x / CELL) * 65536 + floor(z / CELL))
+    if (!nearby) return 0
+    for (const p of nearby) {
       if (!p.jump) continue
       const dx = x - p.x, dz = z - p.z,
         q = dx * p.s - dz * p.c, u = dx * p.c + dz * p.s
@@ -367,25 +402,23 @@ export function planPark(places, height) {
     return 0
   }
   // The nearest bar to a point: how far along, how far to the side, how far above.
-  function rail(x, y, z, reach = 0.9) {
-    let best = null,
-      least = reach
-    for (const r of bins.get(floor(x / CELL) * 65536 + floor(z / CELL)) ?? []) {
-      for (let i = 1; i < r.p.length; i++) {
-        const [ax, ay, az] = r.p[i - 1],
-          [bx, by, bz] = r.p[i],
-          l = hypot(bx - ax, bz - az),
-          tx = (bx - ax) / l,
-          tz = (bz - az) / l,
-          a = (x - ax) * tx + (z - az) * tz
-        if (a < 0 || a > l) continue
-        const side = (x - ax) * -tz + (z - az) * tx,
-          off = max(0, abs(side) - r.wide / 2),
-          up = y - (ay + ((by - ay) * a) / l)
-        if (off < least && abs(up) < 2.5) {
-          least = off
-          best = { r, s: r.s[i - 1] + (a / l) * (r.s[i] - r.s[i - 1]), side, up }
-        }
+  function rail(x, y, z, reach = 0.9, out = {}) {
+    const nearby = reach > 1 ? segments : bins.get(floor(x / CELL) * 65536 + floor(z / CELL))
+    if (!nearby) return null
+    let best = null, least = reach
+    for (const { r, i, ax, ay, az, by, l, tx, tz } of nearby) {
+      const a = (x - ax) * tx + (z - az) * tz
+      if (a < 0 || a > l) continue
+      const side = (x - ax) * -tz + (z - az) * tx,
+        off = max(0, abs(side) - r.wide / 2),
+        up = y - (ay + ((by - ay) * a) / l)
+      if (off < least && abs(up) < 2.5) {
+        least = off
+        best = out
+        best.r = r
+        best.s = r.s[i - 1] + (a / l) * (r.s[i] - r.s[i - 1])
+        best.side = side
+        best.up = up
       }
     }
     return best

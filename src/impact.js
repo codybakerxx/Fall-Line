@@ -1,6 +1,7 @@
 import * as T from 'three'
 import R from '@dimforge/rapier3d-compat'
 import { clamp, smooth } from './world.js'
+import { stepFlight } from './flight.js'
 
 const V = T.Vector3,
   Q = T.Quaternion
@@ -11,28 +12,81 @@ export async function preparePhysics() {
   await R.init()
 }
 
-// Sample a local patch of the same ground the boots and the eye use. Working
-// near the origin keeps centimetre-scale joints precise.
-function groundMesh(w, land, o, cell, dx = 0, dz = 0) {
-  const n = 140,
-    points = new Float32Array((n + 1) ** 2 * 3),
-    indices = new Uint32Array(n * n * 6)
-  for (let j = 0, k = 0; j <= n; j++)
+// The staging grid is reused only after Rapier has copied it into WASM.
+// A generation protects against two impacts or practice runs interleaving.
+const n = 140, rows = n + 1
+let points, indices, generation = 0
+function patchStorage() {
+  if (points) return
+  points = new Float32Array(rows * rows * 3)
+  indices = new Uint32Array(n * n * 6)
+  for (let j = 0, k = 0; j < n; j++)
+    for (let i = 0; i < n; i++) {
+      const a = j * rows + i, b = a + rows
+      indices[k++] = a
+      indices[k++] = b
+      indices[k++] = a + 1
+      indices[k++] = a + 1
+      indices[k++] = b
+      indices[k++] = b + 1
+    }
+}
+
+function sampleRows(height, o, cell, dx, dz, start, end) {
+  for (let j = start, k = start * rows * 3; j < end; j++)
     for (let i = 0; i <= n; i++) {
       const x = dx + (i - n / 2) * cell,
         z = dz + (j - n / 2) * cell
       points[k++] = x
-      points[k++] = land.height(o.x + x, o.z + z) - o.y
+      points[k++] = height(o.x + x, o.z + z) - o.y
       points[k++] = z
     }
-  for (let j = 0, k = 0; j < n; j++)
-    for (let i = 0; i < n; i++) {
-      const a = j * (n + 1) + i,
-        b = a + n + 1
-      for (const v of [a, b, a + 1, a + 1, b, b + 1]) indices[k++] = v
+}
+
+function samePatch(p, o, y) {
+  return p && p.generation === generation && p.x === o.x && p.y === o.y && p.z === o.z && p.surfaceY === y
+}
+
+// Only straight, uninflated flights with an imminent surface strike. Repeat
+// the integrator with the last controls, without touching any live trick.
+function preparePatch(run) {
+  const { f, flightInput, world } = run
+  if (!f || !flightInput || run.flightGap > 18 || f.opening || f.rollTurn || f.loopTurn || flightInput.stunt || run.speed < 12) return
+  if (run.flightGap > 3 + 0.15 * Math.max(run.closing, -f.vy)) return
+  const predicted = { ...f }, step = 1 / 120
+  let { x, y, z } = run
+  for (let i = 0; i < 16; i++) {
+    stepFlight(predicted, step, flightInput)
+    x += Math.sin(predicted.yaw) * predicted.speed * step
+    z -= Math.cos(predicted.yaw) * predicted.speed * step
+    y += predicted.vy * step
+    const surfaceY = run.under(x, z, y - 0.25) + (0.96 - 0.58 * predicted.flight)
+    if (y > surfaceY) continue
+    patchStorage()
+    let p = run.impactPatch
+    if (!samePatch(p, { x, y, z }, surfaceY)) p = run.impactPatch = { x, y, z, surfaceY, generation: ++generation, ready: 0 }
+    // A short slice once per presented frame. Finish any remaining rows
+    // synchronously on contact, or discard them after a change of course.
+    const height = world.surface ?? world.height, sample = (u, v) => height(u, v, surfaceY)
+    const until = performance.now() + 0.65, end = Math.min(rows, p.ready + 18)
+    while (p.ready < end) {
+      const next = Math.min(end, p.ready + 3)
+      sampleRows(sample, p, 1.6, 0, 0, p.ready, next)
+      p.ready = next
+      if (performance.now() >= until) break
     }
+    return
+  }
+}
+
+function groundMesh(w, land, o, cell, dx = 0, dz = 0, start = 0) {
+  patchStorage()
+  generation++
+  sampleRows(land.height, o, cell, dx, dz, start, rows)
   const shape = R.ColliderDesc.trimesh(points, indices, R.TriMeshFlags.FIX_INTERNAL_EDGES)
-  return w.createCollider(shape.setFriction(0.8).setRestitution(0.045))
+  const collider = w.createCollider(shape.setFriction(0.8).setRestitution(0.045))
+  collider.clearShapeCache()
+  return collider
 }
 
 // The stretched cloth returns some of the normal speed, while a basket
@@ -189,6 +243,7 @@ function limitJoint(p) {
 }
 
 export class Impact {
+  static prepare = preparePatch
   constructor(pilot, run, scenery = [], strike = null) {
     this.world = new R.World({ x: 0, y: -9.81, z: 0 })
     const w = this.world
@@ -239,7 +294,9 @@ export class Impact {
     // After striking a balloon the landing site can be hundreds of metres
     // away. Build contact geometry there, once he approaches the mountain.
     this.cell = strike ? 0.8 : 1.6
-    this.ground = strike ? null : groundMesh(w, land, origin, this.cell)
+    const staged = !strike && run.contactY != null && samePatch(run.impactPatch, origin, run.y) ? run.impactPatch.ready : 0
+    this.ground = strike ? null : groundMesh(w, land, origin, this.cell, 0, 0, staged)
+    run.impactPatch = null
     this.scenery = strike ? scenery : null
     if (!strike) this.obstacles(scenery, 0, 0, 0)
     pilot.root.updateMatrixWorld(true)

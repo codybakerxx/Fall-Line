@@ -1,3 +1,4 @@
+import { winterFile, riderPath } from './advance.js'
 import { makeCanopy } from './canopy.js'
 import * as T from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
@@ -290,7 +291,10 @@ function steady(mesh) {
 
 export async function createPilot(tier = 0) {
   const detail = tier >= 2
+  // A captive hotspot can return a truncated file with a successful HTTP
+  // status. Identify parse failures here so startup can use a saved rig.
   const { scene } = await new GLTFLoader().loadAsync(tier ? './pilot-hi.glb' : './pilot.glb')
+    .catch(cause => { throw new Error('Could not load pilot model', { cause }) })
   const root = new T.Group()
   root.name = 'Pilot'
   root.add(scene)
@@ -339,11 +343,21 @@ export async function createPilot(tier = 0) {
   let phase = 0
   let ragdoll = false
   let close = true
+  // Helmet view can hide the suit without hiding its shadow. Keep all limb
+  // anchors live for suspension lines, impact and replay. A shadow pass can
+  // still demand the exact current mesh, even when the root is hidden.
+  function flushCloth() {
+    if (!cloth.pending || cloth.off) return
+    for (const panel of panels) panel(close, cloth)
+    cloth.pending = false
+  }
   // Only the cloth has a coarser version: its cost is on the processor.
   function lod(distance) {
-    if (!detail || (close ? distance < 9 : distance > 7.9)) return
-    close = !close
-    if (!cloth.off) for (const panel of panels) panel(close, cloth)
+    if (detail && (close ? distance >= 9 : distance <= 7.9)) {
+      close = !close
+      cloth.pending = !cloth.off
+    }
+    if (root.visible) flushCloth()
   }
   // Put on the printed materials from src/outfit.js.
   function wear(look) {
@@ -368,8 +382,11 @@ export async function createPilot(tier = 0) {
     if (on) for (const w of wings) w.visible = false
   }
   // `sew` turns the loaded model into materials: see snowsuit() in outfit.js.
-  async function winterize(sew) {
-    const [{ scene: other }, look] = await Promise.all([new GLTFLoader().loadAsync(tier ? './rider-hi.glb' : './rider.glb'), sew()])
+  async function winterize(sew, quality = tier) {
+    // An online High session can lose its connection before the first
+    // snow run. Acquire the complete outfit before touching the live rig.
+    const load = q => Promise.all([winterFile(riderPath(q), url => new GLTFLoader().loadAsync(url)), sew(q)])
+    const [{ scene: other }, look] = await (quality ? load(quality).catch(() => load(0)) : load(0))
     const find = (name) => other.getObjectByName(name),
       body = new T.SkinnedMesh(find('Suit').geometry, look.suit)
     body.name = 'Snow suit'
@@ -420,7 +437,8 @@ export async function createPilot(tier = 0) {
     // the captured arm span so a tucked crash never reopens the wings.
     const reach = sides[1].cuff.x - sides[0].cuff.x
     cloth.tuck = ragdoll ? min(1, max(0, (1.52 - reach) / 1.06)) : tuck
-    if (!cloth.off) for (const panel of panels) panel(close, cloth)
+    cloth.pending = !cloth.off
+    if (root.visible) flushCloth()
   }
 
   // Physics owns the fifteen local transforms until update() resumes.
@@ -635,5 +653,5 @@ export async function createPilot(tier = 0) {
     canopy.update(crashed ? 0 : chute, bank, time, sides, trim, airspeed, stuntRate, loop, touch, footing)
   }
   update()
-  return { root, update, joints, refreshCloth, lod, wear, dress, winterize, pose, get snowing() { return cloth.off }, get dressed() { return !!winter } }
+  return { root, update, joints, bones, refreshCloth, flushCloth, lod, wear, dress, winterize, pose, get snowing() { return cloth.off }, get dressed() { return !!winter } }
 }

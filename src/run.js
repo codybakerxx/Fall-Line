@@ -29,6 +29,8 @@ export const strideLength = curve([
 export class Run {
   constructor(world, blocked = () => false, thread = () => null) {
     this.world = world
+    this.flightInput = {}
+    this.rideInput = {}
     this.ground = world.surface ?? world.height
     this.blocked = blocked
     this.thread = thread
@@ -43,6 +45,9 @@ export class Run {
   }
   // `start` is one of `starts`, its number, or any other place like them.
   reset(start = this.start, preview = false, lateral = 0, dropIn = 0) {
+    this.flightGap = Infinity
+    this.closing = 0
+    this.impactPatch = null
     if (typeof start === 'number') start = starts[start]
     this.start = start
     this.index = starts.indexOf(start)
@@ -172,7 +177,9 @@ export class Run {
   }
   // What he would stand on there, if his boots are no higher than `feet`.
   under(x, z, feet) {
-    return Math.max(this.deep(x, z), this.ground(x, z, feet), this.deck(x, z, feet))
+    const sea = this.sea(x, z), h = this.ground(x, z, this.y)
+    const solid = feet === this.y || this.ground.layered?.(x, z) === false ? h : this.ground(x, z, feet)
+    return Math.max(h < sea - 0.6 ? sea : -Infinity, solid, this.deck(x, z, feet))
   }
   // Walking, or in the middle of a jump or a roll.
   get onFoot() {
@@ -339,8 +346,13 @@ export class Run {
   }
   glide(dt, x, y, jump, grab, reach) {
     const { sole, b } = this
-    const before = [this.x, this.z]
-    const what = this.ride.step(sole, dt, { x, y, jump, grab, reach })
+    const x0 = this.x, z0 = this.z, input = this.rideInput
+    input.x = x
+    input.y = y
+    input.jump = jump
+    input.grab = grab
+    input.reach = reach
+    const what = this.ride.step(sole, dt, input)
     this.x = sole.x
     this.z = sole.z
     this.yaw = sole.yaw
@@ -348,7 +360,7 @@ export class Run {
     this.rig = b.way
     this.speed = Math.hypot(b.vx, b.vy, b.vz)
     this.max = Math.max(this.max, this.speed * 3.6)
-    this.distance += Math.hypot(this.x - before[0], this.z - before[1])
+    this.distance += Math.hypot(this.x - x0, this.z - z0)
     this.told = what
     // The drawn snow has little waves in it. The board follows them, he does not.
     b.ripple = (b.ripple ?? 0) + ((b.air || b.rail || !this.ripple ? 0 : this.ripple(this.x, this.z)) - (b.ripple ?? 0)) * (1 - Math.exp(-dt * 38))
@@ -538,7 +550,12 @@ export class Run {
       const yaw = f.yaw,
         pitch = bodyPitch(f),
         roll = bodyRoll(f)
-      stepFlight(f, dt, { turn, pitch: brake ? 1 : -forward, stunt, tilt })
+      const input = this.flightInput
+      input.turn = turn
+      input.pitch = brake ? 1 : -forward
+      input.stunt = stunt
+      input.tilt = tilt
+      stepFlight(f, dt, input)
       const kept = 1 - smooth(0, 0.44, f.time)
       this.walk = this.exitStride * kept
       this.pace = this.exitPace * kept
@@ -566,8 +583,10 @@ export class Run {
       this.spring = f.spring *= Math.exp(-dt * 3.4)
       this.lift *= Math.exp(-dt * 8)
       this.nudge *= Math.exp(-dt * 8)
-      const h = this.ground(this.x, this.z, this.y)
       const surface = this.under(this.x, this.z, this.y - 0.25)
+      const gap = this.y - surface
+      this.closing = Number.isFinite(this.flightGap) && dt > 0 ? (this.flightGap - gap) / dt : 0
+      this.flightGap = gap
       const feet = 0.96 - 0.58 * f.flight
       if (this.blocked(this.x, this.y, this.z)) {
         // Out of a wall of ice, or there would be nothing to fall on.

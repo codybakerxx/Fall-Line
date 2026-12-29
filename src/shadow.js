@@ -8,6 +8,7 @@ import { SHADOW_ONLY } from './canopy.js'
 export function pilotShadow(renderer, pilot, world) {
   const size = 256
   const mask = new T.WebGLRenderTarget(size, size, {
+    format: T.RedFormat,
     depthBuffer: false,
     minFilter: T.LinearMipmapLinearFilter,
     generateMipmaps: true,
@@ -17,6 +18,8 @@ export function pilotShadow(renderer, pilot, world) {
   const dir = sun
   const projection = new T.Matrix4()
   const uniforms = {
+    bootLeft: { value: new T.Vector3() },
+    bootRight: { value: new T.Vector3() },
     silhouette: { value: mask.texture },
     sunMatrix: { value: projection },
     shadowStrength: { value: 0 },
@@ -35,6 +38,7 @@ export function pilotShadow(renderer, pilot, world) {
     const altitude = p.y - (world.surface ?? world.height)(p.x, p.z, p.y)
     uniforms.shadowStrength.value = 1 - smooth(14, 24, altitude)
     if (!uniforms.shadowStrength.value) return
+    pilot.flushCloth?.()
     // Frame the complete canopy and suspension lines when deployed.
     const wide = canopy?.visible
     light.zoom = wide ? 0.225 : 1
@@ -50,9 +54,18 @@ export function pilotShadow(renderer, pilot, world) {
     const prior = renderer.getRenderTarget()
     root.visible = true
     renderer.setRenderTarget(mask)
-    renderer.render(casters, light)
-    renderer.setRenderTarget(prior)
-    root.visible = visible
+    try {
+      renderer.render(casters, light)
+      // Read the animated ankles after the mask updated their matrices.
+      // The same two joints drive both outfits, playback and falls.
+      if (pilot.joints) {
+        uniforms.bootLeft.value.setFromMatrixPosition(pilot.joints.BootL.matrixWorld)
+        uniforms.bootRight.value.setFromMatrixPosition(pilot.joints.BootR.matrixWorld)
+      }
+    } finally {
+      renderer.setRenderTarget(prior)
+      root.visible = visible
+    }
   }
   // What he rides on throws a shadow with him.
   const add = (more) => casters.children.push(...more)

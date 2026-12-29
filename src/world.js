@@ -220,6 +220,9 @@ export async function openWorld(read, quality = 2) {
   gradeGlades(near, X0, Z0, CELLS, SPAN / CELLS, NEAR_STEP)
   gradePark(near, X0, Z0, CELLS, SPAN / CELLS, NEAR_STEP)
   Object.assign(hollows, readHollows(hollows.bytes, hollows.table))
+  // Everything from dig onward now lives in sparse gameplay fields or
+  // the openings texture. Never keep it alive behind a small mesh view.
+  hollows.bytes = new Uint8Array(hollows.bytes.subarray(0, hollows.table.maps.dig))
   const cell = SPAN / CELLS,
     farCell = (5 * SPAN) / FAR_CELLS
   const inside = (x, z) => x > X0 && z > Z0 && x < X0 + SPAN && z < Z0 + DEEP
@@ -241,6 +244,43 @@ export async function openWorld(read, quality = 2) {
     // real openings in the glacier cut through to the floor below.
     return hollows.roofed(x, z) ? t : t - hollows.depth(x, z)
   }
+  // Catmull-Rom has at most 1/8 negative weight per axis, so the
+  // two-dimensional overshoot cannot exceed 0.28125 of the sample range.
+  // Holes only lower the surface. A metre covers hummocks and rounding.
+  function ceiling(x0, z0, x1, z1) {
+    if (x0 < X0 + 80 || z0 < Z0 + 80 || x1 > X0 + SPAN - 80 || z1 > Z0 + DEEP - 80) return Infinity
+    const left = Math.floor((x0 - X0) / cell - 0.5) - 1,
+      right = Math.floor((x1 - X0) / cell - 0.5) + 2,
+      start = Math.floor((z0 - Z0) / cell - 0.5) - 1,
+      end = Math.floor((z1 - Z0) / cell - 0.5) + 2
+    let low = 65535, high = 0
+    for (let j = start; j <= end; j++)
+      for (let i = left; i <= right; i++) {
+        const h = near[j * CELLS + i]
+        if (h < low) low = h
+        if (h > high) high = h
+      }
+    return (high + 0.282 * (high - low)) * NEAR_STEP - 512
+  }
+  // A short flight crosses the same few immutable survey cells many times.
+  // The board follows the bare survey, before groomed features are added.
+  const keys = new Int32Array(256).fill(-1), caps = new Float64Array(256)
+  base.ceiling = (x, z) => {
+    if (!inside(x, z) || edge(x, z) < 80) return Infinity
+    const i = Math.floor((x - X0) / cell - 0.5), j = Math.floor((z - Z0) / cell - 0.5),
+      key = j * CELLS + i, k = (i + 17 * j) & 255
+    if (keys[k] !== key) {
+      keys[k] = key
+      caps[k] = ceiling(x, z, x, z) + 0.001
+    }
+    return caps[k]
+  }
+  function cameraCeiling(x, z, u, v, r) {
+    const far = Math.max(z, v) + r
+    // In the lake district or across the survey seam, use the exact probes.
+    if (far > 1500 || Math.abs(u - x) + Math.abs(v - z) > 128) return Infinity
+    return Math.max(0, ceiling(Math.min(x, u) - r, Math.min(z, v) - r, Math.max(x, u) + r, far) + 1)
+  }
   // The ground under anybody who is at height y. Beneath the roof of a tunnel
   // that is the floor of the tunnel, above it the snow on top.
   function surface(x, z, y = Infinity) {
@@ -249,6 +289,7 @@ export async function openWorld(read, quality = 2) {
     const d = hollows.depth(x, z)
     return d && (y < t - 1.4 || !hollows.roofed(x, z)) ? t - d - hummock(x, z) : t
   }
+  surface.layered = (x, z) => x >= ICE.x && x <= ICE.x + ICE.nx && z >= ICE.z && z <= ICE.z + ICE.nz
   const height = (x, z) => surface(x, z)
   // Ice between the hollow and the sky, and the walls to either side of it.
   function buried(x, y, z) {
@@ -270,5 +311,5 @@ export async function openWorld(read, quality = 2) {
   }
   // The same with room for the corners of the picture.
   const cramped = (x, y, z, r = 0.45) => frozen(x, y + r, z) || frozen(x + r, y, z) || frozen(x - r, y, z) || frozen(x, y, z + r) || frozen(x, y, z - r)
-  return { near, far, height, top, base, surface, buried, within, frozen, cramped, hollows, onIce: hollows.sheet, inside, starts, quality, low: quality < 2, shade: () => 1 }
+  return { near, far, height, top, base, cameraCeiling, surface, buried, within, frozen, cramped, hollows, onIce: hollows.sheet, inside, starts, quality, low: quality < 2, shade: () => 1 }
 }

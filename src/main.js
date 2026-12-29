@@ -1,9 +1,13 @@
 import './chart.css'
-import { reportLoad } from './startup.js'
+import { adaptive } from './adaptive.js'
+import { detailStream } from './detail-stream.js'
+import { frameStats, gpuClock, timingPanel, playLog, timingText } from './performance.js'
+import { reportLoad, milestone, earlyChoice } from './startup.js'
 import './launch.css'
 import './rear.css'
 import { createHudLayout, activityOf } from './hud-layout.js'
-import { editHud } from './hud-editor.js'
+import { HudReadings } from './hud-readings.js'
+import { lowOnly, saved, supported } from './download.js'
 import { launchMenu, launches, previousStep } from './launch.js'
 import { keepScale } from './scale.js'
 import { carveSpeed, toggleCarve, carveInput } from './autocarve.js'
@@ -25,12 +29,12 @@ import { addRailway } from './railway.js'
 import { addAloft, planAloft } from './aloft.js'
 import { addDesert } from './desert.js'
 import { lakesOf, thinAir, waterLevels } from './highland.js'
-import { Diorama } from './diorama.js'
-import { CornerMap, LEAN, MountainMap } from './map.js'
+import { CornerMap } from './corner.js'
 import { colours, rampCSS, runBook, steepColour } from './runs.js'
 import { describe, downhill, fromAbove, onFoot, standing } from './spots.js'
 import { openWorld, starts, fields, goalOf, highland, redland, frostland, clamp, mix, smooth, DEEP, SPAN, X0, Z0 } from './world.js'
-import { read, loadMaps } from './assets.js'
+import { warmWinter, clearWinter } from './advance.js'
+import { read, loadMaps, sceneryReader } from './assets.js'
 import { handOver, thrift } from './thrift.js'
 import { uniforms as air, glsl as airGLSL, driftMap, airOnMaterials, sun } from './air.js'
 import { addSky } from './sky.js'
@@ -62,7 +66,7 @@ import { Sound, channels } from './audio.js'
 import { footing as groundMaterial } from './footing.js'
 import { gunzip } from './world.js'
 import { planPark, lines as parkLines } from './park.js'
-import { Ride, snowOf, grabAt, railSweep } from './board.js'
+import { Ride, snowOf, grabAt, railSweep, stepCombo } from './board.js'
 import { unpack } from './riders.js'
 import { addKit, poise } from './kit.js'
 
@@ -102,7 +106,14 @@ const requested = Number(
 // and stay with it until somebody chooses another.
 const broke = preference('opening', '') !== ''
 if (broke) save('tier', 0)
-const tier = broke ? 0 : Number.isInteger(requested) && profiles[requested] ? requested : 1
+// Consume the recovery flag once. Keep the chosen tier, start, and line
+// in the original link so a later online visit can use full detail again.
+const retryLow = presetURL.searchParams.get('savedLow') === '1'
+if (retryLow) {
+  presetURL.searchParams.delete('savedLow')
+  history.replaceState(history.state, '', presetURL.href)
+}
+const tier = broke || retryLow || lowOnly() ? 0 : Number.isInteger(requested) && profiles[requested] ? requested : 1
 thrift.on = tier < 2
 save('opening', tier)
 const opened = () => {
@@ -116,8 +127,52 @@ let lens,
   forest,
   shadows,
   statsVisible = preference('perf', '0') === '1'
-const hudLayout = createHudLayout(stage, touch, editHud)
+// Load optional tools separately. Keep the current screen active while the
+// chunk arrives and ignore stale taps after a change of mode.
+let Diorama, MountainMap, LEAN, mapLoading, editorLoading, editHud
+const hudLayout = createHudLayout(stage, touch, (...args) => editHud(...args))
+function loadEditor() {
+  return editorLoading ??= import('./hud-editor.js').then(m => { editHud = m.editHud })
+    .catch(e => { editorLoading = null; throw e })
+}
+function loadAtlas() {
+  return mapLoading ??= Promise.all([import('./map.js'), import('./diorama.js')])
+    .then(([map, model]) => {
+      MountainMap = map.MountainMap
+      LEAN = map.LEAN
+      Diorama = model.Diorama
+    }).catch(e => { mapLoading = null; throw e })
+}
+function toolsUnavailable(e) {
+  console.warn('Optional tool unavailable', e)
+  if (mode === 'play' || mode === 'replay') return
+  const label = mode === 'home' ? $('launch') : $('details')
+  if (label && !label.querySelector('[data-unavailable]')) {
+    const note = document.createElement('p')
+    note.dataset.unavailable = ''
+    note.setAttribute('role', 'alert')
+    note.textContent = 'Could not load this tool. Check your connection and try again.'
+    label.prepend(note)
+  }
+}
 stage.classList.toggle('tiltOnLeft', preference('tiltSide', 'right') === 'left')
+const stats = frameStats(), session = playLog(), pacing = adaptive()
+function refreshModel() {
+  if (mode === 'map') model?.refresh()
+}
+const stream = detailStream({ wake: refreshModel, low: tier === 0, parallel: navigator.connection?.saveData ? 1 : 2 })
+let saver = preference('battery', '0') === '1', economy = saver
+let presented = 0, nextPaint = 0, accumulated = 0, cpuWork = 0
+function resetPacing() {
+  presented = nextPaint = accumulated = cpuWork = gpuMs = 0
+  economy = saver
+  const restore = pacing.reset()
+  if (restore !== undefined && restore !== quality) {
+    quality = restore
+    resize()
+  }
+}
+let gpu = null, gpuMs = 0, submission = 0
 const counter = $('counter')
 counter.hidden = !statsVisible
 function togglePerf() {
@@ -144,6 +199,7 @@ for (const name of ['pointerdown', 'pointerup', 'touchend', 'keydown'])
 function silenceGame() {
   sound.stopPreview()
   sound.update(0, 0, false, 0)
+  sound.rest()
 }
 function titleAudio() {
   return mode === 'home' || (overlayOrigin === 'home' && (mode === 'settings' || mode === 'select'))
@@ -187,7 +243,15 @@ const aboveLedges = (x, y, z) =>
     0,
     y - 0.96 - sights.reduce((top, s) => Math.max(top, s.floor?.(x, y, z) ?? -1), floor(x, z)),
   )
-const fmt = (n) => Math.round(n).toLocaleString('en-US')
+const numberFormat = new Intl.NumberFormat('en-US')
+const fmt = n => numberFormat.format(Math.round(n))
+const lastNumber = new WeakMap()
+function hudNumber(el, value) {
+  const n = Math.round(value)
+  if (lastNumber.get(el) === n) return
+  lastNumber.set(el, n)
+  setText(el, numberFormat.format(n))
+}
 const next = () => new Promise((done) => requestAnimationFrame(done))
 const keys = new Set()
 let atlas,
@@ -204,15 +268,22 @@ function earYaw() {
   const m = camera.matrixWorld.elements
   return Math.atan2(m[2], m[0])
 }
+let ambient = null
 function surroundings({ x, y, z }) {
   if (!sound.ctx || !sound.enabled || !sound.volume) return {}
   const yaw = earYaw(), buried = ice.shade(x, y, z)
   const house = indoors > 0.01 ? resort.homes.hearthAt(x, y, z, yaw) : null
+  // Footstep changes at the waterline and pans on a sharp turn are
+  // immediate. Distant, slowly moving beds can reuse their last sample.
+  const now = performance.now()
+  if (!ambient || now - ambient.at > 70 || Math.abs(yaw - ambient.yaw) > .06 ||
+      Math.max(Math.abs(x - ambient.x), Math.abs(y - ambient.y), Math.abs(z - ambient.z)) > 2 ||
+      ambient.brook > .12 || ambient.roar > .2 || ambient.wet || run.onFoot) {
+    ambient = { x, y, z, yaw, at: now, ...hearWater(x, y, z, yaw), ...forest.habitat(x, y, z, yaw),
+      train: z > 2600 ? rail.near(x, y, z, yaw) : null }
+  }
   return {
-    ...hearWater(x, y, z, yaw),
-    ...forest.habitat(x, y, z, yaw),
-    ...house,
-    train: z > 2600 ? rail.near(x, y, z, yaw) : null,
+    ...ambient, ...house,
     burner: z > 2600 ? aloft.burner(x, y, z) : Infinity,
     night: daylight.now.night,
     indoors: Math.max(indoors, 0.35 * buried),
@@ -277,11 +348,15 @@ const pos = new T.Vector3(),
 const setText = (el, text) => {
   if (el.textContent !== text) el.textContent = text
 }
+let viewportW = 1, viewportH = 1
 function resize() {
   const w = Math.max(1, canvas.clientWidth),
     h = Math.max(1, canvas.clientHeight)
+  viewportW = w
+  viewportH = h
   camera.aspect = w / h
   stage.classList.toggle('compact', w < 530)
+  if (import.meta.env.MODE === 'harness') stage.classList.toggle('testLightGlass', presetURL.searchParams.get('glass') === 'light')
   const d = Math.min(
     cap,
     devicePixelRatio,
@@ -292,6 +367,11 @@ function resize() {
   lens?.resize()
   if (scene) renderer.getDrawingBufferSize((scene.userData.size ??= new T.Vector2()))
   camera.updateProjectionMatrix()
+}
+let knobPending = false, knobX = 0, knobY = 0
+function paintKnob() {
+  knobPending = false
+  if (stick) knob.style.transform = `translate3d(${knobX}px, ${knobY}px, 0)`
 }
 function centerStick() {
   if (stick && run?.b?.autoCarve) carveInput(run.b, 0, false)
@@ -337,6 +417,12 @@ function clear() {
   mouse = pinch = riderTap = carveNotice = null
 }
 function screen(name) {
+  if (mode !== name) {
+    frames = fps = 0
+    resetPacing()
+    chartRequest++
+    wake()
+  }
   if (hudLayout.editing) hudLayout.cancel()
   // A fall has its own fixed recovery controls, even with a custom HUD.
   if (name !== 'play' || impact) hudLayout.leave()
@@ -372,6 +458,7 @@ function screen(name) {
   frozen = false
 }
 function place(start = run.start, home = false, quiet = false) {
+  resetPacing()
   if (home) course = null
   course?.reset()
   // The first gameplay mix will fade the score into the local ambience.
@@ -385,7 +472,7 @@ function place(start = run.start, home = false, quiet = false) {
   run.reset(start, home, lane?.right, lane?.ahead)
   if (run.b && lane?.key === 'pipe') run.b.pipeAssist = true
   air.clearing.value.set(run.x, run.z, home ? 8 : 0)
-  cheered = alarm = chained = 0
+  cheered = chained = 0
   resort.cabins.take(-1)
   slopes.take(null)
   slopes.reserve(lane?.key)
@@ -396,6 +483,14 @@ function place(start = run.start, home = false, quiet = false) {
   eyeLevel = run.y
   $('thread').classList.remove('show')
   screen(home ? 'home' : 'play')
+  if (!home && run.snowy) snowGear()
+  // Begin the readback before the first interactive frame. The collapsed
+  // icon path creates neither a render target nor a vector index.
+  if (!home && $('corner').dataset.hud !== 'hidden') {
+    if (!corner) drawCorner()
+    corner.prepare(run.x, run.z, run.b ? 1150 : 760)
+    drawnAt = -9
+  }
   if (!home) sound.start()
   freshTour()
   head = !home && preference('view', 'chase') === 'eyes'
@@ -510,6 +605,8 @@ function settings() {
   overlayOrigin = mode
   let pending = tier
   const draw = () => {
+    const limited = lowOnly()
+    if (limited) pending = 0
     dialog(
       'settings',
       '',
@@ -521,15 +618,17 @@ function settings() {
         '<div id="deviceSettings"><button id="customizeHud">' + icon('gridIcon') +
         '<span>Customize HUD<small>Move, resize and fade controls</small></span>' + icon('backIcon') + '</button>' +
         '<h4>Picture</h4><div class="segments" role="group" aria-label="Picture quality">' +
-        profiles.map(([name], i) => '<button data-tier="' + i + '" aria-pressed="' + (i === pending) + '">' + name + '</button>').join('') +
-        '</div><p class="aside">' + profiles[pending][1] + '.' +
+        profiles.map(([name], i) => '<button' + (limited && i ? ' disabled' : '') + ' data-tier="' + i + '" aria-pressed="' + (i === pending) + '">' + name + '</button>').join('') +
+        '</div><p class="aside">' + (limited ? 'Low is saved offline. Connect or install all graphics in Offline play.' : profiles[pending][1] + '.') +
         (pending === tier ? '' : overlayOrigin === 'home' ? ' Reloads the level.' : ' This flight ends, and the level reloads.') +
         '</p>' +
+        lever('battery', 'Battery saver', saver, 'Limit play to 30 fps and refresh distant effects less often') +
         '<h4>Default camera</h4>' + segments('view', [['chase', 'Chase'], ['eyes', 'Helmet']], preference('view', 'chase')) +
         (touch ? lever('tiltSide', 'Tilt buttons on left', stage.classList.contains('tiltOnLeft')) : '') +
         lever('cornerMap', 'Map in the corner', $('corner').dataset.hud !== 'hidden') +
         (document.fullscreenEnabled ? lever('full', 'Full screen', document.fullscreenElement) : '') +
         lever('perf', 'Show frame rate', statsVisible) +
+        (statsVisible ? timingPanel(stats, saver, session) : '') +
         '</div>' + worldSettings() + mixer(),
       [
         pending === tier
@@ -537,6 +636,7 @@ function settings() {
           : [
               'Reload in ' + profiles[pending][0],
               () => {
+                if (pending && lowOnly()) return draw()
                 save('tier', pending)
                 presetURL.searchParams.set('detail', pending)
                 presetURL.searchParams.set('site', Math.max(0, run.index))
@@ -546,7 +646,50 @@ function settings() {
       ],
     )
     document.querySelectorAll('[data-tier]').forEach((b) => (b.onclick = () => ((pending = +b.dataset.tier), draw())))
-    $('customizeHud').onclick = () => hudLayout.open(overlayOrigin === 'pause' ? activityOf(run) : undefined)
+    const customize = $('customizeHud')
+    customize.onclick = async () => {
+      try {
+        if (!editHud) await loadEditor()
+        if (mode === 'settings' && customize.isConnected && !$('deviceSettings').hidden)
+          hudLayout.open(overlayOrigin === 'pause' ? activityOf(run) : undefined)
+      } catch (e) {
+        if (mode === 'settings' && customize.isConnected && !$('deviceSettings').hidden) toolsUnavailable(e)
+      }
+    }
+    function refreshReport() {
+      const report = $('deviceSettings').querySelector('.timings')
+      if (!report) return
+      const open = report.open
+      report.outerHTML = timingPanel(stats, saver, session)
+      $('deviceSettings').querySelector('.timings').open = open
+    }
+    $('deviceSettings').onclick = async e => {
+      if (e.target.id === 'resetTimes') {
+        stats.reset()
+        session.reset()
+        refreshReport()
+      } else if (e.target.id === 'copyTimes') {
+        const text = timingText(stats, session, profiles[tier][0])
+        const status = $('copyStatus'), field = status.nextElementSibling
+        try {
+          await navigator.clipboard.writeText(text)
+          status.textContent = 'Report copied'
+          field.hidden = true
+        } catch {
+          status.textContent = 'Select and copy the report below.'
+          field.value = text
+          field.hidden = false
+          field.select()
+        }
+      }
+    }
+    $('battery').onclick = () => {
+      saver = !saver
+      save('battery', +saver)
+      resetPacing()
+      $('battery').setAttribute('aria-checked', saver)
+      refreshReport()
+    }
     $('perf').onclick = () => (togglePerf(), draw())
     bindSettingsTabs()
     bindWorld()
@@ -586,6 +729,12 @@ function bindSettingsTabs() {
   const sections = { gameSettings: 'deviceSettings', worldTab: 'worldSettings', soundSettings: 'mixChannels' }
   for (const id of Object.keys(sections)) $(id).onclick = () => {
     if (id !== 'soundSettings') sound.stopPreview()
+    else {
+      const panel = $('mixControls')
+      sound.preparePreview().catch(e => {
+        if (mode === 'settings' && panel.isConnected && !panel.hidden) toolsUnavailable(e)
+      })
+    }
     $('mixControls').hidden = id !== 'soundSettings'
     for (const [tab, panel] of Object.entries(sections)) {
       $(tab).setAttribute('aria-pressed', tab === id)
@@ -765,6 +914,30 @@ function front(next, keyboard = false) {
   }
   if (keyboard) (active ?? root.querySelector('#enter, .launchBody button'))?.focus()
 }
+// Only prime the likely next effects, one material group per idle slot.
+// Compiling the entire scene here would include thousands of distant meshes.
+const prepared = new WeakSet()
+let effectRequest = 0
+function prepareEffects(activity) {
+  if (saver || !window.requestIdleCallback || !renderer.extensions.has('KHR_parallel_shader_compile')) return
+  const index = ++effectRequest
+  const effects = activity === 'board'
+    ? [slopes.dust.mesh, kit.track.mesh, debris.mesh]
+    : [pilot.root.getObjectByName('Parachute'), mist, debris.mesh]
+  const next = async deadline => {
+    if (mode !== 'home' || document.hidden || lost || saver || effectRequest !== index) return
+    if (deadline.timeRemaining() >= 5) {
+      const effect = effects.shift()
+      if (effect && !prepared.has(effect)) {
+        prepared.add(effect)
+        try { await renderer.compileAsync(effect, camera, scene) }
+        catch { prepared.delete(effect) }
+      }
+    }
+    if (effects.length) requestIdleCallback(next)
+  }
+  requestIdleCallback(next)
+}
 function launchClick(e) {
   const b = e.target.closest('button')
   if (!b || mode !== 'home') return
@@ -781,6 +954,7 @@ function launchClick(e) {
     trail.delete(next)
     front(next, !e.detail)
   }
+  if (activity) prepareEffects(activity)
   if (activity === 'flight') return proceed('mode')
   if (way || activity) {
     picked.mode = way || activity
@@ -881,6 +1055,8 @@ function sizeMapHud(view, button, name, size, symbol) {
 function cornerSize(size, remember = true) {
   const symbol = { full: 'shrinkCorner', small: 'hideMap', hidden: 'restoreCorner' }[size]
   sizeMapHud($('corner'), $('cornerMode'), 'corner map', size, symbol)
+  if (size === 'hidden') corner?.reset()
+  cornerWidth = cornerHeight = 0
   if (remember) save('corner', size)
   drawnAt = -9
 }
@@ -894,8 +1070,21 @@ function showMapStyle(open) {
   chart.stale = true
   if (open) mapStyle()
 }
-function openMap(layer, target = null) {
+let chartRequest = 0
+async function openMap(layer, target = null) {
   if (mode === 'map') return
+  if (!MountainMap) {
+    const from = mode
+    // Never leave a live descent unattended while waiting for the atlas.
+    if (from === 'play') pause()
+    const request = ++chartRequest, waiting = mode
+    try { await loadAtlas() } catch (e) {
+      if (request === chartRequest && waiting === mode) toolsUnavailable(e)
+      return
+    }
+    if (request !== chartRequest || waiting !== mode) return
+    if (from === 'play') screen('play')
+  }
   chartFrom = mode
   if (!chart) drawChart()
   screen('map')
@@ -934,7 +1123,7 @@ function atlasLayer(key, opening = false, target = null) {
     const [x, z] = mid ? [mid[0], mid[2]] : pinned ? [pinned.x, pinned.z] :
       chart.explored ? chart.worldOf(innerWidth / 2, innerHeight / 2) : [run.x, run.z]
     const here = !pinned && !chart.explored
-    model.open(x, z, here ? run.y : null, here ? run.yaw : chart.turn,
+    model.open(x, z, here && !world.within(x, run.y, z) ? run.y : null, here ? run.yaw : chart.turn,
       here ? (run.b ? 205 : 580) : Math.min(1600, chart.span * .56))
     return
   }
@@ -974,9 +1163,12 @@ function drawChart() {
       // The helmet view normally hides the pilot from its own camera.
       const visible = pilot.root.visible
       if (!impact) pilot.root.visible = true
-      try { drawWorld(point, elapsed, 0, finish) }
+      try {
+        drawWorld(point, elapsed, 0, finish)
+        if (sights.some(s => s.needsMapDraw?.())) model.refresh()
+      }
       finally { pilot.root.visible = visible }
-    })
+    }, world)
   for (const event of ['wheel','pointerdown']) chart.el.addEventListener(event, e => {
     if (model.display) model.taps.cancel()
     else if (!e.target.closest('button:not(.mark),.card,input')) chart.explored = true
@@ -1642,7 +1834,12 @@ function roll() {
 // Whatever is within reach: a gondola to board, its door, the next station.
 // One button, one key. `use` is what it would do now, or null.
 let use = null
-const reach = () => mode === 'play' && !impact && use?.act()
+function reach() {
+  // A dismount, closed door or takeoff may precede the next HUD refresh.
+  if (mode !== 'play' || impact || !use) return
+  const current = within()
+  if (current?.label === use.label) current.act()
+}
 // Behind a curtain, for steps that move him or the clock at once. While it
 // falls the game stands still in a screen of its own: a crash that has just
 // come to rest or a landing that is over would open the results otherwise, and
@@ -1713,6 +1910,7 @@ const choose = {
     save('time', kind)
     if (kind === daylight.kind) return
     daylight.set(kind)
+    mirror.invalidate()
     adapted = 0
   },
   // Groomed as every morning, a foot of new snow, or hard and fast.
@@ -1926,7 +2124,7 @@ function pollPad(dt) {
     if (p.pressed(1)) run.mode === 'board' ? strap() : roll()
     // In the wings the triggers lay him over.
     if (p.pressed(7) && run.mode !== 'air') dive()
-    if (p.pressed(2) && (run.mode !== 'board' || within())) reach()
+    if (p.pressed(2)) reach()
     if (p.pressed(9)) pause()
     if (p.pressed(3)) switchCam()
   } else {
@@ -2009,7 +2207,9 @@ function controls() {
     if (model.display) {
       model.turn = run.yaw
       model.elevation = .64
-      return model.focus(run.x,run.z,run.y,Math.min(26,model.range))
+      const inside = world.within(run.x, run.y, run.z)
+      if (inside) model.elevation = .82
+      return model.focus(run.x, run.z, run.y, Math.min(inside ? 9 : 26, model.range))
     }
     seekOnMap(false)
     chosen(null)
@@ -2212,7 +2412,12 @@ function controls() {
       sy = -rest(dy / range, 0.07)
     }
     const limit = Math.max(1, distance / (box.width / 2)) * (Number(pad.style.scale) || 1)
-    knob.style.transform = `translate3d(${dx / limit}px, ${dy / limit}px, 0)`
+    knobX = dx / limit
+    knobY = dy / limit
+    if (!knobPending) {
+      knobPending = true
+      requestAnimationFrame(paintKnob)
+    }
   }
   pad.onpointerdown = (e) => {
     if (e.button || mode !== 'play') return
@@ -2549,21 +2754,16 @@ function tally(told) {
   }
   b.done = null
 }
-function settleTricks(dt) {
-  if (!combo) return
-  if (run.b?.air || run.b?.rail) combo.quiet = 0
-  else if ((combo.quiet += dt) > 0.4) {
-    // More things in one go are worth more than the sum of them.
-    const n = combo.names.length,
-      total = Math.round((combo.points * (1 + 0.25 * (n - 1))) / 10) * 10
-    if (total >= 60) {
-      tour.points += total
-      const best = record('trick', total)
-      banner(combo.names.slice(-3).join(' + '), '+' + fmt(total) + (best.fresh && best.last ? ' · your best' : run.b?.sketchy ? ' · sketchy' : ''))
-      sound.pulse(0.2, 0.18, 620 + Math.min(500, total * 0.3))
-    }
-    combo = null
+function settleTricks() {
+  const total = stepCombo(combo, run.b)
+  if (total === null) return
+  if (total >= 60) {
+    tour.points += total
+    const best = record('trick', total)
+    banner(combo.names.slice(-3).join(' + '), '+' + fmt(total) + (best.fresh && best.last ? ' · your best' : run.b?.sketchy ? ' · sketchy' : ''))
+    sound.pulse(0.2, 0.18, 620 + Math.min(500, total * 0.3))
   }
+  combo = null
 }
 // Show the direction that the rider actually received. Passing across a
 // spoke should never light it on the button or flash a second trick.
@@ -2647,10 +2847,15 @@ function tick(dt) {
     }
     const steer = b ? readTurn(b, turn, forward) : turn
     const airborne = !!b?.air
+    const now = elapsed - acc + 1 / 120
+    rail.tick(now)
     run.step(1 / 120, { turn: steer, forward, analog, run: modifier || sprint, stunt: stunt || !!swipe, reach: swipe || grabDirection,
       load: load || holding, preload: sprint ? 0 : jumpStroke.power, tilt: tilting() })
+    if (firstMotion && (turn || forward || load)) {
+      milestone('first steering or jump')
+      firstMotion = false
+    }
     if (b && airborne !== !!b.air) touchCircle.reset()
-    const now = elapsed - acc + 1 / 120
     if (before === 'board' && run.mode === 'board') slopes.bump?.(from, run, now, sound)
     if (before === 'air' && (run.mode === 'air' || run.mode === 'crashed')) {
       // Sweep the flight segment. A thin basket wall or an entire panel
@@ -2666,14 +2871,16 @@ function tick(dt) {
     }
     if (run.mode === before && (before === 'board' || before === 'air'))
       forest.brush.pass(from, run, now, sound)
+    readings.step(run, from[1])
     if (run.b && run.mode === 'board') {
       if (run.told || run.b.parts.length) tally(run.told)
-      kit.ride(run, now, 1 / 120)
+      kit.ride(run, now, 1 / 120, acc < 2 / 120)
       // The tip of a pole at the start of a turn.
       if (run.b.plant && run.b.plant !== planted && run.b.gear === 'ski') sound.event('pole', 0.6)
       planted = run.b.plant
     }
     if (run.mode !== before) changed(before)
+    if (combo) settleTricks()
     if (run.mode === 'walk' && run.speed > 0.3 && resort.stop(run.x, run.z)) {
       const car = resort.cabins.entered(run.x, run.y, run.z)
       if (car) boardCabin(car)
@@ -2690,7 +2897,7 @@ function tick(dt) {
     }
   }
   if (run.mode === 'chair' && run.carriedUp(elapsed)) leaveChair()
-  settleTricks(dt)
+  if (run.mode === 'air') Impact?.prepare(run)
   kit.flush()
   if (run.mode === 'crashed' && Impact) {
     // Keep the final animated pose, then let rigid bodies take control.
@@ -2861,23 +3068,10 @@ function celebrate() {
   const notes = run.landing.ring < 2 ? [523, 659, 784, 1047] : [523, 659, 784]
   notes.forEach((f, i) => setTimeout(() => sound.pulse(0.34, i === notes.length - 1 ? 0.5 : 0.16, f), 120 * i))
 }
-// Skimming a slope is the point of the flight, so being low is no alarm by
-// itself. Ask for the canopy when the best glide would meet the ground soon,
-// and hold the message long enough to read.
-let alarm = 0,
-  kick = 0,
+let kick = 0,
   eyeLevel = 0,
   behind = 0,
   hurry = 0
-function outOfSlope() {
-  const ux = Math.sin(run.yaw),
-    uz = -Math.cos(run.yaw)
-  let short = run.clearance < 150 && run.y < 260
-  for (let d = 70; d <= 300 && !short; d += 46)
-    short = run.y - d / 2.55 < floor(run.x + ux * d, run.z + uz * d) + 3
-  alarm = short ? Math.min(alarm + 1, 90) : Math.max(0, alarm - 2)
-  return alarm > 24
-}
 // How high the ground is under a boot, compared with under the pilot.
 const footing = (ahead, side) => {
   const s = Math.sin(run.yaw),
@@ -2914,21 +3108,30 @@ const boardStatus = () => {
   return [flips ? (b.flip > 0 ? 'Backflip' : 'Front flip') : '', turn, b.held > 0.04 ? b.grab : ''].filter(Boolean).join(' ') || 'Air'
 }
 // The ride since he put his board on.
-const tour = { name: '', next: '', asked: -9, top: 0, down: 0, last: 0, points: 0 }
+const readings = new HudReadings()
+const tour = { name: '', next: '', asked: -9, points: 0 }
 function freshTour() {
+  readings.reset()
   const name = inPark(run.start) && parkLine.key === 'pro' ? 'Pro Line' : book?.under(run.x, run.z)?.name ?? 'Off-piste'
-  Object.assign(tour, { name, next: name, asked: elapsed, top: run.y, down: 0, last: run.y, points: 0 })
+  Object.assign(tour, { name, next: name, asked: elapsed, points: 0 })
 }
 // The map in the corner, twenty times a second at most.
-let drawnAt = -9
+let drawnAt = -9, cornerWidth = 0, cornerHeight = 0
 function cornerMap(boarding, air) {
   const box = $('corner'),
     shown_ = indoors < 0.5 && !impact && !run.touch && !(ice.shade(run.x, run.y, run.z) > 0.3)
   if (box.hidden === shown_) box.hidden = !shown_
   if (!shown_ || box.dataset.hud === 'hidden' || (Math.abs(elapsed - drawnAt) < 0.05 && !held)) return
+  if (!cornerWidth || !cornerHeight) {
+    const canvas = $('cornerOpen').firstElementChild
+    cornerWidth = canvas.clientWidth
+    cornerHeight = canvas.clientHeight
+    if (!cornerWidth || !cornerHeight) return
+  }
   drawnAt = elapsed
+  if (!corner) drawCorner()
   const goal = course ? course.def.gates[course.i] && course.gates[course.i] : air ? goalOf(run.start) : null
-  corner.draw(run.x, run.z, boarding ? run.b.way : run.yaw, air ? 3600 : boarding ? 1150 : run.mode === 'chair' || run.mode === 'ride' ? 1500 : 760, goal && { x: goal.x, z: goal.z, color: course ? '#e0a520' : undefined })
+  corner.draw(run.x, run.z, boarding ? run.b.way : run.yaw, air ? 3600 : boarding ? 1150 : run.mode === 'chair' || run.mode === 'ride' ? 1500 : 760, goal && { x: goal.x, z: goal.z, color: course ? '#e0a520' : undefined }, cornerWidth, cornerHeight)
 }
 function drawCorner() {
   corner = new CornerMap(renderer, atlas, ground.uniforms, $('cornerOpen').firstElementChild)
@@ -2943,6 +3146,12 @@ function drawCorner() {
   corner.dot(lodge[0], lodge[1], '#c0561f')
 }
 function hud(clearance) {
+  const mapCanvas = $('cornerOpen').firstElementChild
+  if ($('corner').dataset.hud === 'hidden') cornerWidth = cornerHeight = 0
+  else if (!cornerWidth || Math.abs(elapsed - drawnAt) >= .05 || held) {
+    cornerWidth = mapCanvas.clientWidth
+    cornerHeight = mapCanvas.clientHeight
+  }
   const f = run.mode === 'air' ? run.f : null,
     air = !!f,
     open = f?.opening > 0,
@@ -2954,7 +3163,7 @@ function hud(clearance) {
     snowHeight = boarding && run.b.air > 0 ? run.height : 0,
     wings = snowHeight > 14
   const h = air ? clearance : wings ? snowHeight : run.y - 0.96
-  const danger = air && !open && f.time > 3.2 && outOfSlope()
+  const danger = air && !open && readings.warning
   setText(
     $('status'),
     air
@@ -3004,17 +3213,12 @@ function hud(clearance) {
           : run.start.name,
   )
   // On the snow: the name of the run, how far down he has come, his points.
-  if (boarding) {
-    if (elapsed - tour.asked > 0.4 || elapsed < tour.asked) {
-      tour.asked = elapsed
-      const r = book.under(run.x, run.z)?.name ?? (frostland(run.x, run.z) > 0.5 ? 'Off-piste' : 'Wild ground')
-      // A corner of another run is not a change of run.
-      if (r === tour.next || held) tour.name = r
-      tour.next = r
-    }
-    tour.top = Math.max(tour.top, run.y)
-    tour.down += Math.max(0, tour.last - run.y)
-    tour.last = run.y
+  if (boarding && (elapsed - tour.asked > 0.4 || elapsed < tour.asked)) {
+    tour.asked = elapsed
+    const r = book.under(run.x, run.z)?.name ?? (frostland(run.x, run.z) > 0.5 ? 'Off-piste' : 'Wild ground')
+    // A corner of another run is not a change of run.
+    if (r === tour.next || held) tour.name = r
+    tour.next = r
   }
   $('runName').hidden = $('pace').hidden = !boarding
   if (boarding) {
@@ -3029,8 +3233,8 @@ function hud(clearance) {
       sign = run.gear === 'ski' ? '#snowboard' : '#ski'
     if (u.getAttribute('href') !== sign) u.setAttribute('href', sign)
   }
-  setText($('spd'), fmt(Math.abs(run.speed) * 3.6))
-  setText($('alt'), fmt(boarding && !wings ? tour.down : h))
+  hudNumber($('spd'), Math.abs(run.speed) * 3.6)
+  hudNumber($('alt'), boarding && !wings ? readings.down : h)
   $('alt').parentElement.classList.toggle('near', air && f.time > 2 && h < 25)
   setText($('heightUnit'), air || wings ? 'm to ground' : boarding ? 'm down' : 'm above sea')
   const climbing = air && f.vy > 0.1
@@ -3174,7 +3378,7 @@ function hud(clearance) {
     riding ||
     sitting ||
     // On a short screen the lift diamond can land on the top riding hint.
-    (boarding && (run.speed > 3 || (hint.textContent && (0.5 - 0.5 * landing.y) * canvas.clientHeight < 110))) ||
+    (boarding && (run.speed > 3 || (hint.textContent && (0.5 - 0.5 * landing.y) * viewportH < 110))) ||
     indoors > 0.5 ||
     dist < (air ? 71 : 26) ||
     landing.z >= 1 ||
@@ -3184,9 +3388,9 @@ function hud(clearance) {
     (air && f.time < 1.8) ||
     // Hide a projected lift behind the touch controls as a whole. Leaving
     // part of its caption visible beside Grab or Dive looks like a button.
-    (touch && !air && (1 - landing.x) * canvas.clientWidth / 2 < 155) ||
+    (touch && !air && (1 - landing.x) * viewportW / 2 < 155) ||
     // The small map lies there, and shows the same.
-    (!$('corner').hidden && 0.5 + landing.x * 0.5 > 1 - (corner.canvas.clientWidth + 74) / canvas.clientWidth && 0.5 - landing.y * 0.5 < (corner.canvas.clientHeight + 104) / canvas.clientHeight) ||
+    (cornerWidth && !$('corner').hidden && 0.5 + landing.x * 0.5 > 1 - (cornerWidth + 74) / viewportW && 0.5 - landing.y * 0.5 < (cornerHeight + 104) / viewportH) ||
     (Math.abs(landing.x) < 0.14 && landing.y < 0.01 && landing.y > -0.41)
   if (!label.hidden) {
     label.style.setProperty('--field-x', 50 + landing.x * 50 + 'vw')
@@ -3231,7 +3435,7 @@ function beacon() {
   // Leave the ring centered on the goal. In portrait the pilot flies just
   // below center, so put the caption over a low ring when there is room.
   // Use two thresholds so a slight change of pitch cannot flicker the text.
-  const h = canvas.clientHeight
+  const h = viewportH
   const size = (g.r / dist / Math.tan((camera.fov * Math.PI) / 360)) * h * 0.5
   const radius = out ? 22 : clamp(size + 6, 22, 150)
   const upperEdge = (0.5 - y * 0.5) * h - radius
@@ -3519,8 +3723,18 @@ function lamps(paint) {
   paint(places.lodge[0], places.lodge[1], 62, true, 0.6)
 }
 // The snow gear is fetched when it is first needed.
-let wardrobe = null
-const snowGear = () => (wardrobe ??= pilot.winterize(() => snowsuit(atlas, atlas.sky, mirrored, tier)).catch((e) => ((wardrobe = null), console.warn('No snow gear', e))))
+let wardrobe = null, retryGear = 0
+addEventListener('online', () => { retryGear = 0 })
+function snowGear() {
+  if (wardrobe || performance.now() < retryGear) return wardrobe
+  const sew = q => snowsuit(atlas, atlas.sky, mirrored, q)
+  wardrobe = pilot.winterize(sew, lowOnly() ? 0 : tier).catch(e => {
+    wardrobe = null
+    retryGear = performance.now() + 15000
+    console.warn('No snow gear', e)
+  })
+  return wardrobe
+}
 function attire(snow) {
   if (snow) snowGear()
   pilot.dress(snow)
@@ -3541,7 +3755,8 @@ function drawWorld(point, time, speed = impact ? 0 : run.speed, finish = null) {
     camera.updateProjectionMatrix()
   }
   const light = sunAt(point, time)
-  const lift = smooth(40, 400, point.y - floor(point.x, point.z, point.y))
+  const above = point.y - floor(point.x, point.z, point.y)
+  const lift = smooth(40, 400, above)
   indoors = held ? +!!hall : mix(indoors, +!!hall, 1 - Math.exp(-Math.abs(time - adaptedAt) * 4))
   if (indoors < 0.002) indoors = 0
   // Down in the ice it is dim and blue.
@@ -3556,23 +3771,32 @@ function drawWorld(point, time, speed = impact ? 0 : run.speed, finish = null) {
   hearth.intensity = 7 * indoors
   if (hall) hearth.position.set(...hall.glow(point.y))
   // Eyes open up under the trees and in the gorge, and close again slowly.
-  const want = looking ? 1.15 : mix(daylight.now.eye * mix(mix(1.95, 1.15, daylight.now.night), 1, Math.max(light, smooth(18, 90, point.y - floor(point.x, point.z, point.y)))), 1.3, ice.shade(eye.x, eye.y, eye.z))
+  const want = looking ? 1.15 : mix(daylight.now.eye * mix(mix(1.95, 1.15, daylight.now.night), 1, Math.max(light, smooth(18, 90, above))), 1.3, ice.shade(eye.x, eye.y, eye.z))
   adapted = Math.abs(time - adaptedAt) > 0.5 || !adapted ? want : mix(adapted, want, 1 - Math.exp(-Math.abs(time - adaptedAt) * 1.8))
   adaptedAt = time
   renderer.toneMappingExposure = adapted
+  const preparing = performance.now()
+  stream.begin(camera.position, time)
   ground.update(camera)
   dome(camera)
   // The test build has no frames to spread the work over.
   for (const s of sights) s.update?.(camera, time, point, held)
+  stream.end()
   lights(mode === 'replay' || mode === 'home' ? null : course, time)
   party.update(mode === 'replay' ? -1e9 : time)
   debris(tape, mode === 'replay' ? time - tape.start : tape.duration)
   pilot.lod(camera.position.distanceTo(pilot.root.position))
+  const submitting = performance.now()
+  if (statsVisible) stats.sample('scene', submitting - preparing)
+  gpu?.begin()
   shadow.draw()
-  shadows.draw(point)
-  mirror.draw(camera, held)
+  shadows.draw(point, time * 1000, economy)
+  mirror.draw(camera, held, economy)
   if (finish) finish()
   else lens.render(smooth(26, 104, speed))
+  gpu?.end()
+  submission = performance.now() - submitting
+  if (statsVisible) stats.sample('submit', submission)
 }
 function showReplay(dt) {
   digIn(pilot.root.position)
@@ -3585,6 +3809,7 @@ function showReplay(dt) {
   }
   drawWorld(pilot.root.position, frame.clock, frame.speed)
 }
+let firstMotion = true
 function simulate(dt) {
   // Keep world motion (cabins, riders, water) on the same clock as the pilot.
   if (impact) {
@@ -3623,17 +3848,27 @@ function playSound(dt, listener, clearance) {
     underwater: !!impact && impact.center.y < impact.sea,
   })
 }
+let lastInput = 0
+const wake = () => { lastInput = performance.now() }
+for (const event of ['pointerdown', 'pointermove', 'wheel', 'keydown']) addEventListener(event, wake, { passive: true })
 function loop(now) {
   requestAnimationFrame(loop)
   if (document.hidden || lost || held) return
   const raw = (now - last) * 0.001,
     dt = clamp(raw, 0, 0.15)
+  // Let the background rest without reducing gamepad polling or changing
+  // the rate of simulation during play. Leave last at the last presentation.
+  if (mode === 'home' && now - lastInput > 2500 && raw < (saver ? .080 : .039)) {
+    pollPad(0)
+    return
+  }
   last = now
   pollPad(dt)
   // Keep the title score playing when browsing places and sound settings.
   if (titleAudio())
     sound.update(0, 0, true, dt, { menu: true })
   if (mode === 'replay') {
+    if (statsVisible) stats.sample('replay', raw * 1000)
     showReplay(dt)
     return
   }
@@ -3642,50 +3877,72 @@ function loop(now) {
     else chart.draw(dt)
     return
   }
-  let clearance
+  let clearance, interval = 0, stepCost = 0
+  const start = performance.now()
   daylight.update(mode === 'play' && !frozen ? dt : 0)
   if (mode === 'play' || mode === 'home') {
+    const begin = performance.now()
     simulate(dt)
+    const stepMs = performance.now() - begin
+    if (statsVisible) stats.sample('simulation', stepMs)
+    // Keep physics and input at full rate. Only defer the presentation,
+    // moving the camera through the entire interval when it is drawn.
+    if (mode === 'play') {
+      accumulated += dt
+      stepCost = performance.now() - start
+      cpuWork += stepCost
+      if (saver && now + 1 < nextPaint) return
+      interval = presented ? now - presented : 0
+      presented = now
+      if (saver) nextPaint = (now - nextPaint > 30 ? now : nextPaint) + 1000 / 30
+    }
+    if (statsVisible) {
+      stats.sample(mode === 'home' ? 'menu' : impact ? 'impact' : run.b?.air ? 'jump' : run.mode, interval || raw * 1000)
+      if (interval > 0) {
+        stats.sample('frame', interval)
+        const { x, y } = scene.userData.size
+        session.record(interval, run.start.name, run.b?.gear ?? (run.mode === 'air' ? 'Flight' : 'On foot'), saver, x, y)
+      }
+    }
     const listener = impact?.center ?? run
     const { x, y, z } = listener
     clearance = aboveLedges(x, y, z)
-    if (mode === 'play') playSound(dt, listener, clearance)
-    if (raw < 10) {
-      fps += raw
+    if (mode === 'play') playSound(accumulated, listener, clearance)
+    if (mode === 'play' && interval > 0 && interval < 10000) {
+      fps += interval / 1000
       frames++
     }
     if (fps > 1.2) {
-      counter.textContent =
+      if (statsVisible) {
+        const { p50, p95, p99, stalls } = stats.report('frame')
+        counter.textContent =
         profiles[tier][0] +
         '  ·  ' +
         Math.round(frames / fps) +
         ' FPS  ·  ' +
         canvas.width +
         ' × ' +
-        canvas.height
-      const newQ = clamp(
-        quality *
-          (frames / fps < 10
-            ? 0.65
-            : frames / fps < 32
-              ? 0.86
-              : frames / fps < 51
-                ? 0.948
-                : frames / fps > 58
-                  ? 1.032
-                  : 1),
-        0.72,
-        1,
-      )
-      if (newQ !== quality) {
-        quality = newQ
-        resize()
+        canvas.height + '\n' +
+        'ms  ' + Math.round(p50) + ' median  ·  ' + Math.round(p95) + ' p95  ·  ' +
+        Math.round(p99) + ' p99  ·  ' + stalls + ' over 50' +
+        (gpuMs ? '  ·  GPU ' + gpuMs.toFixed(1) : '')
       }
       fps = frames = 0
     }
   } else if (frozen) return
   else frozen = true
-  render(dt, clearance)
+  const playing = mode === 'play'
+  render(playing ? accumulated : dt, clearance)
+  if (playing) {
+    const cpu = cpuWork + performance.now() - start - stepCost
+    const decision = pacing.sample({ interval, cpu, gpu: gpuMs || null, quality, saver })
+    economy = decision.economy
+    accumulated = cpuWork = 0
+    if (decision.quality !== quality) {
+      quality = decision.quality
+      resize()
+    }
+  }
 }
 // Lets tools/play.mjs fly the real game without drawing every frame. Only
 // `vite build --mode harness` includes this. The public build drops it, and
@@ -3736,11 +3993,15 @@ function testControls() {
     recorded: tape.duration,
   })
   return {
+    metrics: stats.all,
     gear: choose.gear,
     snow: choose.snow,
     dressed: () => !run.snowy || pilot.dressed,
+    mapReady: () => !corner || !corner.busy,
+    refreshHud: () => { if (mode === 'play' && !impact) hud(aboveLedges(run.x, run.y, run.z)) },
     hour(kind) {
       daylight.set(kind)
+      mirror.invalidate()
       adapted = 0
     },
     shove,
@@ -3762,7 +4023,7 @@ function testControls() {
     sound,
     diorama: () => model?.display ? {
       pivot: model.pivot.toArray(), turn: model.turn, elevation: model.elevation,
-      range: model.range, fingers: model.fingers.size,
+      range: model.range, fingers: model.fingers.size, dirty: model.dirty,
     } : null,
     listen(dt = 1 / 60) {
       if (titleAudio()) sound.update(0, 0, true, dt, { menu: true })
@@ -3793,6 +4054,8 @@ function testControls() {
     // The floor of a tunnel, where there is one.
     floorIn: (x, z) => world.surface(x, z, -Infinity),
     // What one frame costs: draw calls and triangles over every pass.
+    settle: () => stream.settle(),
+    detail: () => stream.report(),
     cost() {
       renderer.info.autoReset = false
       renderer.info.reset()
@@ -3888,6 +4151,7 @@ function skyReflections(renderer, map) {
   maker.dispose()
   return texture
 }
+const openingMenu = new AbortController()
 async function start() {
   reportLoad(5, 'Starting graphics')
   renderer = new T.WebGLRenderer({
@@ -3901,6 +4165,8 @@ async function start() {
   canvas.addEventListener('webglcontextlost', (e) => {
     e.preventDefault()
     lost = true
+    gpu = null
+    gpuMs = 0
     silenceGame()
     pause()
     $('loading').hidden = false
@@ -3912,6 +4178,7 @@ async function start() {
     if (thrift.on) return location.reload()
     lost = false
     frozen = false
+    pacing.reset()
     quality = 0.72
     resize()
     shadows?.invalidate()
@@ -3921,6 +4188,14 @@ async function start() {
     if (mode === 'loading') $('progress').textContent = 'Loading the mountain'
     $('loading').hidden = mode !== 'loading'
   })
+  const attachClock = () => {
+    gpu = gpuClock(renderer.getContext(), ms => {
+      gpuMs = gpuMs ? gpuMs * .8 + ms * .2 : ms
+      if (statsVisible) stats.sample('gpu', ms)
+    })
+  }
+  attachClock()
+  canvas.addEventListener('webglcontextrestored', attachClock)
   renderer.debug.onShaderError = (gl, program, vs, fs) => {
     const reason =
       gl.getShaderInfoLog(vs) + ' ' + gl.getShaderInfoLog(fs) + ' ' + gl.getProgramInfoLog(program)
@@ -3955,23 +4230,37 @@ async function start() {
   mist = createSplash(tier < 2)
   scene.add(mist)
   // Preload physics in parallel so the large WASM module never stalls an exit.
-  const ready = import('./impact.js')
-    .then(async (m) => {
-      await m.preparePhysics()
-      Impact = m.Impact
-    })
-    .catch((e) => console.warn('Impact effects unavailable', e))
+  const physics = import('./impact.js').catch(e => {
+    console.warn('Impact effects unavailable', e)
+    return null
+  })
   // Four survey files and fourteen textures arrive in parallel. Count
   // each as it finishes, preserving the low-memory texture handoff.
   let parts = 0
-  const loaded = item => {
-    if (parts < 18) reportLoad(8 + 2 * ++parts)
+  const loaded = (item, count = 1) => {
+    if (parts >= 18) return item
+    parts = Math.min(18, parts + count)
+    reportLoad(8 + 2 * parts)
     return item
   }
-  const [survey, maps] = await Promise.all([
+  // Observe all three loaders together. A missing high-detail rig may
+  // fail well before the larger terrain requests have settled.
+  const opening = Promise.all([
     openWorld(name => read(name).then(loaded), tier),
-    loadMaps(tier, texture => loaded(handOver(renderer, texture))),
+    loadMaps(tier, (texture, count) => loaded(handOver(renderer, texture), count), renderer),
+    loading,
   ])
+  const later = sceneryReader(navigator.connection, openingMenu.signal)
+  const site = Number(presetURL.searchParams.get('site'))
+  const initial = starts[site]
+  const wantSnow = () => {
+    if (earlyChoice() === 'board' || initial?.board ||
+        (initial?.foot && !initial.car && frostland(initial.x, initial.z) > .5)) warmWinter(tier)
+    else clearWinter()
+  }
+  wantSnow()
+  $('earlyMenu').addEventListener('click', wantSnow, { signal: openingMenu.signal })
+  const [survey, maps, [rig, prints]] = await opening
   world = survey
   atlas = maps
   maps.survey = surveyMaps(world)
@@ -3982,7 +4271,6 @@ async function start() {
   probe = maps.light.probe
   reportLoad(46, 'Raising the mountain')
   await next()
-  const [rig, prints] = await loading
   reportLoad(50)
   pilot = rig
   debris = createDebris(scene, world)
@@ -3995,35 +4283,56 @@ async function start() {
   const reflections = (mirrored = skyReflections(renderer, maps.sky))
   if (tier) scene.environment = reflections
   scene.environmentIntensity = 0.62
+  reportLoad(52, 'Lighting the valley')
+  await next()
   ground = addGround(scene, renderer, world, maps, shadows)
   addWater(scene, world, maps, maps.sky)
   reportLoad(55)
   await next()
-  const crags = await addCrags(scene, world, maps, shadows, read)
+  const crags = await addCrags(scene, world, maps, shadows, later, stream)
   sights.push(crags)
   reportLoad(59)
   await next()
-  sights.push((ice = addIce(scene, world, maps, shadows)))
+  sights.push((ice = addIce(scene, world, maps, shadows, stream)))
+  // Separate network transfer from WASM allocation. Ice and the rock
+  // occupancy field have released their uncompressed authoring buffers.
+  const ready = physics.then(async m => {
+    if (!m) return
+    await m.preparePhysics()
+    Impact = m.Impact
+    milestone('impact ready')
+  }).catch(e => console.warn('Impact effects unavailable', e))
+  // Show only completed batches, once per percentage point.
+  const progress = (base, span) => {
+    let last = base
+    return fraction => {
+      const percent = base + Math.floor(fraction * span)
+      if (percent > last) reportLoad(last = percent)
+    }
+  }
   reportLoad(62, 'Building the resort')
   await next()
-  sights.push((resort = await addResort(scene, world, maps, shadows, read)))
+  sights.push((resort = await addResort(scene, world, maps, shadows, progress(62, 5))))
+  resort.homes.onReady = refreshModel
   reportLoad(67)
   await next()
   park = planPark(resort.places, world.base)
   park.loose = snowOf(resort.places, world, maps.ways.groom)
-  const [people, table] = await Promise.all([read('riders.bin').then(gunzip), read('riders.json')])
-  sights.push((slopes = addSlopes(scene, world, resort, shadows, ice, { park, drawn: ground.drawn, crew: unpack(people, JSON.parse(new TextDecoder().decode(table)), park) })))
+  const [people, table] = await Promise.all([later('riders.bin').then(gunzip), later('riders.json')])
+  sights.push((slopes = await addSlopes(scene, world, resort, shadows, ice, { park, drawn: ground.drawn, progress: progress(67, 5), crew: unpack(people, JSON.parse(new TextDecoder().decode(table)), park) })))
   reportLoad(72)
   await next()
   const brooks = [addStream(scene, world, resort.places.stream)]
   const red = [resort.places.river, ...resort.places.creeks]
   brooks.push(addStream(scene, world, red, [0.02, 0.105, 0.1]))
   brooks.push(addStream(scene, world, resort.places.melt, [0.03, 0.13, 0.17]))
+  reportLoad(74, 'Following the rivers')
+  await next()
   const river = addRivers(scene, world, resort.places.high.creeks, crags.all)
   brooks.push(river)
   const lakes = lakesOf(resort.places)
   mirror = addMirror(renderer, scene, tier, (camera, on) => {
-    ground.update(camera)
+    ground.reflection(camera, on)
     dome(camera)
     forest?.mirrored(on, camera.position)
   })
@@ -4037,6 +4346,8 @@ async function start() {
   hearWater = waterside(brooks)
   sights.push(addTurf(scene, world, maps, shadows))
   sights.push(addDesert(scene, world, maps, shadows, red.flat()))
+  reportLoad(76)
+  await next()
   sights.push(addAlpine(scene, world, maps, shadows, resort.places.high))
   sights.push((wilds = addBackcountry(scene, world, maps, shadows, resort)))
   sights.push(addValley(scene, world, resort))
@@ -4047,7 +4358,7 @@ async function start() {
   sights.push((aloft = addAloft(scene, resort, river)))
   reportLoad(82, 'Planting the forest')
   await next()
-  sights.push((forest = await addForest(scene, world, maps, shadows, read)))
+  sights.push((forest = await addForest(scene, world, maps, shadows, later, ground.bounds, progress(82, 7))))
   reportLoad(89)
   await next()
   // Last, because the room it needs would only be in the way until now.
@@ -4064,6 +4375,7 @@ async function start() {
   const rocks = sights[0]
   arches = rocks.arches.length
   run = new Run(world, blocked, rocks.thread)
+  floor.ceiling = world.cameraCeiling
   run.gear = preference('gear', 'board') === 'ski' ? 'ski' : 'board'
   // The snow of the park counts as a floor, and there is no walking into it.
   run.deck = (x, z, feet) => {
@@ -4072,6 +4384,7 @@ async function start() {
   }
   run.ride = new Ride({
     ground: (x, z) => Math.max(0, park.top(x, z)),
+    ceiling: park.top.ceiling,
     powder: (x, z) => (air.fresh.value > 0 && park.over(x, z) < 0.03 ? park.loose.fresh(x, z) : park.loose(x, z)),
     park,
     blocked,
@@ -4082,24 +4395,40 @@ async function start() {
   kit = addKit(scene, resort.skins, { park, dust: slopes.dust, ink: slopes.ink }, snowline, tier < 1)
   shadow.add(kit.shades)
   book = runBook(resort.places, world.height, resort.lift.up.map((t) => [t.x, t.z]))
-  drawCorner()
   controls()
-  const site = Number(presetURL.searchParams.get('site'))
+  openingMenu.abort()
   if (inPark(starts[site])) step = 'ready'
   place(starts[site] ? site : 0, true)
   // place() selects Home. Keep the loader above it until the first frame.
   $('loading').hidden = false
-  if (run.snowy) await Promise.race([snowGear(), new Promise((r) => setTimeout(r, 6000))])
+  if (run.snowy || earlyChoice() === 'board') await Promise.race([snowGear(), new Promise((r) => setTimeout(r, 6000))])
+  clearWinter()
   reportLoad(98, 'Drawing the first view')
   await next()
   render(0)
   reportLoad(100, 'Ready')
   await next()
   $('loading').hidden = !lost
+  const chosen = earlyChoice()
+  if (chosen) $('launch').querySelector('[data-activity="' + chosen + '"]')?.click()
+  $('earlyMenu').hidden = true
+  milestone('first view')
+  // The small map remains independent. Warm tools after the first view on
+  // unmetered connections, including in the deterministic play harness.
+  if (!navigator.connection?.saveData) {
+    const warm = () => {
+      if (document.hidden) return
+      loadAtlas().catch(() => {})
+      loadEditor().catch(() => {})
+    }
+    if (held) await Promise.allSettled([loadAtlas(), loadEditor()])
+    else if (window.requestIdleCallback) requestIdleCallback(warm, { timeout: 4000 })
+    else setTimeout(warm, 1500)
+  }
   opened()
   last = performance.now()
   requestAnimationFrame(loop)
-  if (preference('time', 'day') !== 'day') daylight.set(preference('time', 'day'))
+  if (preference('time', 'day') !== 'day') choose.time(preference('time', 'day'))
   choose.snow(preference('snow', 'groomed'))
   choose.safe(preference('safe', '0') === '1')
   if (import.meta.env.MODE === 'harness') window.fallLineTest = testControls()
@@ -4108,8 +4437,22 @@ $('recover').onclick = () => {
   presetURL.searchParams.set('detail', 0)
   location.replace(presetURL.href)
 }
-start().catch((err) => {
+start().catch(async (err) => {
+  openingMenu.abort()
+  clearWinter()
   opened()
+  // A captive hotspot may claim to be online while denying every extra
+  // file. Retry a verified Low installation once, without saving Low as
+  // the player's preference. ImageLoader rejects with an Event, not Error.
+  const assetFailure = err?.type === 'error' || err instanceof SyntaxError || /(Missing|fetch|network|load)/i.test(err?.message)
+  if (tier && assetFailure && !/WebGL/i.test(err?.message) && supported() && navigator.serviceWorker.controller) {
+    const { ready } = await saved().catch(() => ({}))
+    if (ready?.pack === 'low') {
+      $('progress').textContent = 'Opening saved graphics'
+      presetURL.searchParams.set('savedLow', '1')
+      return location.replace(presetURL.href)
+    }
+  }
   console.error(err)
   $('home').hidden = true
   document.querySelector('.tools').hidden = true
@@ -4118,5 +4461,8 @@ start().catch((err) => {
   $('progress').textContent = message.includes('WebGL')
     ? 'WebGL 2 is required. Enable hardware acceleration or open in Safari or Chrome.'
     : 'Unable to load the game. ' + message
+  if (tier && !message.includes('WebGL') && /(Missing|fetch|network|load)/i.test(message)) {
+    $('progress').textContent = 'Could not load this picture quality. Try Low or check your connection.'
+  }
   $('recover').hidden = false
 })

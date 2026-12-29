@@ -7,6 +7,7 @@ import { surveyGLSL } from './ground.js'
 // roughness, so distant water shimmers softly instead of sparkling.
 export function addWater(scene, world, maps, sky, lakes, mirror) {
   const geo = lakes ? lakeMesh(lakes) : new T.CircleGeometry(1, 96).rotateX(-Math.PI / 2)
+  if (mirror) mirror.height = world.top
   const low = world.quality < 1
   const material = new T.ShaderMaterial({
     uniforms: {
@@ -15,7 +16,7 @@ export function addWater(scene, world, maps, sky, lakes, mirror) {
       ground: { value: maps.ground },
       farGround: { value: maps.farGround },
       sky: { value: sky },
-      waves: { value: waveMap() },
+      waves: { value: maps.waves ??= waveMap() },
       ...mirror?.uniforms,
     },
     defines: { STEPS: [14, 22, 34, 46][world.quality], ...(lakes ? { LAKE: 1 } : {}) },
@@ -49,14 +50,31 @@ export function addWater(scene, world, maps, sky, lakes, mirror) {
     #ifdef LAKE
     uniform sampler2D mirror;uniform mat4 mirrorAt;uniform vec4 mirrorLake;uniform float mirrorOn;
     // The far shore, drawn from below (src/mirror.js), drawn out by the ripples.
-    vec3 mirrored(vec2 s,vec3 v,float lost){
+    vec3 mirrored(vec2 s,vec3 v,float lost,float ripple){
       vec4 q=mirrorAt*vec4(P,1.);vec2 at=q.xy/q.w,tall=vec2(textureSize(mirror,0)),ahead=normalize(v.xz+1e-5);
       // A tilt towards him moves the picture up or down, one to the side hardly at all.
       vec2 k=vec2(dot(s,vec2(-ahead.y,ahead.x))*abs(v.y)*.5,dot(s,ahead)*.62);
-      float wide=min(.05,sqrt(lost)*.75+.0016*length(k)/.01+.0012);vec3 c=vec3(0.);
-      float grain=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))-.5;
-      for(int i=0;i<5;i++){float o=(float(i)-2.+grain*.9)/2.;
-        c+=min(texture2D(mirror,clamp(at+k+vec2(0.,o*wide),1.5/tall,1.-1.5/tall)).rgb,vec3(5.))*(i==2?.30:i==1||i==3?.22:.13);}
+      // Fade in pairs of samples only once the disturbed reflection
+      // spans more than one texel. Calm patches keep the treeline intact.
+      // Short wind rows disturb nearby hulls and posts. All the motion
+      // lives in world space, so a camera pan cannot drag it over the lake.
+      k.y+=ripple;
+      float wide=min(.05,sqrt(lost)*mix(.46,.75,smoothstep(.15,.45,K.w))+.10*length(k));
+      float span=wide*tall.y;
+      vec2 lo=1.5/tall,hi=1.-lo,uv=at+k;
+      vec3 c=min(textureLod(mirror,clamp(uv,lo,hi),0.).rgb,vec3(5.));
+      if(span>.45){
+        vec2 dy=vec2(0.,.55*wide);
+        vec3 nearPair=min(textureLod(mirror,clamp(uv-dy,lo,hi),0.).rgb,vec3(5.))
+                     +min(textureLod(mirror,clamp(uv+dy,lo,hi),0.).rgb,vec3(5.));
+        c=mix(c,.5*nearPair,.58*smoothstep(.45,1.6,span));
+        if(span>2.5){
+          dy.y=wide;
+          vec3 farPair=min(textureLod(mirror,clamp(uv-dy,lo,hi),0.).rgb,vec3(5.))
+                      +min(textureLod(mirror,clamp(uv+dy,lo,hi),0.).rgb,vec3(5.));
+          c=mix(c,.5*farPair,.26*smoothstep(2.5,4.5,span));
+        }
+      }
       return c;
     }
     #endif
@@ -100,13 +118,16 @@ export function addWater(scene, world, maps, sky, lakes, mirror) {
       #endif
       if(seen<.995){
       // March the reflected ray over the survey to mirror the real skyline.
-      float d=18.,far=0.;
+      // Take slightly longer strides only over distant, open water. At
+      // shallow shelves and whenever the ray nears land use the full search.
+      float stride=smoothstep(1800.,4500.,L)*smoothstep(6.,24.,-bed);
+      float d=18.;
       bool hit=false;vec3 q=P,near=P;float last=0.,gap=1e3;
       for(int i=0;i<STEPS;i++){
         q=P+r*d;
         if(q.y>P.y+2700.)break;
         float over=(q.y-groundAt(q.xz,false))/d;if(over<0.){hit=true;break;}if(over<gap){gap=over;near=q;}
-        last=d;d*=${low ? '1.5' : '1.24'};d+=14.;
+        last=d;d*=${low ? '1.5' : '1.24'}+.10*stride*smoothstep(.14,.40,over);d+=14.;
         if(d>16000.)break;
       }
       if(hit){for(int i=0;i<5;i++){float m=(last+d)*.5;q=P+r*m;if(groundAt(q.xz,false)>q.y)d=m;else last=m;}
@@ -115,7 +136,12 @@ export function addWater(scene, world, maps, sky, lakes, mirror) {
       else{float w=1.-smoothstep(0.,.045+lost*4.,gap);if(w>0.)up=mix(up,haze(landColor(near),near,P),w*.8);}
       }
       #ifdef LAKE
-      if(seen>0.)up=mix(up,mirrored(s,v,lost),seen);
+      if(seen>0.){
+        float row=dot(p,vec2(.59,3.7))+t*1.18+b.g*2.6;
+        float ripple=sin(row)*(.00125+.0015*c.g)*smoothstep(0.,.32,-bed)
+                    *(1.-smoothstep(16.,54.,L))*(1.-smoothstep(.16,.4,K.w));
+        up=mix(up,mirrored(s,v,lost,ripple),seen);
+      }
       #endif
       // Green glacial water over a pale shelf.
       vec3 site=siteLight(P.xz);float depth=max(-bed,0.);
@@ -123,7 +149,10 @@ export function addWater(scene, world, maps, sky, lakes, mirror) {
       #ifdef LAKE
       // Rock flour in the water scatters blue-green; what lies under it is pale stone.
       vec3 body=K.rgb*(.55*skyDim()+1.35*day*sunDim());
-      vec2 u=P.xz+v.xz*min(depth/nv,14.)*.55+s*depth*2.;float stones=texture2D(drift,u/3.1).a*.6+texture2D(drift,u/9.7).b*.7+texture2D(drift,u/1.1).a*.35;stones=mix(.82,stones,1.-smoothstep(40.,190.,L));
+      float stones=.82;
+      if(L<190.){vec2 u=P.xz+v.xz*min(depth/nv,14.)*.55+s*depth*2.;
+        float detail=texture2D(drift,u/3.1).a*.6+texture2D(drift,u/9.7).b*.7+texture2D(drift,u/1.1).a*.35;
+        stones=mix(.82,detail,1.-smoothstep(40.,190.,L));}
       vec3 floorC=vec3(.235,.215,.165)*(.35+.85*stones)*(sunColor*.62*day+skyColor*.5);
       vec3 through=exp(-depth*(1.+.6/nv)*vec3(.46,.105,.085));
       #else

@@ -29,7 +29,7 @@ export function previousStep(step, mode) {
   return 'activity'
 }
 const next = '<svg class="next" aria-hidden="true"><use href="#backIcon"/></svg>'
-const photo = slug => '<img alt="" src="./places/' + slug + '.webp" draggable="false">'
+const photo = slug => '<img alt="" decoding="async" loading="lazy" src="./places/' + slug + '.webp" draggable="false">'
 const title = (label, name) => '<div class="stepTitle"><small>' + label + '</small><h1>' + name + '</h1></div>'
 const gear = choice => segments('gear', [['board', icon('snowboard') + 'Snowboard'], ['ski', icon('ski') + 'Skis']], choice)
 const modeName = id => id === 'free' ? 'Free flight' : modeOf(id).name

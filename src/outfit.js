@@ -1,3 +1,5 @@
+import { winterFile } from './advance.js'
+import { releasePrint } from './thrift.js'
 import * as T from 'three'
 import { uniforms as air, glsl as airGLSL } from './air.js'
 import { surveyGLSL } from './ground.js'
@@ -8,13 +10,14 @@ import { swatch } from './surfaces.js'
 // tools/pilot/build.py and tools/pilot/print.py.
 const loader = new T.TextureLoader()
 async function print(name, { color = false, flip = false, channel = 0, anisotropy = 4 } = {}) {
-  const t = await loader.loadAsync('./pilot/' + name)
+  const path = './pilot/' + name
+  const t = await (name.startsWith('snow') ? winterFile(path, url => loader.loadAsync(url)) : loader.loadAsync(path))
   t.flipY = flip
   if (color) t.colorSpace = T.SRGBColorSpace
   t.channel = channel
   t.anisotropy = anisotropy
   t.needsUpdate = true
-  return t
+  return releasePrint(t)
 }
 
 // Sun through a single layer of nylon: the far side glows in its own colour.

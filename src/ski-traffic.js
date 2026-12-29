@@ -1,7 +1,7 @@
 // The recorded lines know where to turn and launch. Each visitor owns their
 // clock, hand of turn, weight, stops, clothes and response to an impact.
 import { clamp, smooth } from './world.js'
-import { follow } from './riders.js'
+import { follow, FORM } from './riders.js'
 import { raceClearing } from './park-grade.js'
 
 const { sin, cos, atan2, hypot, abs, PI } = Math
@@ -115,6 +115,25 @@ function heldTime(q, time, out) {
 
 export function traffic(people, crew, park, treatment) {
   const all = people.slice()
+  // Adjacent spans share their end sample, so every interpolated position
+  // belongs to its span. Several visitors can follow one recording.
+  const spans = new Map(), step = 20
+  for (const { l } of people) {
+    if (!l || spans.has(l)) continue
+    const boxes = []
+    for (let i = 0; i < l.n; i += step) {
+      let lft = Infinity, right = -Infinity, top = Infinity, bottom = -Infinity
+      for (let j = i; j <= Math.min(l.n - 1, i + step); j++) {
+        const k = (l.from + j) * FORM.length
+        lft = Math.min(lft, crew.data[k])
+        right = Math.max(right, crew.data[k])
+        top = Math.min(top, crew.data[k + 2])
+        bottom = Math.max(bottom, crew.data[k + 2])
+      }
+      boxes.push({ lft, right, top, bottom })
+    }
+    spans.set(l, boxes)
+  }
   for (const site of treatment) for (const p of site.crew)
     all.push(Object.assign(p, { seed: 300 + all.length, patrol: p.role !== 'patient', mass: 74, delay: 0 }))
   let reserved = null
@@ -122,7 +141,7 @@ export function traffic(people, crew, park, treatment) {
   // Don't send a groomer or free rider across the course midway down.
   const enabled = p => !reserved || !p.l || (p.l.course !== reserved && !crew.crossings?.has(p.l))
   const before = {}, after = {}
-  function sample(p, time, o, full = false) {
+  function sample(p, time, o, full = false, eye = null, radius = 0) {
     const hit = p.hit, elapsed = hit ? time - hit.at : Infinity
     const hurt = elapsed >= 0 && elapsed < hit?.span
     o.brake = o.stagger = o.drop = o.turn = o.speed = 0
@@ -149,6 +168,13 @@ export function traffic(people, crew, park, treatment) {
       const check = q && time > q.cut ? o.brake * (1 - smooth(0, 0.4, time - q.cut)) : o.brake
       const t = schedule(p, time - p.delay - lost, o)
       o.brake += check * (1 - o.brake)
+      if (eye && !hurt) {
+        const boxes = spans.get(p.l)
+        const box = boxes[clamp(Math.floor(t * crew.rate / step), 0, boxes.length - 1)]
+        const margin = radius + abs(p.aside || 0)
+        if (eye.x < box.lft - margin || eye.x > box.right + margin ||
+            eye.z < box.top - margin || eye.z > box.bottom + margin) return null
+      }
       follow(crew, p.l, t, o)
       if (p.aside) {
         o.x += cos(o.yaw) * p.aside
@@ -237,9 +263,10 @@ export function traffic(people, crew, park, treatment) {
     if (!b || b.rail || b.air || b.ny < 0.55) return
     const look = time >= lookAt
     if (look) lookAt = time + 0.1
+    const reach = look ? 48 : 0.7 + Math.max(abs(from[0] - run.x), abs(from[2] - run.z))
     for (const p of all) {
       if (!enabled(p) || (p.hit && time < p.hit.at + p.hit.span)) continue
-      sample(p, time, here)
+      if (!sample(p, time, here, false, run, reach)) continue
       const x = here.x - run.x, z = here.z - run.z
       if (look && abs(x) < 48 && abs(z) < 48 && p.l && !p.l.course) lookAhead(p, run, time, x, z)
       if (abs(x) > 0.7 || abs(z) > 0.7 || x * x + z * z > 0.67 ** 2 || here.deep < 0.2) continue

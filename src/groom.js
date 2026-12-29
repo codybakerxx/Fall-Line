@@ -6,6 +6,24 @@ import { CELLS, ROWS, clamp, frostland, mix, smooth } from './world.js'
 // keeps the first (1.31 MiB) once the texture has gone to the GPU.
 export const GROOM = { x: -3568, z: -4290, width: 448, step: 1.28, feather: 1.6 }
 const { x: left, z: bottom, width, step, feather } = GROOM
+const parkCut = ({ points, half }, link = trail(1450, cliffAt + 114)) =>
+  [points[0][0], link[0][1], points[0][1], half]
+
+// Production packs the three alpha strips as separate planes of row deltas.
+// Only copy out the margin, so the two rendering planes can be reclaimed.
+export function unpackGroom(places, ways, planes) {
+  const size = width * ROWS
+  if (planes?.length !== 3 * size) return groomRuns(places, ways)
+  for (let band = 0; band < 3; band++) {
+    const start = band * size
+    for (let k = start + width; k < start + size; k++) planes[k] += planes[k - width]
+    for (let j = 0, k = start; j < ROWS; j++) {
+      let p = (j * CELLS + band * width) * 4 + 3
+      for (let i = 0; i < width; i++, p += 4) ways[p] = planes[k++]
+    }
+  }
+  return { margin: planes.slice(0, size), park: parkCut(places.park) }
+}
 
 // Positive inside the machine cut. A second coordinate follows individual
 // groomer passes, at finer resolution than the margin used by the skis.
@@ -75,14 +93,16 @@ export function groomRuns(places, ways) {
     for (let j = 0; j < ROWS; j++)
       for (let i = 0; i < width; i++) ways[(j * CELLS + i) * 4 + 3] = margin[j * width + i]
   // The park crew reopens the whole lane after a snowfall, landings included.
-  return { margin, park: [points[0][0], link[0][1], points[0][1], half] }
+  return { margin, park: parkCut(places.park, link) }
 }
 
 // Linear sampling at the texel centres, as in ground.js. No extra casts,
 // scene lookups or allocations in the physics loop.
 export function snowOf(places, world, { margin, park } = groomRuns(places)) {
-  function loose(x, z) {
-    const cold = frostland(x, z)
+  // Outside the widest possible sinusoidal frost boundary the snow
+  // factor is exactly zero. Off the groomed map, keep all natural powder.
+  const winter = (x, z) => x >= -2155 || x <= -10100 || z <= -5000 || z >= 2020 ? 0 : frostland(x, z)
+  function loose(x, z, cold = winter(x, z)) {
     if (!cold) return 0
     const u = (x - left) / step, v = (z - bottom) / step
     let packed = 0
@@ -96,10 +116,12 @@ export function snowOf(places, world, { margin, park } = groomRuns(places)) {
     return cold * (1 - packed) * (world.onIce?.(x, z) ? 0.25 : 1)
   }
   loose.fresh = (x, z) => {
+    const cold = winter(x, z)
+    if (!cold) return 0
     const q = clamp(-1338 - z, 0, cliffAt + 114)
     const dx = x - centre(q), dz = z + 1338 + q, half = widthAt(q)
     const snowfall = smooth(half - 6, half, Math.sqrt(dx * dx + dz * dz))
-    return Math.max(loose(x, z), 0.62 * frostland(x, z) * snowfall)
+    return Math.max(loose(x, z, cold), 0.62 * cold * snowfall)
   }
   return loose
 }

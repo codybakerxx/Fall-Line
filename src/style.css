@@ -180,7 +180,20 @@ svg.brand {
   font: 600 .89rem/1.35 Manrope, sans-serif;
   color: #dbe9f3;
 }
-#loadTips h2 {
+#earlyMenu { width: min(100%,380px); text-align: left; margin-top: 10px }
+#earlyMenu div { display: grid; grid-template-columns: 1fr 1.25fr .94fr; gap: 6px }
+#earlyMenu button {
+  transition: transform .12s ease;
+  min-height: 46px;
+  padding: 0 3px;
+  font-size: clamp(.77rem,3.5vw,.92rem);
+  border: 1px solid #bbdef031;
+  background: #aecff315;
+  border-radius: 14px;
+}
+#earlyMenu button[aria-pressed=true] { background: #98dcff; color: #092337 }
+#recover:not([hidden]) ~ #earlyMenu { display: none }
+#earlyMenu h2, #loadTips h2 {
   font: 800 .72rem/1.4 Manrope, sans-serif;
   letter-spacing: .14em;
   text-transform: uppercase;
@@ -205,7 +218,8 @@ svg.brand {
   #loadTips .forKeys { display: none }
   #loadTips .forTouch { display: block }
 }
-@media (max-height: 530px) {
+@media (max-height: 655px) {
+  #earlyMenu { margin-top: 4px }
   #loadTips .carveTip { display: none }
   #loading { gap: 7px }
   #loadStatus { gap: 6px; margin-top: 0 }
@@ -230,7 +244,8 @@ svg.brand {
   #loadStatus { margin-top: 6px; align-items: center }
   /* Keep the bar still when the stage wraps onto two lines. */
   #progress { display: flex; align-items: center; min-height: 2.7em; font-size: .8rem; line-height: 1.35 }
-  #loadTips { grid-row: 1 / 4; grid-column: 2; margin-top: 0 }
+  #earlyMenu { grid-column: 2; grid-row: 1; margin: 0 }
+  #loadTips { grid-row: 2 / 4; grid-column: 2; margin-top: 0 }
 }
 @media (max-height: 320px) {
   #loadTips p { padding-block: 4px }
@@ -1162,16 +1177,20 @@ kbd {
   .tilt svg { width: 20px; height: 20px }
   #jump { font-size: .82rem }
 }
+#stage:not([data-screen='play']) #counter {
+  display: none;
+}
 #counter {
   pointer-events: none;
   position: absolute;
   left: 50%;
-  top: 6px;
+  top: calc(env(safe-area-inset-top) + 6px);
   transform: translateX(-50%);
   color: #fff;
   font: 600 11px/1.6 Manrope;
   background: rgb(3 11 18 /0.69);
-  white-space: nowrap;
+  white-space: pre;
+  text-align: center;
   padding: 2px 10px;
   border-radius: 7px;
 }
@@ -1226,7 +1245,7 @@ button:focus-visible {
 }
 .compact #counter {
   font-size: 10px;
-  top: 1px;
+  top: calc(env(safe-area-inset-top) + 1px);
 }
 @media (max-height: 520px) and (min-width: 530px) {
   .touchDevice #hint {
@@ -1695,4 +1714,11 @@ button:focus-visible {
     --in: 8px;
     --stick: clamp(106px, 46vw - var(--side) - 24px, 130px);
   }
+}
+
+/* Isolate the compositor cost in the harness without moving hit targets. */
+.testLightGlass .touch button, .testLightGlass.touchDevice #swap {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  background-color: #09203784;
 }

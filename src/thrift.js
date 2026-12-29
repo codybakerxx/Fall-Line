@@ -1,7 +1,6 @@
-// A phone gives a page about a gigabyte and shuts it down without a word when
-// it wants more. So on Low and Medium nothing is kept twice: once the graphics
-// card has its copy of a mesh or a picture, the one in main memory goes. The
-// price is that a lost graphics context means loading the page again.
+// Low and Medium release immutable arrays and artwork once uploaded. Mobile
+// memory pressure can close the page without warning. A lost graphics
+// context means loading the page again.
 export const thrift = { on: false }
 const gone = function () {
   this.array = null
@@ -18,11 +17,21 @@ export function release(geometry, keep = []) {
 export function handOver(renderer, texture) {
   if (!thrift.on) return texture
   renderer.initTexture(texture)
+  forgetPicture(texture)
+  return texture
+}
+// These prints can wait many frames for the first canopy deployment or
+// wardrobe change. They must remain intact until Three actually uploads.
+export function releasePrint(texture) {
+  if (thrift.on) texture.onUpdate = forgetPicture
+  return texture
+}
+function forgetPicture(texture) {
+  texture.onUpdate = null
   const picture = texture.image,
     { width, height, depth } = picture
   texture.source.data = { width, height, depth }
   putAway(picture)
-  return texture
 }
 // Safari holds on to the unpacked pixels of a picture or a canvas until it
 // cleans up, unless it is told that there is nothing left to show.

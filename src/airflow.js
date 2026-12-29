@@ -1,4 +1,5 @@
 import { clamp, smooth } from './world.js'
+import { target } from './mix.js'
 
 // The wind uses the mixer's continuously running noise and fabric sources.
 // A low pressure wash stays near the centre. The two streams by the ears
@@ -9,7 +10,7 @@ export function airflow(sound, speed, {
   pitch = 0, vy, tuck = 0, roll = 0, loop = 0, stuntRate = 0,
 } = {}) {
   const t = sound.ctx.currentTime
-  const mod = (param, value, lag = 0.09) => param.setTargetAtTime(value, t, lag)
+  const mod = (param, value, lag = 0.09) => target(param, value, t, lag)
   const high = menu ? 0.45 : smooth(50, 4100, y)
   const air = menu ? 0 : clamp(Math.abs(speed) / 102) ** 0.82
   const exposed = menu ? 1 : underwater ? 0 : 1 - 0.91 * clamp(indoors)
@@ -50,12 +51,16 @@ export function airflow(sound, speed, {
     // differently during the inverted half even on a slow replay.
     const sweep = sound.spin[i]
     const pressure = 0.5 + 0.5 * side * sway
-    mod(sweep.filter.frequency, 208 + 248 * rise + 770 * pressure + 120 * eddy, 0.042)
+    if (spin && exposed) mod(sweep.filter.frequency, 208 + 248 * rise + 770 * pressure + 120 * eddy, 0.042)
     mod(sweep.gain.gain, exposed * (0.12 + 0.33 * rise) * spin * (0.18 + 0.82 * pressure), 0.047)
 
     // When the pilot tucks, fabric loses tension and the sharper rush of
     // the dive takes over. The open canopy breathes more slowly overhead.
     const cloth = sound.fabric[i]
+    if (!exposed || !(suit || canopy)) {
+      mod(cloth.gain.gain, 0, 0.062)
+      continue
+    }
     const flap = 1 + 0.18 * Math.sin(t * (5.46 + side) + 0.7 * Math.sin(t * 0.85)) + gust + eddy
     const load = 1 + 0.34 * Math.abs(turn) + 0.67 * shifting + 0.28 * spin + 0.27 * side * turn
     const tension = suit * air * (1 - 0.76 * tuck) * 0.093

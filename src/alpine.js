@@ -594,7 +594,7 @@ export function addAlpine(scene, world, maps, shadows, { creeks, walks }) {
     river = riverside(dense(creeks, 2.5), 40, true),
     // The road is wider than a footpath.
     paths = riverside(dense(Object.entries(walks).map(([k, p]) => p.map(([x, z]) => [x, z, k === 'road' ? 2.6 : 0])), 1.2), 12, true)
-  const { update, around } = sow(scene, world, maps, shadows, {
+  const { update, around, needsMapDraw } = sow(scene, world, maps, shadows, {
     kinds,
     planted(kind, k, i, j) {
       const p = planted(kind, k, i, j, world, river, ground)
@@ -614,7 +614,7 @@ export function addAlpine(scene, world, maps, shadows, { creeks, walks }) {
       }),
     )
   return {
-    update,
+    update, needsMapDraw,
     collide(x, y, z) {
       if (z < 900 || highland(x, z) < 0.6) return false
       for (const [a, b, c, h, w] of posts(x, z, 1.5)) if (y < b + h && hypot(a - x, c - z) < w + 0.1) return true

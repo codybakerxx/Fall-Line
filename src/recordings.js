@@ -1,3 +1,5 @@
+import { target } from './mix.js'
+
 // Small location recordings add detail on top of the continuous physical
 // layers. Keep them local so the same files work in the offline pack.
 export const clips = {
@@ -5,7 +7,8 @@ export const clips = {
   hearth: 'fire', wheels: 'train', whistle: 'whistle', latch: 'doors', door: 'doors', lines: 'canopy',
 }
 const loops = new Set(['creek', 'fir', 'hearth', 'wheels', 'songbirds', 'falls'])
-const target = (param, value, t, lag) => param.setTargetAtTime(value, t, lag)
+const quick = new Set(['latch', 'door', 'lines'])
+const idleBytes = 4 * 1024 * 1024
 
 // Fold the head into the tail once after decoding. Avoid encoder padding
 // on both ends, including browsers that decode extra silent MP3 frames.
@@ -28,23 +31,71 @@ export class Recordings {
     this.sound = sound
     this.cache = new Map()
     this.voices = new Map()
+    this.nextTrim = 0
+  }
+
+  forget(id) {
+    const item = this.cache.get(id)
+    if (!item) return
+    this.cache.delete(id)
+    item.pending?.abort()
+  }
+
+  mute(channel) {
+    for (const id of this.cache.keys()) if (clips[id] === channel) {
+      if (this.voices.has(id)) this.bed(id, 0, 0, 1, 14500, 0.018)
+      this.forget(id)
+    }
+  }
+
+  // Budget optional, decoded recordings only. Active loops and tiny
+  // latency-sensitive cues stay ready. No per-frame sorting or copies.
+  trim(t) {
+    if (t < this.nextTrim) return
+    this.nextTrim = t + 1
+    let bytes = 0
+    const idle = []
+    for (const [id, item] of this.cache) {
+      // The title is released directly by bed() or stopPreview(). It might
+      // finish decoding just before the frame that creates its first voice.
+      if (!item.buffer || id === 'first-light' || quick.has(id) || this.voices.has(id) || this.sound.audition?.id === clips[id]) continue
+      if (t - item.used > 20) this.forget(id)
+      else {
+        bytes += item.bytes
+        idle.push(item)
+      }
+    }
+    if (bytes <= idleBytes) return
+    idle.sort((a, b) => a.used - b.used)
+    for (const item of idle) {
+      this.forget(item.id)
+      bytes -= item.bytes
+      if (bytes <= idleBytes) break
+    }
   }
 
   load(id) {
     const c = this.sound.ctx
-    if (!c?.decodeAudioData || !this.sound.mix[clips[id]]) return
+    if (!c?.decodeAudioData || !this.sound.enabled || !this.sound.volume || !this.sound.mix[clips[id]] || globalThis.document?.hidden) return
     const asset = this.cache.get(id)
-    if (asset && (!asset.retry || asset.retry > c.currentTime)) return asset
-    const item = {}
+    if (asset && (!asset.retry || asset.retry > c.currentTime)) {
+      asset.used = c.currentTime
+      return asset
+    }
+    const item = { id, used: c.currentTime, pending: new AbortController() }
     this.cache.set(id, item)
     // Never hold up the first frame or the controls on a slow connection.
-    item.ready = fetch('./audio/' + id + '.mp3').then(response => {
+    item.ready = fetch('./audio/' + id + '.mp3', { signal: item.pending.signal }).then(response => {
       if (!response.ok) throw Error('Unavailable recording')
       return response.arrayBuffer()
-    }).then(bytes => c.decodeAudioData(bytes)).then(buffer => {
+    }).then(bytes => this.cache.get(id) === item && c.decodeAudioData(bytes)).then(buffer => {
+      // Decoding already handed to the audio device cannot be cancelled.
+      // Ignore late completion after mute, leaving the menu, or a retry.
+      if (!buffer || this.cache.get(id) !== item) return
       if (loops.has(id)) item.range = seam(buffer)
       item.buffer = buffer
-    }).catch(() => { item.retry = c.currentTime + 30 })
+      item.bytes = buffer.length * buffer.numberOfChannels * 4
+    }).catch(() => { item.retry = c.currentTime + 30 }).finally(() => { item.pending = null })
     return item
   }
 
@@ -55,8 +106,10 @@ export class Recordings {
     const t = c.currentTime, channel = clips[id]
     let voice = this.voices.get(id)
     if (volume < 0.0008 || !mix[channel]) {
-      if (id === 'first-light') this.cache.delete(id)
+      if (id === 'first-light' && this.sound.audition?.id !== 'music') this.forget(id)
       if (voice) {
+        const item = this.cache.get(id)
+        if (item) item.used = t
         target(voice.gain.gain, 0, t, lag)
         voice.source.stop(t + lag * 6)
         this.voices.delete(id)
@@ -98,21 +151,18 @@ export class Recordings {
     const buffer = this.load(id)?.buffer
     if (!buffer) return false
     const t = c.currentTime + delay
-    const source = c.createBufferSource(), gain = c.createGain()
-    source.buffer = buffer
-    source.playbackRate.value = rate
     const seconds = Math.min(length ?? Infinity, (buffer.duration - offset) / rate)
     if (seconds <= 0) return false
-    const filter = c.createBiquadFilter()
+    const source = c.createBufferSource()
+    source.buffer = buffer
+    source.playbackRate.value = rate
+    const { gain, filter } = sound.processor(source, clips[id], pan, true)
     filter.Q.value = -3
     filter.frequency.value = cutoff
-    source.connect(filter).connect(gain)
     gain.gain.setValueAtTime(0, t)
     gain.gain.linearRampToValueAtTime(volume, t + (length ? 0.09 : 0.005))
     gain.gain.setValueAtTime(volume, t + seconds * (length ? 0.56 : 0.9))
     gain.gain.linearRampToValueAtTime(0, t + seconds)
-    sound.route(c, gain, pan, sound.bus[clips[id]])
-    sound.track(source, clips[id])
     source.start(t, offset)
     source.stop(t + seconds)
     return true
@@ -125,6 +175,8 @@ export class Recordings {
       source.stop(t + 0.11)
     }
     this.voices.clear()
-    this.cache.delete('first-light')
+    for (const [id, item] of this.cache) {
+      if (item.pending || !quick.has(id)) this.forget(id)
+    }
   }
 }

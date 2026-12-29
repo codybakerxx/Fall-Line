@@ -1,3 +1,4 @@
+import { buildNow, buildInSlices } from './build-steps.js'
 import * as T from 'three'
 import { raceClearing, centre, widthAt } from './park-grade.js'
 import { brushwood } from './branches.js'
@@ -7,6 +8,7 @@ import { CELLS, DEEP, NEAR_STEP, ROWS, SPAN, X0, Z0, gunzip, clamp, highland } f
 import { uniforms as air, glsl as airGLSL } from './air.js'
 import { surfaceGLSL } from './ground.js'
 import { MIRRORED } from './mirror.js'
+import { ICE } from './hollows.js'
 
 // 310,000 planted trees. Far ones are photographs taken from 64 directions
 // and blended by view angle; near ones are cards laid along every bough.
@@ -67,6 +69,9 @@ function cutOff(near, x, z, y) {
 // Shared by flight, walking and snow sports. Only a direct hit on wood
 // stops the player. Account for shoulders and the taper of the trunk.
 export function plantForest(world, bytes, quality) {
+  return buildNow(plantSteps(world, bytes, quality))
+}
+function* plantSteps(world, bytes, quality) {
   const p = readPlants(bytes),
     keep = [0.34, 0.62, 0.92, 1][quality],
     // The woods of the Fourteeners are what he flies through: nearly all of them.
@@ -75,6 +80,7 @@ export function plantForest(world, bytes, quality) {
     lists = Array.from({ length: (blocks * DEEP) / BLOCK }, () => [])
   const thin = thinGlades()
   for (let i = 0; i < p.n; i++) {
+    if (!(i % 8192)) yield .25 * i / p.n
     const x = X0 + p.x[i] / 6, z = Z0 + p.z[i] / 4
     if (raceClearing(x, z)) continue
     const height = thin(x, z, p.s[i] / 256)
@@ -109,6 +115,7 @@ export function plantForest(world, bytes, quality) {
     ranges = []
   let k = 0
   for (let b = 0; b < lists.length; b++) {
+    if (!(b % 8)) yield .25 + .75 * b / lists.length
     const list = lists[b]
     if (!list.length) continue
     list.sort((a, c) => hash(a) - hash(c))
@@ -137,8 +144,10 @@ export function plantForest(world, bytes, quality) {
       data[o + 5] = v[Math.floor(hash(i * 5 + 2) * v.length)] + 16 * Math.min(15, Math.round(over * 2))
       data[o + 6] = tip ? 0.8 + hash(-i) * 0.18 : p.light[i] / 255
       data[o + 7] = hash(i * 11 + 5) + q / list.length > 0 ? Math.floor(hash(i * 11 + 5) * 255) + (q / list.length) * 0.999 : 0
-      box.expandByPoint(new T.Vector3(x - 4, y, z - 4))
-      box.expandByPoint(new T.Vector3(x + 4, y + size, z + 4))
+      // Enclose even a broad aspen seen from directly overhead.
+      const r = size * 0.7
+      box.min.set(Math.min(box.min.x, x - r), Math.min(box.min.y, y - 8 - r), Math.min(box.min.z, z - r))
+      box.max.set(Math.max(box.max.x, x + r), Math.max(box.max.y, y + 1.1 * size), Math.max(box.max.z, z + r))
       k++
     }
     if (k > start) ranges.push({ start, count: k - start, box })
@@ -233,7 +242,7 @@ export function plantForest(world, bytes, quality) {
 }
 
 const look = /* glsl */ `
-vec3 foliage(vec3 albedo,vec3 n,vec3 p,float open,float occlusion,float shadow,float tint,float thin){
+vec3 foliage(vec3 albedo,vec3 n,vec3 p,float open,float occlusion,float shadow,float tint,float thin,float coverage,float footprint){
   // Every tree is a slightly different green.
   float a=fract(tint*7.31),b=fract(tint*3.17);
   albedo*=mix(vec3(.80,.97,1.04),vec3(1.16,1.05,.80),a*a)*(.74+.46*b);
@@ -250,15 +259,22 @@ vec3 foliage(vec3 albedo,vec3 n,vec3 p,float open,float occlusion,float shadow,f
     // On the bark it sticks to the weather side, in long streaks.
     float bark=smoothstep(.0,.016,albedo.r-albedo.g)*step(abs(n.y),.45);
     if(bark>0.)lie=mix(lie,dot(n.xz,vec2(-.62,.78))*.75+(texture2D(drift,vec2(dot(p.xz,vec2(.9,.6)),p.y*.16)/1.7).a-.5)*1.5+(texture2D(drift,p.xz/2.3+p.y/9.).g-.5)*.8-.25,bark);
-    float load=white*smoothstep(.015,.91,lie);
+    // Fine gaps in needles cover only part of a pixel. Temper the
+    // sunlit edge to avoid a white flash against dark forest.
+    // Integrate several needle tips into one snowy pad once they are smaller
+    // than a pixel. Resolve the branch base normally, even inside the grove.
+    float soft=footprint*(1.-bark);
+    // Below one pixel a bright snow cap shares its footprint with
+    // darker needles. Fade its lighting with the outgoing branch as well.
+    float load=white*smoothstep(.015-.32*soft,.91+.38*soft,lie)*mix(.36,1.,coverage);
     float outer=smoothstep(.34,.96,occlusion+.13*n.y+near_*pad.g*.34);
     vec3 needles=albedo*vec3(.59,.67,.82)+vec3(.006,.009,.016);
-    vec3 cap=mix(vec3(.101,.144,.208),vec3(.486,.557,.653),outer);
+    vec3 cap=mix(vec3(.101,.144,.208),vec3(.486,.557,.653),outer*mix(.46,1.,coverage)*(1.-.16*soft));
     albedo=mix(mix(albedo,needles,white),cap,load*.96);
     thin*=1.-load;
     // Snow rounds the branch and mutes the black-to-white flash as the
     // reverse of a needle card turns towards the camera.
-    n=normalize(n+vec3(.07,.34,.03)*load);
+    n=normalize(n+vec3(.07,.34+.50*soft,.03)*load);
   }
   float s=open*shadow*cloudShade(p);
   vec3 v=normalize(cameraPosition-p);
@@ -285,13 +301,67 @@ vec3 aspenLeaf(vec3 col,vec3 p,float side,float inner,float tint){
 float dither(vec2 q){return fract(52.9829189*fract(dot(q,vec2(.06711056,.00583715))));}
 `
 
-export async function addForest(scene, world, maps, shadows, read) {
+// Test a complete cross section of the bundle of rays from eye to tree box.
+// A single cell below the tallest ray leaves the whole block visible. Avoid
+// the survey seam, glacier openings, and the water cut. Include travel between
+// checks, sliding terrain vertices and the cubic filter's possible undershoot.
+export function ridgeScreen(bounds) {
+  if (!bounds) return () => false
+  const cell = bounds.block, nx = SPAN / cell, nz = DEEP / cell
+  const floor = new Float32Array(nx * nz), out = [0, 0]
+  for (let j = 0; j < nz; j++)
+    for (let i = 0; i < nx; i++) {
+      bounds.range(i, j, 1, out)
+      floor[j * nx + i] = out[0] - 0.29 * (out[1] - out[0])
+    }
+  return (eye, { min, max }) => {
+    const distance = Math.hypot((min.x + max.x) / 2 - eye.x, (min.z + max.z) / 2 - eye.z)
+    if (distance < 1600 || eye.y < 0) return false
+    slices: for (let step = 360; step <= 1080 && step < distance * 0.65; step += 360) {
+      const t = step / distance, pad = 160
+      const l = eye.x + (min.x - eye.x) * t - pad, r = eye.x + (max.x - eye.x) * t + pad
+      const n = eye.z + (min.z - eye.z) * t - pad, s = eye.z + (max.z - eye.z) * t + pad
+      if (l < X0 + cell || r >= X0 + SPAN - cell || n < Z0 + cell || s >= Z0 + DEEP - cell) continue
+      if (l < ICE.x + ICE.nx && r > ICE.x && n < ICE.z + ICE.nz && s > ICE.z) continue
+      const top = Math.max(0, eye.y + (max.y - eye.y) * t) + 32
+      const a = Math.floor((l - X0) / cell), b = Math.floor((r - X0) / cell)
+      const end = Math.floor((s - Z0) / cell)
+      for (let j = Math.floor((n - Z0) / cell); j <= end; j++)
+        for (let i = a; i <= b; i++) if (floor[j * nx + i] <= top) continue slices
+      return true
+    }
+    return false
+  }
+}
+
+// Side views in the bough atlas have an empty strip over the twigs. Clip
+// the paired vertices and UVs together, keeping at least 8% of a cell for
+// filtering on both atlases. Leave the contact model and top folds alone.
+const trim = { 1: .11, 9: .11, 11: .09, 17: .15, 19: .34 }
+export function trimCards(raw, fine) {
+  const rows = fine ? 4 : 2, step = rows * 5
+  const vertices = new Int16Array(raw), uv = new Uint16Array(raw)
+  for (let i = 0; i + step * 8 <= uv.length; i += step * 8) {
+    if (!vertices[i + 4 * 8 + 3]) break // trunk
+    for (let k = i + rows * 24; k < i + step * 8; k += 16) {
+      const y = uv[k + 5] * 6 / 65535, row = Math.floor(y + 0.32)
+      const edge = trim[row * 4 + Math.floor(uv[k + 4] * 4 / 65535)]
+      if (!edge || y >= row + edge) continue
+      const v = Math.round((row + edge) * 65535 / 6)
+      const t = (v - uv[k + 5]) / (uv[k + 13] - uv[k + 5])
+      for (let j = k; j < k + 3; j++) vertices[j] += Math.round((vertices[j + 8] - vertices[j]) * t)
+      uv[k + 5] = v
+    }
+  }
+}
+
+export async function addForest(scene, world, maps, shadows, read, bounds, progress) {
   const quality = world.quality
   const [plants, cards] = await Promise.all([
     read('trees.bin').then(gunzip),
     read('boughs.bin').then(gunzip),
   ])
-  const forest = plantForest(world, plants, quality)
+  const forest = await buildInSlices(plantSteps(world, plants, quality), progress)
   const brush = brushwood(forest, cards)
   // How far trees are modelled. A photograph is 128 dots high on Low and
   // Medium and 256 on the others, and it may only take over from a tree where it
@@ -305,17 +375,26 @@ export async function addForest(scene, world, maps, shadows, read) {
     [340, 90, 255],
   ][quality]
   const reach = [9000, 12000, 14000, 16000][quality]
+  // A null mask means the WebP pair shares one texture. Reuse that first
+  // sample after the discard. Separate masks can still skip colour entirely.
+  const packed = maps.treesAlpha === null
+  const mask = packed ? 'treeColor' : 'treeAlpha'
+  const alpha = packed ? 'a' : 'r'
+  const rgb = (sample, uv) => packed ? `${sample}.rgb` : `SEE(treeColor,${uv}).rgb`
   const uniforms = {
     ...air,
     ...shadows.uniforms,
     treeColor: { value: maps.trees },
-    treeAlpha: { value: maps.treesAlpha },
     treeNormal: { value: maps.treesNormal },
     boughColor: { value: maps.boughs },
-    boughAlpha: { value: maps.boughsAlpha },
     nearLimit: { value: near },
     share: { value: 1 },
     reach: { value: reach },
+    halfHeight: { value: 384 },
+  }
+  if (!packed) {
+    uniforms.treeAlpha = { value: maps.treesAlpha }
+    uniforms.boughAlpha = { value: maps.boughsAlpha }
   }
   // --- photographs -------------------------------------------------------
   const buffer = new T.InstancedInterleavedBuffer(forest.data, STRIDE)
@@ -329,7 +408,7 @@ export async function addForest(scene, world, maps, shadows, read) {
     alphaToCoverage: quality > 1,
     defines: { BLEND: quality > 0 ? 1 : 0 },
     vertexShader: `
-    attribute vec4 root,trait;uniform float nearLimit,share,reach;uniform vec3 clearing;
+    attribute vec4 root,trait;uniform float nearLimit,share,reach,halfHeight;uniform vec3 clearing;
     varying vec3 P;varying vec3 weight;varying vec2 a,b,c;varying vec4 info;flat varying vec2 slot,ga,gb,gc;varying float fade;flat varying float aspen;
     ${spin}${broad}
     // Undo the camera's position on the view hemisphere.
@@ -344,6 +423,9 @@ export async function addForest(scene, world, maps, shadows, read) {
       float kind=mod(trait.y,16.),sink=floor(trait.y/16.)*.5*smoothstep(260.,1900.,distance(cameraPosition,root.xyz));
       vec3 center=root.xyz+vec3(0.,size*.5-sink,0.),view=cameraPosition-center;float L=length(view);
       float grow=1.-smoothstep(share-.08,share,rank);
+      // Stagger only tiny distant silhouettes by stable planting rank.
+      float footprint=size*projectionMatrix[1][1]*halfHeight/max(L,1.);
+      if(L>2400.)grow*=mix(1.,smoothstep(.08,.54,footprint-rank*.15),smoothstep(2400.,3600.,L));
       fade=smoothstep(nearLimit*.74,nearLimit*.88,distance(cameraPosition,root.xyz));
       grow*=(1.-smoothstep(reach*.86,reach,L))*step(clearing.z,distance(root.xz,clearing.xy));
       if(fade<=0.||grow<=0.){gl_Position=vec4(2.,2.,2.,1.);return;}
@@ -365,7 +447,7 @@ export async function addForest(scene, world, maps, shadows, read) {
     }`,
     fragmentShader: `
     varying vec3 P;varying vec3 weight;varying vec2 a,b,c;varying vec4 info;flat varying vec2 slot,ga,gb,gc;varying float fade;flat varying float aspen;
-    uniform sampler2D treeColor,treeAlpha,treeNormal;
+    uniform sampler2D treeColor,treeNormal${packed ? '' : ',treeAlpha'};
     ${airGLSL}${look}${spin}
     // Cells are packed eight across, first row on top. Gradients come from
     // the smooth position inside a cell, so its border never smears.
@@ -374,41 +456,47 @@ export async function addForest(scene, world, maps, shadows, read) {
     vec2 st(vec2 q,vec2 g){q=clamp(q,.006,.994);return (slot+(g+vec2(q.x,1.-q.y))/8.)/vec2(4.,3.);}
     void main(){
       vec2 dx=dFdx(a)*vec2(1.,-1.)/vec2(32.,24.),dy=dFdy(a)*vec2(1.,-1.)/vec2(32.,24.);
-      float wide=max(length(dx*SHEET),length(dy*SHEET)),keep=min(.62,20./max(wide,1.));dx*=keep;dy*=keep;wide*=.62;
+      float width=max(length(dx*SHEET),length(dy*SHEET));
+      float keep=min(${quality ? '.62' : '.86'},20./max(width,1.));
+      dx*=keep;dy*=keep;
       vec2 A=st(a,ga),B=st(b,gb),C=st(c,gc);
       vec3 w=weight;
+      #define SEE(m,q) textureGrad(m,q,dx,dy)
       #if BLEND
         w=w*w;w=w*w*w;w/=w.x+w.y+w.z;
-        #define SEE(m,q) textureGrad(m,q,dx,dy)
-        vec4 q0=SEE(treeAlpha,A),q1=SEE(treeAlpha,B),q2=SEE(treeAlpha,C);
-        float al=q0.r*w.x+q1.r*w.y+q2.r*w.z;
+        vec4 q0=SEE(${mask},A),q1=SEE(${mask},B),q2=SEE(${mask},C);
+        float s0=q0.${alpha}*w.x,s1=q1.${alpha}*w.y,s2=q2.${alpha}*w.z,t=s0+s1+s2;
+        float al=t;
       #else
         vec2 M=w.x>w.y?(w.x>w.z?A:C):(w.y>w.z?B:C);
-        
-        #define SEE(m,q) textureGrad(m,q,dx,dy)
-        vec4 q0=SEE(treeAlpha,M);float al=q0.r;
+        vec4 q0=SEE(${mask},M);float al=q0.${alpha};
       #endif
       // Mipmaps thin out needles; widen them again as they shrink.
-      float mip=max(0.,log2(wide));
+      // Match the width sampled by textureGrad on the phone. Cell borders
+      // still need the uncapped projected width even at the last mip.
+      float mip=log2(max(1.,width*${quality ? '.62' : 'keep'}));
       al*=1.+.28*min(mip,6.);
       // Coarse mipmaps blend neighbouring cells, so fade out before the border.
-      vec2 rim=min(a,1.-a)*vec2(128.,256.)/exp2(max(0.,log2(max(wide,1.))));al*=smoothstep(.15,1.1,min(rim.x,rim.y));
+      vec2 rim=min(a,1.-a)*vec2(128.,256.)/max(1.,width*.62);al*=smoothstep(.15,1.1,min(rim.x,rim.y));
+      float coverage=${quality ? '1.' : 'smoothstep(.42,1.14,al*fade)'};
+      float footprint=${quality ? '0.' : 'smoothstep(.7,3.6,mip)'};
       #ifdef ALPHA_TO_COVERAGE
         float edge=max(fwidth(al),.06);al=clamp((al-.40)/edge+.5,0.,1.);if(al<=.02)discard;
       #else
-        if(al<.42)discard;al=1.;
+        // On a single-sample target a screen-door fade leaves a checkerboard
+        // over snow. Recede along the needle texture while the two LODs
+        // overlap, keeping the solid branch cores visible longest.
+        if(al*fade<.42)discard;al=1.;
       #endif
       #ifdef ALPHA_TO_COVERAGE
         al*=clamp(fade*1.25+(dither(gl_FragCoord.xy)-.5)*.25-.125,0.,1.);if(al<=.02)discard;
-      #else
-        if(fade<1.&&dither(gl_FragCoord.xy)>fade)discard;
       #endif
       #if BLEND
-        float s0=q0.r*w.x,s1=q1.r*w.y,s2=q2.r*w.z,t=s0+s1+s2;if(t<.004)discard;
-        vec3 col=(SEE(treeColor,A).rgb*s0+SEE(treeColor,B).rgb*s1+SEE(treeColor,C).rgb*s2)/t;
+        if(t<.004)discard;
+        vec3 col=(${rgb('q0', 'A')}*s0+${rgb('q1', 'B')}*s1+${rgb('q2', 'C')}*s2)/t;
         vec3 h0=SEE(treeNormal,A).rgb,h1=SEE(treeNormal,B).rgb,h2=SEE(treeNormal,C).rgb,n=unfold(h0.xy)*s0+unfold(h1.xy)*s1+unfold(h2.xy)*s2;float ao=(h0.z*s0+h1.z*s1+h2.z*s2)/t;
       #else
-        vec3 col=SEE(treeColor,M).rgb,h0=SEE(treeNormal,M).rgb,n=unfold(h0.xy);float ao=h0.z;
+        vec3 col=${rgb('q0', 'M')},h0=SEE(treeNormal,M).rgb,n=unfold(h0.xy);float ao=h0.z;
       #endif
       n=normalize(turn(n,info.z));
       // A grove shades its own trunks. From afar they are grey, not white sticks.
@@ -418,11 +506,18 @@ export async function addForest(scene, world, maps, shadows, read) {
         col=aspenLeaf(col,P,dot(n,sunDir)*.62+(ao-.62)*.5+.10,1.,fract(floor(info.y)/255.));}
       vec3 site=siteLight(P.xz);
       float deep=mix(1.,.56+.44*smoothstep(-.35,.75,info.w),site.z*.8);
-      gl_FragColor=vec4(foliage(col,n,P,info.x,ao*deep,1.,fract(floor(info.y)/255.),.8),al);
+      gl_FragColor=vec4(foliage(col,n,P,info.x,ao*deep,1.,fract(floor(info.y)/255.),.8,coverage,footprint),al);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
     }`,
   })
+  const viewport = new T.Vector4()
+  let measured = -1
+  photo.onBeforeRender = renderer => {
+    if (renderer.info.render.frame === measured) return
+    measured = renderer.info.render.frame
+    uniforms.halfHeight.value = Math.max(384, renderer.getCurrentViewport(viewport).w * 0.5)
+  }
   const blocks = forest.ranges.map(({ start, count, box }) => {
     const g = new T.InstancedBufferGeometry()
     g.index = quad.index
@@ -436,9 +531,8 @@ export async function addForest(scene, world, maps, shadows, read) {
     mesh.renderOrder = 3
     mesh.matrixAutoUpdate = false
     mesh.layers.enable(MIRRORED)
-    mesh.onBeforeRender = () => {}
     scene.add(mesh)
-    return { mesh, g, box, count }
+    return { mesh, box, visible: true, hidden: false }
   })
   // --- boughs ------------------------------------------------------------
   const boughVertex = `
@@ -468,10 +562,13 @@ export async function addForest(scene, world, maps, shadows, read) {
       gl_Position=distance(root.xz,clearing.xy)<clearing.z?vec4(2.,2.,2.,1.):projectionMatrix*viewMatrix*vec4(P,1.);
     }`
   const boughFragment = (depth) => `
-    varying vec3 P,N,bulk;varying vec2 st;varying vec4 info;varying float open;flat varying float aspen;uniform sampler2D boughColor,boughAlpha;uniform float nearLimit;
+    varying vec3 P,N,bulk;varying vec2 st;varying vec4 info;varying float open;flat varying float aspen;uniform sampler2D boughColor${packed ? '' : ',boughAlpha'};uniform float nearLimit;
     ${depth ? '' : airGLSL + shadows.glsl + look}
     void main(){
-      vec4 q=texture2D(boughAlpha,st);float al=q.r;
+      // The single-sample phone pass needs a slightly wider footprint
+      // for the snow on moving boughs. Keep matching colour and cutout mips.
+      const float bias=${quality || depth ? '0.' : '.58'};
+      vec4 q=texture2D(${packed ? 'boughColor' : 'boughAlpha'},st,bias);float al=q.${alpha};
       ${
         depth
           ? 'if(al<.35)discard;gl_FragColor=vec4(1.);'
@@ -479,26 +576,29 @@ export async function addForest(scene, world, maps, shadows, read) {
       // A bough right in front of the lens gives way.
       float d=distance(cameraPosition,P),fade=(1.-smoothstep(nearLimit*.88,nearLimit,d))*smoothstep(.9,3.6,d);
       vec2 e=fwidth(st)*vec2(4096.,3072.);float mip=max(0.,log2(max(e.x,e.y)));al*=1.+.22*min(mip,5.);
+      float coverage=${quality ? '1.' : 'smoothstep(.42,1.14,al*fade)'};
+      float footprint=${quality ? '0.' : 'smoothstep(.7,3.6,mip)'};
       #ifdef ALPHA_TO_COVERAGE
         float edge=max(fwidth(al),.05);al=clamp((al-.40)/edge+.5,0.,1.);if(al<=.02)discard;
       #else
-        if(al<.42)discard;al=1.;
+        // Match the photograph fade, except immediately at the lens.
+        if(al*(d<3.6 ? 1. : fade)<.42)discard;al=1.;
       #endif
       #ifdef ALPHA_TO_COVERAGE
         al*=clamp(fade*1.25+(dither(gl_FragCoord.xy)-.5)*.25-.125,0.,1.);if(al<=.02)discard;
       #else
-        if(fade<1.&&dither(gl_FragCoord.xy)>fade)discard;
+        if(d<3.6&&dither(gl_FragCoord.xy)>fade)discard;
       #endif
       vec3 n=normalize(N);
       // Light the side of the card that faces us, keep the crown rounded.
       vec3 face=normalize(cross(dFdx(P),dFdy(P)));if(dot(face,cameraPosition-P)<0.)face=-face;
       n=normalize(n+face*.35);
-      vec3 col=texture2D(boughColor,st).rgb;
+      vec3 col=${packed ? 'q' : 'texture2D(boughColor,st,bias)'}.rgb;
       if(aspen>.5)col=aspenLeaf(col,P,dot(normalize(bulk+n*.30),sunDir)*1.25-.28,smoothstep(.20,1.05,length(bulk)),fract(floor(info.y)/255.));
       vec3 site=siteLight(P.xz);
       float deep=mix(1.,.56+.44*smoothstep(-.35,.75,info.z),site.z*.8);
       float shadow=ridgeShade(P,n,d);
-      gl_FragColor=vec4(foliage(col,n,P,info.x,open*deep,shadow,fract(floor(info.y)/255.),1.),al);
+      gl_FragColor=vec4(foliage(col,n,P,info.x,open*deep,shadow,fract(floor(info.y)/255.),1.,coverage,footprint),al);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>`
       }
@@ -520,6 +620,7 @@ export async function addForest(scene, world, maps, shadows, read) {
       if (!cap) return null
       const g = new T.InstancedBufferGeometry(),
         raw = cards.buffer.slice(cards.byteOffset + l.v, cards.byteOffset + l.v + l.nv * 16)
+      trimCards(raw, level === 0)
       const i16 = new T.InterleavedBuffer(new Int16Array(raw), 8),
         u16 = new T.InterleavedBuffer(new Uint16Array(raw), 8),
         i8 = new T.InterleavedBuffer(new Int8Array(raw), 16)
@@ -544,6 +645,9 @@ export async function addForest(scene, world, maps, shadows, read) {
   const frustum = new T.Frustum(),
     m = new T.Matrix4(),
     sphere = new T.Sphere()
+  const blocked = ridgeScreen(bounds), ridgeEye = new T.Vector3(Infinity, 0, 0)
+  const lastEye = new T.Vector3(Infinity, 0, 0), lastView = new T.Quaternion(), lens = new T.Matrix4()
+  let touched = false
   return {
     ...forest,
     brush,
@@ -552,21 +656,36 @@ export async function addForest(scene, world, maps, shadows, read) {
       const far = on ? [1700, 2300, 3000, 3600][quality] : reach
       uniforms.nearLimit.value = on ? 0.01 : near
       uniforms.reach.value = far
-      for (const b of blocks) b.mesh.visible = b.box.distanceToPoint(eye) < far
+      for (const b of blocks) b.mesh.visible = on ? b.box.distanceToPoint(eye) < far : b.visible
     },
     update(camera, time) {
       const active = brush.sample(time)
       const eye = camera.position
+      const check = eye.distanceToSquared(ridgeEye) >= 16 ** 2
+      if (check) ridgeEye.copy(eye)
+      for (const b of blocks) {
+        if (check) b.hidden = blocked(eye, b.box)
+        b.mesh.visible = b.visible = !b.hidden && b.box.distanceToPoint(eye) < reach
+      }
+      // Wind stays live in the shader. Keep resampling during branch recoil
+      // and on the first clear frame so the last deflection never sticks.
+      if (!active.size && !touched && eye.distanceToSquared(lastEye) < 1.5 ** 2 &&
+          Math.abs(lastView.dot(camera.quaternion)) > 0.99999 && lens.equals(camera.projectionMatrix)) return
+      touched = !!active.size
+      lastEye.copy(eye)
+      lastView.copy(camera.quaternion)
+      lens.copy(camera.projectionMatrix)
       m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
       frustum.setFromProjectionMatrix(m)
       for (const row of batches) for (const b of row) if (b) b.n = 0
-      forest.around(eye.x, eye.z, near, (o) => {
+      forest.around(eye.x, eye.z, near + 1.5, (o) => {
         const d = forest.data,
           size = d[o + 3]
-        const dist = Math.hypot(d[o] - eye.x, d[o + 1] - eye.y, d[o + 2] - eye.z)
-        if (dist > near) return
+        const r2 = (d[o] - eye.x) ** 2 + (d[o + 1] - eye.y) ** 2 + (d[o + 2] - eye.z) ** 2
+        if (r2 > (near + 1.5) ** 2) return
+        const dist = Math.sqrt(r2)
         sphere.center.set(d[o], d[o + 1] + size * 0.5, d[o + 2])
-        sphere.radius = size * 0.6
+        sphere.radius = size * 0.6 + 1.5 + dist * .01
         // Trees just out of frame can still throw a shadow into it.
         if (dist > (shade ? 70 : 10) && !frustum.intersectsSphere(sphere)) return
         const row = batches[d[o + 5] & 15]
@@ -576,7 +695,7 @@ export async function addForest(scene, world, maps, shadows, read) {
         const b = row[k] ?? row.find((b) => b && b.n < b.cap)
         if (!b) return
         const dst = b.list.array, at = b.n++ * stride
-        dst.set(d.subarray(o, o + STRIDE), at)
+        for (let i = 0; i < STRIDE; i++) dst[at + i] = d[o + i]
         const hit = active.size && active.get(o)
         if (hit) {
           dst[at + 8] = hit.x
@@ -592,14 +711,11 @@ export async function addForest(scene, world, maps, shadows, read) {
           if (!b) continue
           b.g.instanceCount = b.n
           b.mesh.visible = b.n > 0
+          if (!b.n) continue
           b.list.clearUpdateRanges()
           b.list.addUpdateRange(0, b.n * stride)
           b.list.needsUpdate = true
         }
-      for (const b of blocks) {
-        const d = b.box.distanceToPoint(eye)
-        b.mesh.visible = d < reach
-      }
     },
   }
 }

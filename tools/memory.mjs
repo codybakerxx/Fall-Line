@@ -17,22 +17,66 @@ await build({ logLevel: 'error', build: { outDir, emptyOutDir: true } })
 const server = await preview({ logLevel: 'error', build: { outDir }, preview: { port: 0, host: '127.0.0.1' } })
 const args = ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--enable-precise-memory-info', '--js-flags=--expose-gc']
 const browser = await chromium.launch(process.env.CHROME ? { executablePath: process.env.CHROME, args } : { channel: 'chromium', args })
-try {
+const routes = process.argv.includes('--routes') ? [0, 31, 33] : [0]
+const repeats = Math.max(1, Number(process.env.REPEATS) || 1)
+const phases = process.argv.includes('--trace')
+async function measure(site, collect, repeat) {
   const page = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
-  page.on('pageerror', (e) => console.log(String(e)))
-  await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/`)
-  let opening = 0
-  for (const end = Date.now() + 120000; ; ) {
-    const [ready, used] = await page.evaluate(() => (gc(), [document.querySelector('#loading').hidden, performance.memory.usedJSHeapSize]))
-    opening = Math.max(opening, used / 1e6)
-    if (ready) break
-    if (Date.now() > end) throw Error('It never opened')
-    await new Promise((done) => setTimeout(done, 100))
+  const errors = []
+  page.on('pageerror', (e) => errors.push(e))
+  try {
+    await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/?site=${site}`)
+    let opening = 0, stage = ''
+    for (const end = Date.now() + 180000; ; ) {
+      const [ready, used, label] = await page.evaluate(clean => {
+        if (clean) gc()
+        const bar = document.querySelector('#loadBar')
+        return [document.querySelector('#loading').hidden, performance.memory.usedJSHeapSize, bar.getAttribute('aria-valuenow')]
+      }, collect)
+      if (used / 1e6 > opening) {
+        opening = used / 1e6
+        stage = label
+      }
+      if (errors.length) throw errors[0]
+      if (ready) break
+      if (Date.now() > end) throw Error('It never opened')
+      await page.waitForTimeout(100)
+    }
+    await page.waitForTimeout(2000)
+    const open = await page.evaluate(clean => {
+      if (clean) gc()
+      return performance.memory.usedJSHeapSize / 1e6
+    }, collect)
+    const numbers = collect ? `(limits ${LIMIT.opening} / ${LIMIT.open} MB)` : '(natural, diagnostic only)'
+    console.log(`site ${site} #${repeat}: opening ${opening.toFixed(1)} MB at ${stage}%, open ${open.toFixed(1)} MB ${numbers}`)
+    if (phases) {
+      console.table(await page.evaluate(() => {
+        const raised = performance.getEntriesByName('Fall Line / 46 Raising the mountain')[0]?.startTime
+        return performance.getEntriesByType('resource').flatMap(entry => {
+          const file = new URL(entry.name).pathname.split('/').pop()
+          if (!/^(stone(-core-.*)?|rocks|riders|trees|boughs)\.(bin|json)$|^rider(-hi)?\.glb$|^snow(-[ns])?(-low)?\.webp$/.test(file)) return []
+          return [{ file, startedMs: Math.round(entry.startTime), beforeConstruction: entry.startTime < raised }]
+        })
+      }))
+      console.table(await page.evaluate(() => performance.getEntriesByType('mark')
+        .filter(m => m.name.startsWith('Fall Line / '))
+        .map((m, i, all) => ({
+          stage: m.name.slice(12),
+          ms: Math.round(m.startTime - (all[i-1]?.startTime ?? 0)),
+          total: Math.round(m.startTime),
+          sampledMB: Math.round(m.detail?.heap / 1e6),
+        }))))
+    }
+    if (collect && (opening > LIMIT.opening || open > LIMIT.open)) process.exitCode = 1
+  } finally {
+    await page.close()
   }
-  await page.waitForTimeout(2000)
-  const open = await page.evaluate(() => (gc(), performance.memory.usedJSHeapSize / 1e6))
-  console.log(`opening ${opening.toFixed(0)} MB (limit ${LIMIT.opening}), open ${open.toFixed(0)} MB (limit ${LIMIT.open})`)
-  if (opening > LIMIT.opening || open > LIMIT.open) process.exitCode = 1
+}
+try {
+  for (let i = 1; i <= repeats; i++) for (const site of routes) {
+    await measure(site, true, i)
+    if (process.argv.includes('--natural')) await measure(site, false, i)
+  }
 } finally {
   await browser.close()
   await server.close()

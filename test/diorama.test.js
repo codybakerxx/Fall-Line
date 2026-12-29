@@ -181,3 +181,62 @@ test('Shift and secondary mouse drags still orbit and never focus', () => {
     near(model.pivot.x, 0)
   }
 })
+
+test('only active gestures use the cheaper blur and a late page requests a single sharp draw', () => {
+  const { model } = map()
+  const frames = []
+  model.show = (_, finish) => finish()
+  model.display.draw = (_, moving) => frames.push(moving)
+  model.focus(0, 0, 104, 80)
+  model.draw()
+  model.draw()
+  model.draw()
+  assert.deepEqual(frames, [false, false, false])
+  model.pan(10, 20)
+  model.draw()
+  model.refresh()
+  model.draw()
+  model.draw()
+  model.refresh()
+  model.refresh()
+  model.draw()
+  model.draw()
+  assert.deepEqual(frames, [false, false, false, true, false, false, false])
+})
+
+test('Find me underground follows the tunnel floor and stops before the ice roof', () => {
+  const { model } = map()
+  model.surface = () => 200
+  model.glacier = {
+    surface: (x, z, y) => y < 160 ? 100 : 200,
+    within: (x, y) => y < 160,
+    cramped: (x, y) => y > 107,
+  }
+  model.focus(0, 0, 101, 20)
+  model.draw()
+  assert(model.camera.position.y <= 107 && model.camera.position.y > 106)
+  model.pan(50, 0)
+  assert.equal(model.pivot.y, 101)
+  model.zoom(4)
+  model.draw()
+  assert(model.camera.position.y > 200)
+  assert(!model.underground())
+})
+
+test('a wide map escapes an open crevasse even where walkable ground is the floor', async () => {
+  const { world } = await import('./mountain.js')
+  const { model } = map()
+  model.surface = world.height
+  model.glacier = world
+  model.elevation = .82
+  const x = -3880, z = 305
+  model.focus(x, z, world.height(x, z) + 1, 9)
+  assert(model.underground())
+  model.zoom(64)
+  model.draw()
+  assert(!model.underground())
+  near(model.pivot.y, world.top(x, z) + 1)
+  near(model.camera.position.distanceTo(model.pivot), 576)
+  model.focus(x, z, null, 500)
+  assert(!model.underground())
+})

@@ -8,6 +8,7 @@ import { handOver, thrift } from './thrift.js'
 import { MIRRORED } from './mirror.js'
 import { valleyGLSL } from './valley.js'
 import { GROOM } from './groom.js'
+import { GROUND_SAMPLERS } from './cascades.js'
 
 // How far off the insides of the glacier are drawn.
 export const ICE_REACH = 1500
@@ -66,46 +67,97 @@ export function surveyMaps(world) {
     hummocks: { value: floatMap(micro, MICRO) },
   }
 }
-// Slopes, filtered and mipmapped, so relief survives far past the mesh. The
-// near survey and the far one are two layers of one texture, because a phone
-// lets a shader read only sixteen.
-function slopeMaps(renderer, { survey, ranges }) {
-  const target = new T.WebGLArrayRenderTarget(CELLS, ROWS, 2, {
-    type: T.HalfFloatType,
+// The single-array path needs 14 fragment samplers plus the shadow
+// cascades. When there is room for one more, give the distant map its
+// native square target. The precision experiment never changes heights.
+export function slopeLayout(maxTextures, cascades, quality, experiment) {
+  const split = maxTextures > GROUND_SAMPLERS + cascades && experiment !== 'array'
+  const scale = quality === 0 && experiment === 'rg8' ? 25 : 0
+  return { split, scale }
+}
+
+export function slopeMaps(renderer, { survey, ranges }, { split, scale }) {
+  const options = {
+    type: scale ? T.UnsignedByteType : T.HalfFloatType,
     format: T.RGFormat,
     depthBuffer: false,
     generateMipmaps: true,
     minFilter: T.LinearMipmapLinearFilter,
     magFilter: T.LinearFilter,
-  })
-  target.texture.anisotropy = 4
+    anisotropy: 4,
+  }
+  const near = new T.WebGLArrayRenderTarget(CELLS, ROWS, split ? 1 : 2, options)
+  const far = split ? new T.WebGLArrayRenderTarget(FAR_CELLS, FAR_CELLS, 1, options) : near
   const uniforms = { h: { value: null }, wide: { value: 1 } }
   const pass = new FullScreenQuad(
     new T.ShaderMaterial({
       uniforms,
       vertexShader: 'void main(){gl_Position=vec4(position.xy,0.,1.);}',
-      fragmentShader: `uniform highp usampler2D h;uniform float wide;float at(int x,int y){return float(texelFetch(h,ivec2(x,y),0).r);}void main(){ivec2 p=min(ivec2(gl_FragCoord.xy),textureSize(h,0)-1),a=max(p-1,0),b=min(p+1,textureSize(h,0)-1);
-        gl_FragColor=vec4(vec2(at(b.x,p.y)-at(a.x,p.y),at(p.x,b.y)-at(p.x,a.y))/wide,0.,1.);}`,
+      fragmentShader: `uniform highp usampler2D h;uniform float wide;
+        float at(int x,int y){return float(texelFetch(h,ivec2(x,y),0).r);}
+        void main(){
+          ivec2 p=min(ivec2(gl_FragCoord.xy),textureSize(h,0)-1),a=max(p-1,0),b=min(p+1,textureSize(h,0)-1);
+          vec2 s=vec2(at(b.x,p.y)-at(a.x,p.y),at(p.x,b.y)-at(p.x,a.y))/wide;
+          ${scale ? `s=(clamp(s*${num(scale)},-127.,127.)+128.)/255.;` : ''}
+          gl_FragColor=vec4(s,0.,1.);
+        }`,
       depthTest: false,
     }),
   )
-  for (const [layer, map, cell] of [[0, survey, SPAN / CELLS / NEAR_STEP], [1, ranges, (5 * SPAN) / FAR_CELLS / FAR_STEP]]) {
-    uniforms.h.value = map.value
-    uniforms.wide.value = 2 * cell
-    // Smaller copies are made once, when both layers are there.
-    target.texture.generateMipmaps = layer === 1
-    renderer.setRenderTarget(target, layer)
-    pass.render(renderer)
+  const previous = renderer.getRenderTarget()
+  try {
+    for (const [target, layer, map, cell] of [
+      [near, 0, survey, SPAN / CELLS / NEAR_STEP],
+      [far, split ? 0 : 1, ranges, (5 * SPAN) / FAR_CELLS / FAR_STEP],
+    ]) {
+      uniforms.h.value = map.value
+      uniforms.wide.value = 2 * cell
+      // For the shared array, generate mips only after filling both layers.
+      target.texture.generateMipmaps = split || layer === 1
+      renderer.setRenderTarget(target, layer)
+      pass.render(renderer)
+    }
+  } finally {
+    renderer.setRenderTarget(previous)
+    pass.dispose()
   }
-  renderer.setRenderTarget(null)
-  pass.dispose()
-  return target.texture
+  return {
+    slopes: { value: near.texture },
+    farSlopes: { value: far.texture },
+    separateSlopes: { value: split },
+    slopeScale: { value: scale },
+  }
 }
+
+// Ground and both charts read the exact same layers. The single-array
+// variant compiles out the extra sampler on devices already at the limit.
+export const slopeGLSL = /* glsl */ `
+uniform highp sampler2DArray slopes;
+uniform float slopeScale;
+#ifndef SHARED_SLOPES
+uniform highp sampler2DArray farSlopes;
+uniform bool separateSlopes;
+#endif
+vec2 unpackSlope(vec2 s){return slopeScale>0.?(s*255.-128.)/slopeScale:s;}
+vec2 nearSlope(vec2 st){return unpackSlope(texture(slopes,vec3(st,0.)).xy);}
+vec2 nearSlopeLod(vec2 st,float l){return unpackSlope(textureLod(slopes,vec3(st,0.),l).xy);}
+vec2 farSlope(vec2 st){
+  #ifndef SHARED_SLOPES
+  if(separateSlopes)return unpackSlope(texture(farSlopes,vec3(st,0.)).xy);
+  #endif
+  return unpackSlope(texture(slopes,vec3(st*vec2(1.,${num(FAR_CELLS / ROWS)}),1.)).xy);
+}
+vec2 farSlopeLod(vec2 st,float l){
+  #ifndef SHARED_SLOPES
+  if(separateSlopes)return unpackSlope(textureLod(farSlopes,vec3(st,0.),l).xy);
+  #endif
+  return unpackSlope(textureLod(slopes,vec3(st*vec2(1.,${num(FAR_CELLS / ROWS)}),1.),l).xy);
+}
+`
 
 // The layers of detail.webp and relief.webp.
 export const surfaceGLSL = /* glsl */ `
 uniform highp sampler2DArray detail,relief;
-uniform highp sampler2DArray slopes;
 vec3 tone(float layer,vec2 p){vec3 c=texture(detail,vec3(p,layer)).rgb;return c*c*4.;}
 vec3 bump(float layer,vec2 p){vec3 c=texture(relief,vec3(p,layer)).rgb;return vec3(c.xy*2.-1.,c.z);}
 // Two turned copies, swapped by a slow noise, so no tile can be counted.
@@ -113,8 +165,6 @@ vec3 looseTone(float l,vec2 p,float k){vec3 a=tone(l,p),b=tone(l,mat2(.78,.63,-.
 // On a steep bank a picture laid from above smears: there it is laid from the side.
 vec3 bankTone(float l,vec3 p,float s){return mix(tone(l,p.xy),tone(l,p.zy),s);}
 vec3 looseBump(float l,vec2 p,float k){return mix(bump(l,p),bump(l,p.yx*.83+.37),k);}
-// The outer map fills only the upper part of its layer.
-vec2 slopeAt(vec2 p){return isNear(p)?texture(slopes,vec3(nearAt(p),0.)).xy:texture(slopes,vec3(farAt(p)*vec2(1.,${num(FAR_CELLS / ROWS)}),1.)).xy;}
 // Project one layer from three sides. n is nudged, the colour ratio returned.
 vec3 wrapStone(float layer,vec3 p,vec3 w,inout vec3 n,float strength,inout float cavity){
   vec3 c=vec3(0.),d=vec3(0.);float h=0.;vec3 b;
@@ -408,6 +458,9 @@ function openingsMap(data) {
 }
 export function addGround(scene, renderer, world, maps, shadows) {
   const quality = world.quality
+  const experiment = import.meta.env?.MODE === 'harness' ? new URL(location.href).searchParams.get('slopes') : null
+  const layout = slopeLayout(renderer.capabilities.maxTextures, shadows.sizes.length, quality, experiment)
+  const treeFade = shadows.sizes.length === 2 ? [40, 56] : [[0, 1], [30, 46], [108, 142], [155, 200]][quality]
   const [leaf, grid, reach] = [
     [80, 24, 112],
     [40, 24, 78],
@@ -418,7 +471,7 @@ export function addGround(scene, renderer, world, maps, shadows) {
     ...air,
     ...maps.survey,
     ...shadows.uniforms,
-    slopes: { value: slopeMaps(renderer, maps.survey) },
+    ...slopeMaps(renderer, maps.survey, layout),
     ground: { value: maps.ground },
     farGround: { value: maps.farGround },
     cover: { value: maps.cover },
@@ -451,7 +504,7 @@ export function addGround(scene, renderer, world, maps, shadows) {
   geo.setAttribute('node', nodes)
   const material = new T.ShaderMaterial({
     uniforms,
-    defines: { GRID: grid, LEVEL: quality },
+    defines: { GRID: grid, LEVEL: quality, ...(!layout.split && { SHARED_SLOPES: 1 }) },
     vertexShader:
       `attribute vec4 node;varying vec3 P,G;${surveyGLSL}
     void main(){
@@ -498,6 +551,7 @@ vec2 runAt(vec2 p){
 }
 ` +
       airGLSL +
+      slopeGLSL +
       surfaceGLSL +
       targetGLSL +
       shadows.glsl +
@@ -521,7 +575,7 @@ vec2 runAt(vec2 p){
       if(min(cut.x,cut.y)>0.&&max(cut.x,cut.y)<1.){gap=texture2D(openings,cut).r*15.94-8.;if(gap<0.&&away<${ICE_REACH - 60}.)discard;}
       vec2 st=nearAt(P.xz),sf=farAt(P.xz);bool here=isNear(P.xz);
       float dist=distance(P,cameraPosition);
-      vec2 s=slopeAt(P.xz);
+      vec2 s=here?nearSlope(st):farSlope(sf);
       // On a sheer wall five metres of survey span fifty of rock. Its ribs would
       // read as bark, so let the photographed stone shape the face instead.
       float hand=here&&dot(G,G)>.3?1.-smoothstep(45.,120.,dist):0.;
@@ -533,11 +587,11 @@ vec2 runAt(vec2 p){
       float beyond=here?smoothstep(.10,-.06,dot(normalize(vec3(-s.x,1.,-s.y)),look)):0.;
       s=mix(s,-drawn.xz/max(drawn.y,.08),beyond);
       float sheer=smoothstep(1.3,2.8,length(s));
-      if(here&&sheer>0.)s=mix(s,textureLod(slopes,vec3(st,0.),3.2).xy*1.08,sheer*.85*(1.-hand)*(1.-.8*highland(P.xz)));
+      if(here&&sheer>0.)s=mix(s,nearSlopeLod(st,3.2)*1.08,sheer*.85*(1.-hand)*(1.-.8*highland(P.xz)));
       if(!here){
         // The outer map is coarse. Borrow gullies from the finer survey.
         vec2 q=abs(fract(P.xz/11200.+.13)*2.-1.)*.62+.30;
-        vec2 e=texture(slopes,vec3(q,0.)).xy-textureLod(slopes,vec3(q,0.),6.).xy;
+        vec2 e=nearSlope(q)-nearSlopeLod(q,6.);
         s+=e*(.12+.30*smoothstep(.15,.7,length(s)))*smoothstep(4.,90.,P.y);
       }
       vec3 n=normalize(vec3(-s.x,1.,-s.y)),flatN=n;
@@ -548,7 +602,7 @@ vec2 runAt(vec2 p){
         float crown=texture2D(drift,P.xz/173.).a-.5,tip=texture2D(drift,P.xz/61.).b-.5,woods=smoothstep(.40,.60,site.z+(texture2D(drift,P.xz/710.).a-.5)*.7+crown*.5+tip*.35);
         base=mix(base,mix(vec3(.030,.043,.021),vec3(.21,.24,.27),white)*(1.+1.5*crown+1.3*tip),woods);
         n=normalize(n+vec3(texture2D(drift,P.xz/97.).a-.5,0.,texture2D(drift,P.zx/97.).b-.5)*1.5*woods);
-        if(high>.5&&P.z>8400.)valley(P.xz,length(fwidth(P.xz))*.7,length(textureLod(slopes,vec3(sf*vec2(1.,${num(FAR_CELLS / ROWS)}),1.),3.).xy),base,n);
+        if(high>.5&&P.z>8400.)valley(P.xz,length(fwidth(P.xz))*.7,length(farSlopeLod(sf,3.)),base,n);
         float crag=smoothstep(.80,1.08,length(s)),up=P.y+500.*(texture2D(drift,P.xz/5200.).g-.5);
         base=mix(base,high>.5?highRock(P,n):red>.01?mix(vec3(.115,.112,.108),sandstone(P,normalize(vec3(-s.x,1.,-s.y))),red):vec3(.115,.112,.108)*(1.+.8*(texture2D(drift,P.xz/390.).a-.5)),crag*.85*(1.-woods));
         float cold=dot(normalize(vec3(s.x,0.,s.y)+1e-4),normalize(vec3(sunDir.x,0.,sunDir.z)))*90.;
@@ -847,7 +901,7 @@ vec2 runAt(vec2 p){
       // the same rock and must not throw a shade on it.
       float shadow=ridgeShade(P+flatN*1.7*smoothstep(.62,1.05,max(length(s),length(fwidth(P.y))/max(length(fwidth(P.xz)),.001)*.8))*smoothstep(6.,20.,dist),flatN,dist);
       // Past the live shadows, single trees keep the shade baked for them.
-      if(here)shadow*=mix(1.,texture2D(lightMap,st).a,LEVEL<1?1.-.65*high*smoothstep(.3,.8,site.z):smoothstep(LEVEL<2?30.:LEVEL<3?108.:155.,LEVEL<2?46.:LEVEL<3?142.:200.,dist)*(1.-smoothstep(.3,.8,site.z)));
+      if(here)shadow*=mix(1.,texture2D(lightMap,st).a,LEVEL<1?1.-.65*high*smoothstep(.3,.8,site.z):smoothstep(${num(treeFade[0])},${num(treeFade[1])},dist)*(1.-smoothstep(.3,.8,site.z)));
       // Scraped and frozen overnight: a dull shine, and grey ice where many have turned.
       float slick=0.;if(fresh<-.5&&white>.01&&here){slick=smoothstep(-feather,feather,runAt(P.xz).y)*white*snow*smoothstep(.40,.62,texture2D(drift,P.xz*vec2(1.,.3)/23.).a*.6+texture2D(drift,P.xz/7.).g*.4)*(1.-smoothstep(200.,500.,dist));albedo=mix(albedo,albedo*vec3(.80,.90,.99),slick*.7);}
       vec3 c=lit(albedo,n,P,site,shadow,clamp(ao,.35,1.15),cameraPosition,mix(mix(rough,.35,snow),.06,slick));
@@ -875,7 +929,7 @@ vec2 runAt(vec2 p){
         }
       }
       c+=blue*vec3(.02,.10,.15)*site.y*(.5+.5*site.x)*skyDim();
-      c=haze(c,P,cameraPosition);
+      c=haze(c*bootShade(P),P,cameraPosition);
       gl_FragColor=vec4(c,1.);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
@@ -892,17 +946,18 @@ vec2 runAt(vec2 p){
   const bounds = [makeBounds(world.near, NEAR_STEP, CELLS, ROWS, 16, SPAN / CELLS), makeBounds(world.far, FAR_STEP, FAR_CELLS, FAR_CELLS, 16, (5 * SPAN) / FAR_CELLS)]
   const frustum = new T.Frustum(),
     m = new T.Matrix4(),
-    box = new T.Box3()
+    box = new T.Box3(),
+    heights = [0, 0]
   const top = Math.log2(SPAN / leaf)
-  let count = 0
+  let count = 0, writing = nodes, reflected = null, primary = 0
   function visit(x, z, size, level, far, eye) {
     const b = bounds[far ? 1 : 0],
       ox = far ? X0 - 2 * SPAN : X0,
       oz = far ? Z0 - 2 * SPAN : Z0
-    const [lo, hi] = b.range((x - ox) / b.block, (z - oz) / b.block, size / b.block)
-    if (hi < -2) return
-    box.min.set(x, lo - 6, z)
-    box.max.set(x + size, hi + 6, z + size)
+    b.range((x - ox) / b.block, (z - oz) / b.block, size / b.block, heights)
+    if (heights[1] < -2) return
+    box.min.set(x, heights[0] - 6, z)
+    box.max.set(x + size, heights[1] + 6, z + size)
     if (!frustum.intersectsBox(box)) return
     const d = box.distanceToPoint(eye)
     if (level > (far ? Math.max(0, top - 4) : 0) && d < reach * 2 ** (level - 1)) {
@@ -913,11 +968,27 @@ vec2 runAt(vec2 p){
       visit(x + h, z + h, h, level - 1, far, eye)
       return
     }
-    if (count < capacity) nodes.setXYZW(count++, x, z, size, level)
+    if (count < capacity) writing.setXYZW(count++, x, z, size, level)
   }
   return {
     uniforms,
     drawn: drawnHeight(world, leaf / grid),
+    bounds: bounds[0],
+    // Keep the main list intact while the reflected camera traverses.
+    // The two passes share the immutable grid and its draw material.
+    reflection(camera, on) {
+      if (on) {
+        primary = geo.instanceCount
+        reflected ??= new T.InstancedBufferAttribute(new Float32Array(capacity * 4), 4).setUsage(T.DynamicDrawUsage)
+        writing = reflected
+        geo.setAttribute('node', writing)
+        this.update(camera)
+      } else {
+        writing = nodes
+        geo.setAttribute('node', nodes)
+        geo.instanceCount = primary
+      }
+    },
     update(camera) {
       m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
       frustum.setFromProjectionMatrix(m)
@@ -929,9 +1000,9 @@ vec2 runAt(vec2 p){
           // The detailed map ends halfway down the next square.
           else for (const [u, v] of [[0, 0], [1, 0], [0, 1], [1, 1]]) visit(X0 + (u * SPAN) / 2, Z0 + SPAN + (v * SPAN) / 2, SPAN / 2, top - 1, v > 0, camera.position)
       geo.instanceCount = count
-      nodes.clearUpdateRanges()
-      nodes.addUpdateRange(0, count * 4)
-      nodes.needsUpdate = true
+      writing.clearUpdateRanges()
+      writing.addUpdateRange(0, count * 4)
+      writing.needsUpdate = true
       return count
     },
   }
@@ -980,23 +1051,30 @@ export function drawnHeight(world, cell) {
   }
 }
 
-function makeBounds(h, metres, n, rows, step, width) {
+export function makeBounds(h, metres, n, rows, step, width) {
   // A square of blocks around the map. What lies past its end is never asked for.
   const w = 2 ** Math.ceil(Math.log2(Math.max(n, rows) / step)),
     levels = []
   let lo = new Float32Array(w * w).fill(1e9),
     hi = new Float32Array(w * w).fill(-1e9)
-  for (let j = 0; j < rows; j++)
-    for (let i = 0; i < n; i++) {
-      const v = h[j * n + i] * metres - 512
-      // Neighbouring blocks share the samples a curve can reach.
-      for (const a of [i, i + 2, i - 2])
-        for (const b of [j, j + 2, j - 2]) {
-          if (a < 0 || b < 0 || a >= n || b >= rows) continue
-          const k = Math.floor(b / step) * w + Math.floor(a / step)
-          if (v < lo[k]) lo[k] = v
-          if (v > hi[k]) hi[k] = v
+  // Cubic sampling reaches two samples into each adjoining block. Scan the
+  // expanded footprint in the graded integer grid, then convert just its ends.
+  for (let z = 0; z < rows; z += step)
+    for (let x = 0; x < n; x += step) {
+      const left = Math.max(0, x - 2),
+        right = Math.min(n, x + step + 2),
+        end = Math.min(rows, z + step + 2)
+      let low = 65535,
+        high = 0
+      for (let j = Math.max(0, z - 2); j < end; j++)
+        for (let i = j * n + left; i < j * n + right; i++) {
+          const v = h[i]
+          if (v < low) low = v
+          if (v > high) high = v
         }
+      const k = (z / step) * w + x / step
+      lo[k] = low * metres - 512
+      hi[k] = high * metres - 512
     }
   levels.push([lo, hi, w])
   while (levels.at(-1)[2] > 1) {
@@ -1015,11 +1093,13 @@ function makeBounds(h, metres, n, rows, step, width) {
   const cell = width * step
   return {
     block: cell,
-    range(x, z, size) {
+    range(x, z, size, out = [0, 0]) {
       const l = Math.max(0, Math.min(levels.length - 1, Math.round(Math.log2(Math.max(1, size)))))
       const [a, b, w] = levels[l],
         k = Math.min(w - 1, Math.floor(z / 2 ** l + 1e-6)) * w + Math.min(w - 1, Math.floor(x / 2 ** l + 1e-6))
-      return [a[k], b[k]]
+      out[0] = a[k]
+      out[1] = b[k]
+      return out
     },
   }
 }

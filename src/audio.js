@@ -1,9 +1,9 @@
-import { Mixer, channels } from './mix.js'
+import { Mixer, channels, target } from './mix.js'
 import { airflow } from './airflow.js'
 import { footstep } from './footing.js'
 import { Recordings } from './recordings.js'
 import { Ambience } from './ambience.js'
-import { Audition } from './audition.js'
+let Audition, loading
 export { channels }
 
 const groups = {
@@ -27,7 +27,7 @@ export class Sound extends Mixer {
   // Called inside a user gesture, including the sound button on iOS.
   start() {
     const Context = globalThis.AudioContext || globalThis.webkitAudioContext
-    if (!Context || !this.enabled) return
+    if (!Context || !this.enabled || !this.volume || globalThis.document?.hidden) return
     try {
       if (!this.ctx || this.ctx.state === 'closed') {
         const c = new Context()
@@ -47,6 +47,7 @@ export class Sound extends Mixer {
     this.recordings = new Recordings(this)
     this.ambience = new Ambience()
     this.hits = new Set()
+    this.processors = []
     const noise = (this.noise = c.createBuffer(1, Math.floor(c.sampleRate * 5.29), c.sampleRate))
     const samples = noise.getChannelData(0)
     for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1
@@ -150,11 +151,23 @@ export class Sound extends Mixer {
     })
   }
 
+  preparePreview() {
+    return loading ??= import('./audition.js').then(m => { Audition = m.Audition })
+      .catch(e => { loading = null; throw e })
+  }
+
   preview(id) {
-    if (!this.enabled || !this.volume || !Object.hasOwn(this.mix, id) || !this.mix[id])
+    if (!this.enabled || !this.volume || !Object.hasOwn(this.mix, id) || !this.mix[id] || globalThis.document?.hidden)
       return this.stopPreview()
     if (this.ctx?.state !== 'running') this.start()
     if (!this.ctx || this.ctx.state === 'closed') return
+    if (!Audition) {
+      const pending = this.pendingPreview = { id }
+      this.preparePreview().then(() => {
+        if (pending === this.pendingPreview) this.preview(id)
+      }).catch(() => this.stopPreview())
+      return
+    }
     if (this.audition?.id === id) return this.audition.extend()
     this.stopPreview()
     this.audition = new Audition(this, id)
@@ -164,6 +177,7 @@ export class Sound extends Mixer {
   }
 
   stopPreview() {
+    this.pendingPreview = null
     if (!this.audition) return
     this.audition.stop()
     this.audition = null
@@ -180,24 +194,41 @@ export class Sound extends Mixer {
     } else node.connect(destination)
   }
 
+  // Only pool idle processing nodes. Sources are one-shot, and a nearby
+  // impact or grind must always be able to start even if every voice is busy.
+  processor(src, group, pan, filtered) {
+    const c = this.ctx, pool = this.processors
+    const chain = pool.pop() ?? { gain: c.createGain() }
+    const { gain } = chain
+    if (filtered) {
+      chain.filter ??= c.createBiquadFilter()
+      src.connect(chain.filter).connect(gain)
+    } else src.connect(gain)
+    const out = this.sampling?.gain ?? this.bus[group]
+    if (pan && c.createStereoPanner) {
+      chain.position ??= c.createStereoPanner()
+      chain.position.pan.value = pan
+      gain.connect(chain.position).connect(out)
+    } else gain.connect(out)
+    this.track(src, group, chain)
+    return chain
+  }
+
   // A short, filtered noise burst or a low resonant body tone.
   burst(volume, length, from, to, delay = 0, pan = 0, tone = false, attack = 0.008) {
     const c = this.ctx
-    if (!c || !this.enabled || !this.volume || !this.mix[this.group] || volume <= 0) return
+    if (!c || !this.enabled || !this.volume || !this.mix[this.group] || volume <= 0 || globalThis.document?.hidden) return
     const t = c.currentTime + delay
-    const gain = c.createGain()
     const src = tone ? c.createOscillator() : c.createBufferSource()
+    const { gain, filter } = this.processor(src, this.group, pan, !tone)
     let pitch
     if (tone) {
       pitch = src.frequency
-      src.connect(gain)
     } else {
-      const filter = c.createBiquadFilter()
       pitch = filter.frequency
       filter.Q.value = -2
       src.buffer = this.noise
       src.loop = true
-      src.connect(filter).connect(gain)
     }
     pitch.setValueAtTime(from, t)
     pitch.exponentialRampToValueAtTime(to, t + length)
@@ -205,19 +236,31 @@ export class Sound extends Mixer {
     gain.gain.linearRampToValueAtTime(volume, t + Math.min(attack, length * 0.5))
     gain.gain.exponentialRampToValueAtTime(0.0001, t + length)
     gain.gain.linearRampToValueAtTime(0, t + length + 0.008)
-    this.route(c, gain, pan, this.bus[this.group])
-    this.track(src, this.group)
     if (tone) src.start(t)
     else src.start(t, Math.random() * this.noise.duration)
     src.stop(t + length + 0.01)
   }
 
-  track(src, group) {
+  track(src, group, chain) {
     const sample = this.sampling, hits = sample?.hits ?? this.hits
+    const pool = this.processors
     this.groupOf.set(src, group)
     hits.add(src)
     src.onended = () => {
+      src.onended = null
       hits.delete(src)
+      if (chain && src.disconnect) {
+        const { gain, position, filter } = chain
+        src.disconnect()
+        gain.disconnect()
+        filter?.disconnect()
+        position?.disconnect()
+        // Muting can end a source before its scheduled ramps finish.
+        gain.gain.cancelScheduledValues(0)
+        gain.gain.value = 0
+        filter?.frequency.cancelScheduledValues(0)
+        if (pool.length < 24) pool.push(chain)
+      }
       if (sample && !hits.size && sample === this.audition) sample.extend()
     }
   }
@@ -451,6 +494,10 @@ export class Sound extends Mixer {
   update(speed, walk, active, dt, params = {}) {
     const c = this.ctx
     if (!c) return
+    if (globalThis.document?.hidden) {
+      active = false
+      this.stopPreview()
+    }
     if (this.audition && !params.menu) this.stopPreview()
     if (this.active !== active) {
       this.active = active
@@ -461,7 +508,8 @@ export class Sound extends Mixer {
     this.speed = speed
     this.material = material ?? (snow > 0.5 ? 'snow' : 'rock')
     const t = c.currentTime
-    const mod = (param, value, lag = 0.07) => param.setTargetAtTime(value, t, lag)
+    this.recordings.trim(t)
+    const mod = (param, value, lag = 0.07) => target(param, value, t, lag)
     mod(this.depth.frequency, underwater ? 395 : Math.min(c.sampleRate * 0.45, 17000), 0.045)
     mod(this.sleeve.gain, 1 - chute)
     mod(this.sail.gain, chute)
@@ -479,7 +527,7 @@ export class Sound extends Mixer {
     mod(hiss.gain.gain, board && !board.rail ? v * 0.47 * (0.76 + 0.48 * loose) * grains : 0)
     mod(edge.filter.frequency, 900 + 1500 * v - 700 * loose + (board?.hard ? 700 : 0), 0.05)
     mod(edge.gain.gain, board && !board.rail ? bite * (0.5 - 0.24 * loose) * (board.hard ? 1.21 : 1) : 0, 0.04)
-    mod(bar.filter.frequency, (1380 + 870 * v + 170 * Math.abs(board?.pressure ?? 0)) * grains, 0.034)
+    if (board?.rail) mod(bar.filter.frequency, (1380 + 870 * v + 170 * Math.abs(board.pressure ?? 0)) * grains, 0.034)
     mod(bar.gain.gain, board?.rail ? (0.14 + 0.26 * v) * grains : 0, 0.025)
 
     // Preload only short, latency-sensitive one-shots for this mode.

@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Sound, channels } from '../src/audio.js'
+import { target } from '../src/mix.js'
+
+// The Sound tab warms the optional audition module before testing cues.
+await new Sound().preparePreview()
 
 // Record calls to the real mixer, including scheduled gain changes and source
 // lifetimes. No speakers, Web Audio polyfill or timing-sensitive waits in CI.
@@ -67,6 +71,41 @@ function record({ stereo = true } = {}) {
   sound.ctx = c
   return { sound, c, sources }
 }
+
+test('continuous automation skips repeated values while preserving fades through silence', () => {
+  const sent = [], param = { setTargetAtTime: v => sent.push(v) }
+  for (const v of [0, 0, 0.00001, 0, 0.5, 0.5, 0.5001, 0.5003, 0]) target(param, v, 1, 0.1)
+  assert.deepEqual(sent, [0, 0.00001, 0, 0.5, 0.5003, 0])
+})
+
+test('a completed burst releases processing nodes, never the one-shot source, for another channel', () => {
+  const { sound, sources } = record()
+  sound.burst(0.5, 0.1, 980, 100, 0, 0.9)
+  const first = sources.at(-1), filter = first.to, gain = filter.to, pan = gain.to
+  let cancelled = 0
+  for (const node of [first, filter, gain, pan]) node.disconnect = () => { node.to = null }
+  gain.gain.cancelScheduledValues = filter.frequency.cancelScheduledValues = () => cancelled++
+  first.onended()
+  assert.equal(cancelled, 2)
+  sound.withChannel('impact', () => sound.burst(0.3, 0.1, 700, 230, 0, -0.4))
+  const second = sources.at(-1)
+  assert.notEqual(second, first)
+  assert.equal(second.to, filter)
+  assert.equal(pan.pan.value, -0.4)
+  assert.equal(pan.to, sound.bus.impact)
+})
+
+test('quiet recordings expire by age and decoded size while active loops and short cues stay ready', () => {
+  const { sound } = record(), clips = sound.recordings
+  for (const [id, used] of [['fir', 9], ['creek', 0], ['wheels', 23], ['hearth', 24], ['latch', 0]]) {
+    clips.cache.set(id, { id, used, bytes: 3 * 1024 ** 2, buffer: {} })
+  }
+  clips.voices.set('fir', {})
+  clips.trim(25)
+  assert.deepEqual([...clips.cache.keys()], ['fir', 'hearth', 'latch'])
+  clips.trim(46)
+  assert.deepEqual([...clips.cache.keys()], ['fir', 'latch'])
+})
 
 test('Airspeed swells and brightens the wind, immersion muffles it and headroom stays bounded', () => {
   const { sound, c } = record()
@@ -435,4 +474,32 @@ test('a short effect plays once more at the settled level and the title mix fade
   sound.preview('snow')
   t.mock.timers.tick(2000)
   assert.equal(sound.audition, null)
+})
+
+test('mute drains then suspends, and a quick reversal never leaves the audio thread parked', async t => {
+  const { sound, c } = record()
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  let stopped = 0, resolve
+  c.suspend = () => {
+    stopped++
+    return new Promise(done => { resolve = () => { c.state = 'suspended'; done() } })
+  }
+  c.resume = () => { c.state = 'running' }
+  sound.enabled = false
+  t.mock.timers.tick(220)
+  sound.enabled = true
+  t.mock.timers.tick(400)
+  assert.equal(stopped, 0)
+  sound.volume = 0
+  t.mock.timers.tick(310)
+  assert.equal(stopped, 1)
+  sound.volume = .75
+  resolve()
+  await Promise.resolve()
+  assert.equal(c.state, 'running')
+  sound.enabled = false
+  t.mock.timers.tick(310)
+  resolve()
+  await Promise.resolve()
+  assert.equal(c.state, 'suspended')
 })

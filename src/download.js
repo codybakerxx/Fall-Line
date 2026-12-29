@@ -8,6 +8,26 @@ const urlFor = path => path === 'index.html' ? root.href : new URL(path, root).h
 const digest = async bytes => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)),
   b => b.toString(16).padStart(2, '0')).join('')
 
+// A Low selection has its own verified cache and commit receipt. Keep the
+// full release ID separately for update comparisons and legacy installs.
+export const releaseOf = catalog => catalog.release ?? catalog.version
+export async function packFor(catalog, low) {
+  if (!low || catalog.pack === 'low') return catalog
+  const files = catalog.files.filter(f => !f.high)
+  if (files.length === catalog.files.length) return catalog
+  const version = await digest(new TextEncoder().encode(JSON.stringify({ release: catalog.version, files })))
+  return { version, release: catalog.version, pack: 'low', files, bytes: sizeOf(files) }
+}
+
+let installedLow = false
+export const lowOnly = () => installedLow && !navigator.onLine
+
+export function parallelDownloads(connection) {
+  if (connection?.saveData || /^(slow-2g|2g)$/.test(connection?.effectiveType) || connection?.downlink < 1) return 1
+  if (connection?.type === 'cellular' || connection?.effectiveType === '3g' || connection?.downlink < 4) return 2
+  return 3
+}
+
 export function supported() {
   try {
     return !!(window.isSecureContext && navigator.serviceWorker && window.caches && crypto.subtle)
@@ -43,6 +63,7 @@ async function register() {
 // End a stalled transfer even if the connection still claims to be online.
 // Reset the timer on every chunk so a slow but working connection can finish.
 async function transfer(url, file, signal, progress) {
+  signal?.throwIfAborted()
   const request = new AbortController()
   const stop = () => request.abort()
   signal?.addEventListener('abort', stop, { once: true })
@@ -58,9 +79,9 @@ async function transfer(url, file, signal, progress) {
     })
     if (response.status !== 200) throw Error('Download unavailable')
     if (!file) return await response.json()
-    const bytes = new Uint8Array(file.bytes)
     const reader = response.body?.getReader()
     if (!reader) return [await response.arrayBuffer(), response.headers]
+    const bytes = new Uint8Array(file.bytes)
     let at = 0
     for (;;) {
       const { done, value } = await reader.read()
@@ -90,12 +111,20 @@ export async function latest(signal) {
   for (const file of files) {
     if (!/^[\w./-]+$/.test(file.path) || file.path.startsWith('/') || file.path.includes('..') ||
         paths.has(file.path) || !Number.isInteger(file.bytes) || file.bytes < 1 || file.bytes > 25 * 1024 ** 2 ||
-        !/^[a-f0-9]{64}$/.test(file.sha256)) throw Error('Invalid game file')
+        !/^[a-f0-9]{64}$/.test(file.sha256) ||
+        (file.revision !== undefined && (file.path !== 'world/groom.bin' ||
+          typeof file.revision !== 'string' || !/^[a-f0-9]{16}$/.test(file.revision))))
+      throw Error('Invalid game file')
     paths.add(file.path)
     total += file.bytes
   }
-  if (!paths.has('index.html') || !paths.has('world/places.json') || total !== bytes ||
+  if (!paths.has('index.html') || !paths.has('world/places.json') || catalog.pack || catalog.release || total !== bytes ||
       version !== await digest(new TextEncoder().encode(JSON.stringify(files)))) throw Error('Incomplete release')
+  for (const { path, high } of files) if (high) {
+    const required = /^(pilot|rider)-hi\.glb$/.test(path) ? path.replace('-hi.glb', '.glb')
+      : /^(pilot|world)\/.+\.webp$/.test(path) ? path.replace('.webp', '-low.webp') : null
+    if (!required || !paths.has(required)) throw Error('Incomplete Low pack')
+  }
   return catalog
 }
 
@@ -105,6 +134,7 @@ export async function saved() {
     return record ? record.json() : null
   }))
   // The page may have closed between committing and clearing the pending receipt.
+  installedLow = ready?.pack === 'low'
   return { ready, pending: pending?.version === ready?.version ? null : pending }
 }
 
@@ -119,10 +149,25 @@ function sizeOf(files) {
   return size
 }
 
-export async function inventory(catalog) {
+async function scan(catalog) {
   if (!catalog || !(await caches.has(prefix + catalog.version))) return 0
   const cache = await caches.open(prefix + catalog.version)
   return sizeOf(await present(cache, catalog.files))
+}
+
+// Reconnect, focus and visibility events often arrive together. Only the
+// passive title badge can reuse a recent success. Installation, repair and
+// the commit check always read the current contents of Cache Storage.
+let recent
+export function inventory(catalog, badge = false) {
+  if (!badge) return scan(catalog)
+  if (recent?.version === catalog.version && performance.now() < recent.until) return recent.result
+  const result = scan(catalog)
+  recent = { version: catalog.version, until: performance.now() + 60000, result }
+  result.then(size => {
+    if (size !== catalog.bytes && recent?.result === result) recent = null
+  }, () => { if (recent?.result === result) recent = null })
+  return result
 }
 
 const lock = async task => navigator.locks
@@ -140,8 +185,25 @@ async function prune(keep) {
 
 export const removePack = () => lock(async () => {
   await caches.delete(stateName)
+  installedLow = false
+  recent = null
   await prune([])
 })
+
+export const versionedAsset = path => path.startsWith('assets/') ||
+  /^world\/(?:rock-|ice-fine-[\w-]+-|(?:ice|stone)-core-)[a-f0-9]{16}\.(?:bin|json)$/.test(path)
+
+// Keep the current pack at its ordinary URLs, including for older workers.
+// Only changed files need a second key to finish a run across an update.
+function worldRevision(file) {
+  if (!file) return null
+  if (file.path === 'world/groom.bin') return file.revision ?? null
+  return file.sha256.slice(0, 16)
+}
+export function previousWorld(record) {
+  const prior = record?.headers.get('X-Fall-Line-Previous')
+  return prior ? JSON.parse(prior) : null
+}
 
 export function download(catalog, signal, report, background = false) {
   return lock(async () => {
@@ -153,13 +215,21 @@ export function download(catalog, signal, report, background = false) {
     if (background) {
       // Only refresh an existing, complete download. Respect a pause and
       // leave large updates or repairs to the progress screen.
-      if (!ready || pending || version === ready.version) return false
+      if (!ready || pending || version === ready.version || ready.pack !== catalog.pack) return false
       const changed = files.filter(f => old.get(f.path) !== f.sha256)
       if (sizeOf(changed) > 8 * 1024 ** 2 || await inventory(ready) !== ready.bytes) return false
     }
     const state = await caches.open(stateName)
+    // Repair and adding High to the same release must keep the old URLs.
+    const sameRelease = ready && releaseOf(ready) === releaseOf(catalog)
+    const retained = sameRelease ? previousWorld(await state.match(catalogURL)) : null
+    const earlier = Object.create(null)
+    if (ready?.version === version) Object.assign(earlier, retained)
     const receipt = () => new Response(JSON.stringify(catalog), {
-      headers: { 'Content-Type': 'application/json', 'X-Fall-Line-Version': version },
+      headers: {
+        'Content-Type': 'application/json', 'X-Fall-Line-Version': version, 'X-Fall-Line-Release': releaseOf(catalog),
+        ...(Object.keys(earlier).length ? { 'X-Fall-Line-Previous': JSON.stringify(earlier) } : {}),
+      },
     })
     if (!background) await state.put(pendingURL, receipt())
     await prune([version, ready?.version])
@@ -171,10 +241,13 @@ export function download(catalog, signal, report, background = false) {
     let remaining = sizeOf(cached), verified = 0
     // One large terrain tile at a time. Parallelize the many small photos.
     const live = new Map()
+    let inFlight = 0
     const progress = (f, n) => {
+      if (background) return
+      inFlight += n - (live.get(f) ?? 0)
       if (n) live.set(f, n)
       else live.delete(f)
-      report(verified + remaining + Array.from(live.values()).reduce((a, b) => a + b, 0), bytes, f.path)
+      report(verified + remaining + inFlight, bytes, f.path)
     }
     const stop = new AbortController()
     const cancel = () => stop.abort()
@@ -183,7 +256,9 @@ export function download(catalog, signal, report, background = false) {
       signal.throwIfAborted()
       stop.signal.throwIfAborted()
       const url = urlFor(f.path)
-      const prior = await dest.match(url)
+      // The resume inventory already told us which keys can be present.
+      // A fresh install needs no per-file destination lookups.
+      const prior = cached.has(f) && await dest.match(url)
       const copy = prior || (previous && old.get(f.path) === f.sha256 && await previous.match(url))
       let stored = false
       if (copy) {
@@ -216,7 +291,7 @@ export function download(catalog, signal, report, background = false) {
       const next = async () => {
         while (small.length) await save(small.shift())
       }
-      const jobs = [next(), next(), next()]
+      const jobs = Array.from({ length: parallelDownloads(navigator.connection) }, next)
       try { await Promise.all(jobs) }
       catch (e) {
         cancel()
@@ -227,18 +302,52 @@ export function download(catalog, signal, report, background = false) {
       if (verified !== bytes || await inventory(catalog) !== bytes) throw Error('Some files could not be saved.')
       signal.throwIfAborted()
       if (!background && !navigator.serviceWorker.controller) throw Error('Offline mode is unavailable in this browser.')
-      if (background) {
+      if (previous) {
         // A tab already riding can still import the previous build's lazy
         // chunks after the switch. Keep one generation of those hashes.
-        const current = new Set(files.map(f => f.path))
-        for (const { path } of ready.files) {
-          if (!path.startsWith('assets/') || current.has(path)) continue
-          const url = urlFor(path), prior = await previous.match(url)
-          if (prior) await dest.put(url, prior)
+        const current = new Map(files.map(f => [f.path, f]))
+        for (const file of ready.files) {
+          signal.throwIfAborted()
+          const { path } = file, next = current.get(path)
+          if (versionedAsset(path)) {
+            if (next) continue
+            const url = urlFor(path), prior = await previous.match(url)
+            if (prior) await dest.put(url, prior)
+          } else if (path.startsWith('world/') && file.sha256 !== next?.sha256) {
+            const url = urlFor(path), prior = await previous.match(url)
+            if (!prior) continue
+            const from = worldRevision(file)
+            await dest.put(url + '?v=' + (from ?? 'legacy'), prior)
+            earlier[path] = [from, worldRevision(next)]
+          }
+        }
+        // An upgrade from Low to All graphics changes caches but does
+        // not retire the previous release. Its lazy chunks and terrain
+        // pages were copied as extras and are absent from ready.files.
+        if (sameRelease) {
+          for (const { url } of await previous.keys()) {
+            if (!url.startsWith(root.href)) continue
+            const path = url.slice(root.href.length)
+            if (current.has(path) || old.has(path) || !versionedAsset(path)) continue
+            signal.throwIfAborted()
+            const prior = await previous.match(url)
+            if (prior) await dest.put(url, prior)
+          }
+        }
+        for (const [path, pair] of Object.entries(retained ?? {})) {
+          signal.throwIfAborted()
+          const url = urlFor(path) + '?v=' + (pair[0] ?? 'legacy')
+          const prior = await previous.match(url)
+          if (prior) {
+            await dest.put(url, prior)
+            earlier[path] = pair
+          }
         }
         signal.throwIfAborted()
       }
       await state.put(catalogURL, receipt())
+      installedLow = catalog.pack === 'low'
+      recent = null
       // An interruption during cleanup must not mark the committed copy as failed.
       await state.delete(pendingURL).catch(() => {})
       await prune([version]).catch(() => {})

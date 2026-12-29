@@ -8,6 +8,7 @@ import { world } from './mountain.js'
 import { Run } from '../src/run.js'
 import { Impact, preparePhysics } from '../src/impact.js'
 import { createPilot } from '../src/pilot.js'
+import { pilotShadow } from '../src/shadow.js'
 
 async function pilotRig(t) {
   t.mock.method(GLTFLoader.prototype, 'loadAsync', async function () {
@@ -19,6 +20,66 @@ async function pilotRig(t) {
   })
   return createPilot()
 }
+
+test('long tape scrubs both ways across page boundaries and retains a splash between solver ticks', () => {
+  const tape = new FlightTape()
+  const run = { x: 0, y: 3, z: 7, speed: 65, f: {} }
+  for (let i = 0; i < 9000; i++) {
+    run.x = i
+    run.f.time = i / 30
+    run.f.roll = i * 0.122334455
+    tape.record(run)
+  }
+  const page = tape.frames.blocks[0]
+  for (const i of [8959, 384, 127, 511, 255]) {
+    const at = tape.sample((i + 0.5) / 30)
+    assert.ok(Math.abs(at.x - i - 0.5) < 1e-9)
+    assert.ok(Math.abs(at.roll - (i + 0.5) * 0.122334455) < 1e-10)
+  }
+  const body = { rotation: () => ({ x: 0, y: 0, z: 0, w: 1 }) }
+  const hit = { parts: [{ body }], origin: new Vector3(), pelvis: { translation: () => run }, speed: 4, time: 0 }
+  tape.capture(hit, true)
+  hit.water = true
+  hit.sea = 3
+  for (let i = 1; i < 840; i++) {
+    hit.time = i / 180
+    tape.capture(hit, i === 839)
+  }
+  assert.equal(tape.splash.t, tape.contact + 1 / 180)
+  assert.equal(tape.hits.time(1), tape.splash.t)
+  assert.equal(tape.duration, tape.contact + hit.time)
+  const crossing = tape.sample((tape.hits.time(127) + tape.hits.time(128)) / 2)
+  assert.notEqual(crossing.poseA.buffer, crossing.poseB.buffer)
+  assert.equal(crossing.poseB[3], 1)
+  tape.reset()
+  assert.equal(tape.hits.poses.length, 1)
+  assert.equal(tape.frames.blocks.length, 1)
+  assert.equal(tape.frames.blocks[0], page)
+  assert.equal(tape.sample(0), null)
+})
+
+test('helmet view defers hidden cloth until a shadow or visible camera needs it', async (t) => {
+  const pilot = await pilotRig(t)
+  const wing = pilot.joints.Pelvis.children.find(o => o.name === 'Arm wing')
+  const attribute = wing.geometry.attributes.position
+  const shadow = pilotShadow({ getRenderTarget() {}, setRenderTarget() {}, render() {} }, pilot, { height: () => 0 })
+  const state = { flight: 1, spread: 1, bank: 0.27, time: 17, airspeed: 55 }
+  pilot.root.visible = false
+  pilot.root.position.y = 50
+  const before = attribute.version
+  pilot.update(state)
+  shadow.draw()
+  assert.equal(attribute.version, before)
+  pilot.root.position.y = 10
+  shadow.draw()
+  assert.ok(attribute.version > before)
+  assert.equal(pilot.root.visible, false)
+  const seen = attribute.array.slice()
+  pilot.update({ ...state, airspeed: 9 })
+  pilot.root.visible = true
+  pilot.lod(4)
+  assert.notDeepEqual(attribute.array, seen)
+})
 function record(safe) {
   const run = new Run(world),
     tape = new FlightTape()

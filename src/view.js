@@ -96,12 +96,21 @@ const ray = new Vector3()
 export function chase(camera, pivot, yaw, pitch, range, floor, rockContact, radius = 0.8) {
   camera.rotation.set(pitch, -yaw, 0, 'YXZ')
   ray.set(0, 0, 1).applyQuaternion(camera.quaternion)
+  // The entire boom and both lens corners must clear the survey. Keep
+  // checking trees, buildings and rock formations even over open air.
+  const top = floor.ceiling?.(pivot.x, pivot.z, pivot.x + range * ray.x, pivot.z + range * ray.z, radius)
+  const clear = Math.min(pivot.y, pivot.y + range * ray.y) >= top + 0.19
+  if (clear && !rockContact) {
+    camera.position.copy(pivot).addScaledVector(ray, range)
+    return range
+  }
   // Pull the boom inward on contact, without changing the requested angles.
   const blocked = (d) => {
     const x = pivot.x + d * ray.x,
       y = pivot.y + d * ray.y,
       z = pivot.z + d * ray.z
     // The corners of the picture need room too, most of all beside a wall.
+    if (clear) return rockContact(x, y, z)
     const g = floor(x, z)
     if (y < g + 0.19) return true
     if (radius && y < g + 6 && y < Math.max(floor(x + radius, z), floor(x - radius, z), floor(x, z + radius), floor(x, z - radius)) + 0.16) return true

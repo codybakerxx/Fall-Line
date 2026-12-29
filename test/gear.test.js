@@ -454,3 +454,17 @@ test('a rail pivot or revert carries through the shoulders without alternating s
     assert.ok(pose.back && pose.facing < -0.96)
   }
 })
+
+test('a High pilot can dress from a saved Low pack even after a mid-session disconnect', async t => {
+  const pilot = await dress(t, 2)
+  const tiers = []
+  await pilot.winterize(async tier => {
+    tiers.push(tier)
+    if (tier > 0) throw Error('connection lost')
+    return {}
+  })
+  assert.deepEqual(tiers, [2, 0])
+  assert.equal(pilot.dressed, true)
+  assert.equal(GLTFLoader.prototype.loadAsync.mock.calls.at(-1).arguments[0], './rider.glb')
+  assert.equal(pilot.root.getObjectsByProperty('name','Snow suit').length, 1)
+})

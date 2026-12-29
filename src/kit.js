@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { Builder, CLOTH, PAINT, PLAIN, SIGN, STEEL, hex } from './build.js'
 import { cells, plaque } from './signs.js'
-import { clamp, mix, smooth } from './world.js'
+import { clamp, mix, rng, smooth } from './world.js'
 import { Track } from './tracks.js'
 import { snowSpray } from './snow-spray.js'
 import { SLING_HEIGHT, SLING_ANGLE } from './outerwear.js'
@@ -566,7 +566,7 @@ export function addKit(scene, skins, { park, dust, ink }, height, low) {
   const snow = park.drawn
     ? (x, z) => max(height(x, z), park.drawn(x, z))
     : (x, z) => height(x, z) + park.over(x, z)
-  const spray = snowSpray(dust, snow, low)
+  const spray = snowSpray(dust, snow, low, import.meta.env?.MODE === 'harness' ? rng(714) : Math.random)
   // Plain shapes of the same size, for the shadow that he throws himself.
   const slab = (w, l) => new T.Mesh(new T.BoxGeometry(w, 0.03, l)),
     shades = [slab(0.27, 1.5), slab(0.1, 1.72), slab(0.1, 1.72), slab(0.03, POLE), slab(0.03, POLE)]
@@ -674,7 +674,7 @@ export function addKit(scene, skins, { park, dust, ink }, height, low) {
       dust.clear()
     },
     // One step of the ride: a bit more track, a bit more snow in the air.
-    ride(run, time, dt) {
+    ride(run, time, dt, finish = true) {
       spray.step(run, time, dt)
       const { b, sole } = run
       if (!b || b.air || b.rail) {
@@ -717,7 +717,9 @@ export function addKit(scene, skins, { park, dust, ink }, height, low) {
         gap = false
         track.add(...last, deep * settle, kind)
       }
-      // The end of it is always under the board, not somewhere behind.
+      // Keep every birth and groove through a catch-up. The temporary tip
+      // is overwritten by the next step and never enters the saved trail.
+      if (!finish) return
       const lead = 0.17,
         dx = v > 0.5 ? b.vx / v : s,
         dz = v > 0.5 ? b.vz / v : -c,

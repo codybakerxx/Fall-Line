@@ -1,3 +1,5 @@
+import { target } from './mix.js'
+
 // Sound sources move relative to the rider. Levels here are linear, before
 // the user's channel switches and the output limiter.
 const unit = x => Math.max(0, Math.min(1, x))
@@ -17,7 +19,7 @@ export class Ambience {
     const air = unit(speed / 87)
     const outside = (1 - 0.9 * indoors) * (1 - 0.72 * ice) * (underwater ? 0.08 : 1)
     const gust = 0.08 * Math.sin(1.47 * t) + 0.06 * Math.sin(0.43 * t)
-    const mod = (p, value, lag = 0.18) => p.setTargetAtTime(value, t, lag)
+    const mod = (p, value, lag = 0.18) => target(p, value, t, lag)
     const place = (layer, value) => {
       if (layer.position) mod(layer.position.pan, value, 0.09)
     }
@@ -37,9 +39,9 @@ export class Ambience {
     const current = menu ? 0.14 : brook
     // A low diffuse body remains underneath the detailed field recordings.
     // Spatialize only the direct sound. The pool still fills the gorge.
-    mod(fall.filter.frequency, 180 + 395 * roar + 48 * gust, 0.25)
+    if (roar) mod(fall.filter.frequency, 180 + 395 * roar + 48 * gust, 0.25)
     mod(fall.gain.gain, 0.42 * roar * hush * (1 + 0.5 * gust), 0.25)
-    mod(run.filter.frequency, 1170 + 420 * gust + 224 * Math.sin(t * 1.9))
+    if (current || roar) mod(run.filter.frequency, 1170 + 420 * gust + 224 * Math.sin(t * 1.9))
     mod(run.gain.gain, (0.174 * current + 0.068 * roar) * hush * (1 + gust))
     place(fall, roarPan * 0.36)
     place(run, brookPan * 0.62)
@@ -49,14 +51,14 @@ export class Ambience {
     clips.bed('falls', 0.4 * roar * hush, 0.61 * roarPan, 0.94, 1000 + 9400 * roar * outside)
 
     sound.cave.forEach((tone, i) => {
-      mod(tone.filter.frequency, (i ? 318 : 187) * (1 + 0.35 * air + 0.3 * gust))
+      if (ice) mod(tone.filter.frequency, (i ? 318 : 187) * (1 + 0.35 * air + 0.3 * gust))
       mod(tone.gain.gain, ice * (0.1 + 0.62 * air) * (1 + gust))
     })
     if (ice > 0.4 && Math.random() < dt * 0.68) sound.event('drip')
     // Through the doorway and upstairs the crisp burning pitch recedes
     // faster than the low sound of the fire drawing up the chimney.
     const fire = Math.sqrt(warmth) * indoors
-    mod(sound.fire.filter.frequency, 146 + 270 * warmth + 130 * gust)
+    if (fire) mod(sound.fire.filter.frequency, 146 + 270 * warmth + 130 * gust)
     mod(sound.fire.gain.gain, fire * (0.38 + gust))
     place(sound.fire, firePan * 0.43)
     clips.bed('hearth', fire * 0.61, firePan * 0.7, 0.92 + gust * 0.28, 960 + 11300 * warmth)

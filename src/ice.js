@@ -14,11 +14,50 @@ vec3 iceAt(vec3 p,float dimple){
   return mix(c,vec3(.10,.15,.18),.45*smoothstep(.20,.27,quick)*(.5+.5*smoothstep(0.,.2,slow)));
 }
 `
+// The source file and the paged production build have identical values.
+// Keep each attribute independent, so uploading a tile can release its
+// arrays without retaining an entire region behind a typed view.
+export function iceGeometry(bytes, [, , v, nv, i, ni], compact) {
+  if (i + ni * 2 > bytes.byteLength) throw new RangeError('Truncated ice geometry')
+  const index = new Uint16Array(bytes.buffer, bytes.byteOffset + i, ni).slice()
+  let position, facing, day
+  if (compact) {
+    position = new Uint16Array(bytes.buffer, bytes.byteOffset + v, 3 * nv).slice()
+    facing = new Int8Array(bytes.buffer, bytes.byteOffset + v + 6 * nv, 3 * nv).slice()
+    day = new Uint8Array(bytes.buffer, bytes.byteOffset + v + 9 * nv, 4 * nv).slice()
+    for (let j = 1; j < ni; j++) index[j] += index[j - 1]
+  } else {
+    position = new Uint16Array(nv * 3)
+    facing = new Int8Array(nv * 3)
+    day = new Uint8Array(nv * 4)
+    const xyz = new Uint16Array(bytes.buffer, bytes.byteOffset + v, 8 * nv)
+    for (let j = 0; j < nv; j++) {
+      for (let k = 0; k < 3; k++) {
+        position[3 * j + k] = xyz[8 * j + k]
+        facing[3 * j + k] = bytes[v + 16 * j + k + 8]
+      }
+      for (let k = 0; k < 4; k++) day[4 * j + k] = bytes[v + 16 * j + k + 12]
+    }
+  }
+  const g = new T.BufferGeometry()
+  g.setAttribute('position', new T.BufferAttribute(position, 3, true))
+  g.setAttribute('facing', new T.BufferAttribute(facing, 3, true))
+  g.setAttribute('day', new T.BufferAttribute(day, 4, true))
+  g.setIndex(new T.BufferAttribute(index, 1))
+  return release(g)
+}
+
+function select(tile) {
+  const { levels, want } = tile
+  const show = want < 0 ? null : levels[want] ?? levels[1] ?? levels[2] ?? levels[0]
+  for (const mesh of levels) if (mesh) mesh.visible = mesh === show
+}
+
 // The walls inside the glacier: tunnels, crevasses, snow bridges. Baked by
 // tools/mountain/ice.py in tiles of 160 m at three levels, each corner with
 // its own share of sun, sky and light from the nearest opening.
-export function addIce(scene, world, maps, shadows) {
-  const { bytes, table } = world.hollows,
+export function addIce(scene, world, maps, shadows, stream) {
+  const { table } = world.hollows,
     { quality } = world
   const uniforms = {
     ...air,
@@ -72,32 +111,49 @@ export function addIce(scene, world, maps, shadows) {
       float f=pow(1.-max(dot(n,v),0.),4.)*(1.-snow);
       c+=f*(skyColor*D.y*.55+vec3(.16,.42,.62)*(.20+.75*deep));
       c+=(1.-snow*.8)*sunColor*sun*shadow*pow(max(dot(n,normalize(v+sunDir)),0.),90.)*.55;
-      gl_FragColor=vec4(haze(c,P,cameraPosition),1.);
+      gl_FragColor=vec4(haze(c*bootShade(P),P,cameraPosition),1.);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
     }`,
   })
   const tiles = new Map()
-  for (const [level, tile, v, nv, i, ni, x, y, z, r] of table.tiles) {
-    const g = new T.BufferGeometry(),
-      raw = bytes.slice(v, v + nv * 16).buffer
-    const wide = new T.InterleavedBuffer(new Uint16Array(raw), 8),
-      small = new T.InterleavedBuffer(new Int8Array(raw), 16),
-      day = new T.InterleavedBuffer(new Uint8Array(raw), 16)
-    g.setAttribute('position', new T.InterleavedBufferAttribute(wide, 3, 0, true))
-    g.setAttribute('facing', new T.InterleavedBufferAttribute(small, 3, 8, true))
-    g.setAttribute('day', new T.InterleavedBufferAttribute(day, 4, 12, true))
-    g.setIndex(new T.BufferAttribute(new Uint16Array(bytes.slice(i, i + ni * 2).buffer), 1))
-    release(g)
-    const mesh = new T.Mesh(g, material)
+  // Use the original fine bounds at every detail level, including the
+  // first frame before a streamed tile arrives.
+  function tileFor([, id, , , , , x, y, z, r]) {
+    if (!tiles.has(id)) tiles.set(id, { ball: new T.Sphere(new T.Vector3(x, y, z), r), levels: [], want: -1 })
+    return tiles.get(id)
+  }
+  function mount(tile, level, geometry) {
+    const mesh = new T.Mesh(geometry, material)
     mesh.frustumCulled = false
-    mesh.visible = false
     mesh.renderOrder = 0
     mesh.matrixAutoUpdate = false
     scene.add(mesh)
-    if (!tiles.has(tile)) tiles.set(tile, { ball: new T.Sphere(new T.Vector3(x, y, z), r), levels: [] })
-    tiles.get(tile).levels[level] = mesh
+    tile.levels[level] = mesh
+    select(tile)
   }
+  const pages = (table.pages ?? []).map(({ file, tiles: rows }) => {
+    const members = rows.map(tileFor)
+    function evict() {
+      for (const tile of members) {
+        const mesh = tile.levels[0]
+        if (!mesh) continue
+        tile.levels[0] = null
+        select(tile)
+        scene.remove(mesh)
+        mesh.geometry.dispose()
+      }
+    }
+    function install(data) {
+      // Decode before swapping any meshes. A truncated page cannot leave
+      // a partially replaced group, even after a rapid change of location.
+      const models = rows.map(row => iceGeometry(data, row, true))
+      evict()
+      for (let i = 0; i < members.length; i++) mount(members[i], 0, models[i])
+    }
+    return { file, members, install, evict }
+  })
+  for (const row of table.tiles) mount(tileFor(row), row[0], iceGeometry(world.hollows.bytes, row, !!table.pages))
   world.hollows.bytes = null
   const frustum = new T.Frustum(),
     m = new T.Matrix4(),
@@ -119,12 +175,24 @@ export function addIce(scene, world, maps, shadows) {
     },
     update(camera) {
       frustum.setFromProjectionMatrix(m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
-      for (const { ball, levels } of tiles.values()) {
-        const d = ball.center.distanceTo(camera.position) - ball.radius,
-          want = d > ICE_REACH || !frustum.intersectsSphere(ball) ? -1 : d < fine ? 0 : d < middle ? 1 : 2
-        // A tile with little in it may have no coarser copy.
-        const show = want < 0 ? null : levels[want] ?? levels[want - 1] ?? levels[0]
-        for (const l of levels) if (l) l.visible = l === show
+      // A small halo on every side covers hard turns and look-back.
+      // The predicted position adds lead time at high speed.
+      const reach = fine + 135
+      if (stream) for (const page of pages) {
+        let priority = Infinity
+        for (const { ball } of page.members) {
+          const current = ball.distanceToPoint(camera.position), ahead = ball.center.distanceTo(stream.ahead) - ball.radius
+          if (current < reach) priority = Math.min(priority, current, ahead)
+          else if (ahead < reach) priority = Math.min(priority, ahead + 100)
+        }
+        if (priority < Infinity) stream.want(page.file, priority, page.install, page.evict)
+      }
+      for (const tile of tiles.values()) {
+        const d = tile.ball.distanceToPoint(camera.position)
+        const want = d > ICE_REACH || !frustum.intersectsSphere(tile.ball) ? -1 : d < fine ? 0 : d < middle ? 1 : 2
+        if (tile.want === want) continue
+        tile.want = want
+        select(tile)
       }
     },
   }
