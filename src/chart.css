@@ -37,7 +37,7 @@
 .run.place i {
   border-radius: 50% 50% 50% 0;
   transform: rotate(-45deg);
-  background: #ff5427;
+  background: var(--accent);
 }
 
 /* --- The small map in the corner. */
@@ -179,15 +179,16 @@
   top: calc(var(--top) + 126px);
   width: 158px;
   height: 7px;
-  background: #ffffff3d;
-  -webkit-mask: repeating-linear-gradient(104deg, #000 0 7px, #0000 7px 10px);
-  mask: repeating-linear-gradient(104deg, #000 0 7px, #0000 7px 10px);
+  /* Keep the light segments legible against snow. */
+  background: #092339bf;
+  box-shadow: 0 0 0 1px #092339bf;
 }
 #pace i {
   display: block;
   height: 100%;
-  width: calc(var(--k) * 100%);
-  background: linear-gradient(90deg, #ffb23c, #ff5427) 0 0 / 158px 100%;
+  background: linear-gradient(90deg, var(--accent-light), var(--accent)) left / calc(var(--k) * 100%) 100% no-repeat #ffffff24;
+  -webkit-mask: repeating-linear-gradient(104deg, #000 0 7px, #0000 7px 10px);
+  mask: repeating-linear-gradient(104deg, #000 0 7px, #0000 7px 10px);
 }
 #stage.boarding #hint,
 #stage.boarding #hint.clear,
@@ -272,7 +273,7 @@
     0 1px 2px #fff;
 }
 .topo .mark.you i {
-  border-bottom-color: #ff5427;
+  border-bottom-color: var(--accent);
   filter: drop-shadow(0 0 2px #fff) drop-shadow(0 0 3px #0008);
 }
 .topo #ruler {
@@ -420,8 +421,8 @@ h4 + .found {
   margin-left: 8px;
   padding: 1px 7px;
   border-radius: 7px;
-  background: #ff542738;
-  color: #ffc3ae;
+  background: var(--accent-wash);
+  color: var(--accent-light);
   font-size: 0.7rem;
   font-style: normal;
 }
@@ -802,7 +803,7 @@ h4 + .found {
   top: 6px;
   border: solid transparent;
   border-width: 0 8px 19px;
-  border-bottom-color: #f34513;
+  border-bottom-color: var(--accent-deep);
 }
 @media(max-height:520px) {
   #mapCard { max-height: calc(100% - var(--top) - 68px - var(--bottom)); overflow-y: auto; touch-action: pan-y; padding: 12px 14px; }

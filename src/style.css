@@ -13,7 +13,11 @@
     sans-serif;
   color: #fff;
   background: #122536;
-  --accent: #ff572d;
+  --accent: #63ceff;
+  --accent-light: #a1e4ff;
+  --accent-ink: #092339;
+  --accent-deep: #0079b7;
+  --accent-wash: #63ceff26;
   --top: max(22px, env(safe-area-inset-top));
   --bottom: max(24px, env(safe-area-inset-bottom));
   --stick: clamp(124px, 58px + 19.5vw, 140px);
@@ -159,7 +163,7 @@ svg.brand {
   display: block;
   height: 100%;
   border-radius: inherit;
-  background: linear-gradient(90deg, var(--accent), #ff915f);
+  background: linear-gradient(90deg, var(--accent), var(--accent-light));
   transform: scaleX(var(--completion, 0));
   transform-origin: left;
   transition: transform .15s ease-out;
@@ -180,7 +184,7 @@ svg.brand {
   font: 800 .72rem/1.4 Manrope, sans-serif;
   letter-spacing: .14em;
   text-transform: uppercase;
-  color: #ff9d71;
+  color: var(--accent-light);
   margin-bottom: 6px;
 }
 #loadTips p {
@@ -258,14 +262,15 @@ svg.brand {
   border-radius: 14px;
 }
 .hot {
-  background: #ff5427;
+  background: var(--accent);
+  color: var(--accent-ink);
   box-shadow:
     inset 0 1px 1px #ffffff42,
-    0 5px 24px #92230026;
+    0 5px 24px #005a9433;
 }
 @media (hover: hover) {
   .hot:hover {
-    background: #ff6a3e;
+    background: var(--accent-light);
   }
 }
 .blur,
@@ -314,7 +319,7 @@ svg.brand {
 }
 .label {
   font-size: 0.76rem;
-  color: #ff8c66;
+  color: var(--accent);
 }
 #details button,
 .row {
@@ -332,7 +337,7 @@ svg.brand {
   white-space: nowrap;
 }
 #details button.selected {
-  color: #ff845f;
+  color: var(--accent);
 }
 #details small {
   display: block;
@@ -456,7 +461,7 @@ kbd {
   border: 2px solid white;
   background: var(--accent);
   transform: rotate(45deg);
-  box-shadow: 0 1px 10px #04132561;
+  box-shadow: 0 0 0 1px #092339a6, 0 1px 10px #04132580;
 }
 #course span {
   font-size: 0.73rem;
@@ -644,7 +649,24 @@ kbd {
 #after[hidden] {
   display: none;
 }
-#skip,
+#restart span { display: none }
+#stage.fallen .tools { right: var(--side); left: var(--side); justify-content: flex-end }
+.fallen #restart {
+  position: absolute;
+  left: 50%;
+  translate: -50% 0;
+  width: auto;
+  height: 46px;
+  padding: 0 21px;
+  gap: 8px;
+  border-radius: 24px;
+  color: var(--accent-ink);
+  background: linear-gradient(var(--accent-light), var(--accent));
+  box-shadow: inset 0 1px #ffffff82, 0 3px 14px #08233555;
+  font-weight: 800;
+}
+.fallen #restart span { display: inline }
+#restart:active { filter: brightness(.88) }
 #results {
   padding: 12px 20px;
   border-radius: 24px;
@@ -664,7 +686,7 @@ kbd {
   height: 9px;
   border-radius: 50%;
   background: var(--accent);
-  box-shadow: 0 0 0 4px #ff572d30;
+  box-shadow: 0 0 0 4px var(--accent-wash);
 }
 #finishReplay {
   position: absolute;
@@ -721,7 +743,8 @@ kbd {
 #eventMark {
   position: absolute;
   height: 13px;
-  border-left: 2px solid #ffb492;
+  border-left: 2px solid var(--accent-light);
+  box-shadow: 0 0 0 1px var(--accent-ink);
   pointer-events: none;
 }
 .playControls {
@@ -743,6 +766,7 @@ kbd {
 }
 #playback {
   background: var(--accent);
+  color: var(--accent-ink);
   border-radius: 50%;
   height: 42px;
   min-width: 42px;
@@ -757,7 +781,7 @@ kbd {
   white-space: nowrap;
 }
 #highlight {
-  color: #ffad8e;
+  color: var(--accent-light);
   padding: 0 8px;
 }
 #rate {
@@ -1314,6 +1338,7 @@ button:focus-visible {
 }
 #beacon i {
   position: relative;
+  filter: drop-shadow(0 1px 2px var(--accent-ink));
   width: calc(2 * var(--size, 22px));
   height: calc(2 * var(--size, 22px));
 }
@@ -1321,9 +1346,9 @@ button:focus-visible {
   content: '';
   position: absolute;
   inset: 6px;
-  border: 3px solid #ffb163;
+  border: 3px solid var(--accent-light);
   border-radius: 50%;
-  box-shadow: 0 0 14px #ff7a1ecc, inset 0 0 10px #ff7a1e88;
+  box-shadow: 0 0 14px var(--accent), inset 0 0 10px var(--accent);
 }
 #beacon.out i::before {
   inset: 9px;
@@ -1427,8 +1452,11 @@ button:focus-visible {
   justify-content: center;
   border-radius: 50%;
   border: 2px solid #fff;
-  background: #ff5427;
+  background: var(--accent);
   box-shadow: 0 2px 10px #0006;
+}
+.mark.start.cliff svg {
+  color: var(--accent-ink);
 }
 .mark.start.foot > span {
   background: #2f6f59;
@@ -1491,7 +1519,7 @@ button:focus-visible {
 }
 .mark.pin {
   z-index: 4;
-  color: #ff5427;
+  color: var(--accent);
 }
 .mark.pin > span {
   transform: translate(-50%, -100%);
@@ -1499,7 +1527,7 @@ button:focus-visible {
 .mark.pin svg {
   width: 38px;
   height: 38px;
-  filter: drop-shadow(0 2px 4px #0008);
+  filter: drop-shadow(0 1px 2px var(--accent-ink));
 }
 .mapHead {
   position: absolute;

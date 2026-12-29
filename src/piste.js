@@ -37,8 +37,11 @@ function board(b, H, s) {
   b.frame(s.x, y, s.z, s.turn)
   const w = 0.42 * cells[label(s)].wide
   for (const e of [-1, 1]) {
-    b.tube([e * (w / 2 - 0.12), -0.6, -0.08], [e * (w / 2 - 0.12), 2.35, -0.08], 0.05, 0.045, wood[1], BOARDS, 7)
-    b.ball(e * (w / 2 - 0.12), 2.38, -0.08, 0.09, 0.05, 0.09, white, CLOTH, 7)
+    // On a steep bank the downhill foot can be well below the sign centre.
+    const x = e * (w / 2 - 0.12), [u, , v] = b.world([x, 0, -0.08])
+    const foot = min(-0.6, H(u, v) - y - 0.4)
+    b.tube([x, foot, -0.08], [x, 2.35, -0.08], 0.05, 0.045, wood[1], BOARDS, 7)
+    b.ball(x, 2.38, -0.08, 0.09, 0.05, 0.09, white, CLOTH, 7)
   }
   b.sign(0, 1.75, 0, 0, 0.42, cells[label(s)], [0.05, 0.05, 0.055])
 }

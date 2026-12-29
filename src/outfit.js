@@ -164,7 +164,7 @@ export async function snowsuit(maps, sky, reflections, tier) {
     flow,
     scarf: new T.MeshStandardMaterial({
       name: 'Wool', vertexColors: true, side: T.DoubleSide, roughness: 0.95,
-      color: new T.Color(1.7, 1.45, 1.25), envMap: reflections, envMapIntensity: 0.72,
+      color: new T.Color(1.4, 1.4, 1.4), envMap: reflections, envMapIntensity: 0.72,
     }),
     suit: winter('Snow suit', 0.42, true),
     shell: winter('Snow helmet', 0.58),

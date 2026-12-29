@@ -45,6 +45,21 @@ test('loose trouser legs and sleeves have room to move but boots, pack and hands
   }
 })
 
+test('both scarf meshes have a blue tail with two black bands and a black hem', () => {
+  for (const high of [false, true]) {
+    const scarf = neckwear(new T.Group(), new T.MeshStandardMaterial(), new T.Vector4(), high)
+    const { color } = scarf.mesh.geometry.attributes, width = high ? 9 : 6
+    const bands = []
+    for (let i = color.count - 27 * width + Math.floor(width / 2); i < color.count; i += width) {
+      const blue = color.getZ(i)
+      assert.ok(blue > color.getY(i) && blue > color.getX(i))
+      const dye = blue > 0.5 ? 'blue' : 'black'
+      if (bands.at(-1) !== dye) bands.push(dye)
+    }
+    assert.deepEqual(bands, ['blue', 'black', 'blue', 'black', 'blue', 'black'])
+  }
+})
+
 test('the scarf clears the turning helmet and pack in both airborne poses', async (t) => {
   rider(t)
   const p = await createPilot(2), v = new T.Vector3(), centre = new T.Vector3()

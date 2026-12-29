@@ -1,7 +1,7 @@
 // Eastings at 50 m intervals, from the head of each wood down to the piste.
 // A gentle curve between samples follows the natural rolls in the snow.
 // Both the map and the people thinning the trees use this same survey.
-export function glade(name, note, z, half, spacing, guide) {
+export function glade(name, note, z, half, spacing, guide, grade) {
   const end = guide.length - 1
   function centre(distance) {
     const t = Math.max(0, Math.min(end, distance / 50))
@@ -12,15 +12,43 @@ export function glade(name, note, z, half, spacing, guide) {
   const points = Array.from({ length: end * 10 + 1 }, (_, i) => [centre(i * 5), z - i * 5])
   const x = guide[0], yaw = Math.atan2(centre(20) - x, 20)
   const start = { name, route: 'Ski or board · ' + note, x, z, yaw, board: true, foot: true }
-  return { name, start, half, spacing, centre, points, left: Math.min(...guide) - half, right: Math.max(...guide) + half }
+  return { name, start, half, spacing, centre, points, grade, left: Math.min(...guide) - half, right: Math.max(...guide) + half }
 }
 
+// Each grade station gives metres down the wood, extra height and half-width.
+// Raise the entries and carry the pitch across the flat shelves between rolls.
 export const glades = [
   glade('Fir Glades', 'wide turns through the firs to Elk Glade', -2380, 48, 16,
-    [-3066, -3062, -3074, -3074, -3068, -3068, -3072, -3076, -3088, -3104, -3116, -3124, -3132, -3140]),
+    [-3066, -3062, -3074, -3074, -3068, -3068, -3072, -3076, -3088, -3104, -3116, -3124, -3132, -3140],
+    [[-55, 0, 28], [0, 16, 28], [30, 17, 42], [100, 3, 37], [130, 8, 34],
+      [190, -2, 34], [235, 2, 38], [290, -8, 38], [365, 0, 34]]),
   glade('Raven Glades', 'steep rolls through the trees to Viking', -3360, 52, 12,
-    [-3470, -3477, -3479, -3476, -3471, -3457, -3433, -3411, -3407, -3415, -3430, -3445, -3431]),
+    [-3465, -3475, -3479, -3476, -3471, -3457, -3433, -3411, -3407, -3415, -3430, -3445, -3431],
+    [[-15, 0, 5], [0, 4, 9], [185, 0, 8], [235, 5, 20], [280, 0, 24], [365, 3, 18], [410, 0, 6]]),
 ]
+
+// Shape the shared 5 m survey once, before planting the trees. Blend into the
+// neighbouring slopes across the sides and leave both groomed exits alone.
+export function gradeGlades(near, left, south, cols, step, unit) {
+  const ease = t => t * t * (3 - 2 * t)
+  for (const { start, centre, grade } of glades) {
+    const row = d => Math.floor((start.z - d - south) / step)
+    for (let j = row(grade.at(-1)[0]); j <= row(grade[0][0]); j++) {
+      const d = start.z - (south + (j + 0.5) * step)
+      const k = grade.findIndex(([at]) => at >= d)
+      if (k <= 0) continue
+      const [a, h0, w0] = grade[k - 1], [b, h1, w1] = grade[k]
+      const t = ease((d - a) / (b - a))
+      const x = centre(d), h = h0 + t * (h1 - h0), w = w0 + t * (w1 - w0)
+      for (let i = Math.floor((x - w - left) / step); i <= (x + w - left) / step; i++) {
+        const side = Math.abs(left + (i + 0.5) * step - x)
+        if (side >= w) continue
+        const weight = ease(Math.min(1, (w - side) / (w * 0.7)))
+        near[j * cols + i] += Math.round(h * weight / unit)
+      }
+    }
+  }
+}
 
 // Thin the existing irregular survey, never plant new obstacles on a ski run,
 // NPC line or chair lift. One pass in planting order at every detail setting

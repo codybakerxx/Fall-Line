@@ -16,9 +16,17 @@ export function pipe({ long, tall }) {
     if (a < rim) return rise + (d - bend) * tangent
     return tall * smooth(half, deck, a)
   }
-  function slope(u) {
+  function slope(u, q = long) {
     const d = Math.abs(u) - flat
-    return d <= 0 ? 0 : Math.sign(u) * (d < bend ? d / Math.sqrt(radius * radius - d * d) : tangent)
+    const regular = d <= 0 ? 0 : Math.sign(u) * (d < bend ? d / Math.sqrt(radius * radius - d * d) : tangent)
+    return q < 27 ? regular + smooth(27, 18, q) * (entry(u, true) - regular) : regular
+  }
+  // Mill a rounded shoulder at the head of each bank. A Hermite section
+  // meets both the floor and the deck level. Its derivative steers the
+  // bases round the very same curve that the snow mesh displays.
+  function entry(u, derivative) {
+    const t = clamp((Math.abs(u) - flat) / (rim - flat))
+    return derivative ? Math.sign(u) * tall * 6 * t * (1 - t) / (rim - flat) : tall * t * t * (3 - 2 * t)
   }
   const taper = q => smooth(0, 14, q) * smooth(0, 21, long - q)
   return {
@@ -26,7 +34,8 @@ export function pipe({ long, tall }) {
     // fraction of the wall under the lip must not cut across the deck.
     slope, taper, from: 0, to: long, half, fine: 2 * half / 75, rim, tall,
     h(q, u) {
-      return wall(u) * taper(q)
+      const h = wall(u)
+      return (q < 27 && Math.abs(u) < rim ? h + smooth(27, 18, q) * (entry(u, false) - h) : h) * taper(q)
     },
   }
 }
@@ -43,11 +52,14 @@ export function ridePipe(ride, r, p, dt, jump, was) {
   if (downhill < 2) return
   const side = Math.sign(u), bank = Math.abs(u)
   const release = !jump && was > 0.02
-  // Choose the first wall with the stick. From the pipe start an easy
-  // diagonal sets up that approach even if the player waits to steer.
-  // Riders coming from the upper jumps can still coast down the middle.
+  // Choose the bank to ride up on the approach. Commit before the two
+  // shoulders diverge. The opposite wall is the first one to launch from.
+  // Coming from Big Air without the assist still leaves the centre open.
   if (b.brake > 0.5) b.pipeTarget = 0
-  else if (!b.pipeTarget || entering) {
+  else if (entering) {
+    if (q < -22 && Math.abs(b.edge) > 0.18) b.pipeTarget = -Math.sign(b.edge)
+    else if (!b.pipeTarget) b.pipeTarget = bank > 1 ? -side : 1
+  } else if (!b.pipeTarget) {
     if (Math.abs(b.edge) > 0.18) b.pipeTarget = Math.sign(b.edge)
     else if (b.pipeAssist && !b.pipeTarget) b.pipeTarget = 1
   }
@@ -56,7 +68,7 @@ export function ridePipe(ride, r, p, dt, jump, was) {
   if (release && (entering || (!b.pipeTarget && (bank < 4 || cross * side < 0)))) return
   const grade = -(b.nx * p.s - b.nz * p.c) / b.ny,
     c = 1 / Math.hypot(1, grade), s = c * grade,
-    wall = c * p.taper(q), k = p.slope(u) * wall,
+    wall = c * p.taper(q), k = p.slope(u, q) * wall,
     a = 1 / Math.hypot(1, k)
   let along = downhill * c + b.vy * s + 9.81 * -s * dt,
     round = (cross + k * (b.vy * c - downhill * s)) * a - 9.81 * c * k * a * dt
@@ -69,14 +81,16 @@ export function ridePipe(ride, r, p, dt, jump, was) {
   // the line with either edge, leave a straight runout at the bottom.
   const runningOut = q > p.to - 46
   let lineAngle = b.pipeTarget ? b.pipeTarget * 1.09 + b.edge * 0.06 : b.edge * 1.12
-  if (entering) {
-    const t = (q + 37) / 51, curve = Math.PI * t
-    const line = -2.5 * Math.sin(curve) * b.pipeTarget
-    lineAngle = Math.atan((line - u) / 6 - b.pipeTarget * 2.5 * Math.PI / 51 * Math.cos(curve))
+  if (entering && b.pipeTarget) {
+    // Track the tangent into the dyed lip, easing the edge over just
+    // before the crest. Integrate the turn, never snap to the guide.
+    const t = clamp((q + 36) / 35), bankAt = -b.pipeTarget * (p.rim - 0.62)
+    const aim = Math.atan((bankAt * t * t * (3 - 2 * t) - u) / 4 + bankAt * 6 * t * (1 - t) / 35)
+    lineAngle = aim + (lineAngle - aim) * smooth(10, 15, q)
   } else if (runningOut) lineAngle = -Math.atan(u / 7)
-  const drive = smooth(7.7, 3.6, bank), speed = Math.hypot(along, round),
+  const drive = Math.max(smooth(7.7, 3.6, bank), b.pipeAssist ? smooth(21, 15, q) : 0), speed = Math.hypot(along, round),
     bearing = Math.atan2(round, along),
-    steering = clamp((lineAngle - bearing) * 5.8, -1.85, 1.85) * (entering ? 1 : drive) *
+    steering = clamp((lineAngle - bearing) * (entering ? 9.6 : 5.8), -1.85, 1.85) * (entering ? 1 : drive) *
       (b.pipeTarget || runningOut ? 1 : Math.abs(b.edge)),
     turn = bearing + steering * dt,
     drag = 0.20 + 0.006 * speed * speed + 1.4 * Math.max(0, speed - 16) + 8 * b.brake,
@@ -86,8 +100,8 @@ export function ridePipe(ride, r, p, dt, jump, was) {
   // Walk the arc by its midpoint. Project to world space at the new
   // tangent, retaining the downhill component separately.
   const halfStep = u + 0.5 * dt * round * a,
-    next = u + dt * round / Math.hypot(1, p.slope(halfStep) * wall),
-    kn = p.slope(next) * wall, cn = 1 / Math.hypot(1, kn), sn = kn * cn,
+    next = u + dt * round / Math.hypot(1, p.slope(halfStep, q) * wall),
+    kn = p.slope(next, q) * wall, cn = 1 / Math.hypot(1, kn), sn = kn * cn,
     dq = dt * (along * c - round * s * (k * a + sn) / 2)
   const x = r.x + (next - u) * p.c + dq * p.s, z = r.z + (next - u) * p.s - dq * p.c
   const y = ride.ground(x, z)
@@ -99,7 +113,7 @@ export function ridePipe(ride, r, p, dt, jump, was) {
   const forward = along * c - round * sn * s
   let horizontal = round * cn, reserve, riseAtLip
   b.vy = along * s + round * sn * c
-  const exit = Math.abs(next) >= p.rim - 0.15 && side * round > 0
+  const exit = !entering && Math.abs(next) >= p.rim - 0.15 && side * round > 0
   if (exit) {
     b.pipeTarget = -side
     riseAtLip = b.vy / Math.hypot(forward, horizontal)

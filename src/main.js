@@ -337,7 +337,9 @@ function clear() {
 }
 function screen(name) {
   if (hudLayout.editing) hudLayout.cancel()
-  if (name !== 'play') hudLayout.leave()
+  // A fall has its own fixed recovery controls, even with a custom HUD.
+  if (name !== 'play' || impact) hudLayout.leave()
+  stage.classList.toggle('fallen', name === 'play' && !!impact)
   if (mode === 'settings') sound.stopPreview()
   if (mode === 'map' && name !== 'map') {
     chart.resetInput()
@@ -359,7 +361,7 @@ function screen(name) {
   if (name !== 'play') $('award').hidden = true
   document.querySelector('.tools').hidden = name !== 'home' && name !== 'play'
   $('map').hidden = name !== 'map'
-  $('restart').hidden = name !== 'play' || !!impact
+  $('restart').hidden = name !== 'play'
   $('mute').hidden = name !== 'home'
   $('settings').hidden = $('offline').hidden = name !== 'home'
   $('menu').hidden = name !== 'play'
@@ -1253,7 +1255,7 @@ const boardHelp = (sides, up, down, jump, grab, off) => [
   ['Grab while steering a spin', grab === 'Grab' ? 'Drag Grab with your other thumb' : grab === 'LB' ? 'LB + right stick for the grab, left to spin' : 'Shift + arrows for the grab, A / D to spin'],
   ['Grab direction', 'Left for Mute · Right for Melon'],
   ['Hold and steer a grind', grab === 'Grab' ? 'Drag Grind toward the nose, tail or either side' : grab === 'LB' ? 'Hold X and move the right stick' : 'G + arrows for presses and slides'],
-  ['Revert 180°', grab === 'Shift' ? 'Z, or circle the direction keys' : 'Circle the left stick while riding on snow'],
+  ['180° turn', grab === 'Shift' ? 'Z on snow or in the air' : 'Circle the left stick in the air, or on snow to revert'],
   ['Rail slide or spin', sides + (grab === 'Shift' ? '. Tap to slide, hold to spin' : '. Push farther for a faster turn')],
   ['Turn during a grind', grab === 'Shift' ? 'Hold A or D while G and the arrows set the grind' : 'Hold the left stick sideways or sweep it. Center to hold the angle.'],
   ['Spin on or off', jump + ' before the rail or near its end, then steer'],
@@ -1876,9 +1878,8 @@ function controls() {
   stage.classList.toggle('touchDevice', touch)
   stage.classList.toggle('compact', canvas.clientWidth < 530)
   $('restart').onclick = () => {
-    if (mode === 'play' && !impact) place()
+    if (mode === 'play') place()
   }
-  $('skip').onclick = () => place()
   $('launch').onclick = launchClick
   $('prevStep').onclick = back
   $('results').onclick = () => impact?.finished && result()
@@ -2104,7 +2105,7 @@ function controls() {
     if (mode === 'play' && run.mode === 'board' && !impact) {
       ;[sx, sy] = snowStick(dx / radius, -dy / radius)
       const b = run.b
-      if (b.air || b.rail || b.launch || b.revert) touchCircle.reset()
+      if (b.rail || b.launch || b.revert || b.airTurn) touchCircle.reset()
       else b.revertRequest ||= touchCircle.sample(sx, sy, e.timeStamp / 1000)
       bufferTurn(b, sx, sy, jumpStroke.release || jumpStroke.active)
       if (b.rail) railSweep(b, sx, sy)
@@ -2545,8 +2546,10 @@ function tick(dt) {
       }
     }
     const steer = b ? readTurn(b, turn, forward) : turn
+    const airborne = !!b?.air
     run.step(1 / 120, { turn: steer, forward, analog, run: modifier || sprint, stunt, reach: grabDirection,
       load: load || holding, preload: sprint ? 0 : jumpStroke.power, tilt: tilting() })
+    if (b && airborne !== !!b.air) touchCircle.reset()
     const now = elapsed - acc + 1 / 120
     if (before === 'board' && run.mode === 'board') slopes.bump?.(from, run, now, sound)
     if (before === 'air' && (run.mode === 'air' || run.mode === 'crashed')) {

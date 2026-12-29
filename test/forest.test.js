@@ -88,6 +88,19 @@ test('glades keep real trunks on both sides of the powder and enough space to tu
   }
 })
 
+test('the glades keep a downhill pitch between rolls on the map and under the board', () => {
+  for (const height of [world.height, world.base]) {
+    const book = runBook(places, height)
+    for (const [name, drop] of [['Fir Glades', 305], ['Raven Glades', 363]]) {
+      const line = book.runs.find(r => r.name === name)
+      assert.ok(Math.abs(line.drop - drop) < 2, name + ' vertical drop')
+      // Judge the shallowest stretch over 40 m, as on the trail map.
+      assert.ok(Math.min(...line.slope) > 10, name + ' has a flat spot')
+      assert.ok(line.steepest < 53, name + ' has a new cliff')
+    }
+  }
+})
+
 test('both glade starts and map traces lead through the woods to a groomer on either set of gear', () => {
   const book = runBook(places, world.height), powder = snowOf(places, world)
   const park = planPark(places, world.base)
@@ -95,7 +108,7 @@ test('both glade starts and map traces lead through the woods to a groomer on ei
   for (const g of glades) {
     const start = levels('board').find((l) => l.name === g.name).start
     const line = book.runs.find((r) => r.name === g.name)
-    assert.ok(line.length > 600 && line.drop > 275)
+    assert.ok(line.length > 600)
     assert.equal(book.under(...g.points[g.points.length >> 1]), line)
     assert.ok(powder(...g.points.at(-1)) < 0.5, 'No way back onto the groomed run')
     assert.ok(g.points.filter(([x, z]) => powder(x, z) > 0.9).length > g.points.length * 0.9)

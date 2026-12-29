@@ -1,6 +1,6 @@
 # Fall Line
 
-**A single-player, open-world wingsuit game for the web.** One big mountain, Langeggen, falls 2,400 metres from a summit cliff to a fjord. Jump, dive down its long ridge, thread the rock arches and land under canopy by the village. Fly any line you like, or follow the orange diamond to the landing field. Go straight to **Explore on foot** or keep walking after a safe landing. The gondola takes you back up.
+**A single-player, open-world wingsuit game for the web.** One big mountain, Langeggen, falls 2,400 metres from a summit cliff to a fjord. Jump, dive down its long ridge, thread the rock arches and land under canopy by the village. Fly any line you like, or follow the light blue diamond to the landing field. Go straight to **Explore on foot** or keep walking after a safe landing. The gondola takes you back up.
 
 [Set up Cloudflare hosting](docs/cloudflare.md) · [Collaborate on the game](AGENTS.md)
 
@@ -126,7 +126,7 @@ The game remembers your best landed distance for each launch in local browser st
 
 Choose **Watch replay** from the pause menu while airborne or from the results after a landing or crash. The current run stays in memory until you restart, leave the exit or start exploring on foot. No video is recorded or uploaded.
 
-Crashes open at half speed on the last approach and tumble. Tap **Full flight** to see everything from launch or **Impact** to zoom back in. The orange tick marks contact. Drag the timeline to seek and drag the scene to orbit. The camera button cycles through chase, side, overhead and front views. Tap the speed indicator to switch between 1×, ½×, ¼× and 2×.
+Crashes open at half speed on the last approach and tumble. Tap **Full flight** to see everything from launch or **Impact** to zoom back in. The light blue tick marks contact. Drag the timeline to seek and drag the scene to orbit. The camera button cycles through chase, side, overhead and front views. Tap the speed indicator to switch between 1×, ½×, ¼× and 2×.
 
 On a keyboard, press **V** from pause or results. Use **Space** to play or pause, **C** to switch camera and **← / →** to step through the motion. **Esc** returns to the previous menu. Choose **Resume** after reviewing a paused run to keep flying.
 
