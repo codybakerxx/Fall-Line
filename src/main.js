@@ -1,6 +1,9 @@
 import './chart.css'
+import { reportLoad } from './startup.js'
 import './launch.css'
 import './rear.css'
+import { createHudLayout, activityOf } from './hud-layout.js'
+import { editHud } from './hud-editor.js'
 import { launchMenu, launches, previousStep } from './launch.js'
 import { keepScale } from './scale.js'
 import { StickCircle } from './revert.js'
@@ -112,6 +115,7 @@ let lens,
   forest,
   shadows,
   statsVisible = preference('perf', '0') === '1'
+const hudLayout = createHudLayout(stage, touch, editHud)
 stage.classList.toggle('tiltOnLeft', preference('tiltSide', 'right') === 'left')
 const counter = $('counter')
 counter.hidden = !statsVisible
@@ -332,6 +336,8 @@ function clear() {
   mouse = pinch = null
 }
 function screen(name) {
+  if (hudLayout.editing) hudLayout.cancel()
+  if (name !== 'play') hudLayout.leave()
   if (mode === 'settings') sound.stopPreview()
   if (mode === 'map' && name !== 'map') {
     chart.resetInput()
@@ -507,7 +513,9 @@ function settings() {
         '<button id="gameSettings" aria-pressed="true">' + icon('gear') + 'Game</button>' +
         '<button id="worldTab" aria-pressed="false">' + icon('day') + 'World</button>' +
         '<button id="soundSettings" aria-pressed="false">' + icon('volume') + 'Sound</button></div>' +
-        '<div id="deviceSettings"><h4>Picture</h4><div class="segments" role="group" aria-label="Picture quality">' +
+        '<div id="deviceSettings"><button id="customizeHud">' + icon('gridIcon') +
+        '<span>Customize HUD<small>Move, resize and fade controls</small></span>' + icon('backIcon') + '</button>' +
+        '<h4>Picture</h4><div class="segments" role="group" aria-label="Picture quality">' +
         profiles.map(([name], i) => '<button data-tier="' + i + '" aria-pressed="' + (i === pending) + '">' + name + '</button>').join('') +
         '</div><p class="aside">' + profiles[pending][1] + '.' +
         (pending === tier ? '' : overlayOrigin === 'home' ? ' Reloads the level.' : ' This flight ends, and the level reloads.') +
@@ -533,6 +541,7 @@ function settings() {
       ],
     )
     document.querySelectorAll('[data-tier]').forEach((b) => (b.onclick = () => ((pending = +b.dataset.tier), draw())))
+    $('customizeHud').onclick = () => hudLayout.open(overlayOrigin === 'pause' ? activityOf(run) : undefined)
     $('perf').onclick = () => (togglePerf(), draw())
     bindSettingsTabs()
     bindWorld()
@@ -1275,7 +1284,7 @@ function pause() {
         ? padState.connected
           ? boardHelp('Left stick sideways', 'Stick up', 'Stick down', 'A', 'LB', 'B')
           : touch
-            ? boardHelp('Stick left / right', 'Stick up', 'Stick down', 'Jump', 'Grab', 'Stop, then tap Walk below Jump')
+            ? boardHelp('Stick left / right', 'Stick up', 'Stick down', 'Jump', 'Grab', 'Stop, then tap Walk')
             : boardHelp('A / D', 'W', 'S', 'Space', 'Shift', 'B')
         : padState.connected
         ? [
@@ -1297,8 +1306,8 @@ function pause() {
               [canopy ? 'Dive, flare' : 'Dive, pull up', 'Stick up, down'],
               ['Jump', 'Hold Jump for height, release to jump'],
               ['Flip', 'Tap Jump again in the air'],
-              ['Dive', 'Tap Dive above Jump'],
-              ['Open parachute', 'Tap Deploy at the top'],
+              ['Dive', 'Tap Dive'],
+              ['Open parachute', 'Tap Deploy'],
               ['Tilt, straight ahead', 'Hold Left tilt or Right tilt'],
               ...tricks('Stunt', canopy),
             ]
@@ -1796,6 +1805,10 @@ function pollPad(dt) {
     return
   }
   const p = padState
+  if (hudLayout.editing) {
+    if (p.pressed(1) || p.pressed(9)) hudLayout.cancel()
+    return
+  }
   if (mode === 'play' || mode === 'replay') {
     const dx = 3.65 * dt * p.rx,
       dy = 3.25 * dt * p.ry
@@ -1974,6 +1987,13 @@ function controls() {
     if (e.type === 'blur' || e.code === rearKey) rearKey = null
   }
   addEventListener('keydown', (e) => {
+    if (hudLayout.editing) {
+      if (e.code === 'Escape') {
+        e.preventDefault()
+        hudLayout.cancel()
+      }
+      return
+    }
     if (e.metaKey || e.ctrlKey || e.altKey || e.repeat) return
     const k = e.code
     // Letter shortcuts and the space bar belong to the location search
@@ -2093,7 +2113,7 @@ function controls() {
       sx = rest(dx / range, 0.08)
       sy = -rest(dy / range, 0.07)
     }
-    const limit = Math.max(1, distance / (box.width / 2))
+    const limit = Math.max(1, distance / (box.width / 2)) * (Number(pad.style.scale) || 1)
     knob.style.transform = `translate3d(${dx / limit}px, ${dy / limit}px, 0)`
   }
   pad.onpointerdown = (e) => {
@@ -2974,6 +2994,7 @@ function hud(clearance) {
   $('ride').hidden = !use
   $('ride').classList.toggle('bindings', use?.act === strap)
   if (use) setText($('ride'), use.label)
+  hudLayout.apply(run, !!stick)
   const state = use
     ? use.label
     : open
@@ -3759,6 +3780,7 @@ function skyReflections(renderer, map) {
   return texture
 }
 async function start() {
+  reportLoad(5, 'Starting graphics')
   renderer = new T.WebGLRenderer({
     canvas,
     antialias: tier === 1,
@@ -3787,6 +3809,7 @@ async function start() {
     player.redraw()
     last = performance.now()
     $('recover').hidden = true
+    if (mode === 'loading') $('progress').textContent = 'Loading the mountain'
     $('loading').hidden = mode !== 'loading'
   })
   renderer.debug.onShaderError = (gl, program, vs, fs) => {
@@ -3818,6 +3841,7 @@ async function start() {
   hearth = new T.PointLight(0xffb070, 0, 12, 1.4)
   scene.add(skylight, sunlight, hearth)
   for (const l of [skylight, sunlight, hearth]) l.layers.enable(MIRRORED)
+  reportLoad(8, 'Loading the fjord')
   const loading = Promise.all([createPilot(tier), loadOutfit(tier)])
   mist = createSplash(tier < 2)
   scene.add(mist)
@@ -3828,7 +3852,17 @@ async function start() {
       Impact = m.Impact
     })
     .catch((e) => console.warn('Impact effects unavailable', e))
-  const [survey, maps] = await Promise.all([openWorld(read, tier), loadMaps(tier, (t) => handOver(renderer, t))])
+  // Four survey files and fourteen textures arrive in parallel. Count
+  // each as it finishes, preserving the low-memory texture handoff.
+  let parts = 0
+  const loaded = item => {
+    if (parts < 18) reportLoad(8 + 2 * ++parts)
+    return item
+  }
+  const [survey, maps] = await Promise.all([
+    openWorld(name => read(name).then(loaded), tier),
+    loadMaps(tier, texture => loaded(handOver(renderer, texture))),
+  ])
   world = survey
   atlas = maps
   maps.survey = surveyMaps(world)
@@ -3837,9 +3871,10 @@ async function start() {
   air.horizon.value = maps.horizon
   air.drift.value = driftMap()
   probe = maps.light.probe
-  $('progress').textContent = 'Raising the mountain'
+  reportLoad(46, 'Raising the mountain')
   await next()
   const [rig, prints] = await loading
+  reportLoad(50)
   pilot = rig
   debris = createDebris(scene, world)
   lights = gateLights(scene)
@@ -3853,19 +3888,23 @@ async function start() {
   scene.environmentIntensity = 0.62
   ground = addGround(scene, renderer, world, maps, shadows)
   addWater(scene, world, maps, maps.sky)
+  reportLoad(55)
   await next()
-  $('progress').textContent = 'Planting the forest'
   const crags = await addCrags(scene, world, maps, shadows, read)
   sights.push(crags)
+  reportLoad(59)
   await next()
   sights.push((ice = addIce(scene, world, maps, shadows)))
+  reportLoad(62, 'Building the resort')
   await next()
   sights.push((resort = await addResort(scene, world, maps, shadows, read)))
+  reportLoad(67)
   await next()
   park = planPark(resort.places, world.base)
   park.loose = snowOf(resort.places, world, maps.ways.groom)
   const [people, table] = await Promise.all([read('riders.bin').then(gunzip), read('riders.json')])
   sights.push((slopes = addSlopes(scene, world, resort, shadows, ice, { park, drawn: ground.drawn, crew: unpack(people, JSON.parse(new TextDecoder().decode(table)), park) })))
+  reportLoad(72)
   await next()
   const brooks = [addStream(scene, world, resort.places.stream)]
   const red = [resort.places.river, ...resort.places.creeks]
@@ -3892,18 +3931,22 @@ async function start() {
   sights.push(addAlpine(scene, world, maps, shadows, resort.places.high))
   sights.push((wilds = addBackcountry(scene, world, maps, shadows, resort)))
   sights.push(addValley(scene, world, resort))
+  reportLoad(78)
   await next()
   sights.push((rail = addRailway(scene, world, shadows, resort, [300, 380, 460, 460][tier])))
   planAloft(resort.built)
   sights.push((aloft = addAloft(scene, resort, river)))
+  reportLoad(82, 'Planting the forest')
   await next()
   sights.push((forest = await addForest(scene, world, maps, shadows, read)))
+  reportLoad(89)
   await next()
   // Last, because the room it needs would only be in the way until now.
   sights.push(addWalls(scene, world, shadows, sights[0], tier))
+  reportLoad(92, 'Preparing the exit')
   await next()
-  $('progress').textContent = 'Preparing the exit'
   await ready
+  reportLoad(95)
   await next()
   scene.add(pilot.root)
   // Whoever stands on the shore stands in the lake as well.
@@ -3935,8 +3978,15 @@ async function start() {
   const site = Number(presetURL.searchParams.get('site'))
   if (inPark(starts[site])) step = 'ready'
   place(starts[site] ? site : 0, true)
+  // place() selects Home. Keep the loader above it until the first frame.
+  $('loading').hidden = false
   if (run.snowy) await Promise.race([snowGear(), new Promise((r) => setTimeout(r, 6000))])
+  reportLoad(98, 'Drawing the first view')
+  await next()
   render(0)
+  reportLoad(100, 'Ready')
+  await next()
+  $('loading').hidden = !lost
   opened()
   last = performance.now()
   requestAnimationFrame(loop)
@@ -3959,6 +4009,5 @@ start().catch((err) => {
   $('progress').textContent = message.includes('WebGL')
     ? 'WebGL 2 is required. Enable hardware acceleration or open in Safari or Chrome.'
     : 'Unable to load the game. ' + message
-  $('loading').querySelector('i')?.remove()
   $('recover').hidden = false
 })

@@ -2,12 +2,12 @@
 
 Where the game stands, for whoever carries on: Claude, Codex or Cody. The rules for working together are in [AGENTS.md](../AGENTS.md). **Update this page at the end of every change**, so that it always describes `main`.
 
-*Last updated 28 December 2026 for the phone controls follow-up to #39.*
+*Last updated 28 December 2026 for HUD customization, startup progress and the mountain mark.*
 
 ## Right now
 
-- Release #39 at https://fall-line.bomberbot.workers.dev has offline version `de66e2885e24`. Verify the version under `/offline.json` after the production build. If the site shows `fe864b6e35da`, it is still serving #38 (`fb6926c`). Offline players may see Reload on first reconnect.
-- The screenshots for the Powder Keg follow-up came from the earlier #39 preview at https://514e77b4-fall-line.bomberbot.workers.dev/ (`fef7af62c215`). Version links always show their original build. Use the production address to see the new controls. This release changes seven files (3.86 MB before compression) compared with #38. No new scenery or audio assets.
+- Production baseline for this change is #40, merged at `d8d20aa`. The last verified build at https://fall-line.bomberbot.workers.dev had offline version `691ef543ed13`. Preview URLs from earlier reviews always serve their original builds. Check `/offline.json` after publishing. Offline players may see Reload on first reconnect.
+- HUD editing, the startup meter and mountain branding are on `codex/hud-studio`. No new world or audio assets. The installed app icons are generated during the Vite build.
 - The installer at `/?download=1` runs without WebGL. Test in a real build with `npm run build` and `node tools/offline-check.mjs`.
 - In the live game, the return arrow calls the same restart as R. Hold Grind and drag on touch, G and arrows on keyboard, or X and the right stick on a controller. Resolve riding mode before sampling grind input. The extended park, banked link to the cliff, assisted pipe, varied skier traffic, patrol, buried firs, stick pressure and corks are integrated. Keep the joystick reference box fixed during a drag. The Trails and BASE maps use the survey. Diorama temporarily uses the same camera and terrain as the game. Close it and release its render targets before resuming. Playtest with tools/freestyle.mjs, contest.mjs, arena.mjs, atlas.mjs and visitors.mjs. See #39 for test status.
 - The Low memory check in Chromium with the first animated audience measured 357 MB opening and 312 MB open, down from 372 MB and 326–327 MB. Limits are 380 and 330 MB. Keep the park mesh in chunks and repeat the check on its own after changing assets. Confirm the actual result on Safari.
@@ -28,9 +28,17 @@ The home screen now starts with an activity. There are 28 free flight launches, 
 
 ## Latest changes
 
-### New phone controls after #39
+### Per-activity HUD layouts, startup and mountain logo
 
-- Release #39 is the production baseline. The new layout is on `codex/flight-layout` for review. Use the Cloudflare preview linked in the pull request to check this version before merging.
+- From the main menu or Pause, choose **Settings → Game → Customize HUD**. Tap a control or use the selector, drag the control, then set its size (60–165%) and opacity (15–100%). The grip moves the panel and the minus folds it. Arrow keys nudge a focused control by one pixel, or ten with Shift.
+- Wingsuit, On foot, Snowboarding and Skiing have separate layouts. Save commits all edited activities to `fall-line.hud.v1` in this browser on this origin. Cancel and Escape discard the session. Reset and Undo apply to the selected activity only. Preview saves are separate from production saves.
+- Keep the simulation in Settings while editing. The preview uses copies of the real controls without gameplay handlers. Positions are viewport-relative centres, clamped to the safe area after scaling. Untouched buttons keep the default responsive positions. Moving the map moves its size toggle too. The gear switch follows map size changes unless it has its own saved position. If a player is steering through takeoff, keep the held stick under the same thumb until release.
+- Progress comes from completed survey and texture loads, world assembly, and the first render. Percentages represent weighted stages of the build. Keep recovery and offline management outside the game progress display. The twin peaks identify the game. The wing symbol still identifies Dive and BASE.
+- Local build `6898a6f0ac6d` passed 397 tests and the Cloudflare dry run. The mobile browser checks included all 40 control and activity combinations, saved settings after reload, layout changes while steering, and a moved gear switch at each map size.
+- Check with `node tools/startup-layout.mjs`, `node tools/hud-layout.mjs`, `node tools/panel-layout.mjs` and `npm run play -- --size portrait2x --site 0 --script tools/hud-editor.mjs`. Repeat with `--site 31` for both kinds of snow gear. Test on an iPhone with Safari's bars changing, especially two-thumb steering, opening the map, switching sports and relaunching from the Home Screen.
+
+### Phone controls in #40
+
 - The attached Safari references show a game area of 430 × 725 CSS pixels. From the top, the right stack centres are Deploy (359, 288), Right tilt (359, 416), Left tilt (359, 494) and Stunt (359, 593). The gap above the tilt pair is deliberate. Opening the canopy leaves that slot empty. The optional left tilt layout still works.
 - On foot, Dive replaces Roll at (365, 454), with Jump at (365, 566). They have equal diameters. Q and controller B still roll on foot. On snow all three actions have the same diameter and keep the Powder Keg centres from #39. Walk and Strap in stay below Jump.
 - Quick tips appear during startup. Speed and brake gestures still work without labels on the stick. Keep the urgent parachute warning, grip and stunt feedback, and the eye response separate from automatic coaching. The course arrow moves above the pilot at the cliff when the first ring is below the camera. Leave visible rings aligned with their targets.
