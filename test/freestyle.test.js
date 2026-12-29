@@ -14,7 +14,7 @@ const rad = degrees => degrees * Math.PI / 180
 const stick = (degrees, level = 1) => ({ x: level * Math.sin(rad(degrees)), y: level * Math.cos(rad(degrees)) })
 const flat = { ground: () => 0, powder: () => 0, blocked: () => false }
 
-function rail(gear) {
+function rail(gear, interval = dt, spin = 0) {
   const bar = { long: 80 }
   const park = {
     rail: () => ({ r: bar, s: 0, up: 0 }),
@@ -22,22 +22,75 @@ function rail(gear) {
   }
   const ride = new Ride({ ...flat, park }), b = fresh(0, gear)
   const r = { x: 0, y: 0.6, z: 0, yaw: 0, b }
-  Object.assign(b, { vz: -12, analog: true })
-  assert.ok(ride.catch(r, false))
+  Object.assign(b, { vz: -12, analog: true, spinning: spin })
+  assert.ok(ride.catch(r, spin !== 0))
   return { b, r, step(input, n = 1) {
     for (let i = 0; i < n; i++) {
       const angle = r.yaw
-      assert.equal(ride.step(r, dt, input), '')
-      assert.ok(Math.abs(r.yaw - angle) < 0.09)
+      assert.equal(ride.step(r, interval, input), '')
+      assert.ok(Math.abs(r.yaw - angle) <= 5 * interval + 1e-9)
     }
   } }
 }
+
+test('rail pivots build speed smoothly, with a ceiling even for instantaneous stick circles and fast entries', () => {
+  for (const gear of ['board', 'ski']) for (const side of [-1, 1]) for (const hz of [30, 60, 120]) {
+    const interval = 1 / hz
+    const entry = rail(gear, interval, side * 10)
+    assert.equal(entry.b.pivot * side, 5)
+    entry.step({}, hz / 2)
+    assert.ok(Math.abs(entry.b.pivot) < .01)
+
+    const { b, step } = rail(gear, interval)
+    for (const x of [side, -side]) {
+      step({ x }, hz / 10)
+      assert.ok(Math.abs(b.pivot) < 3, 'snapped straight to full rate')
+      step({ x }, hz / 2)
+      assert.ok(Math.abs(b.pivot * x - 4) < .02)
+    }
+    step({}, hz)
+    const start = b.turn
+    for (let i = 0; i <= 8; i++) {
+      const { x, y } = stick(side * i * 45)
+      railSweep(b, x, y)
+    }
+    railSweep(b, 0, 0)
+    step({})
+    assert.ok(b.pivot * side > 0 && b.pivot * side < 4)
+    step({}, hz - 1)
+    assert.ok((b.turn - start) * side > rad(270) && (b.turn - start) * side < rad(285))
+    assert.ok(b.railSpin < 360)
+    step({}, hz)
+    assert.ok(Math.abs(b.turn - start - side * rad(360)) < .01)
+    assert.equal(b.railSpin, 360)
+  }
+})
+
+test('one diagonal grind never shows or scores an intermediate press', () => {
+  for (const gear of ['board', 'ski']) for (const x of [-1, 1]) for (const y of [-1, 1]) {
+    const { b, step } = rail(gear)
+    const wanted = y > 0 ? 'Nose slide' : 'Tail slide'
+    for (let i = 0; i < 80; i++) {
+      step({ grind: [x, y] })
+      assert.ok(b.grind === '50-50' || b.grind === wanted)
+    }
+    assert.deepEqual(b.moves, [wanted])
+    step({}, 70)
+    assert.ok(Math.abs(b.press) < .01)
+    assert.equal(b.grind, wanted)
+    assert.deepEqual(b.moves, [wanted], 'releasing a diagonal is not a new slide')
+    step({ grind: [x, 0] }, 60)
+    const across = gear === 'ski' ? (x > 0 ? 'Right slide' : 'Left slide') : (x > 0 ? 'Boardslide' : 'Lipslide')
+    assert.deepEqual(b.moves, [wanted, across], 'deliberately moving sideways still chains')
+  }
+})
 
 test('a thumb can stop a pivot at any angle, including halfway through another lap', () => {
   for (const degrees of [37, -58, 141, -245, 396]) {
     const { b, step } = rail('board')
     for (let i = 0; i <= 90; i++) step(stick(-56 + degrees * i / 90))
-    step({}, 75)
+    // A quick full circle has to finish at the rail's slower pivot rate.
+    step({}, 125)
     assert.ok(Math.abs(b.turn - rad(degrees)) < 0.012, degrees + '° ended at ' + b.turn)
     assert.ok(Math.abs(b.pivot) < 0.04)
     for (let i = 0; i <= 6; i++) {
@@ -55,7 +108,7 @@ test('a partial sideways hold gives a continuous slower pivot', () => {
   for (const x of [0.42, 0.71, 1]) {
     const { b, step } = rail('ski')
     step({ x }, 36)
-    for (let i = 0; i < 55; ++i) {
+    for (let i = 0; i < 75; ++i) {
       const old = b.turn
       step({ x })
       assert.ok(b.turn > old)
@@ -72,7 +125,7 @@ test('grind direction moves the weight independently of the slide on either set 
     const q = new Quaternion(), at = new Vector3()
     for (const [x, y, name] of [[0, 1, 'Nose press'], [-1, 0, gear === 'board' ? 'Lipslide' : 'Left slide'],
       [-1, -1, 'Tail slide'], [1, 1, 'Nose slide'], [0, -1, 'Tail press'], [0, 0, '50-50']]) {
-      step({ grind: [x, y] }, 78)
+      step({ grind: [x, y] }, 110)
       assert.equal(b.grind, name)
       const run = { b, sole: r, yaw: r.yaw }
       poise(run, q, at)
@@ -91,14 +144,14 @@ test('holding Grind leaves the steering thumb free to pivot, stop between angles
     b.grindInput = [side, press]
     step({}, 80)
     const start = b.aim
-    step({ x: .66 }, 72)
+    step({ x: .66 }, 110)
     assert.ok(b.turn > start + 1.5)
     assert.ok(Math.abs(b.press - press) < .01)
     const target = b.aim
     assert.ok(Math.abs(Math.sin(target * 2)) > .4, 'angle snapped to a quarter-turn')
     step({}, 80)
     assert.ok(Math.abs(b.turn - target) < .01)
-    step({ x: -1 }, 72)
+    step({ x: -1 }, 110)
     assert.ok(b.turn < start - .5)
     assert.ok(Math.abs(b.press - press) < .01)
     const reversed = b.aim
@@ -125,7 +178,7 @@ test('a full sweep from a held nose slide scores equally either way and carries 
       assert.ok(b.press > .98)
     }
     railSweep(b, 0, 0)
-    step({}, 130)
+    step({}, 165)
     assert.ok(Math.abs(b.turn - rad(90 + dir * 360)) < .01)
     assert.equal(b.railSpin, 360)
     assert.equal(b.grind, 'Nose slide')

@@ -95,49 +95,92 @@ export class JumpStroke {
   }
 }
 
-// Independent of steering from the moment the thumb touches Grab. A quick
-// swipe gets enough time to see the reach, even on a slow rendering frame.
+// Grab and Grind use the same eight marks. Keep the dot responsive while
+// the thumb passes through centre or a straight direction on its way out.
+const centre = [0, 0]
+const spokes = Array.from({ length: 8 }, (_, i) => {
+  const a = i * Math.PI / 4
+  return [Math.cos(a), Math.sin(a)]
+})
+
 export class GrabSwipe {
-  constructor() {
+  constructor(action = 'grab') {
+    this.grind = action === 'grind'
     this.clear()
   }
   clear() {
-    this.owner = null
+    this.owner = this.rail = null
     this.until = 0
-    this.choice = [0, 0]
+    this.choice = centre
+    this.selected = null
     this.sector = null
     this.active = false
   }
-  start(b, x, y) {
+  start(b, x, y, diameter = 78) {
     this.clear()
     this.owner = b
     this.active = true
     this.x = x
     this.y = y
+    // Measure from the point of contact. A scaled HUD changes the reach,
+    // but even the smallest buttons need space for a resting thumb.
+    this.radius = Math.max(12, Math.min(22, diameter * 0.22))
+    this.ready = b.time + 0.09
   }
   move(x, y) {
     if (!this.active) return
     const u = x - this.x, v = this.y - y, d = Math.hypot(u, v)
-    if (d < 8) {
-      this.choice = [0, 0]
+    if (d < this.radius * 0.52) {
+      if (this.sector === null) return
+      this.choice = centre
       this.sector = null
-    } else if (d > 15) {
+      this.ready = this.owner.time + 0.09
+    } else if (d >= this.radius) {
       const a = Math.atan2(v, u)
-      // Let a thumb rest on the boundary between two sectors without
-      // changing grips every frame.
-      if (this.sector !== null && Math.cos(a - this.sector) > Math.cos(0.51)) return
-      this.sector = Math.round(a * 4 / Math.PI) * Math.PI / 4
-      this.choice = [Math.cos(this.sector), Math.sin(this.sector)]
-      this.until = this.owner.time + 0.29
-    }
+      // Allow a little more wobble after reaching a diagonal. Dot product
+      // handles the wrap between the upper and lower left sectors too.
+      if (this.sector !== null) {
+        const diagonal = this.sector % 2
+        const alignment = (u * this.choice[0] + v * this.choice[1]) / d
+        if (alignment > (diagonal ? 0.85 : 0.895)) {
+          // A still-moving thumb can spend 100 ms passing through Up.
+          // Give it a little more time, but don't slow a direct press.
+          if (!diagonal && this.choice !== this.selected && Math.hypot(u - this.u, v - this.v) > 3) {
+            this.ready = Math.min(this.limit, Math.max(this.ready, this.owner.time + 0.07))
+            this.u = u
+            this.v = v
+          }
+          return
+        }
+      }
+      this.sector = (Math.round(a * 4 / Math.PI) + 8) % 8
+      this.choice = spokes[this.sector]
+      this.u = u
+      this.v = v
+      this.ready = this.owner.time + (this.sector % 2 ? 0.025 : 0.075)
+      this.limit = this.owner.time + 0.125
+    } else return
+    this.until = this.owner.time + 0.29
   }
   end(cancelled = false) {
     this.active = false
-    if (cancelled || !this.owner?.air || this.sector === null) this.clear()
+    this.rail = this.owner?.rail
+    if (cancelled || this.sector === null || !(this.grind ? this.rail : this.owner?.air)) this.clear()
   }
   sample(b) {
-    if (!b || this.owner !== b || (!this.active && (!b.air || b.time >= this.until))) return null
+    if (!b || this.owner !== b) return null
+    if (!this.active && (b.time >= this.until || (this.grind ? b.rail !== this.rail : !b.air))) return null
     return this.choice
+  }
+  settled(b) {
+    const choice = this.sample(b)
+    if (!choice || choice === this.selected) return choice
+    // Wait for an initial press to resolve. Subsequent changes of an
+    // airborne grip already have a 100 ms transfer in Ride.fly. A flick
+    // ending between ticks should use its final direction immediately.
+    if (!this.active || (!this.grind && this.selected && b.grab) || b.time >= this.ready)
+      this.selected = choice
+    return this.selected
   }
 }
 

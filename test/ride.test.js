@@ -22,6 +22,23 @@ function start(gear, { powder = 0, hz = 120, slope = 0 } = {}) {
   return { ride, b, r, step, run, jump }
 }
 
+test('held snow jumps fill steadily in 1.1 seconds and still spring on release', () => {
+  for (const gear of gears) for (const hz of [30, 60, 120]) {
+    const { b, run, step } = start(gear, { hz })
+    run(0.5, { jump: true })
+    assert.ok(b.load > 0.45 && b.load < 0.46)
+    run(0.5, { jump: true })
+    assert.ok(b.load > 0.9 && b.load < 0.92)
+    run(0.1, { jump: true })
+    assert.ok(Math.abs(b.load - 1) < 1e-9)
+    step()
+    assert.equal(b.load, 0)
+    assert.ok(b.launch)
+    run(0.1)
+    assert.ok(b.air && Math.abs(b.jumped - 1) < 1e-9)
+  }
+})
+
 test('edge load builds, releases on crossover and sets into the next arc', () => {
   const turns = []
   for (const gear of gears) {

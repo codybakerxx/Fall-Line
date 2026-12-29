@@ -47,7 +47,7 @@ export const fresh = (yaw = 0, gear = 'board') => ({
 })
 
 const SPIN = 7.6,
-  WINDUP = 0.95 // seconds until his legs are bent as far as they go
+  WINDUP = 1.1 // seconds to full charge for a held snow jump
 // Metres a second upwards. A tap is a hop of forty centimetres. All the way
 // down and up again is a man's height and a half.
 export const pop = (load) => 2.35 + 5.0 * load ** 1.12
@@ -193,6 +193,10 @@ export const GRABS = {
   ski: ['Safety', 'Nose grab', 'Blunt', 'Melon', 'Stale', 'Tail grab', 'Japan', 'Mute', 'Critical', 'Truck driver'],
 }
 export const grabAt = (gear, x, y, both) => GRABS[gear][both ? 9 : hypot(x, y) < 0.4 ? 0 : 1 + ((Math.round(atan2(x, y) / (PI / 4)) + 8) % 8)]
+
+// Radians per second on steel. A traced arc has a little room to catch up
+// with the thumb, but cannot skip straight to a new stance.
+const RAIL_HOLD = 4, RAIL_LIMIT = 5
 
 // Follow the change of stick angle, clockwise positive. The first sample
 // can be anywhere on the rim. Keep the target through a lift, even when
@@ -974,7 +978,7 @@ export class Ride {
     b.rail = near.r
     b.s = near.s
     b.slid = b.press = b.settled = b.holdTurn = b.railSpin = 0
-    b.pivot = flying ? clamp(b.spinning, -8, 8) : 0
+    b.pivot = flying ? clamp(b.spinning, -RAIL_LIMIT, RAIL_LIMIT) : 0
     b.exitAim = null
     b.grind = '50-50'
     b.moves = []
@@ -1066,10 +1070,10 @@ export class Ride {
     }
     if (b.analog) {
       if (spinning && !deciding)
-        b.aim += sideInput * 8.7 * clamp((abs(x) - 0.15) / 0.85) * dt
+        b.aim += sideInput * RAIL_HOLD * clamp((abs(x) - 0.15) / 0.85) * dt
     } else if (spinning) {
       b.holdTurn += dt
-      if (b.holdTurn > 0.43 && left > 0.23) b.aim += sideInput * mix(4.7, 8.7, abs(x)) * dt
+      if (b.holdTurn > 0.43 && left > 0.23) b.aim += sideInput * RAIL_HOLD * abs(x) * dt
     } else {
       // Keyboard players can wind an ollie from the nearest slide.
       if (jump && b.holdTurn > 0.43) b.aim = Math.round(b.aim * 2 / PI) * PI / 2
@@ -1091,12 +1095,14 @@ export class Ride {
     }
     const finish = 1 - smooth(0, 0.23, left),
       goal = mix(deciding ? arc.start : b.aim, b.exitAim ?? b.aim, finish),
-      rate = 17
-    // Critically damped shoulder rotation, with a cap on pivot speed.
-    b.pivot = clamp(b.pivot + ((goal - b.turn) * rate - 2 * b.pivot) * rate * dt, -10, 10)
+      rate = clamp((goal - b.turn) * 9, -RAIL_LIMIT, RAIL_LIMIT)
+    // Ease into a bounded turn rate, including on reversals. Close to
+    // the goal this is critically damped, so short arcs settle in place.
+    b.pivot += (rate - b.pivot) * (1 - exp(-36 * dt))
     b.turn += b.pivot * dt
     if (grind) y = sign(grind[1]) * smooth(0.1, 0.65, abs(grind[1]))
-    b.press += (sign(y) * smooth(0.2, 0.9, abs(y)) * (1 - finish) - b.press) * (1 - exp(-dt * 14))
+    const press = sign(y) * smooth(0.2, 0.9, abs(y)) * (1 - finish)
+    b.press += (press - b.press) * (1 - exp(-dt * 14))
     const lateral = sin(b.turn), acrossRail = abs(lateral), side = acrossRail > 0.82
     const degrees = 180 * Math.floor((abs(b.turn - b.entry) + 0.28) / PI)
     b.railSpin = max(b.railSpin, degrees)
@@ -1108,7 +1114,16 @@ export class Ride {
       const quarter = 90 * Math.round(abs(b.turn - b.entry) * 2 / PI)
       move = quarter ? 'Rail spin ' + quarter + '°' : 'Rail spin'
     }
-    if (move !== b.grind) b.settled = 0
+    // A diagonal loads the nose or tail faster than the feet turn across
+    // the bar. Don't flash or credit a separate press on the way there.
+    const shifting = !b.rotating && (side !== (abs(sin(b.aim)) > 0.82) ||
+      (grind && (abs(b.press) > 0.56) !== (abs(press) > 0.56)))
+    // Lifting Grind relaxes the press without changing the board angle.
+    // Keep the last slide until the rider actually selects another stance.
+    const released = !grind && b.grindOffset && !b.rotating && !sideInput && !press && side &&
+      (b.grind === 'Nose slide' || b.grind === 'Tail slide')
+    if (shifting || released) move = b.grind
+    if (shifting || move !== b.grind) b.settled = 0
     b.grind = move
     b.settled += dt
     if (!finish && b.settled > 0.08 && move !== '50-50' && !move.startsWith('Rail spin') && !b.moves.includes(move)) b.moves.push(move)

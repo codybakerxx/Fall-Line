@@ -1651,9 +1651,9 @@ button:focus-visible {
   touch-action: manipulation;
 }
 
-/* The small dot follows the thumb relative to where it first touched Grab. */
-.boarding #grind.held::after,
-.boarding #stunt.held::after {
+/* Mark only the committed direction on the ring. */
+.boarding #grind.held.aimed::after,
+.boarding #stunt.held.aimed::after {
   content: '';
   position: absolute;
   left: calc(50% - 5px);
@@ -1663,7 +1663,7 @@ button:focus-visible {
   height: 10px;
   border-radius: 50%;
   box-shadow: 0 0 0 2px #122c4277;
-  --reach: calc(var(--secondary) / 2 - 8px);
+  --reach: calc(var(--secondary) / 2 - 6px);
   transform: translate(calc(var(--hand-x, 0) * var(--reach)), calc(var(--hand-y, 1) * var(--reach)));
 }
 

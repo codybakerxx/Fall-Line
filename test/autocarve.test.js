@@ -74,3 +74,38 @@ test('a new push up cancels instantly, even between ticks or after starting in a
   ride.step(r,1/120,{y:.6})
   assert.equal(r.b.autoCarve,null)
 })
+
+// In deep powder at about 60 km/h the rider sets an edge, stays low
+// through the arc, then stands up briefly before crossing to the other side.
+test('powder turns sustain both edges and traverse the slope at the recorded cadence', () => {
+  const slope = .64
+  const powder = new Ride({ ground: (x, z) => 1000 + slope * z, powder: () => 1, blocked: () => false })
+  for (const hz of [30, 60, 120]) for (const switched of [true, false]) {
+    const r = rider('board', 17, switched), { b } = r
+    b.vz = -17 / Math.hypot(1, slope)
+    b.vy = slope * b.vz
+    b.deep = 1
+    toggleCarve(r)
+    let side = 1, last = 0, changes = 0, loaded = 0, peak = 0, heading = 0
+    for (let i = 0; i < 16 * hz; i++) {
+      assert.equal(powder.step(r, 1 / hz), '')
+      if (side * b.edge < 0) {
+        if (changes >= 2) {
+          const duration = i / hz - last
+          assert.ok(duration > 1.42 && duration < 1.9, 'edge-to-edge time ' + duration)
+          assert.ok(loaded > .52, 'hold the edge through the turn')
+          assert.ok(peak > .74 && heading > .34, 'lean into a real change of heading')
+        }
+        changes++
+        last = i / hz
+        side *= -1
+        loaded = peak = heading = 0
+      }
+      if (Math.abs(b.edge) > .68) loaded += 1 / hz
+      peak = Math.max(peak, Math.abs(b.lean))
+      heading = Math.max(heading, Math.abs(Math.atan2(b.vx, -b.vz)))
+      assert.ok(Math.abs(r.x) < 6 && b.autoCarve && b.switch === switched)
+    }
+    assert.ok(changes >= 9)
+  }
+})

@@ -23,7 +23,7 @@ export function toggleCarve(r, pipe, forward = 0) {
   // A player may already be tucking to get up to speed. Only a new push
   // should release the edges. Start with whichever edge is already loaded.
   b.autoCarve = {
-    heading: atan2(b.vx, -b.vz), phase: (b.edge < 0 ? Math.PI : 0) - 0.18,
+    heading: atan2(b.vx, -b.vz), phase: 0.53, side: b.edge < 0 ? -1 : 1,
     offset: 0, tucking: forward > 0.25,
   }
   b.stroke = null
@@ -53,8 +53,18 @@ export function carveEdge(r, pipe, dt, x, speed) {
   const slip = atan2(sin(delta), cos(delta))
   a.heading += slip * (1 - Math.exp(-dt * 5 * steer))
   a.offset = clamp(a.offset + sin(slip) * speed * dt, -6, 6) * Math.exp(-dt * 6 * steer)
-  a.phase += dt * (2.35 - 0.55 * smooth(9, 24, speed))
-  const correction = clamp(0.70 * slip + 0.03 * a.offset, -0.43, 0.43)
-  const wave = 0.54 * cos(a.phase) - correction * (1 - steer)
+  // The toe edge bites sooner. Give the heel edge a longer, gentler
+  // build. Let the knees stay loaded until just before the edge change.
+  const toe = b.gear === 'ski' ? 0 : a.side * (b.switch ? -1 : 1)
+  const duration = 1.32 + 0.22 * smooth(8, 18, speed) + 0.14 * b.deep - 0.08 * toe
+  a.phase += dt / duration
+  if (a.phase >= 1) {
+    a.phase -= 1
+    a.side *= -1
+  }
+  const force = smooth(0, 0.42 - 0.04 * toe, a.phase) * smooth(1, 0.82, a.phase)
+  const strength = 0.69 + 0.10 * b.deep + 0.025 * toe
+  const correction = clamp(0.55 * slip + 0.028 * a.offset, -0.45, 0.45)
+  const wave = a.side * strength * force - correction * (1 - steer)
   return clamp(x + (1 - abs(x)) * wave, -1, 1)
 }
