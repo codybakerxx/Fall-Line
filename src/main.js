@@ -242,7 +242,7 @@ let roomy = [0, 1]
 const startEye = new T.Vector3()
 let mist
 const handControl = new GrabControl(), snowFollow = new SnowFollow(),
-  jumpStroke = new JumpStroke(), grabSwipe = new GrabSwipe(), touchCircle = new StickCircle()
+  jumpStroke = new JumpStroke(), grabSwipe = new GrabSwipe(), grindSwipe = new GrabSwipe('grind'), touchCircle = new StickCircle()
 let grindTouch = null, grindStick = false
 let stuntTouch = null,
   // The finger that bends his knees on the board.
@@ -321,6 +321,7 @@ function clear() {
   handControl.clear()
   jumpStroke.clear()
   grabSwipe.clear()
+  grindSwipe.clear()
   centerStick()
   if (run?.b) {
     const b = run.b
@@ -2302,62 +2303,34 @@ function controls() {
   }
   pop.onlostpointercapture = endJump
   for (const type of ['pointerup', 'pointercancel']) addEventListener(type, endJump, true)
-  // A separate thumb can load a press before the rail without changing
-  // the takeoff direction. Drag from wherever the thumb first touched.
-  const grind = $('grind')
-  grind.onpointerdown = (e) => {
-    if (e.button || grindTouch || run.mode !== 'board') return
-    e.preventDefault()
-    grind.setPointerCapture(e.pointerId)
-    grindTouch = { id: e.pointerId, x: e.clientX, y: e.clientY, dir: null }
-    grind.style.setProperty('--hand-x', 0)
-    grind.style.setProperty('--hand-y', 0.8)
-    grind.classList.add('held')
+  // Measure the unpressed button once. Steering, jumping and each trick
+  // keep their own pointer, even when a drag leaves the button.
+  for (const [button, swipe] of [[$('grind'), grindSwipe], [$('stunt'), grabSwipe]]) {
+    const finger = () => swipe.grind ? grindTouch : stuntTouch
+    button.onpointerdown = e => {
+      if (finger() !== null || (swipe.grind && run.mode !== 'board') || !captureHudPointer(e)) return
+      e.preventDefault()
+      if (swipe.grind) grindTouch = e.pointerId
+      else stuntTouch = e.pointerId
+      if (run.mode === 'board') swipe.start(run.b, e.clientX, e.clientY, button.getBoundingClientRect().width)
+      button.classList.remove('aimed')
+      button.classList.add('held')
+    }
+    button.onpointermove = e => {
+      if (run.mode !== 'board' || e.pointerId !== finger()) return
+      swipe.move(e.clientX, e.clientY)
+    }
+    const end = e => {
+      if (e.pointerId !== finger()) return
+      if (e.type === 'pointerup') button.onpointermove(e)
+      swipe.end(e.type !== 'pointerup')
+      if (swipe.grind) grindTouch = null
+      else stuntTouch = null
+      button.classList.remove('held')
+    }
+    button.onlostpointercapture = end
+    for (const type of ['pointerup', 'pointercancel']) addEventListener(type, end, true)
   }
-  grind.onpointermove = (e) => {
-    if (e.pointerId !== grindTouch?.id) return
-    const x = e.clientX - grindTouch.x, y = grindTouch.y - e.clientY, length = Math.hypot(x, y)
-    if (length < 8) grindTouch.dir = null
-    if (length > 13) grindTouch.dir = [x / length, y / length]
-    const [u, v] = grindTouch.dir ?? [0, -0.8]
-    grind.style.setProperty('--hand-x', u)
-    grind.style.setProperty('--hand-y', -v)
-  }
-  const endGrind = (e) => {
-    if (e.pointerId !== grindTouch?.id) return
-    grindTouch = null
-    grind.classList.remove('held')
-  }
-  grind.onlostpointercapture = endGrind
-  for (const type of ['pointerup', 'pointercancel']) addEventListener(type, endGrind, true)
-  const trick = $('stunt')
-  trick.onpointermove = (e) => {
-    if (run.mode !== 'board' || e.pointerId !== stuntTouch) return
-    grabSwipe.move(e.clientX, e.clientY)
-    const [x, y] = grabSwipe.choice
-    trick.style.setProperty('--hand-x', x)
-    trick.style.setProperty('--hand-y', -y)
-  }
-  trick.onpointerdown = (e) => {
-    e.preventDefault()
-    if (stuntTouch !== null) return
-    stuntTouch = e.pointerId
-    if (run.mode === 'board') grabSwipe.start(run.b, e.clientX, e.clientY)
-    trick.style.removeProperty('--hand-x')
-    trick.style.removeProperty('--hand-y')
-    trick.setPointerCapture(e.pointerId)
-    trick.classList.add('held')
-  }
-  trick.onpointercancel =
-    trick.onlostpointercapture =
-    trick.onpointerup =
-      (e) => {
-        if (e.pointerId !== stuntTouch) return
-        if (e.type === 'pointerup') trick.onpointermove(e)
-        grabSwipe.end(e.type !== 'pointerup')
-        stuntTouch = null
-        trick.classList.remove('held')
-      }
   // Each side releases only with the finger that pressed it.
   for (const [id, side] of [
     ['tiltLeft', 'left'],
@@ -2592,6 +2565,19 @@ function settleTricks(dt) {
     combo = null
   }
 }
+// Show the direction that the rider actually received. Passing across a
+// spoke should never light it on the button or flash a second trick.
+function readSwipe(swipe, b, id) {
+  const before = swipe.selected
+  const choice = swipe.settled(b)
+  if (swipe.active && choice && choice !== before) {
+    const [x, y] = choice, button = $(id)
+    button.classList.toggle('aimed', !!(x || y))
+    button.style.setProperty('--hand-x', x)
+    button.style.setProperty('--hand-y', -y)
+  }
+  return choice
+}
 function tick(dt) {
   if (impact?.finished && run.b) {
     if ((settled -= dt) <= 0) upAgain()
@@ -2632,9 +2618,8 @@ function tick(dt) {
   if (grindPad) grindStick = true
   else if (!padState.rx && !padState.ry) grindStick = false
   const modifier = padState.bumper || !!press('ShiftLeft', 'ShiftRight'),
-    swipe = snow && grabSwipe.sample(run.b),
-    stunt = modifier || stuntTouch !== null || !!swipe,
-    grabDirection = snow ? swipe || handControl.read(stunt, press('ArrowRight') - press('ArrowLeft'), press('ArrowUp') - press('ArrowDown'), padState) : null,
+    stunt = modifier || (stuntTouch !== null && !grabSwipe.active),
+    grabDirection = snow ? handControl.read(stunt, press('ArrowRight') - press('ArrowLeft'), press('ArrowUp') - press('ArrowDown'), padState) : null,
     [turn, inputY] = pushing(snow && (handControl.arrows || grindKey)),
     load = jumpTouch !== null || !!press('Space') || !!(padState.mask & 1)
   // Holding Jump down runs straight with one thumb. A steering thumb
@@ -2649,10 +2634,12 @@ function tick(dt) {
       from = [run.x, run.y, run.z]
     const holding = before === 'board' && jumpStroke.sample(run.b)
     const b = before === 'board' && run.b
+    const swipe = b && readSwipe(grabSwipe, b, 'stunt')
     if (b) {
       b.grindInput = null
-      if (grindTouch || grindKey || grindPad) {
-        const dir = grindTouch?.dir ?? (grindPad ? [padState.rx, -padState.ry] :
+      const stance = readSwipe(grindSwipe, b, 'grind')
+      if (stance || grindKey || grindPad) {
+        const dir = stance ?? (grindPad ? [padState.rx, -padState.ry] :
           [press('ArrowRight') - press('ArrowLeft'), press('ArrowUp') - press('ArrowDown')])
         // A centered Grind holds a 50-50. Only the left stick steers the pivot.
         b.grindInput = Math.hypot(...dir) > 0.23 ? dir : [0, 0]
@@ -2660,7 +2647,7 @@ function tick(dt) {
     }
     const steer = b ? readTurn(b, turn, forward) : turn
     const airborne = !!b?.air
-    run.step(1 / 120, { turn: steer, forward, analog, run: modifier || sprint, stunt, reach: grabDirection,
+    run.step(1 / 120, { turn: steer, forward, analog, run: modifier || sprint, stunt: stunt || !!swipe, reach: swipe || grabDirection,
       load: load || holding, preload: sprint ? 0 : jumpStroke.power, tilt: tilting() })
     if (b && airborne !== !!b.air) touchCircle.reset()
     const now = elapsed - acc + 1 / 120
@@ -2913,11 +2900,10 @@ const boardStatus = () => {
     // Keep the feedback as continuous as the motion. Score completed
     // half turns separately from the live bearing of the board.
     if (b.rotating) {
-      const bearing = b.railArc?.active ? b.aim : b.turn
-      const angle = 5 * Math.round(Math.abs(bearing - b.entry) * 36 / Math.PI)
+      const angle = 5 * Math.round(Math.abs(b.turn - b.entry) * 36 / Math.PI)
       return angle ? 'Rail spin ' + angle + '°' : 'Rail spin'
     }
-    if (b.grind === '50-50' && Math.abs(Math.sin(b.turn)) > 0.36) return 'Rail pivot'
+    if (!b.grindInput && b.grind === '50-50' && Math.abs(Math.sin(b.turn)) > 0.36) return 'Rail pivot'
     return b.grind || b.rail.name
   }
   if (!b.air) return b.tuck > 0.6 ? 'Tuck' : b.brake > 0.5 && run.speed > 1 ? 'Braking' : b.stroke ? 'Pushing' : b.switch ? 'Switch' : b.deep > 0.6 ? 'Powder' : run.gear === 'ski' ? 'Skiing' : 'Snowboarding'
@@ -3095,8 +3081,8 @@ function hud(clearance) {
   } else if (open && !stuntsAvailable) feedback = 'Canopy opening'
   else if (boarding && elapsed < carveNotice?.until) feedback = carveNotice.text
   else if (elapsed < rearHintUntil) feedback = 'Hold the eye to look back'
-  else if (touch && boarding && grabSwipe.active && !run.b.air)
-    feedback = grabAt(run.b.gear, ...grabSwipe.choice, jumpStroke.active)
+  else if (touch && boarding && grabSwipe.active && grabSwipe.selected && !run.b.air)
+    feedback = grabAt(run.b.gear, ...grabSwipe.selected, jumpStroke.active)
   setText(hint, feedback)
   hint.classList.toggle('urgent', !!danger)
   $('jump').hidden = open || run.mode === 'flop' || !!landed || riding || sitting
@@ -3744,7 +3730,7 @@ function testControls() {
     impact: impact ? impact.time : null,
     body: impact ? { x: impact.center.x, y: impact.center.y, z: impact.center.z, speed: impact.speed, settled: impact.finished, water: impact.water,
       height: impact.center.y - Math.max(impact.sea, world.height(impact.center.x, impact.center.z)) } : null,
-    board: run.b ? { autoCarve: !!run.b.autoCarve, gear: run.b.gear, switch: run.b.switch, revert: run.b.revert?.t ?? 0, railSpin: run.b.railSpin ?? 0, railLeft: run.b.rail ? run.b.rail.long - run.b.s : 0, grind: run.b.grind, press: run.b.press, load: run.b.load, grab: run.b.grab, pressure: run.b.pressure, air: run.b.air, spin: run.b.spin, cork: run.b.cork, axisTilt: run.b.axisTilt, flip: run.b.flip, rail: run.b.rail?.name ?? '', edge: run.b.edge, deep: run.b.deep, scrape: run.b.scrape, sink: run.b.sink } : null,
+    board: run.b ? { autoCarve: !!run.b.autoCarve, lean: run.b.lean, gear: run.b.gear, switch: run.b.switch, revert: run.b.revert?.t ?? 0, railSpin: run.b.railSpin ?? 0, railLeft: run.b.rail ? run.b.rail.long - run.b.s : 0, grind: run.b.grind, press: run.b.press, load: run.b.load, grab: run.b.grab, pressure: run.b.pressure, air: run.b.air, spin: run.b.spin, cork: run.b.cork, axisTilt: run.b.axisTilt, flip: run.b.flip, rail: run.b.rail?.name ?? '', edge: run.b.edge, deep: run.b.deep, scrape: run.b.scrape, sink: run.b.sink } : null,
     chair: run.perch ? { s: run.perch.at?.s, L: run.perch.lift.L } : null,
     combo: combo ? { names: combo.names, points: combo.points } : null,
     recorded: tape.duration,

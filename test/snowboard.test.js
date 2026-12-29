@@ -200,7 +200,7 @@ test('up on a rail the stick turns the board across it', () => {
     o = rider(ride, { x: a.x, z: a.z, yaw, v: 8 })
   Object.assign(o, { y: a.y + 0.2 })
   Object.assign(o.b, { air: 0.3, start: [o.x, o.y, o.z], base: yaw, tilt: [0, 1, 0], vy: -1 })
-  go(ride, o, 0.5, (q) => ({ x: q.b.rail ? 1 : 0 }), (q, w) => w === 'off')
+  go(ride, o, 0.65, (q) => ({ x: q.b.rail ? 1 : 0 }), (q, w) => w === 'off')
   assert.ok(o.b.rail, 'missed it')
   assert.ok(Math.abs(Math.sin(o.yaw - yaw)) > 0.8, 'not across it')
 })
@@ -567,7 +567,7 @@ test('a thumb can circle between ticks, reverse partway and lift without trigger
         assert.equal(b.railArc, null)
         return {}
       }
-      if (!next || (next === 1 && b.s > 19)) {
+      if (!next || (next === 1 && b.s > 24)) {
         if (next) assert.ok(Math.abs(b.turn - dir * 2 * Math.PI) < 0.05)
         for (let i = 0; i <= (next ? 2 : 4); i++) {
           const a = (next ? -dir : dir) * i * Math.PI / 2
@@ -579,7 +579,7 @@ test('a thumb can circle between ticks, reverse partway and lift without trigger
         assert.equal(readTurn(b, 0, 0), 0)
         next++
       }
-      if (b.s > 35) assert.ok(Math.abs(b.turn - dir * Math.PI) < 0.05)
+      if (b.s > 39) assert.ok(Math.abs(b.turn - dir * Math.PI) < 0.05)
       return {}
     }, 225)
     assert.equal(lap.parts[0].name, 'Rail spin 360°')
@@ -607,8 +607,8 @@ test('adding a press to a held keyboard slide keeps the stance, and a paused swe
       railSweep(b, 0, 1)
       railSweep(b, 1, 0)
     }
-    if (b.s > 4.5 && b.s < 5.1) half = b.grind
-    if (b.s > 12 && b.s < 17) held = b.grind
+    if (b.s > 9.5 && b.s < 10) half = b.grind
+    if (b.s > 16 && b.s < 19) held = b.grind
     return { forward: -1 }
   }, 225)
   assert.equal(half, 'Rail spin 180°')
@@ -653,7 +653,7 @@ test('spin on, rotate along the box, pop into a grab and ride away on both sets 
       if (b.air) return { turn: b.air < 0.28 ? turn : 0, stunt: true, reach: [0, 0] }
       return {}
     }, 242)
-    assert.deepEqual(lap.parts.map(p => p.name), ['180° on', 'Rail spin 900°', '270° out ' + (gear === 'board' ? 'Indy' : 'Safety')])
+    assert.deepEqual(lap.parts.map(p => p.name), ['180° on', 'Rail spin 360°', '270° out ' + (gear === 'board' ? 'Indy' : 'Safety')])
     assert.ok(lap.parts.every(p => p.points > 0))
     const tour = parkLap(gear, 0, b => b.rail ? { turn } : {})
     assert.equal(tour.bars.length, 6)
@@ -665,7 +665,7 @@ test('a held nose slide can spin either way through the end of every feature and
   for (const gear of ['board', 'ski']) for (const turn of [-1, 1]) {
     const lap = parkLap(gear, 0, b => {
       b.grindInput = b.rail ? [1, 1] : null
-      if (b.rail && b.rail.long - b.s < 1) assert.ok(b.pivot * turn > 5, 'automatic exit checked the pivot')
+      if (b.rail && b.rail.long - b.s < 1) assert.ok(Math.abs(b.pivot * turn - 4) < .01, 'automatic exit changed the pivot')
       return { turn: b.rail && b.slid > 6 ? turn : 0, analog: true }
     })
     assert.equal(lap.bars.length, 6)

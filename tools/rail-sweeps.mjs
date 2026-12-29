@@ -30,14 +30,17 @@ export default async function railSweeps(g) {
       if (k < 8) continue
       const s = await ride(k === 8 ? 0.32 : 0.055)
       if (k === 8) {
-        assert.ok((s.yaw - on.yaw) * dir > 2)
-        await g.shot(label + ' half turn')
-        assert.equal(await page.textContent('#status'), 'Rail spin 180°')
+        // The thumb already crossed 180°. The board is still easing
+        // through the first quarter and the HUD should follow the board.
+        const degrees = (s.yaw - on.yaw) * dir * 180 / Math.PI
+        assert.ok(degrees > 75 && degrees < 95)
+        await g.shot(label + ' quarter turn')
+        assert.equal(await page.textContent('#status'), 'Rail spin ' + 5 * Math.round(degrees / 5) + '°')
         assert.ok(Math.abs(s.board.press) < 0.05)
       }
     }
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
-    const spun = await ride(0.42)
+    const spun = await ride(0.95)
     assert.ok(Math.abs(spun.yaw - on.yaw - dir * 2 * Math.PI) < 0.1)
     assert.equal(spun.board.railSpin, 360)
     assert.ok(Math.abs(spun.board.press) < 0.05)

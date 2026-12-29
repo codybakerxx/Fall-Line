@@ -14,9 +14,9 @@ Use long jumps for slow flips. A short hop may only leave time for a tweak. The 
 
 ## Riding
 
-**Auto-carve.** Once you reach 20 mph (about 32 km/h), double-tap the rider in chase view or double-click with a mouse. Look for **AUTO-CARVE** beside the run name. Let go to link turns, steer gently to change your line or lean fully to take the edge yourself. Jump, push up or double-tap again to stop. If you were already holding up, release and push up again. You still need to steer around trees. Auto-carve ends at low speed, on rails, in the air and in the Superpipe.
+**Auto-carve.** Once you reach 20 mph (about 32 km/h), double-tap the rider in chase view or double-click with a mouse. Look for **AUTO-CARVE** beside the run name. Center the stick to link wide turns. The rider loads each edge, holds the lean and rises briefly to change sides. At 60 km/h in powder, each turn takes about 1.6–1.8 seconds. Steer gently to change your line or lean fully to take the edge yourself. Jump, push up or double-tap again to stop. If you were already holding up, release and push up again. You still need to steer around trees. Auto-carve ends at low speed, on rails, in the air and in the Superpipe.
 
-On touchscreens, the right-hand buttons run from **Grind** at the top through **Grab** to **Jump** at the bottom. You can flick Jump up past Grab safely. Lift your thumb and press Grab to start a trick.
+On touchscreens, the right-hand buttons run from **Grind** at the top through **Grab** to **Jump** at the bottom. You can flick Jump up past Grab safely. Lift your thumb and press Grab to start a trick. For a diagonal on **Grab** or **Grind**, swipe from wherever your thumb lands toward the mark you want. The dot lights up when the direction settles. You can pass through straight up on the way to a diagonal. To chain two moves, hold the first direction before changing.
 
 | What | PC | Gamepad | Touch |
 | --- | --- | --- | --- |
@@ -45,7 +45,7 @@ On touchscreens, the right-hand buttons run from **Grind** at the top through **
 | Down left, left, up left | Stalefish, Mute, Method | Japan, Mute, Critical |
 | With Jump held as well | Rocket air | Truck driver |
 
-- A tap on Jump is a hop of a hand or two. Held for a second it is 2.7 m, from flat snow. Off a ramp that already throws him the jump adds less.
+- Tap Jump for a hop. Hold it for 1.1 seconds for maximum height, about 2.7 m on flat snow. A ramp that already throws the rider up adds less extra height.
 - On touch, hold the round **Jump** until the white ring fills and release. You can also pull down and flick upward to pop while your finger is still down. A diagonal up-flick winds up a spin in that direction. Lift the finger to reset for another jump. A straight tap still hops.
 - To ride switch, get moving on open snow and trace one quick circle round the rim of the left stick, either way. On a keyboard press **Z**. The skis or board skid round 180° while he keeps travelling downhill. Repeat to face forward again.
 - To spin 180° in the air, circle the left stick clockwise or counterclockwise after takeoff, or press **Z**. Finish the circle with time to turn before landing. For a Method on a snowboard, drag **Grab** up and left and hold it through the peak. The rider kicks the tail up behind the back and reaches out with the free arm.
@@ -112,7 +112,7 @@ Choose a start on the [park card](https://fall-line.bomberbot.workers.dev/?site=
 
 For a continuous pivot, sweep either way around the stick. Any part of a circle works. Reverse to unwind or release to hold that exact angle until the dismount. Hold straight sideways for a steady rotation, with more pressure to turn faster. On a keyboard, tap A or D to slide or hold to spin.
 
-Hold **Grind** for a 50-50. Drag toward either side for a boardslide or lipslide. Up and down move weight to the nose and tail. Try the diagonals for nose and tail slides. Keep that thumb down while you rotate with the left stick, then center the stick to settle at the new angle. Change direction with either thumb independently.
+Hold **Grind** for a 50-50. Drag toward either side for a boardslide or lipslide. Up and down move weight to the nose and tail. Try the diagonals for nose and tail slides. Keep that thumb down while you rotate with the left stick, then center the stick to settle at the new angle. Change direction with either thumb independently. A full sideways hold turns the rider about 230° per second. For a smoother pivot, draw a slow arc. The HUD tracks how far the board or skis have turned.
 
 Try linking three moves on the first box. Pop just before it, steer sideways in the air and center as you come down onto it. Hold sideways along the box, load Jump and release before the end. Steer as you pop off and swipe Grab with the other thumb. Ride away to see the entry, rail spin and exit scored together.
 
