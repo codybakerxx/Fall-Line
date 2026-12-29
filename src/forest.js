@@ -1,3 +1,4 @@
+import { buildNow, buildInSlices } from './build-steps.js'
 import * as T from 'three'
 import { raceClearing, centre, widthAt } from './park-grade.js'
 import { brushwood } from './branches.js'
@@ -68,6 +69,9 @@ function cutOff(near, x, z, y) {
 // Shared by flight, walking and snow sports. Only a direct hit on wood
 // stops the player. Account for shoulders and the taper of the trunk.
 export function plantForest(world, bytes, quality) {
+  return buildNow(plantSteps(world, bytes, quality))
+}
+function* plantSteps(world, bytes, quality) {
   const p = readPlants(bytes),
     keep = [0.34, 0.62, 0.92, 1][quality],
     // The woods of the Fourteeners are what he flies through: nearly all of them.
@@ -76,6 +80,7 @@ export function plantForest(world, bytes, quality) {
     lists = Array.from({ length: (blocks * DEEP) / BLOCK }, () => [])
   const thin = thinGlades()
   for (let i = 0; i < p.n; i++) {
+    if (!(i % 8192)) yield .25 * i / p.n
     const x = X0 + p.x[i] / 6, z = Z0 + p.z[i] / 4
     if (raceClearing(x, z)) continue
     const height = thin(x, z, p.s[i] / 256)
@@ -110,6 +115,7 @@ export function plantForest(world, bytes, quality) {
     ranges = []
   let k = 0
   for (let b = 0; b < lists.length; b++) {
+    if (!(b % 8)) yield .25 + .75 * b / lists.length
     const list = lists[b]
     if (!list.length) continue
     list.sort((a, c) => hash(a) - hash(c))
@@ -236,7 +242,7 @@ export function plantForest(world, bytes, quality) {
 }
 
 const look = /* glsl */ `
-vec3 foliage(vec3 albedo,vec3 n,vec3 p,float open,float occlusion,float shadow,float tint,float thin){
+vec3 foliage(vec3 albedo,vec3 n,vec3 p,float open,float occlusion,float shadow,float tint,float thin,float coverage){
   // Every tree is a slightly different green.
   float a=fract(tint*7.31),b=fract(tint*3.17);
   albedo*=mix(vec3(.80,.97,1.04),vec3(1.16,1.05,.80),a*a)*(.74+.46*b);
@@ -253,10 +259,12 @@ vec3 foliage(vec3 albedo,vec3 n,vec3 p,float open,float occlusion,float shadow,f
     // On the bark it sticks to the weather side, in long streaks.
     float bark=smoothstep(.0,.016,albedo.r-albedo.g)*step(abs(n.y),.45);
     if(bark>0.)lie=mix(lie,dot(n.xz,vec2(-.62,.78))*.75+(texture2D(drift,vec2(dot(p.xz,vec2(.9,.6)),p.y*.16)/1.7).a-.5)*1.5+(texture2D(drift,p.xz/2.3+p.y/9.).g-.5)*.8-.25,bark);
-    float load=white*smoothstep(.015,.91,lie);
+    // Fine gaps in needles cover only part of a pixel. Temper the
+    // sunlit edge instead of alternating solid white and dark forest.
+    float load=white*smoothstep(.015,.91,lie)*mix(.50,1.,coverage);
     float outer=smoothstep(.34,.96,occlusion+.13*n.y+near_*pad.g*.34);
     vec3 needles=albedo*vec3(.59,.67,.82)+vec3(.006,.009,.016);
-    vec3 cap=mix(vec3(.101,.144,.208),vec3(.486,.557,.653),outer);
+    vec3 cap=mix(vec3(.101,.144,.208),vec3(.486,.557,.653),outer*mix(.55,1.,coverage));
     albedo=mix(mix(albedo,needles,white),cap,load*.96);
     thin*=1.-load;
     // Snow rounds the branch and mutes the black-to-white flash as the
@@ -342,13 +350,13 @@ export function trimCards(raw, fine) {
   }
 }
 
-export async function addForest(scene, world, maps, shadows, read, bounds) {
+export async function addForest(scene, world, maps, shadows, read, bounds, progress) {
   const quality = world.quality
   const [plants, cards] = await Promise.all([
     read('trees.bin').then(gunzip),
     read('boughs.bin').then(gunzip),
   ])
-  const forest = plantForest(world, plants, quality)
+  const forest = await buildInSlices(plantSteps(world, plants, quality), progress)
   const brush = brushwood(forest, cards)
   // How far trees are modelled. A photograph is 128 dots high on Low and
   // Medium and 256 on the others, and it may only take over from a tree where it
@@ -435,7 +443,7 @@ export async function addForest(scene, world, maps, shadows, read, bounds) {
     vec2 st(vec2 q,vec2 g){q=clamp(q,.006,.994);return (slot+(g+vec2(q.x,1.-q.y))/8.)/vec2(4.,3.);}
     void main(){
       vec2 dx=dFdx(a)*vec2(1.,-1.)/vec2(32.,24.),dy=dFdy(a)*vec2(1.,-1.)/vec2(32.,24.);
-      float wide=max(length(dx*SHEET),length(dy*SHEET)),keep=min(.62,20./max(wide,1.));dx*=keep;dy*=keep;wide*=.62;
+      float wide=max(length(dx*SHEET),length(dy*SHEET)),keep=min(${quality ? '.62' : '.86'},20./max(wide,1.));dx*=keep;dy*=keep;wide*=.62;
       vec2 A=st(a,ga),B=st(b,gb),C=st(c,gc);
       vec3 w=weight;
       #if BLEND
@@ -454,15 +462,17 @@ export async function addForest(scene, world, maps, shadows, read, bounds) {
       al*=1.+.28*min(mip,6.);
       // Coarse mipmaps blend neighbouring cells, so fade out before the border.
       vec2 rim=min(a,1.-a)*vec2(128.,256.)/exp2(max(0.,log2(max(wide,1.))));al*=smoothstep(.15,1.1,min(rim.x,rim.y));
+      float coverage=${quality ? '1.' : 'smoothstep(.42,1.,al)'};
       #ifdef ALPHA_TO_COVERAGE
         float edge=max(fwidth(al),.06);al=clamp((al-.40)/edge+.5,0.,1.);if(al<=.02)discard;
       #else
-        if(al<.42)discard;al=1.;
+        // On a single-sample target a screen-door fade leaves a checkerboard
+        // over snow. Recede along the needle texture while the two LODs
+        // overlap, keeping the solid branch cores visible longest.
+        if(al*fade<.42)discard;al=1.;
       #endif
       #ifdef ALPHA_TO_COVERAGE
         al*=clamp(fade*1.25+(dither(gl_FragCoord.xy)-.5)*.25-.125,0.,1.);if(al<=.02)discard;
-      #else
-        if(fade<1.&&dither(gl_FragCoord.xy)>fade)discard;
       #endif
       #if BLEND
         float s0=q0.r*w.x,s1=q1.r*w.y,s2=q2.r*w.z,t=s0+s1+s2;if(t<.004)discard;
@@ -479,7 +489,7 @@ export async function addForest(scene, world, maps, shadows, read, bounds) {
         col=aspenLeaf(col,P,dot(n,sunDir)*.62+(ao-.62)*.5+.10,1.,fract(floor(info.y)/255.));}
       vec3 site=siteLight(P.xz);
       float deep=mix(1.,.56+.44*smoothstep(-.35,.75,info.w),site.z*.8);
-      gl_FragColor=vec4(foliage(col,n,P,info.x,ao*deep,1.,fract(floor(info.y)/255.),.8),al);
+      gl_FragColor=vec4(foliage(col,n,P,info.x,ao*deep,1.,fract(floor(info.y)/255.),.8,coverage),al);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
     }`,
@@ -538,7 +548,10 @@ export async function addForest(scene, world, maps, shadows, read, bounds) {
     varying vec3 P,N,bulk;varying vec2 st;varying vec4 info;varying float open;flat varying float aspen;uniform sampler2D boughColor,boughAlpha;uniform float nearLimit;
     ${depth ? '' : airGLSL + shadows.glsl + look}
     void main(){
-      vec4 q=texture2D(boughAlpha,st);float al=q.r;
+      // The single-sample phone pass needs a slightly wider footprint
+      // for the snow on moving boughs. Keep matching colour and cutout mips.
+      const float bias=${quality || depth ? '0.' : '.38'};
+      vec4 q=texture2D(boughAlpha,st,bias);float al=q.r;
       ${
         depth
           ? 'if(al<.35)discard;gl_FragColor=vec4(1.);'
@@ -546,26 +559,28 @@ export async function addForest(scene, world, maps, shadows, read, bounds) {
       // A bough right in front of the lens gives way.
       float d=distance(cameraPosition,P),fade=(1.-smoothstep(nearLimit*.88,nearLimit,d))*smoothstep(.9,3.6,d);
       vec2 e=fwidth(st)*vec2(4096.,3072.);float mip=max(0.,log2(max(e.x,e.y)));al*=1.+.22*min(mip,5.);
+      float coverage=${quality ? '1.' : 'smoothstep(.42,1.,al)'};
       #ifdef ALPHA_TO_COVERAGE
         float edge=max(fwidth(al),.05);al=clamp((al-.40)/edge+.5,0.,1.);if(al<=.02)discard;
       #else
-        if(al<.42)discard;al=1.;
+        // Match the photograph fade, except immediately at the lens.
+        if(al*(d<3.6 ? 1. : fade)<.42)discard;al=1.;
       #endif
       #ifdef ALPHA_TO_COVERAGE
         al*=clamp(fade*1.25+(dither(gl_FragCoord.xy)-.5)*.25-.125,0.,1.);if(al<=.02)discard;
       #else
-        if(fade<1.&&dither(gl_FragCoord.xy)>fade)discard;
+        if(d<3.6&&dither(gl_FragCoord.xy)>fade)discard;
       #endif
       vec3 n=normalize(N);
       // Light the side of the card that faces us, keep the crown rounded.
       vec3 face=normalize(cross(dFdx(P),dFdy(P)));if(dot(face,cameraPosition-P)<0.)face=-face;
       n=normalize(n+face*.35);
-      vec3 col=texture2D(boughColor,st).rgb;
+      vec3 col=texture2D(boughColor,st,bias).rgb;
       if(aspen>.5)col=aspenLeaf(col,P,dot(normalize(bulk+n*.30),sunDir)*1.25-.28,smoothstep(.20,1.05,length(bulk)),fract(floor(info.y)/255.));
       vec3 site=siteLight(P.xz);
       float deep=mix(1.,.56+.44*smoothstep(-.35,.75,info.z),site.z*.8);
       float shadow=ridgeShade(P,n,d);
-      gl_FragColor=vec4(foliage(col,n,P,info.x,open*deep,shadow,fract(floor(info.y)/255.),1.),al);
+      gl_FragColor=vec4(foliage(col,n,P,info.x,open*deep,shadow,fract(floor(info.y)/255.),1.,coverage),al);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>`
       }

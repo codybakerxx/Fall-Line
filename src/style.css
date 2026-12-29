@@ -183,6 +183,7 @@ svg.brand {
 #earlyMenu { width: min(100%,380px); text-align: left; margin-top: 10px }
 #earlyMenu div { display: grid; grid-template-columns: 1fr 1.25fr .94fr; gap: 6px }
 #earlyMenu button {
+  transition: transform .12s ease;
   min-height: 46px;
   padding: 0 3px;
   font-size: clamp(.77rem,3.5vw,.92rem);
@@ -217,7 +218,8 @@ svg.brand {
   #loadTips .forKeys { display: none }
   #loadTips .forTouch { display: block }
 }
-@media (max-height: 530px) {
+@media (max-height: 655px) {
+  #earlyMenu { margin-top: 4px }
   #loadTips .carveTip { display: none }
   #loading { gap: 7px }
   #loadStatus { gap: 6px; margin-top: 0 }

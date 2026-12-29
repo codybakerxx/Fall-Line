@@ -32,3 +32,16 @@ test('unavailable, pending and disjoint GPU results never count as render time',
   tick()
   assert.deepEqual(samples, [14.5])
 })
+
+test('on-device report keeps slow frames separate from optional GPU timing', async () => {
+  const { timingPanel, frameStats } = await import('../src/performance.js')
+  const stats = frameStats(3)
+  assert.match(timingPanel(stats, false), /Start a run/)
+  for (const ms of [54, 16, 19, 51]) stats.sample('frame', ms)
+  const panel = timingPanel(stats, true)
+  assert.match(panel, /30 fps/)
+  assert.match(panel, /1 of the last 3 play frames/)
+  assert.match(panel, /GPU timing unavailable/)
+  stats.sample('gpu', 10)
+  assert.doesNotMatch(timingPanel(stats, false), /GPU timing unavailable/)
+})

@@ -54,13 +54,38 @@ function depths(bytes, at, nx, size) {
   return i => packed[offsets[i >>> 5] + (i & 31)]
 }
 
+// Production assets carry the run masks and only occupied samples.
+// Keep the first 32 entries zero, as in the development survey above.
+function runs(bytes, at, size, count, depth = false) {
+  const offsets = new Uint32Array(Math.ceil(size / 32))
+  let next = 32
+  for (let i = 0; i < offsets.length; i++) {
+    if (!(bytes[at + (i >>> 3)] & (1 << (i & 7)))) continue
+    offsets[i] = next
+    next += 32
+  }
+  if (next !== count + 32) throw new Error('Invalid ice survey mask')
+  at += Math.ceil(size / 256)
+  const packed = depth ? new Uint16Array(next) : new Uint8Array(next)
+  if (depth) {
+    let cm = 0
+    for (let i = 0; i < count; i++) {
+      const e = bytes[at + i] | (bytes[at + count + i] << 8)
+      cm = (cm + ((e >>> 1) ^ -(e & 1))) & 65535
+      packed[32 + i] = cm
+    }
+  } else packed.set(bytes.subarray(at, at + count), 32)
+  return i => packed[offsets[i >>> 5] + (i & 31)]
+}
+
 export function readHollows(bytes, table) {
   const { nx, nz } = ICE,
     size = nx * nz,
+    counts = table.runs,
     { dig: at, roof: over, gap, glow } = table.maps
-  const dig = depths(bytes, at, nx, size),
-    roof = sparse(bytes.subarray(over, over + size)), // quarter metres, or OPEN
-    light = sparse(bytes.subarray(glow, glow + size / 4))
+  const dig = counts ? runs(bytes, at, size, counts.dig, true) : depths(bytes, at, nx, size),
+    roof = counts ? runs(bytes, over, size, counts.roof) : sparse(bytes.subarray(over, over + size)), // quarter metres, or OPEN
+    light = counts ? runs(bytes, glow, size / 4, counts.glow) : sparse(bytes.subarray(glow, glow + size / 4))
   const cell = (x, z) => {
     const i = Math.floor(x - ICE.x),
       j = Math.floor(z - ICE.z)

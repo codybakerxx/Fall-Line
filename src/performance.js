@@ -56,3 +56,27 @@ export function gpuClock(gl, sample) {
     dispose: clear,
   }
 }
+
+// A pause-time snapshot for devices without a connected web inspector.
+// Keep the screen overlay small and leave the detailed numbers in Settings.
+export function timingPanel(stats, saver) {
+  const data = stats.all()
+  const rows = [
+    ['frame', 'Play'], ['simulation', 'Physics'], ['scene', 'Scenery'],
+    ['submit', 'Draw calls'], ['gpu', 'GPU'], ['board', 'Riding'],
+    ['jump', 'Airborne'], ['air', 'Flight'], ['walk', 'Walking'],
+    ['impact', 'Impact'], ['replay', 'Replay'], ['menu', 'Menu'],
+  ].filter(([key]) => data[key]?.count).map(([key, label]) => {
+    const { count, p50, p95, p99 } = data[key]
+    return '<tr><th scope="row">' + label + '</th><td>' + count + '</td><td>' +
+      [p50, p95, p99].map(t => t.toFixed(1)).join('</td><td>') + '</td></tr>'
+  })
+  const summary = data.frame ? data.frame.stalls + ' of the last ' + data.frame.count +
+    ' play frames took over 50 ms.' : 'Start a run to measure play.'
+  return '<details class="timings"><summary>Performance report</summary><p>' +
+    (saver ? 'Battery saver · 30 fps' : 'Target · 60 fps') + '</p><p>' + summary + '</p>' +
+    (rows.length ? '<table><caption>Time per sample in milliseconds</caption>' +
+    '<thead><tr><th>Activity</th><th>Count</th><th>Median</th><th>P95</th><th>P99</th></tr></thead>' +
+    '<tbody>' + rows.join('') + '</tbody></table><p>95% of samples finish within P95. Lower times are better.</p>' : '') +
+    (!data.gpu ? '<p>GPU timing unavailable.</p>' : '') + '</details>'
+}

@@ -11,7 +11,7 @@ import { preview } from 'vite'
 const outDir = process.env.OFFLINE_DIST ?? 'dist'
 const low = process.argv.includes('--low')
 const catalog = JSON.parse(await readFile(join(outDir, 'offline.json'), 'utf8'))
-const damaged = '/world/stone.json'
+const damaged = '/' + catalog.files.find(f => /^world\/stone-core-[a-f0-9]+\.json$/.test(f.path)).path
 const corrupt = await readFile(outDir + damaged)
 corrupt[0] ^= 1 // Same length, wrong digest. This must never be reported as ready.
 const update = structuredClone(catalog)
@@ -73,7 +73,7 @@ const server = await preview({
 })
 const origin = 'http://127.0.0.1:' + server.httpServer.address().port
 const download = origin + '/?download=1&site=31&line=pipe&detail=0'
-const args = ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist']
+const args = ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist']
 const profile = await mkdtemp(join(tmpdir(), 'fall-line-offline-'))
 async function openBrowser() {
   const ctx = await chromium.launchPersistentContext(profile, {
@@ -84,6 +84,21 @@ async function openBrowser() {
   return ctx
 }
 let ctx
+async function airplaneMode(page) {
+  const cdp = await ctx.newCDPSession(page)
+  await cdp.send('Network.enable')
+  await cdp.send('Network.clearBrowserCache')
+  await cdp.send('Network.setCacheDisabled', { cacheDisabled: true })
+  const airplane = { offline: true, latency: 0, downloadThroughput: 0, uploadThroughput: 0 }
+  await cdp.send('Network.emulateNetworkConditions', airplane)
+  // Chromium separates connection state from actual network emulation.
+  await cdp.send('Network.overrideNetworkState', airplane).catch(() => {})
+  // Headless Shell can reset the online flag on every navigation. Pin just
+  // that signal, with real network access still blocked at both ends above.
+  await page.addInitScript(() => {
+    if (navigator.onLine) Object.defineProperty(navigator, 'onLine', { get: () => false })
+  })
+}
 try {
   ctx = await openBrowser()
   const install = ctx.pages()[0] ?? await ctx.newPage()
@@ -145,8 +160,10 @@ try {
     offline = true
     await ctx.setOffline(true)
     const game = await ctx.newPage()
+    await airplaneMode(game)
     game.on('pageerror', err => console.error(err.message))
     await game.goto(origin + '/?detail=3&site=31&line=pipe')
+    assert.equal(await game.evaluate(() => navigator.onLine), false)
     await game.waitForFunction(() => !document.querySelector('#home').hidden || !document.querySelector('#recover').hidden)
     assert.ok(await game.locator('#home').isVisible(), await game.textContent('#progress'))
     await game.locator('#settings').tap()
@@ -213,14 +230,7 @@ try {
       return connect.call(this, destination, ...args)
     }
   })
-  const cdp = await ctx.newCDPSession(page)
-  await cdp.send('Network.enable')
-  await cdp.send('Network.clearBrowserCache')
-  await cdp.send('Network.setCacheDisabled', { cacheDisabled: true })
-  const airplane = { offline: true, latency: 0, downloadThroughput: 0, uploadThroughput: 0 }
-  await cdp.send('Network.emulateNetworkConditions', airplane)
-  // Chromium separates connection state from actual network emulation.
-  await cdp.send('Network.overrideNetworkState', airplane).catch(() => {})
+  await airplaneMode(page)
   const errors = []
   page.on('pageerror', e => errors.push(e.message))
   page.on('console', msg => {

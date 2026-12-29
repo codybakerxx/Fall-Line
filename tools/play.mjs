@@ -984,6 +984,7 @@ function player(page, scene, shots) {
   const g = {
     page,
     url,
+    out,
     touch,
     state: () => call('state'),
     // After fast-forwarding, check for bare paper while the renderer fetches
@@ -1168,6 +1169,7 @@ function player(page, scene, shots) {
     async shot(label) {
       // Two passes let shadows and streamed detail settle at the new position.
       await call('draw')
+      await call('settle')
       await page.evaluate(() => new Promise(requestAnimationFrame))
       await call('draw')
       return save(label, await g.state())

@@ -187,6 +187,9 @@ export const removePack = () => lock(async () => {
   await prune([])
 })
 
+export const versionedAsset = path => path.startsWith('assets/') ||
+  /^world\/(?:rock-|ice-fine-[\w-]+-|(?:ice|stone)-core-)[a-f0-9]{16}\.(?:bin|json)$/.test(path)
+
 export function download(catalog, signal, report, background = false) {
   return lock(async () => {
     if (!background) await register()
@@ -271,12 +274,12 @@ export function download(catalog, signal, report, background = false) {
       if (verified !== bytes || await inventory(catalog) !== bytes) throw Error('Some files could not be saved.')
       signal.throwIfAborted()
       if (!background && !navigator.serviceWorker.controller) throw Error('Offline mode is unavailable in this browser.')
-      if (background) {
+      if (previous) {
         // A tab already riding can still import the previous build's lazy
         // chunks after the switch. Keep one generation of those hashes.
         const current = new Set(files.map(f => f.path))
         for (const { path } of ready.files) {
-          if (!path.startsWith('assets/') || current.has(path)) continue
+          if (!versionedAsset(path) || current.has(path)) continue
           const url = urlFor(path), prior = await previous.match(url)
           if (prior) await dest.put(url, prior)
         }

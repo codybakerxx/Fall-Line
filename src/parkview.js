@@ -1,3 +1,4 @@
+import { buildNow } from './build-steps.js'
 import { BOARDS, Builder, CLOTH, LAMP, LOGS, MATTE, PAINT, PARK_NET, PARK_SNOW, PLAIN, SIGN, STEEL, dark, hex, steel, wood } from './build.js'
 import { centre, parkEnd, cliffAt, widthAt } from './park-grade.js'
 import { cells, plaque } from './signs.js'
@@ -435,6 +436,10 @@ function lights(b, p, park, q, swivel, side = -16) {
 }
 
 export function buildPark(park, height, low = false, fans = []) {
+  return buildNow(parkSteps(park, height, low, fans))
+}
+
+export function* parkSteps(park, height, low, fans) {
   // Pack completed snow sections as we go so a phone needn't hold
   // over 100,000 vertices in growing lists. Keep the world coordinates
   // precise until meshOf does the conversion for the graphics card.
@@ -467,7 +472,8 @@ export function buildPark(park, height, low = false, fans = []) {
     chunks.push(snow)
     snow = new Builder()
   }
-  for (const p of park.pieces) {
+  for (const [i, p] of park.pieces.entries()) {
+    yield i / park.pieces.length
     if (snow.i.length && (p.cliff || p.pipe || p.big || snow.p.length / 3 > 18000)) pack()
     const b = mine(p) ? snow : near(p.x, p.z)
     drape(b, p, park, height, low)

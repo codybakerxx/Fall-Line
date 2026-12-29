@@ -103,7 +103,7 @@ export function addMirror(renderer, scene, quality, tell) {
     set height(sample) {
       height = sample
     },
-    draw(camera, still = false) {
+    draw(camera, still = false, economy = false) {
       let best = null,
         on = 0
       frustum.setFromProjectionMatrix(m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
@@ -136,7 +136,7 @@ export function addMirror(renderer, scene, quality, tell) {
       // view it was taken from, so it stays where it belongs.
       const v = uniforms.mirrorLake.value,
         same = v.x === best[1] && v.y === best[2]
-      if (quality < 1 && !still && same && skip++ % 2) return false
+      if (!still && same && (economy || quality < 1) && skip++ % (economy ? 3 : 2)) return false
       v.set(best[1], best[2], 1.45 * max(best[4], best[5]), best[3])
       const w = max(64, Math.round(size.x * share)),
         h = max(64, Math.round(size.y * share))

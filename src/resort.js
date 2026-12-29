@@ -1,3 +1,4 @@
+import { buildNow, buildInSlices } from './build-steps.js'
 import * as T from 'three'
 import { rng, clamp } from './world.js'
 import { uniforms as air, glsl as airGLSL } from './air.js'
@@ -6,7 +7,7 @@ import { Solids } from './solids.js'
 import { release } from './thrift.js'
 import { GAUGE, Lift, bullwheel, cabinParts, mirrored, passengers, station, tower } from './gondola.js'
 import { Builder, BOARDS, LOGS, SLATE, RUBBLE, DIRT, PLAIN, GLASS, STEEL, hex, wood, painted, steel, dark, stoneTone, slate, dirt, white } from './build.js'
-import { addHomes, planHomes } from './homes.js'
+import { addHomes, homeSteps } from './homes.js'
 import { nameRuns } from './piste.js'
 import { addYards, bigBarn, boathouse, car, COATS, sheep } from './village.js'
 
@@ -63,6 +64,10 @@ function church(b, x, y, z, yaw, solids) {
 }
 
 export function planResort(places, world) {
+  return buildNow(resortSteps(places, world))
+}
+
+function* resortSteps(places, world) {
   // Walls to bump into and floors to stand on, inside and out.
   const built = new Solids(),
     clear = [new Builder()],
@@ -77,13 +82,19 @@ export function planResort(places, world) {
     n = 0
   for (const [kind, x, z, yaw, seed] of places.buildings) {
     if (kind === 'house') continue
-    if (++n % 9 === 0) k = fresh()
+    if (++n % 9 === 0) {
+      yield .1 * n / places.buildings.length
+      k = fresh()
+    }
     const y = land(x, z)
     if (kind === 'church') church(k, x, y, z, yaw, solids)
     else ({ barn, lave: bigBarn, naust: boathouse })[kind](k, x, y, z, yaw, seed, land, solids)
   }
+  yield .1
   const parked = addYards(fresh, places, world, solids)
-  const village = planHomes(places, land, built, halls, chunks)
+  yield .2
+  const village = yield* homeSteps(places, land, built, halls, chunks)
+  yield .85
   nameRuns(places)
   // A terrace and a flagpole for the mountain hut.
   k = fresh()
@@ -136,6 +147,7 @@ export function planResort(places, world) {
   // Trail features: packed-dirt jumps and leaning berms.
   const jumps = []
   for (const trail of places.trails) {
+    yield .9
     k = fresh()
     const p = trail.points
     let made = 0
@@ -392,9 +404,9 @@ export function ropeMesh(strands, size) {
   ropes.renderOrder = 6
   return ropes
 }
-export async function addResort(scene, world, maps, shadows) {
+export async function addResort(scene, world, maps, shadows, progress) {
   const { places } = maps
-  const plan = planResort(places, world),
+  const plan = await buildInSlices(resortSteps(places, world), progress),
     { lift } = plan
   world.halls = plan.halls
   // A phone need not look into the lodge from across the terrace.

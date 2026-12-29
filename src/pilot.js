@@ -378,8 +378,11 @@ export async function createPilot(tier = 0) {
     if (on) for (const w of wings) w.visible = false
   }
   // `sew` turns the loaded model into materials: see snowsuit() in outfit.js.
-  async function winterize(sew) {
-    const [{ scene: other }, look] = await Promise.all([new GLTFLoader().loadAsync(tier ? './rider-hi.glb' : './rider.glb'), sew()])
+  async function winterize(sew, quality = tier) {
+    // An online High session can lose its connection before the first
+    // snow run. Acquire the complete outfit before touching the live rig.
+    const load = q => Promise.all([new GLTFLoader().loadAsync(q ? './rider-hi.glb' : './rider.glb'), sew(q)])
+    const [{ scene: other }, look] = await (quality ? load(quality).catch(() => load(0)) : load(0))
     const find = (name) => other.getObjectByName(name),
       body = new T.SkinnedMesh(find('Suit').geometry, look.suit)
     body.name = 'Snow suit'

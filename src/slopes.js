@@ -4,7 +4,8 @@ import { follow } from './riders.js'
 import { planCrew, treatment, traffic } from './ski-traffic.js'
 import { visitors } from './ski-suits.js'
 export { planCrew } from './ski-traffic.js'
-import { buildPark } from './parkview.js'
+import { parkSteps } from './parkview.js'
+import { buildInSlices } from './build-steps.js'
 import { buildPiste } from './piste.js'
 import { remoteTracks, ribbonMaterial, spray } from './tracks.js'
 import { uniforms as air } from './air.js'
@@ -455,7 +456,7 @@ function contactShade(limit) {
   }
 }
 
-export function addSlopes(scene, world, { skins, places, size, built }, shadows, ice, { park, crew, drawn = world.height }) {
+export async function addSlopes(scene, world, { skins, places, size, built }, shadows, ice, { park, crew, drawn = world.height, progress }) {
   const { fleet } = skins,
     H = world.height,
     snow = (x, z) => max(drawn(x, z), park.drawn(x, z)),
@@ -466,7 +467,8 @@ export function addSlopes(scene, world, { skins, places, size, built }, shadows,
   aidStations(house, groups, snow)
   for (const lift of lifts) for (const m of [lift.masts[0], lift.masts.at(-1)]) built.add(terminal(house, m, lift.yaw, H))
   const fans = []
-  const parts = [house, ...buildPark(park, H, low, fans), ...buildPiste(places, H, built)].map((b) => {
+  const parkMeshes = await buildInSlices(parkSteps(park, H, low, fans), progress)
+  const parts = [house, ...parkMeshes, ...buildPiste(places, H, built)].map((b) => {
     const mesh = new T.Mesh(release(meshOf(b)), skins.still)
     mesh.matrixAutoUpdate = false
     scene.add(mesh)

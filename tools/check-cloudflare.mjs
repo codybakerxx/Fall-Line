@@ -36,6 +36,22 @@ for (const source of ['assets', 'world', 'crags', 'forest', 'resort']) {
 const outfit = await readFile(fileURLToPath(new URL('../src/outfit.js', import.meta.url)), 'utf8')
 for (const [, name] of outfit.matchAll(/'([\w-]+\.webp)'/g)) required.push('pilot/' + name)
 assert.ok(required.length > 35, 'The list of world files looks too short')
+for (const prefix of ['ice', 'stone']) {
+  const cores = [...files].filter(f => f.startsWith('world/' + prefix + '-core-') && f.endsWith('.json'))
+  assert.equal(cores.length, 1)
+  const key = cores[0].slice(0, -5)
+  assert.match(key, /-core-[a-f0-9]{16}$/)
+  for (const ext of ['bin', 'json']) {
+    const i = required.indexOf('world/' + prefix + '.' + ext)
+    assert.ok(i >= 0)
+    required[i] = key + '.' + ext
+  }
+  const data = JSON.parse(await readFile(join(root, cores[0]), 'utf8'))
+  const pages = prefix === 'ice' ? data.pages.map(p => p.file) :
+    data.shapes.flatMap(s => s.lods.map(l => l.page).filter(Boolean))
+  assert.ok(pages.length)
+  for (const name of pages) required.push('world/' + name)
+}
 for (const name of required) assert.ok(files.has(name), 'Missing production file: ' + name)
 const catalog = JSON.parse(await readFile(join(root, 'offline.json'), 'utf8'))
 assert.deepEqual(catalog, await offlineCatalog(root), 'Offline download does not match the built game')

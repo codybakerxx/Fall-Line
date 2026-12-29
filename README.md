@@ -8,7 +8,7 @@
 
 1. On Wi-Fi, open **Offline** on the title screen or **Offline play** while the mountain loads. For a direct link, add `?download=1` to the site address.
 2. For an iPhone Home Screen icon, first use **Share → Add to Home Screen** in Safari. Open the icon, then choose **Offline** there. The icon and Safari can have separate storage.
-3. Tap **Download game** and leave the page open until **Ready offline** appears. The full mountain takes about 78 MB. Pause and resume as needed.
+3. Pick **Low only** (about 51.4 MB) or **All graphics** (about 73.6 MB). Both include all 56 starts. Tap **Download game** and keep the page open until it says **Ready offline**. You can pause, resume or add the other graphics settings later.
 4. Before a trip, close the game, turn off Wi-Fi and cellular data and reopen it from the same icon or the same address in the same browser. Try a run.
 
 A preview and the live site keep separate copies. Opening the game online checks your saved copy. Small updates (up to 8 MiB of changed files) can download in the background. Choose **Reload** on the title screen or reopen the game to use them. An older installation can still show its previous layout on the first connected launch.
@@ -114,7 +114,11 @@ Give the wings 1.3 seconds to inflate. Hold the modifier and push one direction.
 
 ## Graphics and performance
 
-Open **Settings → Game** from the title screen or pause menu. Select **Low**, **Medium**, **High** or **Ultra**. Changing presets reloads the mountain at the selected start and clears the current replay. The first load is about 28 MB on Low and Medium and 40 MB on High and Ultra. The **Frame rate** toggle or **F3** displays the active preset, measured frame rate and actual rendering resolution.
+Open **Settings → Game** from the title screen or pause menu. Select **Low**, **Medium**, **High** or **Ultra**. Changing presets reloads the mountain at the selected start and clears the current replay. You can select an activity while the mountain loads. As you move, the game fetches fine rock and ice surfaces near your route. The skyline, terrain and obstacles stay in place if those downloads are slow.
+
+**Battery saver** limits play to 30 frames per second and refreshes distant reflections and shadows less often. Turn it off to return to the usual target of 60. The simulation runs at the same rate either way.
+
+Turn on **Show frame rate** or press **F3** to see the preset, frame rate and rendering resolution. After a run, open **Settings → Game → Performance report** to check the slowest frames. The [performance notes](docs/performance.md) explain the measurements and repeatable tests.
 
 Touch devices start on Low. Most desktop browsers start on High. High and Ultra add sharper ground and rock, thicker grass, longer shadows and a finishing pass that needs a WebGL 2 float color buffer. The game falls back to direct rendering when that is unavailable.
 

@@ -1,0 +1,124 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { detailStream } from '../src/detail-stream.js'
+
+const here = { x: 0, y: 2500, z: 0 }
+const page = () => Promise.resolve(new Uint8Array(256))
+const noop = () => {}
+const flush = () => new Promise(resolve => setImmediate(resolve))
+
+test('detail follows the camera, anticipates descent and ignores seeks and quick travel', () => {
+  const s = detailStream({ load: page })
+  s.begin(here, 0)
+  assert.deepEqual(s.ahead, here)
+  s.begin({ x: 5, y: 2498, z: 0 }, .1)
+  assert.deepEqual(s.ahead, { x: 85, y: 2466, z: 0 })
+  s.begin(here, .08)
+  assert.deepEqual(s.ahead, here)
+  s.begin({ ...here, z: 10000 }, .1)
+  assert.equal(s.ahead.z, 10000)
+})
+
+test('nearest first with duplicate requests, one install per frame, then return buffer and eviction', async () => {
+  let clock = 0
+  const installed = [], evicted = []
+  const s = detailStream({ load: page, now: () => clock })
+  function frame(entries = []) {
+    s.begin(here, clock / 1000)
+    for (const [name, priority] of entries)
+      s.want(name, priority, () => installed.push(name), () => evicted.push(name))
+    s.end()
+  }
+  const both = [['arch', 33], ['ice', 55], ['ice', 3]]
+  frame(both)
+  await flush()
+  frame(both)
+  assert.deepEqual(installed, ['ice'])
+  frame(both)
+  assert.deepEqual(installed, ['ice', 'arch'])
+  clock = 7900
+  frame()
+  frame([both[0]])
+  clock = 8050
+  frame()
+  assert.deepEqual(evicted, ['ice'])
+  clock = 17000
+  frame()
+  assert.deepEqual(evicted, installed)
+  assert.equal(s.report().resident, 0)
+})
+
+test('a cancelled job finishing after a second request for the same region cannot install stale meshes', async () => {
+  const installs = [], requests = []
+  const s = detailStream({ load: (name, signal) => new Promise(resolve => requests.push({ signal, resolve })) })
+  const ask = () => s.want('ice', 1, b => installs.push(b[0]), noop)
+  s.begin(here, 0); ask(); s.end()
+  s.begin(here, 1); s.end()
+  assert(requests[0].signal.aborted)
+  s.begin(here, 2); ask(); s.end()
+  requests[1].resolve(new Uint8Array([2]))
+  requests[0].resolve(new Uint8Array([1]))
+  const result = await s.settle()
+  assert.equal(result.cancelled, 1)
+  assert.equal(result.installed, 1)
+  assert.deepEqual(installs, [2])
+})
+
+test('a missing page retains the fallback and backs off without blocking other requests', async () => {
+  let clock = 0, tries = 0, installed = 0
+  const s = detailStream({ now: () => clock, load: async n => {
+    if (n === 'rock' && !tries++) throw Error('interrupted')
+    return page()
+  } })
+  const visit = async () => {
+    s.begin(here, clock / 1000)
+    for (const n of ['ice','rock']) s.want(n, 0, () => installed++, noop)
+    s.end()
+    return s.settle()
+  }
+  assert.equal((await visit()).failures, 1)
+  assert.equal(installed, 1)
+  clock = 100
+  await visit()
+  assert.equal(tries, 1)
+  clock = 16000
+  await visit()
+  assert.equal(installed, 2)
+})
+
+test('a stalled worker cannot hold the only decode slot after changing sites', async t => {
+  const { gzipSync } = await import('node:zlib')
+  const jobs = [], installed = []
+  const previous = globalThis.Worker
+  t.after(() => {
+    if (previous === undefined) delete globalThis.Worker
+    else globalThis.Worker = previous
+  })
+  globalThis.Worker = class {
+    postMessage({ id }) { jobs.push({ id, worker: this }) }
+    terminate() { this.stopped = true }
+  }
+  t.mock.method(globalThis, 'fetch', async name => new Response(gzipSync(name)))
+  const s = detailStream({ parallel: 1 })
+  function frame(name) {
+    s.begin(here, 1)
+    s.want(name, 0, bytes => installed.push(new TextDecoder().decode(bytes)), noop)
+    s.end()
+  }
+  frame('arch')
+  await flush()
+  assert.equal(jobs.length, 1)
+  frame('tunnel')
+  await flush()
+  frame('tunnel')
+  await flush()
+  assert.equal(jobs.length, 2)
+  const { worker, id } = jobs[0]
+  worker.onmessage({ data: { id, data: new Uint8Array(3) } })
+  worker.onmessageerror()
+  const result = await s.settle()
+  assert.equal(worker.stopped, true)
+  assert.deepEqual(installed, ['./world/tunnel'])
+  assert.equal(result.failures, 0)
+  assert.equal(result.cancelled, 1)
+})

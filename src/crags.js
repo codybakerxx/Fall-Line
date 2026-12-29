@@ -1,3 +1,4 @@
+import { expandRock } from './expand-rock.js'
 import { raceClearing } from './park-grade.js'
 import * as T from 'three'
 import { X0, Z0, gunzip, highland, rng } from './world.js'
@@ -32,9 +33,10 @@ function toLocal(o, x, y, z, out = bounce) {
 }
 // Only this threshold of the signed distance volume is used during play.
 // The temporary input view lives here, outside the long-lived contact queries.
-function packVolume(bytes, { at, size }) {
-  const count = size[0] * size[1] * size[2],
-    source = new Int8Array(bytes.buffer, bytes.byteOffset + at, count),
+function packVolume(bytes, { at, size, packed }) {
+  const count = size[0] * size[1] * size[2]
+  if (packed) return new Uint8Array(bytes.buffer, bytes.byteOffset + at, Math.ceil(count / 8)).slice()
+  const source = new Int8Array(bytes.buffer, bytes.byteOffset + at, count),
     bits = new Uint8Array(Math.ceil(count / 8))
   for (let i = 0; i < count; i++) if (source[i] < 4) bits[i >>> 3] |= 1 << (i & 7)
   return bits
@@ -243,18 +245,23 @@ export function thin(v, index, half, cells, stride = 6) {
 
 // Three uploads one buffer for each typed view. Strip padding and keep
 // normals and occlusion together so the same 12 bytes aren't uploaded twice.
+function fillCopy(g, mesh, lighting) {
+  g.setAttribute('position', new T.BufferAttribute(mesh.v, 3, true))
+  g.setAttribute('facing', new T.InterleavedBufferAttribute(lighting, 3, 0, true))
+  g.setAttribute('cavityAt', new T.InterleavedBufferAttribute(lighting, 1, 3, true))
+  g.setIndex(new T.BufferAttribute(mesh.i, 1))
+}
+
 export function rockCopies(bytes, shape) {
   const levels = shape.lods.map((l, i) => {
-    const g = new T.InstancedBufferGeometry(),
-      mesh = i === Math.min(1, shape.lods.length - 1) ? shape.hull : rockMesh(bytes, l),
+    const g = new T.InstancedBufferGeometry()
+    if (l.page) return g
+    const mesh = i === Math.min(1, shape.lods.length - 1) ? shape.hull : rockMesh(bytes, l),
       raw = new Int8Array(bytes.buffer, bytes.byteOffset + l.v, l.nv * 12),
       lighting = new T.InterleavedBuffer(new Int8Array(l.nv * 4), 4)
     for (let j = 0; j < l.nv; j++)
       for (let k = 0; k < 4; k++) lighting.array[j * 4 + k] = raw[j * 12 + 8 + k]
-    g.setAttribute('position', new T.BufferAttribute(mesh.v, 3, true))
-    g.setAttribute('facing', new T.InterleavedBufferAttribute(lighting, 3, 0, true))
-    g.setAttribute('cavityAt', new T.InterleavedBufferAttribute(lighting, 1, 3, true))
-    g.setIndex(new T.BufferAttribute(mesh.i, 1))
+    fillCopy(g, mesh, lighting)
     return g
   })
   // These two levels live and retire together. Only their triangle lists
@@ -270,6 +277,40 @@ export function rockCopies(bytes, shape) {
 export function copyFor(d, r, sharp) {
   const q = (d - r * 0.6) / (r + 1.5)
   return q < sharp / 12 ? 0 : q < sharp / 2.4 ? 1 : r > d * 0.028 ? 2 : 3
+}
+
+// One request serves all copies of this formation. Include the entire area
+// around both positions, even behind the camera for an instant rear view.
+// The ubiquitous small boulders are already resident and never scanned here.
+function rockPage(l, items, { g, mesh }, sharp, stream) {
+  const install = (bytes) => {
+    const data = bytes.lighting ? bytes : expandRock(bytes, l)
+    fillCopy(g, data, new T.InterleavedBuffer(data.lighting, 4))
+    release(g, ['place', 'pose'])
+  }
+  const evict = () => {
+    // Keep the mesh and dynamic instance list registered with the scene and
+    // shadow passes. Only the optional copy owns these GPU buffers.
+    mesh.visible = false
+    g.instanceCount = 0
+    g.dispose()
+    g.setIndex(null)
+    for (const attr of ['position', 'facing', 'cavityAt']) g.deleteAttribute(attr)
+    g.boundingSphere = null
+  }
+  return (eye) => {
+    let priority = Infinity
+    const ahead = stream.ahead
+    for (const o of items) {
+      // Order a second or more before the original finest-copy switch.
+      const range = (0.6 * o.r + (o.r + 1.5) * sharp / 12 + 135) ** 2,
+        d = eye.distanceToSquared(o),
+        p = (o.x - ahead.x) ** 2 + (o.y - ahead.y) ** 2 + (o.z - ahead.z) ** 2
+      if (d < range || p < range)
+        priority = Math.min(priority, Math.sqrt(Math.min(d, p)) - o.r + (d < range ? 0 : 100))
+    }
+    if (priority < Infinity) stream.want(l.page, priority, install, evict, l)
+  }
 }
 
 // A separate broad phase for drawing. Each box encloses the shifted
@@ -304,7 +345,7 @@ function rockBlocks(items, least) {
   }
 }
 
-export async function addCrags(scene, world, maps, shadows, read) {
+export async function addCrags(scene, world, maps, shadows, read, stream) {
   const quality = world.quality
   let [bytes, table, plants] = await Promise.all([
     read('stone.bin').then(gunzip),
@@ -440,6 +481,8 @@ export async function addCrags(scene, world, maps, shadows, read) {
     }`
   const depth = `void main(){gl_FragColor=vec4(1.);}`
   const groups = new Map(),
+    pages = [],
+    sharp = [72, 84, 110, 150][quality],
     icy = new Set(['serac', 'seracs', 'icearch', 'icering', 'curtain', 'cathedral', 'wave', 'lattice', 'sail', 'spikes'])
   for (const shape of stone.shapes.values()) {
     const items = stone.all.filter((o) => o.shape === shape)
@@ -452,8 +495,10 @@ export async function addCrags(scene, world, maps, shadows, read) {
       list.setUsage(T.DynamicDrawUsage)
       g.setAttribute('place', new T.InterleavedBufferAttribute(list, 4, 0))
       g.setAttribute('pose', new T.InterleavedBufferAttribute(list, 4, 4))
-      release(g, ['place', 'pose'])
+      if (g.index) release(g, ['place', 'pose'])
       const mesh = new T.Mesh(g, material)
+      mesh.visible = false
+      g.instanceCount = 0
       mesh.name = 'Stone ' + shape.name
       mesh.layers.enable(MIRRORED)
       mesh.frustumCulled = false
@@ -463,16 +508,16 @@ export async function addCrags(scene, world, maps, shadows, read) {
       return { mesh, g, list, n: 0, cap: list.count }
     })
     groups.set(shape, levels)
+    if (stream && shape.lods[0].page) pages.push(rockPage(shape.lods[0], items, levels[0], sharp, stream))
   }
-  // Thirty megabytes that are on the graphics card or in `field` and `hull`.
+  // No render or collision array retains the unpacked source.
   bytes = plants = null
   const frustum = new T.Frustum(),
     m = new T.Matrix4(),
     ball = new T.Sphere()
   // At 250 km/h a rock 100 m off is next to him in a second and a half, so it
   // has to be the finished one long before that.
-  const sharp = [72, 84, 110, 150][quality],
-    least = [0.0028, 0.0022, 0.0015, 0.001][quality],
+  const least = [0.0028, 0.0022, 0.0015, 0.001][quality],
     dressing = new Set(['crag', 'ledge', 'face']),
     blocks = rockBlocks(stone.all, least),
     batches = stone.all.map((o) => groups.get(o.shape))
@@ -485,6 +530,7 @@ export async function addCrags(scene, world, maps, shadows, read) {
       m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
       frustum.setFromProjectionMatrix(m)
       const eye = camera.position
+      for (const page of pages) page(eye)
       const marked = blocks(eye, frustum)
       for (const levels of groups.values()) for (const l of levels) l.n = 0
       for (let k = 0; k < marked.length; k++)
@@ -497,7 +543,8 @@ export async function addCrags(scene, world, maps, shadows, read) {
           ball.center.set(o.x, o.y + o.shape.half[1] * o.scale * 0.5, o.z)
           ball.radius = o.r
           if (d > 90 + o.r && !frustum.intersectsSphere(ball)) continue
-          const l = levels[copyFor(d, o.r, sharp)]
+          const lod = copyFor(d, o.r, sharp)
+          const l = levels[lod === 0 && !levels[0].g.index ? 1 : lod]
           if (l.n >= l.cap) continue
           const a = l.list.array, at = 8 * l.n++
           a[at] = o.x

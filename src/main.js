@@ -1,5 +1,7 @@
 import './chart.css'
-import { frameStats, gpuClock } from './performance.js'
+import { adaptive } from './adaptive.js'
+import { detailStream } from './detail-stream.js'
+import { frameStats, gpuClock, timingPanel } from './performance.js'
 import { reportLoad, milestone, earlyChoice } from './startup.js'
 import './launch.css'
 import './rear.css'
@@ -134,7 +136,7 @@ function loadAtlas() {
 }
 function toolsUnavailable(e) {
   console.warn('Optional tool unavailable', e)
-  if (mode === 'play') pause()
+  if (mode === 'play' || mode === 'replay') return
   const label = mode === 'home' ? $('launch') : $('details')
   if (label && !label.querySelector('[data-unavailable]')) {
     const note = document.createElement('p')
@@ -145,7 +147,19 @@ function toolsUnavailable(e) {
   }
 }
 stage.classList.toggle('tiltOnLeft', preference('tiltSide', 'right') === 'left')
-const stats = frameStats()
+const stats = frameStats(), pacing = adaptive()
+const stream = detailStream({ low: tier === 0, parallel: navigator.connection?.saveData ? 1 : 2 })
+let saver = preference('battery', '0') === '1', economy = saver
+let presented = 0, nextPaint = 0, accumulated = 0, cpuWork = 0
+function resetPacing() {
+  presented = nextPaint = accumulated = cpuWork = gpuMs = 0
+  economy = saver
+  const restore = pacing.reset()
+  if (restore !== undefined && restore !== quality) {
+    quality = restore
+    resize()
+  }
+}
 let gpu = null, gpuMs = 0, submission = 0
 const counter = $('counter')
 counter.hidden = !statsVisible
@@ -392,6 +406,8 @@ function clear() {
 function screen(name) {
   if (mode !== name) {
     frames = fps = 0
+    resetPacing()
+    chartRequest++
     wake()
   }
   if (hudLayout.editing) hudLayout.cancel()
@@ -429,6 +445,7 @@ function screen(name) {
   frozen = false
 }
 function place(start = run.start, home = false, quiet = false) {
+  resetPacing()
   if (home) course = null
   course?.reset()
   // The first gameplay mix will fade the score into the local ambience.
@@ -595,11 +612,13 @@ function settings() {
         '</div><p class="aside">' + (limited ? 'Low is saved offline. Connect or install all graphics in Offline play.' : profiles[pending][1] + '.') +
         (pending === tier ? '' : overlayOrigin === 'home' ? ' Reloads the level.' : ' This flight ends, and the level reloads.') +
         '</p>' +
+        lever('battery', 'Battery saver', saver, 'Limit play to 30 fps and refresh distant effects less often') +
         '<h4>Default camera</h4>' + segments('view', [['chase', 'Chase'], ['eyes', 'Helmet']], preference('view', 'chase')) +
         (touch ? lever('tiltSide', 'Tilt buttons on left', stage.classList.contains('tiltOnLeft')) : '') +
         lever('cornerMap', 'Map in the corner', $('corner').dataset.hud !== 'hidden') +
         (document.fullscreenEnabled ? lever('full', 'Full screen', document.fullscreenElement) : '') +
         lever('perf', 'Show frame rate', statsVisible) +
+        (statsVisible ? timingPanel(stats, saver) : '') +
         '</div>' + worldSettings() + mixer(),
       [
         pending === tier
@@ -623,7 +642,21 @@ function settings() {
         if (!editHud) await loadEditor()
         if (mode === 'settings' && customize.isConnected && !$('deviceSettings').hidden)
           hudLayout.open(overlayOrigin === 'pause' ? activityOf(run) : undefined)
-      } catch (e) { toolsUnavailable(e) }
+      } catch (e) {
+        if (mode === 'settings' && customize.isConnected && !$('deviceSettings').hidden) toolsUnavailable(e)
+      }
+    }
+    $('battery').onclick = () => {
+      saver = !saver
+      save('battery', +saver)
+      resetPacing()
+      $('battery').setAttribute('aria-checked', saver)
+      const report = $('deviceSettings').querySelector('.timings')
+      if (report) {
+        const open = report.open
+        report.outerHTML = timingPanel(stats, saver)
+        $('deviceSettings').querySelector('.timings').open = open
+      }
     }
     $('perf').onclick = () => (togglePerf(), draw())
     bindSettingsTabs()
@@ -664,7 +697,12 @@ function bindSettingsTabs() {
   const sections = { gameSettings: 'deviceSettings', worldTab: 'worldSettings', soundSettings: 'mixChannels' }
   for (const id of Object.keys(sections)) $(id).onclick = () => {
     if (id !== 'soundSettings') sound.stopPreview()
-    else sound.preparePreview().catch(toolsUnavailable)
+    else {
+      const panel = $('mixControls')
+      sound.preparePreview().catch(e => {
+        if (mode === 'settings' && panel.isConnected && !panel.hidden) toolsUnavailable(e)
+      })
+    }
     $('mixControls').hidden = id !== 'soundSettings'
     for (const [tab, panel] of Object.entries(sections)) {
       $(tab).setAttribute('aria-pressed', tab === id)
@@ -844,6 +882,30 @@ function front(next, keyboard = false) {
   }
   if (keyboard) (active ?? root.querySelector('#enter, .launchBody button'))?.focus()
 }
+// Only prime the likely next effects, one material group per idle slot.
+// Compiling the entire scene here would include thousands of distant meshes.
+const prepared = new WeakSet()
+let effectRequest = 0
+function prepareEffects(activity) {
+  if (saver || !window.requestIdleCallback || !renderer.extensions.has('KHR_parallel_shader_compile')) return
+  const index = ++effectRequest
+  const effects = activity === 'board'
+    ? [slopes.dust.mesh, kit.track.mesh, debris.mesh]
+    : [pilot.root.getObjectByName('Parachute'), mist, debris.mesh]
+  const next = async deadline => {
+    if (mode !== 'home' || document.hidden || lost || saver || effectRequest !== index) return
+    if (deadline.timeRemaining() >= 5) {
+      const effect = effects.shift()
+      if (effect && !prepared.has(effect)) {
+        prepared.add(effect)
+        try { await renderer.compileAsync(effect, camera, scene) }
+        catch { prepared.delete(effect) }
+      }
+    }
+    if (effects.length) requestIdleCallback(next)
+  }
+  requestIdleCallback(next)
+}
 function launchClick(e) {
   const b = e.target.closest('button')
   if (!b || mode !== 'home') return
@@ -860,6 +922,7 @@ function launchClick(e) {
     trail.delete(next)
     front(next, !e.detail)
   }
+  if (activity) prepareEffects(activity)
   if (activity === 'flight') return proceed('mode')
   if (way || activity) {
     picked.mode = way || activity
@@ -977,11 +1040,14 @@ let chartRequest = 0
 async function openMap(layer, target = null) {
   if (mode === 'map') return
   if (!MountainMap) {
-    const request = ++chartRequest, from = mode
+    const from = mode
     // Never leave a live descent unattended while waiting for the atlas.
     if (from === 'play') pause()
-    const waiting = mode
-    try { await loadAtlas() } catch (e) { return toolsUnavailable(e) }
+    const request = ++chartRequest, waiting = mode
+    try { await loadAtlas() } catch (e) {
+      if (request === chartRequest && waiting === mode) toolsUnavailable(e)
+      return
+    }
     if (request !== chartRequest || waiting !== mode) return
     if (from === 'play') screen('play')
   }
@@ -2766,7 +2832,7 @@ function tick(dt) {
       forest.brush.pass(from, run, now, sound)
     if (run.b && run.mode === 'board') {
       if (run.told || run.b.parts.length) tally(run.told)
-      kit.ride(run, now, 1 / 120)
+      kit.ride(run, now, 1 / 120, acc < 2 / 120)
       // The tip of a pole at the start of a turn.
       if (run.b.plant && run.b.plant !== planted && run.b.gear === 'ski') sound.event('pole', 0.6)
       planted = run.b.plant
@@ -3631,8 +3697,18 @@ function lamps(paint) {
   paint(places.lodge[0], places.lodge[1], 62, true, 0.6)
 }
 // The snow gear is fetched when it is first needed.
-let wardrobe = null
-const snowGear = () => (wardrobe ??= pilot.winterize(() => snowsuit(atlas, atlas.sky, mirrored, tier)).catch((e) => ((wardrobe = null), console.warn('No snow gear', e))))
+let wardrobe = null, retryGear = 0
+addEventListener('online', () => { retryGear = 0 })
+function snowGear() {
+  if (wardrobe || performance.now() < retryGear) return wardrobe
+  const sew = q => snowsuit(atlas, atlas.sky, mirrored, q)
+  wardrobe = pilot.winterize(sew, lowOnly() ? 0 : tier).catch(e => {
+    wardrobe = null
+    retryGear = performance.now() + 15000
+    console.warn('No snow gear', e)
+  })
+  return wardrobe
+}
 function attire(snow) {
   if (snow) snowGear()
   pilot.dress(snow)
@@ -3674,10 +3750,12 @@ function drawWorld(point, time, speed = impact ? 0 : run.speed, finish = null) {
   adaptedAt = time
   renderer.toneMappingExposure = adapted
   const preparing = performance.now()
+  stream.begin(camera.position, time)
   ground.update(camera)
   dome(camera)
   // The test build has no frames to spread the work over.
   for (const s of sights) s.update?.(camera, time, point, held)
+  stream.end()
   lights(mode === 'replay' || mode === 'home' ? null : course, time)
   party.update(mode === 'replay' ? -1e9 : time)
   debris(tape, mode === 'replay' ? time - tape.start : tape.duration)
@@ -3686,8 +3764,8 @@ function drawWorld(point, time, speed = impact ? 0 : run.speed, finish = null) {
   if (statsVisible) stats.sample('scene', submitting - preparing)
   gpu?.begin()
   shadow.draw()
-  shadows.draw(point, time * 1000)
-  mirror.draw(camera, held)
+  shadows.draw(point, time * 1000, economy)
+  mirror.draw(camera, held, economy)
   if (finish) finish()
   else lens.render(smooth(26, 104, speed))
   gpu?.end()
@@ -3754,7 +3832,7 @@ function loop(now) {
     dt = clamp(raw, 0, 0.15)
   // Let the background rest without reducing gamepad polling or changing
   // the rate of simulation during play. Leave last at the last presentation.
-  if (mode === 'home' && now - lastInput > 2500 && raw < .039) {
+  if (mode === 'home' && now - lastInput > 2500 && raw < (saver ? .080 : .039)) {
     pollPad(0)
     return
   }
@@ -3764,6 +3842,7 @@ function loop(now) {
   if (titleAudio())
     sound.update(0, 0, true, dt, { menu: true })
   if (mode === 'replay') {
+    if (statsVisible) stats.sample('replay', raw * 1000)
     showReplay(dt)
     return
   }
@@ -3772,23 +3851,35 @@ function loop(now) {
     else chart.draw(dt)
     return
   }
-  let clearance
+  let clearance, interval = 0, stepCost = 0
+  const start = performance.now()
   daylight.update(mode === 'play' && !frozen ? dt : 0)
   if (mode === 'play' || mode === 'home') {
     const begin = performance.now()
     simulate(dt)
     const stepMs = performance.now() - begin
+    if (statsVisible) stats.sample('simulation', stepMs)
+    // Keep physics and input at full rate. Only defer the presentation,
+    // moving the camera through the entire interval when it is drawn.
+    if (mode === 'play') {
+      accumulated += dt
+      stepCost = performance.now() - start
+      cpuWork += stepCost
+      if (saver && now + 1 < nextPaint) return
+      interval = presented ? now - presented : 0
+      presented = now
+      if (saver) nextPaint = (now - nextPaint > 30 ? now : nextPaint) + 1000 / 30
+    }
     if (statsVisible) {
-      stats.sample('simulation', stepMs)
-      stats.sample(mode === 'home' ? 'menu' : impact ? 'impact' : run.b?.air ? 'jump' : run.mode, raw * 1000)
-      stats.sample('frame', raw * 1000)
+      stats.sample(mode === 'home' ? 'menu' : impact ? 'impact' : run.b?.air ? 'jump' : run.mode, interval || raw * 1000)
+      if (interval > 0) stats.sample('frame', interval)
     }
     const listener = impact?.center ?? run
     const { x, y, z } = listener
     clearance = aboveLedges(x, y, z)
-    if (mode === 'play') playSound(dt, listener, clearance)
-    if (mode === 'play' && raw < 10) {
-      fps += raw
+    if (mode === 'play') playSound(accumulated, listener, clearance)
+    if (mode === 'play' && interval > 0 && interval < 10000) {
+      fps += interval / 1000
       frames++
     }
     if (fps > 1.2) {
@@ -3806,29 +3897,22 @@ function loop(now) {
         Math.round(p99) + ' p99  ·  ' + stalls + ' over 50' +
         (gpuMs ? '  ·  GPU ' + gpuMs.toFixed(1) : '')
       }
-      const newQ = clamp(
-        quality *
-          (frames / fps < 10
-            ? 0.65
-            : frames / fps < 32
-              ? 0.86
-              : frames / fps < 51
-                ? 0.948
-                : frames / fps > 58
-                  ? 1.032
-                  : 1),
-        0.72,
-        1,
-      )
-      if (newQ !== quality) {
-        quality = newQ
-        resize()
-      }
       fps = frames = 0
     }
   } else if (frozen) return
   else frozen = true
-  render(dt, clearance)
+  const playing = mode === 'play'
+  render(playing ? accumulated : dt, clearance)
+  if (playing) {
+    const cpu = cpuWork + performance.now() - start - stepCost
+    const decision = pacing.sample({ interval, cpu, gpu: gpuMs || null, quality, saver })
+    economy = decision.economy
+    accumulated = cpuWork = 0
+    if (decision.quality !== quality) {
+      quality = decision.quality
+      resize()
+    }
+  }
 }
 // Lets tools/play.mjs fly the real game without drawing every frame. Only
 // `vite build --mode harness` includes this. The public build drops it, and
@@ -3939,6 +4023,8 @@ function testControls() {
     // The floor of a tunnel, where there is one.
     floorIn: (x, z) => world.surface(x, z, -Infinity),
     // What one frame costs: draw calls and triangles over every pass.
+    settle: () => stream.settle(),
+    detail: () => stream.report(),
     cost() {
       renderer.info.autoReset = false
       renderer.info.reset()
@@ -4060,6 +4146,7 @@ async function start() {
     if (thrift.on) return location.reload()
     lost = false
     frozen = false
+    pacing.reset()
     quality = 0.72
     resize()
     shadows?.invalidate()
@@ -4155,11 +4242,11 @@ async function start() {
   addWater(scene, world, maps, maps.sky)
   reportLoad(55)
   await next()
-  const crags = await addCrags(scene, world, maps, shadows, read)
+  const crags = await addCrags(scene, world, maps, shadows, read, stream)
   sights.push(crags)
   reportLoad(59)
   await next()
-  sights.push((ice = addIce(scene, world, maps, shadows)))
+  sights.push((ice = addIce(scene, world, maps, shadows, stream)))
   // Separate network transfer from WASM allocation. Ice and the rock
   // occupancy field have released their uncompressed authoring buffers.
   const ready = physics.then(async m => {
@@ -4168,15 +4255,23 @@ async function start() {
     Impact = m.Impact
     milestone('impact ready')
   }).catch(e => console.warn('Impact effects unavailable', e))
+  // Show only completed batches, once per percentage point.
+  const progress = (base, span) => {
+    let last = base
+    return fraction => {
+      const percent = base + Math.floor(fraction * span)
+      if (percent > last) reportLoad(last = percent)
+    }
+  }
   reportLoad(62, 'Building the resort')
   await next()
-  sights.push((resort = await addResort(scene, world, maps, shadows)))
+  sights.push((resort = await addResort(scene, world, maps, shadows, progress(62, 5))))
   reportLoad(67)
   await next()
   park = planPark(resort.places, world.base)
   park.loose = snowOf(resort.places, world, maps.ways.groom)
   const [people, table] = await Promise.all([read('riders.bin').then(gunzip), read('riders.json')])
-  sights.push((slopes = addSlopes(scene, world, resort, shadows, ice, { park, drawn: ground.drawn, crew: unpack(people, JSON.parse(new TextDecoder().decode(table)), park) })))
+  sights.push((slopes = await addSlopes(scene, world, resort, shadows, ice, { park, drawn: ground.drawn, progress: progress(67, 5), crew: unpack(people, JSON.parse(new TextDecoder().decode(table)), park) })))
   reportLoad(72)
   await next()
   const brooks = [addStream(scene, world, resort.places.stream)]
@@ -4215,7 +4310,7 @@ async function start() {
   sights.push((aloft = addAloft(scene, resort, river)))
   reportLoad(82, 'Planting the forest')
   await next()
-  sights.push((forest = await addForest(scene, world, maps, shadows, read, ground.bounds)))
+  sights.push((forest = await addForest(scene, world, maps, shadows, read, ground.bounds, progress(82, 7))))
   reportLoad(89)
   await next()
   // Last, because the room it needs would only be in the way until now.
@@ -4303,5 +4398,8 @@ start().catch((err) => {
   $('progress').textContent = message.includes('WebGL')
     ? 'WebGL 2 is required. Enable hardware acceleration or open in Safari or Chrome.'
     : 'Unable to load the game. ' + message
+  if (tier && !message.includes('WebGL') && /(Missing|fetch|network|load)/i.test(message)) {
+    $('progress').textContent = 'Could not load this picture quality. Try Low or check your connection.'
+  }
   $('recover').hidden = false
 })

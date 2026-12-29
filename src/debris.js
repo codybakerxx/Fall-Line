@@ -45,7 +45,9 @@ export function createDebris(scene, world) {
   scene.add(mesh)
   const frame = {}, prev = {}
   let previousTime, previousCount, generation
-  return function draw(tape, time) {
+  draw.mesh = mesh
+  return draw
+  function draw(tape, time) {
     const hits = tape.hits
     if (time === previousTime && hits.length === previousCount && generation === tape.generation) return
     previousTime = time

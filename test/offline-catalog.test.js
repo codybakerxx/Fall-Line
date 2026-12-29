@@ -61,7 +61,10 @@ test('Low keeps unpaired assets, has a distinct receipt and coalesces only passi
     Object.defineProperty(globalThis, key, { value, configurable: true })
     t.after(() => prior ? Object.defineProperty(globalThis, key, prior) : delete globalThis[key])
   }
-  const { inventory, packFor, releaseOf, parallelDownloads } = await import('../src/download.js')
+  const { inventory, packFor, releaseOf, parallelDownloads, versionedAsset } = await import('../src/download.js')
+  for (const name of ['ice-fine-3-2-0123456789abcdef.bin','rock-aabbccddeeff0011.bin','stone-core-0123456789abcdef.json','ice-core-0123456789abcdef.bin'])
+    assert.ok(versionedAsset('world/' + name))
+  assert.ok(!versionedAsset('world/ice.bin'))
   const low = await packFor(full, true)
   assert.equal(low.pack, 'low')
   assert.equal(releaseOf(low), full.version)

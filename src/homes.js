@@ -12,7 +12,7 @@ import { furnishLodge, lodgeShell, planLodge } from './lodge.js'
 // and lit, fires burning, smoke over the roofs.
 const { abs, cos, sin, hypot, min, max, floor } = Math
 
-export function planHomes(places, land, built, halls, chunks) {
+export function* homeSteps(places, land, built, halls, chunks) {
   const own = chunks.length,
     homes = [],
     doors = [],
@@ -30,7 +30,7 @@ export function planHomes(places, land, built, halls, chunks) {
   for (const [k, [x, z, yaw]] of (places.cabins ?? []).entries())
     list.push([...cabinSite(x, z), yaw, 901 + k * 37])
   let main
-  list.forEach(([x, z, yaw, seed], i) => {
+  for (const [i, [x, z, yaw, seed]] of list.entries()) {
     if (i % 9 === 0 || i === list.length - 1) {
       main?.seal()
       main = fresh()
@@ -48,7 +48,8 @@ export function planHomes(places, land, built, halls, chunks) {
     homes.push(H)
     main.flush()
     near.get(key).flush()
-  })
+    yield .2 + .6 * (i + 1) / list.length
+  }
   if (places.lodge) {
     const [x, z] = places.lodge,
       runs = [...places.pistes.map((p) => ({ colour: p.colour, points: p.points.filter((_, k) => k % 4 === 0) })), ...places.lifts.map((points) => ({ lift: true, points }))],

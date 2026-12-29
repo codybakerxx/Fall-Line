@@ -357,7 +357,10 @@ export function spray(count) {
             n=.5+1.1*eddy.a+.93*dust.b;
             float wisps=smoothstep(.37,.77,n+.18*veil-.10*old);
             float taper=max(0.,1.-dot(q,q));
-            a=see*(.045+.64*wisps)*veil*taper*(1.-.37*along);
+            // Fade the trailing skirt before it cuts through the slope.
+            // The heavier flecks retain their sharp, fast streaks.
+            float skirt=1.-smoothstep(.01,.78,q.y);
+            a=see*(.045+.64*wisps)*veil*taper*skirt*(1.-.37*along);
           }
           if(a<.005)discard;
           float up=.52-.42*q.y,glint=mix(1.34+.69*seed.x,.78,grain);
