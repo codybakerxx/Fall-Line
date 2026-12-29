@@ -55,26 +55,30 @@ export function ridePipe(ride, r, p, dt, jump, was) {
   // Choose the bank to ride up on the approach. Commit before the two
   // shoulders diverge. The opposite wall is the first one to launch from.
   // Coming from Big Air without the assist still leaves the centre open.
-  if (b.brake > 0.5) b.pipeTarget = 0
+  if (b.brake > 0.5 || (!entering && b.pipeTarget * b.edge < -0.45)) b.pipeAssist = false
+  if (!b.pipeAssist) b.pipeTarget = 0
   else if (entering) {
     if (q < -22 && Math.abs(b.edge) > 0.18) b.pipeTarget = -Math.sign(b.edge)
     else if (!b.pipeTarget) b.pipeTarget = bank > 1 ? -side : 1
-  } else if (!b.pipeTarget) {
-    if (Math.abs(b.edge) > 0.18) b.pipeTarget = Math.sign(b.edge)
-    else if (b.pipeAssist && !b.pipeTarget) b.pipeTarget = 1
-  }
-  // Until the walls reach full height, a release is a normal jump.
-  // Let the legs extend, then resume the assisted line after landing.
-  if (release && (entering || (!b.pipeTarget && (bank < 4 || cross * side < 0)))) return
+  } else if (!b.pipeTarget) b.pipeTarget = 1
   const grade = -(b.nx * p.s - b.nz * p.c) / b.ny,
     c = 1 / Math.hypot(1, grade), s = c * grade,
     wall = c * p.taper(q), k = p.slope(u, q) * wall,
     a = 1 / Math.hypot(1, k)
   let along = downhill * c + b.vy * s + 9.81 * -s * dt,
     round = (cross + k * (b.vy * c - downhill * s)) * a - 9.81 * c * k * a * dt
-  if (release && b.pipeTarget * side > 0 && cross * side > 0) {
-    // Extend into the curve, saving the shoulder wind for the lip.
-    round += side * (0.9 + 1.85 * was)
+  // A short climb can roll back without ever crossing the lip. Follow
+  // the returning edge instead of pulling the rider up the same wall.
+  if (!entering && bank > 3.6 && side * round < 0) {
+    if (b.pipeAssist) b.pipeTarget = -side
+    b.pump = null
+  }
+  if (release) {
+    // Only wind up for a lip air while climbing with enough speed to
+    // reach it. Everywhere else let the ordinary jump actually fire.
+    const push = 0.9 + 1.85 * was, rise = p.h(q, p.rim) - p.h(q, u)
+    if (entering || bank < 4 || side * round <= 0 || (Math.abs(round) + push) ** 2 < 2 * 9.81 * c * rise) return
+    round += side * push
     b.pump = { wind: b.wind * was, load: was, at: b.time }
   }
   // Roll over to the next edge as the transition flattens out. Trim
@@ -82,7 +86,9 @@ export function ridePipe(ride, r, p, dt, jump, was) {
   const runningOut = q > p.to - 46
   // Carry more of the drop across the channel into the first hit.
   const traverse = 1.09 + (b.pipeAssist ? 0.18 * smooth(14, 19, q) * smooth(33, 24, q) : 0)
-  let lineAngle = b.pipeTarget ? b.pipeTarget * traverse + b.edge * 0.06 : b.edge * 1.12
+  // A manual line follows the live stick. A momentary push must never
+  // latch a target wall or drown out a later change of direction.
+  let lineAngle = b.pipeTarget ? b.pipeTarget * traverse + b.edge * 0.06 : b.edge * 1.15
   if (entering && b.pipeTarget) {
     // Track the tangent into the dyed lip, easing the edge over just
     // before the crest. Integrate the turn, never snap to the guide.
@@ -90,7 +96,14 @@ export function ridePipe(ride, r, p, dt, jump, was) {
     const aim = Math.atan((bankAt * t * t * (3 - 2 * t) - u) / 4 + bankAt * 6 * t * (1 - t) / 35)
     lineAngle = aim + (lineAngle - aim) * smooth(10, 15, q)
   } else if (runningOut) lineAngle = -Math.atan(u / 7)
-  const drive = Math.max(smooth(7.7, 3.6, bank), b.pipeAssist ? smooth(21, 15, q) : 0), speed = Math.hypot(along, round),
+  let drive = Math.max(smooth(7.7, 3.6, bank), b.pipeAssist ? smooth(21, 15, q) : 0)
+  if (!b.pipeAssist && !runningOut) {
+    // A rider can turn down a steep face, but can't hold an uphill
+    // edge against gravity once the bases start to slide back down.
+    if (side * b.edge < 0) drive = Math.max(drive, 0.22)
+    else if (side * round < 0) drive *= smooth(4.8, 2.5, bank)
+  }
+  const speed = Math.hypot(along, round),
     bearing = Math.atan2(round, along),
     steering = clamp((lineAngle - bearing) * (entering ? 9.6 : 5.8), -1.85, 1.85) * (entering ? 1 : drive) *
       (b.pipeTarget || runningOut ? 1 : Math.abs(b.edge)),
@@ -117,7 +130,7 @@ export function ridePipe(ride, r, p, dt, jump, was) {
   b.vy = along * s + round * sn * c
   const exit = !entering && Math.abs(next) >= p.rim - 0.15 && side * round > 0
   if (exit) {
-    b.pipeTarget = -side
+    if (b.pipeAssist) b.pipeTarget = -side
     riseAtLip = b.vy / Math.hypot(forward, horizontal)
     // Extend off the inside edge. Cross the lip nearly vertically and
     // touch down just inside the same wall, not on the service deck.

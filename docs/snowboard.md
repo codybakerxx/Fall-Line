@@ -2,15 +2,19 @@
 
 The resort lies east of the glacier, from 1,890 m down to the frozen bay. Two chairlifts lead up it with the lodge halfway, at 1,018 m.
 
-Choose **Snowboarding & skiing** and pick skis or a board. You can also change gear under **Settings → World**, on a run card, or under the small map while standing still. He changes out of the wingsuit when he straps in, into a cobalt jacket, black trousers and a helmet with goggles, and back again when he opens the wings.
+Choose **Snowboarding & skiing** and pick skis or a board. Use **Pause → Switch to skis** or **Switch to board** to change gear without losing your place or speed. **Pause → Choose run** shows all five snow starts. Tap a photo to start there, or use the back arrow to keep your run. He changes out of the wingsuit when he straps in, into a cobalt jacket, black trousers and a helmet with goggles, and back again when he opens the wings.
 
 ## Stick control
 
 The farther you push, the faster you turn. Start with a gentle push to the side for a slow spin. Push forward or back for a flip. A diagonal banks the rotation axis. Try a flick about 22° to either side of straight forward as you clear a lip, then center the stick to let the rider spot the landing.
 
+For a straight backflip, pull down just as you leave the ground. The game allows about 20° of thumb drift either side of straight down. Move past 25° for a twisting backflip.
+
 Use long jumps for slow flips. A short hop may only leave time for a tweak. The rider carries an approach tuck through takeoff, so release it briefly or change your lean to start a new trick. Grab works independently of the turning stick.
 
 ## Riding
+
+**Auto-carve.** Once you reach 20 mph (about 32 km/h), double-tap the rider in chase view or double-click with a mouse. Look for **AUTO-CARVE** beside the run name. Let go to link turns, steer gently to change your line or lean fully to take the edge yourself. Jump, push up or double-tap again to stop. If you were already holding up, release and push up again. You still need to steer around trees. Auto-carve ends at low speed, on rails, in the air and in the Superpipe.
 
 On touchscreens, the right-hand buttons run from **Grind** at the top through **Grab** to **Jump** at the bottom. You can flick Jump up past Grab safely. Lift your thumb and press Grab to start a trick.
 
@@ -95,14 +99,14 @@ You can ride past the branches. They bend, rustle and settle behind you. Watch t
 
 ### Terrain park
 
-Choose a start on the [park card](https://fall-line.bomberbot.workers.dev/?site=31). To switch lines, open **Pause → Park lines** and choose a new starting point. Restart keeps the line you selected.
+Choose a start on the [park card](https://fall-line.bomberbot.workers.dev/?site=31). Open **Pause → Park lines** from any snow run and choose a new starting point. Restart keeps the line you selected.
 
 | Drop-in | What to try |
 | --- | --- |
 | [Rails](https://fall-line.bomberbot.workers.dev/?site=31) | Three lanes with six features each. The center box runs for 46 m and the final Battleship for 58 m. After the first box, aim six metres left for the rainbow or right for the kink. |
 | [Jumps](https://fall-line.bomberbot.workers.dev/?site=31&line=jumps) | Ride the S, M, L and two XL kickers straight through on your first lap. Then load Jump on the way up each face. Let go just before the blue edge and tap sideways. |
 | [Big Air](https://fall-line.bomberbot.workers.dev/?site=31&line=bigair) | Stay centered through the fast approach. The single 10.9 m kicker gives room for several rotations. Let go of the stick to line up the board or skis with the landing. |
-| [Superpipe](https://fall-line.bomberbot.workers.dev/?site=31&line=pipe) | Coast onto the left bank or steer right at the start to use the right bank. Ride up the blue line, roll over the crest and drop into the opposite wall. Stay centered between tricks to link both walls. Push toward a wall or brake to take over. The channel is 440 m long with 6.7 m walls. |
+| [Superpipe](https://fall-line.bomberbot.workers.dev/?site=31&line=pipe) | Coast onto the left bank or steer right at the start to use the right bank. Ride up the blue line, roll over the crest and drop into the opposite wall. Stay centered between tricks to link both walls. After the drop, brake or steer firmly against the assisted turn to take over. Enter from the park to steer manually from the start. If you come up short of the lip, let gravity bring you back down or release Jump to pop off the wall. The channel is 440 m long with 6.7 m walls. |
 | [Pro line](https://fall-line.bomberbot.workers.dev/?site=31&line=pro) | Link three rail sets, then four competition jumps. The finish gate leads into a banked descent under the chair. |
 | [Cliff](https://fall-line.bomberbot.workers.dev/?site=31&line=cliff) | Stay centered on the last approach for the 11.6 m kicker above the landing field. |
 

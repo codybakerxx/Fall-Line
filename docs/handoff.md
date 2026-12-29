@@ -2,12 +2,12 @@
 
 Where the game stands, for whoever carries on: Claude, Codex or Cody. The rules for working together are in [AGENTS.md](../AGENTS.md). **Update this page at the end of every change**, so that it always describes `main`.
 
-*Last updated 28 December 2026 for Superpipe drop-ins, airborne turns and the blue snow update.*
+*Last updated 29 December 2026 for snow navigation, auto-carving, backflips and Superpipe steering.*
 
 ## Right now
 
-- Production baseline for this change is #41, merged at `6e2ae85`. The last verified build at https://fall-line.bomberbot.workers.dev had offline version `6898a6f0ac6d`. Preview URLs from earlier reviews always serve their original builds. Check `/offline.json` after publishing. Offline players may see Reload on first reconnect.
-- HUD editing, startup progress and the mountain logo are live. [PR #42](https://github.com/codybakerxx/Fall-Line/pull/42) on `codex/bluebird-park` has the new riding changes for review. The latest preview link belongs in the PR.
+- Production baseline for this change is #42, merged at `0b654b5`. The last verified build at https://fall-line.bomberbot.workers.dev had offline version `a8f4c70359da`. Preview URLs from earlier reviews always serve their original builds. Check `/offline.json` after publishing. Offline players may see Reload on first reconnect.
+- The blue accents, glade grades, Method, circle 180s and Superpipe approach are live. The next riding changes are on `codex/snow-control` for review. Keep the branch preview and verification results in the PR.
 - The installer at `/?download=1` runs without WebGL. Test in a real build with `npm run build` and `node tools/offline-check.mjs`.
 - In the live game, the return arrow calls the same restart as R. Hold Grind and drag on touch, G and arrows on keyboard, or X and the right stick on a controller. Resolve riding mode before sampling grind input. The extended park, banked link to the cliff, assisted pipe, varied skier traffic, patrol, buried firs, stick pressure and corks are integrated. Keep the joystick reference box fixed during a drag. The Trails and BASE maps use the survey. Diorama temporarily uses the same camera and terrain as the game. Close it and release its render targets before resuming. Playtest with tools/freestyle.mjs, contest.mjs, arena.mjs, atlas.mjs and visitors.mjs. See #39 for test status.
 - The Low memory check in Chromium with the first animated audience measured 357 MB opening and 312 MB open, down from 372 MB and 326–327 MB. Limits are 380 and 330 MB. Keep the park mesh in chunks and repeat the check on its own after changing assets. Confirm the actual result on Safari.
@@ -27,6 +27,14 @@ One mountain, 10 by 15 km, that opens in a browser. Cody plays it on an iPhone i
 The home screen now starts with an activity. There are 28 free flight launches, 5 snow starts and 23 walking starts. Checkpoints and time trials share eight courses. The landing challenge has eight starts. The three upcoming sports are labels only.
 
 ## Latest changes
+
+### Snow controls and recovery from a missed pipe hit
+
+- Pause on snow to choose one of the five runs, open any park line or change gear in place. Switching while paused should preserve position and speed. Back from the run list keeps the same session. The snow shortcuts also work while walking at a snow start and riding the chair.
+- In chase view on skis or a board, double-tap the visible rider at 20 mph (about 32 km/h). The test uses the projected body, so orbit and zoom can move the target. Steer sideways through linked turns. Jump, push up afresh or double-tap again to cancel. Keep the assist in the snow edge calculation so it cannot wind up a trick. Rails, airtime, low speed and the pipe release it.
+- Straight down tolerates about 20° of thumb drift through takeoff and the flip. Deliberate diagonals still cork. Test a grab and the stick circle separately. Rebuilt background traffic with `node tools/riders.mjs`.
+- The recording showed a switch landing followed by repeated short climbs of the same wall. In the Superpipe, only the dedicated assisted start may hold a target wall. A short climb should roll back under gravity. Brake or countersteer after the drop to release assistance. Releasing Jump below the lip should still pop if the rider lacks speed for a lip air.
+- Reproduce with `npm run play -- --site 54 --size portrait2x --script tools/snow-controls.mjs`. The last scene sets up a switch rider 80 m into the pipe, climbs the right wall and holds left across the floor. On a physical phone, check double-tap reach at different camera distances, steering while carving, and an off-line landing from Big Air.
 
 ### Superpipe entry, 180s, Method and the glades in #42
 

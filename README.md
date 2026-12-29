@@ -42,7 +42,9 @@ Choose an activity first. Each wingsuit mode explains its objective before you p
 
 Choose **Map** or **Diorama** at any step. Close the map to return to your selection. **Places** on the final screen lets you browse the other starts. **Back** or Escape returns you to the last choice and keeps it in view. Cliff, plane and balloon labels tell you how each flight starts.
 
-Open **Settings** from the activity screen or while paused. **Game** has graphics, camera and HUD controls. **World** has the time of day, snow, gear and No falls. **Sound** has your mixer. In the terrain park, use **Pause → Park lines** to read about the other lines and start one.
+Open **Settings** from the activity screen or while paused. **Game** has graphics, camera and HUD controls. **World** has the time of day, snow, gear and No falls. **Sound** has your mixer.
+
+On the snow, tap **Pause → Choose run** for all five starts or **Pause → Park lines** for the six park lines. Use **Switch to skis** or **Switch to board** in Pause to change gear in place. At 20 mph (about 32 km/h), double-tap the rider to link carves automatically. You can still steer. Jump or push the stick up to stop.
 
 ## Things to try
 

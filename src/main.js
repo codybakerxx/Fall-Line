@@ -6,6 +6,7 @@ import { createHudLayout, activityOf } from './hud-layout.js'
 import { editHud } from './hud-editor.js'
 import { launchMenu, launches, previousStep } from './launch.js'
 import { keepScale } from './scale.js'
+import { carveSpeed, toggleCarve, carveInput } from './autocarve.js'
 import { StickCircle } from './revert.js'
 import { JumpStroke, GrabSwipe, bufferTurn, readTurn, snowStick } from './snowtouch.js'
 import { SnowFollow, GrabControl } from './snowview.js'
@@ -228,10 +229,6 @@ function selectLine(key) {
   if (key !== 'rails') presetURL.searchParams.set('line', parkLine.key)
   else presetURL.searchParams.delete('line')
 }
-function changeLine(key, home) {
-  selectLine(key)
-  place(run.start, home)
-}
 let run, renderer, camera, scene, pilot, world, ground, dome, sunlight, skylight, hearth, probe
 let impact = null,
   Impact = null,
@@ -255,6 +252,8 @@ const tiltTouch = { left: null, right: null }
 let mode = 'loading',
   elapsed = 0,
   head = false,
+  riderTap = null,
+  carveNotice = null,
   mouse = null,
   pinch = null,
   stick = null,
@@ -295,6 +294,7 @@ function resize() {
   camera.updateProjectionMatrix()
 }
 function centerStick() {
+  if (stick && run?.b?.autoCarve) carveInput(run.b, 0, false)
   stick = null
   sx = sy = 0
   knob.style.transform = ''
@@ -333,7 +333,7 @@ function clear() {
   stuntTouch = jumpTouch = null
   $('stunt').classList.remove('held')
   releaseTilts()
-  mouse = pinch = null
+  mouse = pinch = riderTap = carveNotice = null
 }
 function screen(name) {
   if (hudLayout.editing) hudLayout.cancel()
@@ -438,6 +438,7 @@ function dialog(name, kicker, title, html, actions) {
   $('moreStats').hidden = true
   $('details').classList.remove('open')
   $('back').setAttribute('aria-label', 'Close')
+  $('back').querySelector('use').setAttribute('href', '#close')
   $('details').innerHTML = html
   $('details').scrollTop = 0
   const buttons = $('buttons')
@@ -1245,6 +1246,7 @@ const tricks = (button, canopy) => [
 // buttons.
 const boardHelp = (sides, up, down, jump, grab, off) => [
   ['Carve, and spin in the air', sides],
+  ['Auto-carve at 20 mph (≈32 km/h)', (grab === 'Grab' ? 'Double-tap' : 'Double-click') + ' the rider in chase view. Steer left or right. Jump or push up to stop.'],
   ['Faster, and front flip in the air', up],
   ['Turn across and brake, and backflip in the air', down],
   ['Jump', grab === 'Grab' ? 'Pull Jump down and flick up, or hold and release' : jump + '. Hold it longer to go higher'],
@@ -1262,7 +1264,8 @@ const boardHelp = (sides, up, down, jump, grab, off) => [
   ['Spin on or off', jump + ' before the rail or near its end, then steer'],
   ['Nose or tail press', up + ' / ' + down],
   ['Push, to get going', touch ? 'Tap the picture, or stick up' : 'F, or W'],
-  ['Walk, or change to ' + (run.gear === 'ski' ? 'a board' : 'skis'), off],
+  ['Walk', off],
+  ['Change equipment', 'Pause → Switch to ' + (run.gear === 'ski' ? 'board' : 'skis')],
 ]
 function pause() {
   if (mode === 'replay') {
@@ -1270,8 +1273,20 @@ function pause() {
     return
   }
   if (mode !== 'play') return
+  pauseMenu()
+}
+function pauseMenu() {
   const canopy = !!run.f?.opening
   const parkOptions = !course && inPark(run.start)
+  const snow = !course && (run.mode === 'board' || (run.start.board && (run.mode === 'walk' || run.mode === 'chair')))
+  const skis = run.gear === 'ski'
+  const swap = () => {
+    const focus = padState.connected || $('pauseGear').matches(':focus-visible')
+    choose.gear(skis ? 'board' : 'ski')
+    // Refresh the active gear, action and controls without unpausing or respawning.
+    pauseMenu()
+    if (focus) $('pauseGear').focus()
+  }
   const placeLabel = run.mode === 'board' && tour.name ? (run.b?.inPipe ? 'Superpipe' : tour.name) : run.start.name
   const cameraLabel = () => {
     $('pauseView').querySelector('span').textContent = head ? 'Helmet view' : 'Chase view'
@@ -1280,7 +1295,7 @@ function pause() {
   dialog(
     'pause',
     course ? course.def.name + (course.timed ? ' · Time trial' : ' · Checkpoints')
-      : placeLabel + (run.mode === 'board' ? (run.gear === 'ski' ? ' · Skiing' : ' · Snowboarding') : ''),
+      : placeLabel + (snow ? (skis ? ' · Skiing' : ' · Snowboarding') : ''),
     'Paused',
     '<div class="keys" hidden>' + rows(
       run.mode === 'board'
@@ -1328,11 +1343,19 @@ function pause() {
     ) + rows([['Look back', padState.connected ? 'Hold L3' : touch ? 'Hold the eye button' : 'Hold L']]) + '</div>',
     [
       ['Resume', resume, 'play'],
+      ...(snow ? [
+        ['Choose run', () => pauseDetail('runs'), 'gridIcon', 'Snow', 'pauseRuns'],
+        [skis ? 'Switch to board' : 'Switch to skis', swap, skis ? 'snowboard' : 'ski', 'Snow', 'pauseGear'],
+        ['Park lines', () => pauseDetail('lines'), 'flag', 'Snow'],
+        ['Map', openMap, 'chartIcon', 'Snow'],
+      ] : []),
       ['Restart', () => (course ? race(courses.indexOf(course.def), course.timed) : place()), 'reset', 'Current run'],
       ...(tape.duration > 0 ? [['Replay', startReplay, 'film', 'Current run']] : []),
-      ...(parkOptions ? [['Park lines', () => pauseDetail('lines'), 'flag', 'Current run']] : []),
-      ['Map', openMap, 'chartIcon', 'Mountain'],
-      ['Places', () => select(course ? (course.timed ? 'clock' : 'rings') : undefined), 'gridIcon', 'Mountain'],
+      ...(!snow && parkOptions ? [['Park lines', () => pauseDetail('lines'), 'flag', 'Current run']] : []),
+      ...(snow ? [] : [
+        ['Map', openMap, 'chartIcon', 'Mountain'],
+        ['Places', () => select(course ? (course.timed ? 'clock' : 'rings') : undefined), 'gridIcon', 'Mountain'],
+      ]),
       ['Camera', () => { switchCam(); cameraLabel() }, 'camera', 'Options', 'pauseView'],
       ['Sound', () => hush(), 'volume', 'Options', 'pauseSound'],
       ['Settings', settings, 'gear', 'Options'],
@@ -1350,8 +1373,12 @@ function home() {
   picked.area = areaOf(run)
   place(offer().start, true)
 }
-// Keep five alternate drop-ins off the main pause menu. Build the list
-// only on request, so hidden lines never take a keyboard or gamepad press.
+// Browsing a run leaves the paused session untouched until a start is picked.
+function startSnow(level) {
+  picked.mode = 'board'
+  picked.area = level.area
+  go(level)
+}
 let pauseOpener
 function pauseDetail(panel = null) {
   const details = $('details')
@@ -1362,17 +1389,44 @@ function pauseDetail(panel = null) {
   details.classList.toggle('open', !!panel)
   details.querySelector('.keys').hidden = panel !== 'controls'
   $('parkLines')?.remove()
-  $('headline').textContent = panel === 'controls' ? 'Controls' : panel === 'lines' ? 'Park lines' : 'Paused'
+  $('snowRuns')?.remove()
+  $('headline').textContent = ({ controls: 'Controls', lines: 'Park lines', runs: 'Choose a run' })[panel] ?? 'Paused'
   $('back').setAttribute('aria-label', panel ? 'Back to pause menu' : 'Close')
+  $('back').querySelector('use').setAttribute('href', panel ? '#backIcon' : '#close')
+  if (panel === 'runs') {
+    const list = document.createElement('div')
+    list.id = 'snowRuns'
+    for (const level of launches('board')) {
+      const b = document.createElement('button')
+      b.dataset.run = level.picture
+      const current = level.start === run.start
+      if (current) b.setAttribute('aria-current', 'true')
+      const note = inPark(level.start) ? 'Start at ' + parkLine.label : level.note
+      b.innerHTML = '<img alt="" draggable="false" src="./places/' + level.picture + '.webp">' +
+        '<span>' + level.name + '<small>' + note + '</small></span>' + icon(current ? 'reset' : 'play')
+      b.setAttribute('aria-label', (current ? 'Restart at ' : 'Start at ') + level.name)
+      b.onclick = () => startSnow(level)
+      list.append(b)
+    }
+    const all = document.createElement('button')
+    all.textContent = 'All places'
+    all.onclick = () => select('free')
+    list.append(all)
+    details.append(list)
+  }
   if (panel === 'lines') {
     const list = document.createElement('div')
     list.id = 'parkLines'
     for (const line of parkLines) {
-      if (line === parkLine) continue
+      if (inPark(run.start) && line === parkLine) continue
       const b = document.createElement('button')
       b.dataset.line = line.key
       b.innerHTML = '<span>' + line.label + '<small>' + line.note + '</small></span>' + icon('play')
-      b.onclick = () => changeLine(line.key, false)
+      b.onclick = () => {
+        selectLine(line.key)
+        if (inPark(run.start)) place()
+        else startSnow(launches('board').find(l => inPark(l.start)))
+      }
       list.append(b)
     }
     details.append(list)
@@ -1673,7 +1727,47 @@ const choose = {
   },
 }
 let planted = null
-// A tap anywhere on the picture: one push with the back foot, or with the poles.
+// Hit the actual rider, including while leaning, zoomed or orbiting.
+// Use CSS pixels, and project only on contact, never every frame.
+function onRider(e) {
+  if (!pilot.root.visible || impact || run.b.air || run.b.rail) return false
+  const { left, top, width, height } = canvas.getBoundingClientRect()
+  const project = joint => {
+    const point = joint.getWorldPosition(new T.Vector3()).project(camera)
+    point.x = left + width * (1 + point.x) / 2
+    point.y = top + height * (1 - point.y) / 2
+    return point
+  }
+  const { Helmet, Pelvis, BootL, BootR } = pilot.joints
+  const head = project(Helmet), hips = project(Pelvis), feet = project(BootL).lerp(project(BootR), 0.5)
+  if (Math.abs(hips.z) > 1) return false
+  const radius = Math.max(22, 0.26 * head.distanceTo(feet))
+  const hits = (a, b) => {
+    const dx = b.x - a.x, dy = b.y - a.y, x = e.clientX - a.x, y = e.clientY - a.y
+    const t = clamp((x * dx + y * dy) / Math.max(1, dx * dx + dy * dy))
+    return Math.hypot(x - t * dx, y - t * dy) <= radius
+  }
+  return hits(head, hips) || hits(hips, feet)
+}
+function tapSnow(e) {
+  const previous = riderTap
+  riderTap = null
+  if (mouse.rider === run.b && !impact && !run.b.air && !run.b.rail) {
+    if (previous?.owner === run.b && e.timeStamp - previous.time <= 355 &&
+        Math.hypot(previous.x - e.clientX, previous.y - e.clientY) <= 48) {
+      const result = toggleCarve(run.sole, park?.superpipe, pushing()[1])
+      const text = result === 'slow' ? 'Go above 32 km/h to auto-carve' : result === 'pipe' ? 'Auto-carve off in the Superpipe' : ''
+      carveNotice = text ? { text, until: elapsed + 1.5 } : null
+      if (result === 'on' || result === 'off') sound.pulse(0.12, 0.15, result === 'on' ? 660 : 440)
+      if (result !== 'slow') return
+    } else {
+      riderTap = { owner: run.b, time: e.timeStamp, x: e.clientX, y: e.clientY }
+      if (run.speed >= carveSpeed || run.b.autoCarve) return
+    }
+  }
+  shove()
+}
+// A single tap at low speed pushes with the back foot or poles.
 function shove() {
   if (run.mode === 'board' && !impact && run.ride.push(run.b)) sound.event('shove', 0.5)
 }
@@ -2106,6 +2200,7 @@ function controls() {
     if (mode === 'play' && run.mode === 'board' && !impact) {
       ;[sx, sy] = snowStick(dx / radius, -dy / radius)
       const b = run.b
+      if (b.autoCarve) carveInput(b, sy, false)
       if (b.rail || b.launch || b.revert || b.airTurn) touchCircle.reset()
       else b.revertRequest ||= touchCircle.sample(sx, sy, e.timeStamp / 1000)
       bufferTurn(b, sx, sy, jumpStroke.release || jumpStroke.active)
@@ -2180,6 +2275,10 @@ function controls() {
         } catch {
           // The OS cancelled this touch before dispatch. Never arm a jump.
           return
+        }
+        if (run.mode === 'board') {
+          riderTap = null
+          run.b.autoCarve = null
         }
         jumpStroke.start(run.mode === 'walk' ? null : run.b, e.pointerId, e.clientX, e.clientY, e.timeStamp)
         return
@@ -2301,10 +2400,13 @@ function controls() {
     canvas.setPointerCapture(e.pointerId)
     if (mouse) {
       // A second finger on the picture: pinch.
-      pinch = { id: e.pointerId, x: e.clientX, y: e.clientY }
+      riderTap = null
+      mouse.dragged = true
+      pinch = { id: e.pointerId, x: e.clientX, y: e.clientY, dragged: true }
       return
     }
-    mouse = { id: e.pointerId, x: e.clientX, y: e.clientY }
+    const rider = mode === 'play' && run.mode === 'board' && !e.button && onRider(e) ? run.b : null
+    mouse = { id: e.pointerId, x: e.clientX, y: e.clientY, rider }
   }
   canvas.addEventListener('wheel', (e) => mode === 'play' && look.zoom(Math.exp(clamp(e.deltaY, -200, 200) * 0.0012)), { passive: true })
   canvas.onpointermove = (e) => {
@@ -2316,7 +2418,11 @@ function controls() {
       return
     }
     if (mouse?.id !== e.pointerId) return
-    if (Math.hypot(e.clientX - tapX, e.clientY - tapY) > 7) lastTap = -Infinity
+    if (Math.hypot(e.clientX - tapX, e.clientY - tapY) > 7) {
+      lastTap = -Infinity
+      mouse.dragged = true
+      riderTap = null
+    }
     const gain = e.pointerType === 'touch' ? 0.008 : 0.005
     const dx = (e.clientX - mouse.x) * gain,
       dy = (e.clientY - mouse.y) * gain
@@ -2326,7 +2432,13 @@ function controls() {
     mouse.y = e.clientY
   }
   canvas.onpointerup = (e) => {
-    if (!pinch && e.pointerId === mouse?.id && e.timeStamp - pressed < 320 && Math.hypot(e.clientX - downX, e.clientY - downY) < 12) run.mode === 'board' ? shove() : tapDoor(e)
+    if (mode !== 'play' || pinch || e.pointerId !== mouse?.id || (mouse.dragged && run.mode === 'board') || e.timeStamp - pressed >= 320 ||
+        Math.hypot(e.clientX - downX, e.clientY - downY) >= 12) return
+    if (run.mode === 'board') tapSnow(e)
+    else tapDoor(e)
+  }
+  canvas.onpointercancel = () => {
+    riderTap = null
   }
   canvas.onlostpointercapture = (e) => {
     if (e.pointerId === mouse?.id) mouse = pinch
@@ -2795,6 +2907,7 @@ const stuntName = (f, own) => {
 }
 const boardStatus = () => {
   const { b } = run
+  if (b.autoCarve) return 'Auto-carve'
   if (b.revert) return 'Revert 180°'
   if (b.rail) {
     // Keep the feedback as continuous as the motion. Score completed
@@ -2964,6 +3077,7 @@ function hud(clearance) {
     stuntButton.ariaLabel = boarding ? 'Hold or drag to grab' : 'Hold for stunts'
   }
   stage.classList.toggle('boarding', boarding)
+  $('status').classList.toggle('carving', boarding && !!run.b.autoCarve)
   stage.classList.toggle('onFoot', run.onFoot)
   stage.classList.toggle('flying', air)
   if (touch) {
@@ -2979,6 +3093,7 @@ function hud(clearance) {
   if (danger) {
     feedback = gamepad ? 'A to open your parachute' : touch ? 'Tap Deploy to open your parachute' : 'Space to open your parachute'
   } else if (open && !stuntsAvailable) feedback = 'Canopy opening'
+  else if (boarding && elapsed < carveNotice?.until) feedback = carveNotice.text
   else if (elapsed < rearHintUntil) feedback = 'Hold the eye to look back'
   else if (touch && boarding && grabSwipe.active && !run.b.air)
     feedback = grabAt(run.b.gear, ...grabSwipe.choice, jumpStroke.active)
@@ -3629,7 +3744,7 @@ function testControls() {
     impact: impact ? impact.time : null,
     body: impact ? { x: impact.center.x, y: impact.center.y, z: impact.center.z, speed: impact.speed, settled: impact.finished, water: impact.water,
       height: impact.center.y - Math.max(impact.sea, world.height(impact.center.x, impact.center.z)) } : null,
-    board: run.b ? { switch: run.b.switch, revert: run.b.revert?.t ?? 0, railSpin: run.b.railSpin ?? 0, railLeft: run.b.rail ? run.b.rail.long - run.b.s : 0, grind: run.b.grind, press: run.b.press, load: run.b.load, grab: run.b.grab, pressure: run.b.pressure, air: run.b.air, spin: run.b.spin, cork: run.b.cork, axisTilt: run.b.axisTilt, flip: run.b.flip, rail: run.b.rail?.name ?? '', edge: run.b.edge, deep: run.b.deep, scrape: run.b.scrape, sink: run.b.sink } : null,
+    board: run.b ? { autoCarve: !!run.b.autoCarve, gear: run.b.gear, switch: run.b.switch, revert: run.b.revert?.t ?? 0, railSpin: run.b.railSpin ?? 0, railLeft: run.b.rail ? run.b.rail.long - run.b.s : 0, grind: run.b.grind, press: run.b.press, load: run.b.load, grab: run.b.grab, pressure: run.b.pressure, air: run.b.air, spin: run.b.spin, cork: run.b.cork, axisTilt: run.b.axisTilt, flip: run.b.flip, rail: run.b.rail?.name ?? '', edge: run.b.edge, deep: run.b.deep, scrape: run.b.scrape, sink: run.b.sink } : null,
     chair: run.perch ? { s: run.perch.at?.s, L: run.perch.lift.L } : null,
     combo: combo ? { names: combo.names, points: combo.points } : null,
     recorded: tape.duration,
@@ -3708,12 +3823,16 @@ function testControls() {
     parkAt: (s, u) => park.park(s, u),
     branches: () => [...forest.brush.sample(elapsed).values()],
     // Put him on the board somewhere, moving.
-    board({ x, z, yaw, speed = 0 }) {
+    board({ x, z, yaw, speed = 0, switched = false }) {
       kit.reset()
       kit.track.clear()
       run.moveTo({ x, z, yaw })
       run.speed = 0
       run.strapIn()
+      if (switched) {
+        run.b.switch = true
+        run.sole.yaw = run.yaw = yaw + Math.PI
+      }
       run.b.vx = Math.sin(yaw) * speed
       run.b.vz = -Math.cos(yaw) * speed
       run.ride.normal(run.b, x, z)

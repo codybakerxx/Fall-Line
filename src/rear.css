@@ -15,6 +15,7 @@
 }
 .identity { display: contents }
 #status { overflow: hidden; text-overflow: ellipsis }
+#status.carving { color: var(--accent-light) }
 
 /* One stable clock. Keep tabular figures in their own slot so the ring
    label never jumps sideways. The split flash belongs below both stacks. */
