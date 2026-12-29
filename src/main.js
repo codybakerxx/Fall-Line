@@ -362,6 +362,7 @@ function screen(name) {
   document.querySelector('.tools').hidden = name !== 'home' && name !== 'play'
   $('map').hidden = name !== 'map'
   $('restart').hidden = name !== 'play'
+  $('restart').setAttribute('aria-label', impact ? 'Reset to start' : 'Return to start')
   $('mute').hidden = name !== 'home'
   $('settings').hidden = $('offline').hidden = name !== 'home'
   $('menu').hidden = name !== 'play'

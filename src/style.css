@@ -653,6 +653,7 @@ kbd {
 #stage.fallen .tools { right: var(--side); left: var(--side); justify-content: flex-end }
 .fallen #restart {
   position: absolute;
+  transition: none;
   left: 50%;
   translate: -50% 0;
   width: auto;

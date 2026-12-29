@@ -19,10 +19,10 @@ On touchscreens, the right-hand buttons run from **Grind** at the top through **
 | Strap in on any snow, walk when he stands | B, or E | X, B | Tap Walk or Strap in |
 | Push off, with the back foot or with the poles | F, or W | Stick up | Tap the picture, or stick up |
 | Carve, spin in the air | A / D | Left stick sideways | Stick sideways |
-| Revert 180° on snow | Z | Circle the left stick | Circle the left stick |
+| Airborne 180° or a revert on snow | Z | Circle the left stick | Circle the left stick |
 | Rotate along a rail | Tap or hold A / D | Left stick sideways | Stick sideways |
 | Hold a grind | G + arrows | X + right stick | Hold Grind above Grab and drag |
-| Return to the last start | R | Pause → Restart | Circular arrow at the top |
+| Return to the last start | R | Pause → Restart | Circular arrow at the top, or **Reset** immediately after a fall |
 | Trace a rail pivot | Hold A / D | Sweep the left stick clockwise or counterclockwise | Trace an arc on the stick |
 | Nose or tail press on a rail | W / S | Stick up / down | Stick up / down |
 | Tuck, front flip in the air | W | Stick up | Stick up |
@@ -44,6 +44,7 @@ On touchscreens, the right-hand buttons run from **Grind** at the top through **
 - A tap on Jump is a hop of a hand or two. Held for a second it is 2.7 m, from flat snow. Off a ramp that already throws him the jump adds less.
 - On touch, hold the round **Jump** until the white ring fills and release. You can also pull down and flick upward to pop while your finger is still down. A diagonal up-flick winds up a spin in that direction. Lift the finger to reset for another jump. A straight tap still hops.
 - To ride switch, get moving on open snow and trace one quick circle round the rim of the left stick, either way. On a keyboard press **Z**. The skis or board skid round 180° while he keeps travelling downhill. Repeat to face forward again.
+- To spin 180° in the air, circle the left stick clockwise or counterclockwise after takeoff, or press **Z**. Finish the circle with time to turn before landing. For a Method on a snowboard, drag **Grab** up and left and hold it through the peak. The rider kicks the tail up behind the back and reaches out with the free arm.
 - Try a 180 on a hop. Tap Jump, then tap left or right at takeoff and let go. For a 360, load a full jump and hold sideways for about three quarters of a second. Centring lets the rider line up the landing. Steer again to adjust. Very late presses trim the landing when there is too little time for another half turn.
 - On a snowboard or skis, drag **Grab** left for **Mute** or right for **Melon**. On a keyboard, hold Shift and press the matching arrow. On a controller, hold LB and move the right stick. On skis, Mute reaches across to the opposite ski in front of the binding. Melon catches the outside edge just behind the right heel. Slide back to the middle for Indy or Safety. Release Grab to open out.
 - A / D and the left stick keep steering the spin even if you start the grab first. Choose a different grip with the arrow keys, right stick or a swipe on Grab.
@@ -85,8 +86,8 @@ Tap the corner map or **Pause → Map** to pause and explore. Tap **−** to shr
 | West Wall (black) | 780 m | 360 m |
 | Old Pine, Viking, Elk Glade, Lodge Run, Short Cut, Tree Run, Straight Up (red) | 350 to 1,010 m | 155 to 415 m |
 | The Bowl, Pillows, Powder Keg, Ghost Trees, Fjord Side, Last Light (powder, only signs) | 270 to 730 m | 130 to 325 m |
-| [Fir Glades](https://fall-line.bomberbot.workers.dev/?site=54) to Elk Glade | 660 m | 298 m |
-| [Raven Glades](https://fall-line.bomberbot.workers.dev/?site=55) to Viking | 620 m | 359 m |
+| [Fir Glades](https://fall-line.bomberbot.workers.dev/?site=54) to Elk Glade | 660 m | 305 m |
+| [Raven Glades](https://fall-line.bomberbot.workers.dev/?site=55) to Viking | 622 m | 363 m |
 
 Both glades start in deep snow. Follow the dashed purple line on the map or pick your own gaps between the trees. Fir Glades has room for wide turns, with trunks at least 16 m apart. Raven Glades is steeper, with trunks at least 12 m apart. Both lead back onto a groomed red run.
 
@@ -101,7 +102,7 @@ Choose a start on the [park card](https://fall-line.bomberbot.workers.dev/?site=
 | [Rails](https://fall-line.bomberbot.workers.dev/?site=31) | Three lanes with six features each. The center box runs for 46 m and the final Battleship for 58 m. After the first box, aim six metres left for the rainbow or right for the kink. |
 | [Jumps](https://fall-line.bomberbot.workers.dev/?site=31&line=jumps) | Ride the S, M, L and two XL kickers straight through on your first lap. Then load Jump on the way up each face. Let go just before the blue edge and tap sideways. |
 | [Big Air](https://fall-line.bomberbot.workers.dev/?site=31&line=bigair) | Stay centered through the fast approach. The single 10.9 m kicker gives room for several rotations. Let go of the stick to line up the board or skis with the landing. |
-| [Superpipe](https://fall-line.bomberbot.workers.dev/?site=31&line=pipe) | Let the entry guide you into the first transition. Stay centered between tricks to link both walls. Push toward a wall or brake to take over. The channel is 440 m long with 6.7 m walls. |
+| [Superpipe](https://fall-line.bomberbot.workers.dev/?site=31&line=pipe) | Coast onto the left bank or steer right at the start to use the right bank. Ride up the blue line, roll over the crest and drop into the opposite wall. Stay centered between tricks to link both walls. Push toward a wall or brake to take over. The channel is 440 m long with 6.7 m walls. |
 | [Pro line](https://fall-line.bomberbot.workers.dev/?site=31&line=pro) | Link three rail sets, then four competition jumps. The finish gate leads into a banked descent under the chair. |
 | [Cliff](https://fall-line.bomberbot.workers.dev/?site=31&line=cliff) | Stay centered on the last approach for the 11.6 m kicker above the landing field. |
 

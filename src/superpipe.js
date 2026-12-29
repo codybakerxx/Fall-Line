@@ -80,7 +80,9 @@ export function ridePipe(ride, r, p, dt, jump, was) {
   // Roll over to the next edge as the transition flattens out. Trim
   // the line with either edge, leave a straight runout at the bottom.
   const runningOut = q > p.to - 46
-  let lineAngle = b.pipeTarget ? b.pipeTarget * 1.09 + b.edge * 0.06 : b.edge * 1.12
+  // Carry more of the drop across the channel into the first hit.
+  const traverse = 1.09 + (b.pipeAssist ? 0.18 * smooth(14, 19, q) * smooth(33, 24, q) : 0)
+  let lineAngle = b.pipeTarget ? b.pipeTarget * traverse + b.edge * 0.06 : b.edge * 1.12
   if (entering && b.pipeTarget) {
     // Track the tangent into the dyed lip, easing the edge over just
     // before the crest. Integrate the turn, never snap to the guide.
@@ -134,6 +136,13 @@ export function ridePipe(ride, r, p, dt, jump, was) {
   b.rate = b.slip = b.scrape = 0
   b.bend = steering
   b.lean += ((b.switch ? -1 : 1) * steering * 0.33 - b.lean) * (1 - Math.exp(-11 * dt))
+  // Flex up the face, extend over the roll, then absorb the compression.
+  // Leave the jump charge and shoulder wind entirely under player control.
+  if (b.pipeAssist && q < 24) {
+    const up = 0.63 * smooth(-13, -1, q) * smooth(13, 7, q)
+    const down = 0.72 * smooth(11, 16, q) * smooth(23, 19, q)
+    b.squash = Math.max(b.squash, up, down)
+  }
   ride.track(b, r, dt)
   if (exit) {
     const pop = b.pump && b.time - b.pump.at < 1.2

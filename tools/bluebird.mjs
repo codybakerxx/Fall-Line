@@ -36,7 +36,7 @@ export default async function bluebird(g) {
   const hand = await thumb('stunt')
   await send('touchStart', hand)
   await send('touchMove', { ...hand, x: hand.x - 39, y: hand.y - 39 })
-  s = await g.run(.76)
+  s = await g.run(.94)
   assert.equal(s.board.grab, 'Method')
   await g.shot('Method')
   await g.run(1 / 60)
