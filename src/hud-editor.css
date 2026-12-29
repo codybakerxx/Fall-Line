@@ -1,0 +1,217 @@
+#details #customizeHud {
+  padding: 12px 14px;
+  border: 1px solid #ffffff1c;
+  border-radius: 16px;
+  background: linear-gradient(112deg,#3652669e,#314355a6);
+  font-weight: 800;
+}
+#customizeHud svg:first-child { color: #ff966f; width: 24px; height: 24px }
+#customizeHud svg:last-child { transform: rotate(180deg); width: 17px; margin-left: auto }
+#details #customizeHud small { font-size: .77rem; margin-top: 1px }
+.hudSafe {
+  position: absolute;
+  inset: max(6px, env(safe-area-inset-top)) max(6px, env(safe-area-inset-right))
+    max(6px, env(safe-area-inset-bottom)) max(6px, env(safe-area-inset-left));
+  pointer-events: none;
+  visibility: hidden;
+}
+/* The old flex slots should pass input through to the camera. */
+[data-screen="play"] .tools { pointer-events: none; z-index: 2 }
+#layoutBackdrop, #hudEditor {
+  position: absolute;
+  inset: 0;
+  background-size: cover;
+  background-position: center;
+}
+#layoutBackdrop::before, #layoutBackdrop::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(#0a1d33b3,#0a1d3326 35%,#0a1d3352 85%,#0a1d3385);
+}
+.placingHud #layoutBackdrop::after {
+  background-image: linear-gradient(#ffffff26 1px,transparent 1px),linear-gradient(90deg,#ffffff26 1px,transparent 1px);
+  background-size: 24px 24px;
+  background-position: center;
+}
+.editingHud #hud > :not(.touch,#corner,#swap) { display: none }
+.editingHud #corner {
+  display: grid;
+  place-items: center;
+  border-radius: 14px;
+  background: #10283dbd;
+  border: 1px solid #ffffff47;
+}
+.editingHud #corner[data-hud='hidden'] { background: none; border: 0; border-radius: 50% }
+.editingHud .layoutTarget {
+  pointer-events: auto;
+  cursor: grab;
+  -webkit-touch-callout: none;
+}
+.editingHud .layoutTarget > * { pointer-events: none }
+.editingHud .layoutTarget:active { cursor: grabbing; transform: none }
+.editingHud .layoutTarget.layoutSelected { z-index: 1 }
+#layoutRing {
+  position: absolute;
+  pointer-events: none;
+  border: 2.5px solid #ff7946;
+  box-shadow: 0 0 0 1px #60210b47, 0 2px 7px #06112135;
+}
+#hudEditor { z-index: 4 }
+#hudEditor header {
+  position: absolute;
+  left: var(--side);
+  top: var(--top);
+  text-shadow: 0 1px 5px #041426bd;
+}
+#hudEditor h2 { font: 700 2rem/.98 'Barlow Condensed', sans-serif; margin: 0 }
+#hudEditor p { font-size: .83rem; font-weight: 700; margin: 6px 0 0 }
+#layoutPanel {
+  pointer-events: auto;
+  position: absolute;
+  width: clamp(192px, 100vw - 182px, 222px);
+  max-height: calc(100dvh - max(6px, env(safe-area-inset-top)) - max(6px, env(safe-area-inset-bottom)));
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  background: linear-gradient(135deg,#1b3449ed,#0c1d2cef);
+  -webkit-backdrop-filter: saturate(1.3) blur(18px);
+  backdrop-filter: saturate(1.3) blur(18px);
+  border-radius: 23px;
+  border: 1px solid #d0efff4a;
+  box-shadow: inset 0 1px #ffffff19, 0 12px 36px #03142355;
+  font-size: .82rem;
+  font-weight: 700;
+  transition: opacity .12s;
+}
+.placingHud #layoutPanel, .placingHud #hudEditor header { opacity: .09; pointer-events: none }
+.placingHud #layoutPanel * { pointer-events: none }
+#layoutHandle, .layoutRow, #layoutPanel footer {
+  display: flex;
+  align-items: center;
+}
+#layoutHandle {
+  padding: 0 4px 0 14px;
+  gap: 7px;
+  cursor: move;
+  color: #c5d5e1;
+  font-size: .73rem;
+}
+#layoutHandle > svg { width: 14px; stroke-width: 3 }
+#layoutPanel.folded { width: 165px; border-radius: 30px }
+#layoutFold { margin-left: auto; width: 42px; height: 42px; color: white }
+#layoutFold[aria-expanded='true'] path:last-child { display: none }
+#layoutBody {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  scrollbar-width: thin;
+  padding: 0 13px;
+}
+.layoutSelect { position: relative; display: flex; align-items: center }
+.layoutSelect select {
+  appearance: none;
+  -webkit-appearance: none;
+  display: block;
+  width: 100%;
+  font: inherit;
+  font-weight: 800;
+  font-size: .92rem;
+  height: 43px;
+  color: white;
+  background: #e7f4ff14;
+  border: 1px solid #ffffff1f;
+  border-radius: 12px;
+  padding: 0 29px 0 11px;
+  cursor: pointer;
+  text-overflow: ellipsis;
+}
+.layoutSelect option { color: #152d3c; background: white; font: 600 16px Manrope, sans-serif }
+.layoutSelect svg { position: absolute; right: 11px; width: 15px; transform: rotate(-90deg); pointer-events: none }
+.activitySelect select {
+  font: 700 1.5rem/1 'Barlow Condensed',sans-serif;
+  color: white;
+  height: 46px;
+  padding-left: 10px;
+  border-radius: 12px;
+  background: linear-gradient(110deg,#ffffff12,#ffffff03);
+  border: 1px solid #ffffff20;
+}
+.activitySelect { margin: 0 0 8px }
+.activitySelect svg { color: #ff9565; width: 18px }
+#layoutPanel :focus-visible { outline: 2px solid #ff9765; outline-offset: -2px; border-radius: 10px }
+.hudSlider {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  margin-top: 13px;
+}
+.hudSlider output { color: #ffad84; font-variant-numeric: tabular-nums; font-weight: 800 }
+.hudSlider input {
+  appearance: none;
+  -webkit-appearance: none;
+  grid-column: span 2;
+  margin: 0;
+  width: 100%;
+  height: 36px;
+  cursor: pointer;
+  background: linear-gradient(to right,#ff7744 var(--fill),#ffffff36 var(--fill)) center/100% 5px no-repeat;
+  clip-path: inset(0 round 20px);
+}
+.hudSlider input::-webkit-slider-thumb {
+  appearance: none;
+  border-radius: 50%;
+  width: 20px;
+  height: 20px;
+  box-shadow: 0 1px 5px #0414228a;
+  background: white;
+}
+.hudSlider input::-moz-range-thumb { border: none; width: 20px; height: 20px; background: white; border-radius: 50% }
+.layoutRow { justify-content: space-between; border-top: 1px solid #ffffff21; margin: 6px 0 }
+.layoutRow button { gap: 5px; font-size: .76rem; min-height: 42px; color: #dbe9f2 }
+.layoutRow svg { width: 16px }
+#layoutUndo { color: #ffa275; min-width: 44px }
+#layoutUndo:disabled { opacity: .58; color: #dae2e9; cursor: default }
+#layoutPanel footer { gap: 9px; padding: 0 13px 13px; flex: none }
+#layoutPanel footer button { flex: 1; height: 46px; font-size: .9rem; border-radius: 14px; background: #ffffff18 }
+#layoutPanel #layoutSave { background: #ff7040; color: #101e2a }
+#layoutError { margin: 0 0 10px; color: #ffbf9b }
+@media (max-width: 365px) {
+  #hudEditor p { width: 135px; font-size: .74rem }
+  #layoutBody { padding: 0 9px }
+  #layoutPanel footer { padding: 0 9px 10px }
+  .activitySelect select { font-size: 1.34rem }
+  .layoutRow button { font-size: .72rem }
+}
+@media (max-height: 665px) {
+  #layoutPanel footer { padding-bottom: 10px }
+  #layoutHandle { height: 36px; flex: none }
+  .activitySelect { margin: 0 0 5px }
+  .activitySelect select { height: 35px; font-size: 1.32rem }
+  .hudSlider { margin-top: 6px }
+  .hudSlider input { height: 30px }
+  .layoutRow { margin: 0 0 3px }
+  .layoutRow button { min-height: 36px }
+  #layoutPanel footer button { height: 42px }
+}
+@media (max-height: 545px) and (orientation: landscape), (max-height: 510px) {
+  #hudEditor header { display: none }
+}
+@media (max-height: 515px) and (orientation: portrait), (max-height: 349px) {
+  #layoutPanel { width: 196px; border-radius: 18px }
+  #layoutBody { padding: 0 10px }
+  #layoutHandle { height: 31px }
+  #layoutFold { height: 31px }
+  .layoutSelect select { height: 34px; font-size: .83rem }
+  .activitySelect select { font-size: 1.23rem }
+  .hudSlider { margin: 1px 0 0; gap: 1px 6px; font-size: .73rem; grid-template-columns: 52px 1fr 36px }
+  .hudSlider input { grid-column: 2; grid-row: 1; height: 34px }
+  .hudSlider output { grid-column: 3; text-align: right }
+  .layoutRow button { min-height: 32px; font-size: .7rem }
+  #layoutPanel footer { padding: 0 9px 8px }
+  #layoutPanel footer button { height: 39px }
+}
+@media (prefers-reduced-transparency: reduce) {
+  #layoutPanel { background: #13293a }
+}

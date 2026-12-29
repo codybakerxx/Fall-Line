@@ -15,6 +15,10 @@
   </head>
   <body>
     <svg class="defs" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <symbol id="alpineMark" viewBox="0 0 60 34">
+        <path fill="currentColor" d="M0 34 17 11 22 17 35 0 60 34H29L38 24 29 22 35 6 21 25 29 27 17 34Z"/>
+        <path fill="#fff" d="M17 11 9.6 21 16 19 18.3 21.3 22 17ZM35 0 25 13 35 6 37 13 40 11.5 46 15Z"/>
+      </symbol>
       <symbol id="wings" viewBox="0 0 54 26">
         <path
           fill="currentColor"
@@ -113,9 +117,12 @@
       <div class="vignette"></div>
       <div id="veil"></div>
       <div id="loading">
-        <div class="wordmark"><svg class="brand" aria-hidden="true"><use href="#wings" /></svg>Fall Line</div>
-        <span id="progress" role="status">Loading the fjord</span>
-        <i></i>
+        <div class="wordmark"><svg class="brand" aria-hidden="true"><use href="#alpineMark" /></svg>Fall Line</div>
+        <div id="loadStatus">
+          <span id="progress" role="status">Opening Fall Line</span>
+          <span id="loadPercent" aria-hidden="true">0%</span>
+          <div id="loadBar" role="progressbar" aria-label="Loading Fall Line" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"></div>
+        </div>
         <button class="soft" id="loadOffline" hidden><svg><use href="#download"/></svg>Offline play</button>
         <button class="soft" id="recover" hidden>Reload on Low</button>
         <aside id="loadTips" aria-labelledby="tipsTitle">
@@ -146,7 +153,7 @@
         </aside>
       </div>
       <section id="home" hidden aria-label="Fall Line">
-        <div class="wordmark"><svg class="brand"><use href="#wings" /></svg>Fall Line</div>
+        <div class="wordmark"><svg class="brand" aria-hidden="true"><use href="#alpineMark" /></svg>Fall Line</div>
         <button id="prevStep" hidden><svg><use href="#backIcon"/></svg>Back</button>
         <div id="launch" aria-live="polite"></div>
       </section>
@@ -190,7 +197,7 @@
         <div class="identity">
           <strong id="runName" hidden></strong>
           <div class="hudHead">
-            <svg class="brand"><use href="#wings" /></svg><span id="status"></span>
+            <svg class="brand" aria-hidden="true"><use href="#alpineMark" /></svg><span id="status"></span>
           </div>
         </div>
         <div id="stats">
@@ -325,7 +332,7 @@
       <section id="downloads" hidden data-state="checking" aria-labelledby="packTitle">
         <div class="packPanel">
           <div class="packPhoto">
-            <div class="wordmark"><svg class="brand"><use href="#wings"/></svg>Fall Line</div>
+            <div class="wordmark"><svg class="brand" aria-hidden="true"><use href="#alpineMark"/></svg>Fall Line</div>
             <button id="packClose" class="glass" aria-label="Back to game"><svg><use href="#close"/></svg></button>
             <h1 id="packTitle">Offline play</h1>
           </div>

@@ -130,23 +130,44 @@ svg.brand {
   display: flex;
   font-size: clamp(2.5rem, 10vw, 3.25rem);
 }
-#loading .brand { width: 1.42em; height: .75em }
-#progress { text-shadow: 0 1px 5px #051626; overflow-wrap: anywhere }
-#loading i {
-  background: #ffffff24;
-  width: 155px;
-  height: 3px;
+#loading .brand { width: 1.42em; height: .81em }
+#loadStatus {
+  width: min(100%, 380px);
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 10px;
+  align-items: baseline;
+  text-align: left;
+  text-shadow: 0 1px 5px #051626;
+  margin-top: 12px;
+}
+#progress { font-size: .94rem; overflow-wrap: anywhere }
+#loadPercent {
+  font: 700 1.65rem/1 'Barlow Condensed', sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+#loadBar {
+  grid-column: 1 / -1;
+  border-radius: 99px;
+  height: 7px;
   overflow: hidden;
-  border-radius: 4px;
+  background: #e0f0ff33;
+  box-shadow: inset 0 1px 2px #061a2c80, 0 1px 0 #e7f5ff26;
 }
-#loading i:before {
+#loadBar::before {
   content: '';
-  width: 50%;
-  height: 3px;
-  background: var(--accent);
   display: block;
-  animation: load 1.35s infinite ease-in-out alternate;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--accent), #ff915f);
+  transform: scaleX(var(--completion, 0));
+  transform-origin: left;
+  transition: transform .15s ease-out;
 }
+#loadBar[aria-valuenow="100"]::before { transition: none }
+#loading:has(#recover:not([hidden]), #loadOffline[hidden]) #loadStatus { display: block; text-align: center }
+#loading:has(#recover:not([hidden]), #loadOffline[hidden]) #progress { display: inline }
+#loading:has(#recover:not([hidden]), #loadOffline[hidden]) :is(#loadBar, #loadPercent) { display: none }
 #loading #loadOffline { order: 1; margin-top: 6px; min-height: 44px }
 #loadTips {
   margin-top: clamp(6px, 4dvh, 32px);
@@ -182,36 +203,35 @@ svg.brand {
 }
 @media (max-height: 530px) {
   #loading { gap: 7px }
+  #loadStatus { gap: 6px; margin-top: 0 }
+  #progress { font-size: .84rem }
+  #loadPercent { font-size: 1.4rem }
   #loading .wordmark { font-size: 2rem }
   #loadTips { font-size: .82rem; margin-top: 6px }
-  #loadTips p { padding-block: 7px }
+  #loadTips p { padding-block: 6px }
+  #loading #loadOffline { height: 44px }
 }
 @media (max-height: 410px) and (min-width: 460px) {
   #loading:has(#recover[hidden]):has(#loadOffline:not([hidden])) {
     display: grid;
     grid-template-columns: minmax(155px, .62fr) minmax(240px, 1fr);
-    grid-template-rows: repeat(4, auto);
+    grid-template-rows: repeat(3, auto);
     justify-items: center;
     align-content: safe center;
     column-gap: 18px;
   }
   #loading::before { background-image: linear-gradient(#0b1927a6, #0b1927 95%), url(/places/north-icefall.webp) }
   #loading .wordmark { font-size: clamp(1.55rem, 5.6vw, 2rem) }
-  #loadTips { grid-row: 1 / 5; grid-column: 2; margin-top: 0 }
+  #loadStatus { margin-top: 6px; align-items: center }
+  /* Keep the bar still when the stage wraps onto two lines. */
+  #progress { display: flex; align-items: center; min-height: 2.7em; font-size: .8rem; line-height: 1.35 }
+  #loadTips { grid-row: 1 / 4; grid-column: 2; margin-top: 0 }
 }
 @media (max-height: 320px) {
   #loadTips p { padding-block: 4px }
 }
 @media (prefers-reduced-motion: reduce) {
-  #loading i:before { animation: none; width: 100% }
-}
-@keyframes load {
-  from {
-    transform: translateX(-30%);
-  }
-  to {
-    transform: translateX(130%);
-  }
+  #loadBar::before { transition: none }
 }
 .vignette {
   background:
