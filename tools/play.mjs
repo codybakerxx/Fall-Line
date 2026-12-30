@@ -1211,6 +1211,7 @@ try {
     // On software WebGL, flushing the previous scene on a full reload
     // can itself exceed the browser's 30 s default. Keep the movement
     // deadlines separate so a stopped game still fails the live check.
+    if (process.env.PLAY_TIMEOUT) page.setDefaultTimeout(Number(process.env.PLAY_TIMEOUT))
     page.setDefaultNavigationTimeout(180000)
     const errors = []
     page.on('pageerror', (e) => errors.push(e.message))
@@ -1226,7 +1227,7 @@ try {
       await page.waitForFunction(
         () => window.fallLineTest || !document.getElementById('recover').hidden,
         null,
-        { timeout: 180000 },
+        { timeout: Number(process.env.PLAY_TIMEOUT) || 180000 },
       )
       if (!(await page.evaluate(() => !!window.fallLineTest)))
         throw Error(await page.textContent('#progress'))

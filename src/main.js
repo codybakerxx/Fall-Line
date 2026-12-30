@@ -167,10 +167,7 @@ function resetPacing() {
   presented = nextPaint = accumulated = cpuWork = gpuMs = 0
   economy = saver
   const restore = pacing.reset()
-  if (restore !== undefined && restore !== quality) {
-    quality = restore
-    resize()
-  }
+  if (restore !== undefined) setQuality(restore)
 }
 let gpu = null, gpuMs = 0, submission = 0
 const counter = $('counter')
@@ -348,10 +345,21 @@ const pos = new T.Vector3(),
 const setText = (el, text) => {
   if (el.textContent !== text) el.textContent = text
 }
-let viewportW = 1, viewportH = 1
-function resize() {
+// Changing the canvas dimensions clears the back buffer immediately. A
+// pacing decision happens AFTER drawing, and the next tick may be skipped.
+// Keep the last image intact until we're about to replace it.
+let viewportW = 1, viewportH = 1, resizePending = true
+function setQuality(value) {
+  if (quality === value) return
+  quality = value
+  resizePending = true
+}
+function fitForDraw() {
+  if (!resizePending) return
+  resizePending = false
   const w = Math.max(1, canvas.clientWidth),
     h = Math.max(1, canvas.clientHeight)
+  const sameSize = viewportW === w && viewportH === h
   viewportW = w
   viewportH = h
   camera.aspect = w / h
@@ -362,9 +370,11 @@ function resize() {
     devicePixelRatio,
     Math.sqrt([920000, 1500000, 2450000, 4640000][tier] / (w * h)),
   )
-  renderer.setPixelRatio(Math.max(0.5, quality * d))
-  renderer.setSize(w, h, false)
-  lens?.resize()
+  const ratio = Math.max(0.5, quality * d)
+  if (!sameSize || ratio !== renderer.getPixelRatio() || !scene.userData.size) {
+    renderer.setDrawingBufferSize(w, h, ratio)
+    lens?.resize()
+  }
   if (scene) renderer.getDrawingBufferSize((scene.userData.size ??= new T.Vector2()))
   camera.updateProjectionMatrix()
 }
@@ -3496,6 +3506,7 @@ function follow(dt) {
   zoom = mix(zoom, run.mode === 'ride' || run.mode === 'chair' ? 0 : smooth(16, 104, run.speed), 1 - Math.exp(-3.1 * dt))
 }
 function render(dt, clearance = aboveLedges(run.x, run.y, run.z)) {
+  fitForDraw()
   // The results take the foot of the screen, so he moves up out of their way.
   // On the title he stands over the name of the place.
   if (mode === 'result' || (mode === 'home' && camera.aspect < 1)) {
@@ -3802,6 +3813,7 @@ function showReplay(dt) {
   digIn(pilot.root.position)
   const frame = player.update(dt, camera, pilot, impact ? impactFloor : floor, contact, aboveLedges, impact?.seaAt)
   if (!frame) return
+  fitForDraw()
   mist.visible = !!tape.splash && frame.t >= tape.splash.t
   if (mist.visible) {
     mist.position.set(tape.splash.x, tape.splash.y + 0.035, tape.splash.z)
@@ -3873,6 +3885,7 @@ function loop(now) {
     return
   }
   if (mode === 'map') {
+    fitForDraw()
     if (model.display) model.draw()
     else chart.draw(dt)
     return
@@ -3938,10 +3951,7 @@ function loop(now) {
     const decision = pacing.sample({ interval, cpu, gpu: gpuMs || null, quality, saver })
     economy = decision.economy
     accumulated = cpuWork = 0
-    if (decision.quality !== quality) {
-      quality = decision.quality
-      resize()
-    }
+    setQuality(decision.quality)
   }
 }
 // Lets tools/play.mjs fly the real game without drawing every frame. Only
@@ -4006,8 +4016,10 @@ function testControls() {
     },
     shove,
     state,
+    setQuality,
     // A free camera for checking places the pilot is not.
     view(eye, look, fov = 62, time = elapsed) {
+      fitForDraw()
       camera.position.set(...eye)
       camera.up.set(0, 1, 0)
       camera.lookAt(...look)
@@ -4124,11 +4136,14 @@ function testControls() {
       return state()
     },
     // One ordinary frame, without settling anything first.
-    step() {
-      render(0)
+    step(liveScenery = false) {
+      const wasHeld = held
+      if (liveScenery) held = false
+      try { render(0) } finally { held = wasHeld }
     },
     draw() {
       shadows.invalidate()
+      fitForDraw()
       if (mode === 'map') model.display ? model.draw(true) : chart.draw(1)
       else if (mode === 'replay') {
         player.redraw()
@@ -4180,7 +4195,8 @@ async function start() {
     frozen = false
     pacing.reset()
     quality = 0.72
-    resize()
+    resizePending = true
+    refreshModel()
     shadows?.invalidate()
     player.redraw()
     last = performance.now()
@@ -4211,9 +4227,10 @@ async function start() {
   scene.fog = new T.FogExp2(0x9db4cc, 0.00001)
   airOnMaterials()
   camera = new T.PerspectiveCamera(65, 1, 0.125, 42000)
-  resize()
+  fitForDraw()
   addEventListener('resize', () => {
-    resize()
+    resizePending = true
+    refreshModel()
     player.redraw()
     frozen = false
   })
