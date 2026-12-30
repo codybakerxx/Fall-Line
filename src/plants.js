@@ -58,7 +58,10 @@ export function riverside(points, cell = 60, half = false) {
     near(x, z) {
       let d = cell
       const l = map.get(floor(x / cell) * 65536 + floor(z / cell))
-      if (l) for (let i = 0; i < l.length; i += 3) d = min(d, hypot(l[i] - x, l[i + 1] - z) - l[i + 2])
+      if (l) for (let i = 0; i < l.length; i += 3) {
+        const dx = l[i] - x, dz = l[i + 1] - z, w = l[i + 2], d2 = dx * dx + dz * dz
+        if (d + w > 0 && d2 < (d + w) ** 2) d = Math.sqrt(d2) - w
+      }
       return d
     },
   }
@@ -80,12 +83,16 @@ export function sow(scene, world, maps, shadows, { kinds, planted, away, soft = 
     // many metres a pixel covers one metre off.
     viewer = { value: new T.Vector3() },
     pixel = { value: 0.002 },
-    uniforms = { ...air, ...shadows.uniforms, detail: { value: maps.detail }, relief: { value: maps.relief }, slopes: { value: null }, viewer, pixel },
-    vertexShader = `attribute vec3 paint;attribute vec4 spot,more;varying vec3 P,N,C;varying float up;uniform vec3 viewer,clearing;uniform float pixel;${soft ? 'attribute vec3 puff;uniform sampler2D drift;uniform float airTime;' : ''}
+    clearance = { value: 0 },
+    uniforms = { ...air, ...shadows.uniforms, detail: { value: maps.detail }, relief: { value: maps.relief }, slopes: { value: null }, viewer, pixel, clearance },
+    vertexShader = `attribute vec3 paint;attribute vec4 spot,more;varying vec3 P,N,C;varying float up;uniform float clearance;uniform vec3 viewer,clearing;uniform float pixel;${soft ? 'attribute vec3 puff;uniform sampler2D drift;uniform float airTime;' : ''}
       // The turn of a plant also carries how far its kind is drawn. Towards that
       // edge it shrinks into the ground, so none ever pops up.
       void main(){float R=floor(spot.w/8.),yaw=spot.w-8.*R,away=distance(spot.xz,viewer.xz),c=cos(yaw),s=sin(yaw);
-      float fade=(1.-smoothstep(R*.72,R*.97,away))*step(clearing.z,distance(spot.xz,clearing.xy));
+      // The camera can dive through a whole meadow's altitude band in a
+      // second. Fade each plant before unloading its batch, also in shadows.
+      float fade=(1.-smoothstep(R*.70,R*.96,max(away,clearance*.85)))*step(clearing.z,distance(spot.xz,clearing.xy));
+      if(fade<=0.){gl_Position=vec4(2.,2.,2.,1.);return;}
       vec3 v=position*more.x;C=paint*more.y;
       ${soft ? `float leaf=length(puff)*more.x;
       if(leaf>0.){
@@ -157,18 +164,23 @@ export function sow(scene, world, maps, shadows, { kinds, planted, away, soft = 
     return { mesh, spot: null, more: null, most, n: 0 }
   }
   const sets = kinds.map((kind, k) => {
-    const reach = kind.reach[level],
+    const base = kind.reach[level],
+      // Keep the original buffers. Larger plants carry farther, with the
+      // cheapest copies filling the space saved behind the viewer.
+      reach = kind.size && kind.size[1] > kind.size[0] ? Math.round(base * (kind.flat ? 1.42 : 1.23)) : base,
       // On a phone the plainest copy has to do a bit sooner.
       least = kind.least && Math.round(kind.least * (level < 1 ? 0.62 : 1)),
       room = (r, share) => Math.ceil(((PI * r * r) / kind.step ** 2) * min(1, share)) + 8,
-      most = room(reach, kind.share * 1.5),
+      most = room(base, kind.share * 1.5),
       versions = [[true, 0, kind.solid ? 60 : kind.far ? min(most, room(kind.far, kind.share * 1.7)) : most]]
     if (kind.far) versions.push([false, kind.far, least ? min(most, room(least, kind.share * 1.5)) : most])
     if (least) versions.push([null, least, most])
     return {
       kind,
       k,
+      base,
       reach,
+      facing: new T.Vector3(),
       wide: kind.step * CHUNK,
       chunks: new Map(),
       // From the finest copy to the plainest, and from how far each will do.
@@ -187,7 +199,9 @@ export function sow(scene, world, maps, shadows, { kinds, planted, away, soft = 
           const p = planted(s.kind, s.k, i, j)
           if (p) list.push(p)
         }
-      if (s.chunks.size > 900) s.chunks.clear()
+      // Keep neighbouring squares warm across a long flight. A full flush
+      // forces even the foreground to wait for the generation budget again.
+      if (s.chunks.size >= 900) s.chunks.delete(s.chunks.keys().next().value)
       s.chunks.set(key, list)
     }
     return list
@@ -208,7 +222,7 @@ export function sow(scene, world, maps, shadows, { kinds, planted, away, soft = 
   }
   let first = true, pending = false,
     turn = 0
-  const seen = [1e9, 1e9]
+  const seen = [1e9, 1e9], facing = new T.Vector3()
   function update(camera) {
     pending = false
     const { x, y, z } = camera.position,
@@ -217,7 +231,8 @@ export function sow(scene, world, maps, shadows, { kinds, planted, away, soft = 
     pixel.value = 2 / (camera.projectionMatrix.elements[5] * (scene.userData.size?.y ?? 720))
     if (none) {
       for (const s of sets) {
-        if (s.at[0] < 1e8) for (const v of s.versions) for (const c of v.crowds) c.mesh.visible = false
+        if (s.near) for (const v of s.versions) for (const c of v.crowds) c.mesh.visible = false
+        s.near = false
         s.at[0] = s.at[1] = 1e9
       }
       first = true
@@ -230,6 +245,8 @@ export function sow(scene, world, maps, shadows, { kinds, planted, away, soft = 
     // From high up the small things cannot be seen at all.
     const up = y - world.height(x, z),
       begun = performance.now()
+    clearance.value = up
+    camera.getWorldDirection(facing)
     // Even on a busy frame, advance by one set and one missing chunk so
     // the map can always finish a stationary view and go back to sleep.
     let processed = false, generated = false
@@ -238,42 +255,63 @@ export function sow(scene, world, maps, shadows, { kinds, planted, away, soft = 
     turn++
     for (let q = 0; q < sets.length; q++) {
       const s = sets[(q + turn) % sets.length],
-        { kind, reach, wide, versions } = s
-      const near = up < reach * 1.2
-      if (near === s.near && hypot(s.at[0] - x, s.at[1] - z) < min(kind.step * 1.5, reach * 0.05)) continue
+        { kind, base, reach, wide, versions } = s
+      // Start work high above the fade and keep a guard behind the view for
+      // turns, nearby shadows and time between species updates.
+      const near = up < reach * 1.35, visible = up < reach * 1.15
+      if (s.near && visible !== s.visible)
+        for (const v of versions) for (const c of v.crowds) c.mesh.visible = visible && c.n > 0
+      s.visible = visible
+      if (near === s.near && (!near || (s.facing.dot(facing) > 0.986 && hypot(s.at[0] - x, s.at[1] - z) < min(kind.step * 1.5, base * 0.05)))) continue
       if (!first && processed && performance.now() - begun > 2.5) {
         pending = true
         break
       }
       processed = true
       s.near = near
-      s.at = [x, z]
+      s.facing.copy(facing)
+      s.at[0] = x
+      s.at[1] = z
+      const guard = kind.flat || !level ? 4 : kind.solid ? 60 : 22
       for (const v of versions) for (const c of v.crowds) c.n = 0
-      if (near)
+      if (near) {
+        // On descent start directly below the viewer, even if the rest of
+        // the disc takes several frames. Never spend the last slice of a
+        // frame on a distant corner while the foreground is still missing.
+        const hereX = floor(x / wide), hereZ = floor(z / wide)
+        if (!first && !s.chunks.has(hereX * 65536 + hereZ)) {
+          chunk(s, hereX, hereZ)
+          generated = true
+        }
         for (let a = floor((x - reach) / wide); a <= floor((x + reach) / wide); a++)
           for (let b = floor((z - reach) / wide); b <= floor((z + reach) / wide); b++) {
             // A chunk none of whose corners is within reach.
             if (hypot(max(a * wide - x, 0, x - (a + 1) * wide), max(b * wide - z, 0, z - (b + 1) * wide)) > reach) continue
             if (!first && !s.chunks.has(a * 65536 + b)) {
               if (generated && performance.now() - begun > 3.5) {
-                s.at = [1e9, 0]
+                s.at[0] = 1e9
                 pending = true
                 continue
               }
               generated = true
             }
             for (const p of chunk(s, a, b)) {
-              const d = hypot(p.x - x, p.z - z)
-              if (d > reach) continue
+              const dx = p.x - x, dz = p.z - z, dy = p.y - y,
+                d2 = dx * dx + dz * dz,
+                radius = base === reach ? base : Math.round(base + (reach - base) * (p.size - kind.size[0]) / (kind.size[1] - kind.size[0]))
+              if (d2 > radius * radius) continue
+              const d = Math.sqrt(d2)
+              if (dx * facing.x + dy * facing.y + dz * facing.z < -guard - 0.22 * d) continue
               let v = 0
               while (v < versions.length - 1 && d > versions[v + 1].from) v++
-              while (v < versions.length && !put(versions[v].crowds[p.pick], p, reach)) v++
+              while (v < versions.length && !put(versions[v].crowds[p.pick], p, radius)) v++
             }
           }
+      }
       for (const v of versions)
         for (const c of v.crowds) {
           c.mesh.geometry.instanceCount = c.n
-          c.mesh.visible = c.n > 0
+          c.mesh.visible = visible && c.n > 0
           if (!c.n) continue
           for (const a of [c.spot, c.more]) {
             a.clearUpdateRanges()

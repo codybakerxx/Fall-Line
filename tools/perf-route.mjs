@@ -14,7 +14,7 @@ export default async function route(g) {
   const report = { scenes: {} }
   const frame = async (label, pair = false) => {
     await g.page.evaluate(() => fallLineTest.step())
-    await g.page.waitForFunction(() => fallLineTest.mapReady(), null, { timeout: 120000 })
+    await g.page.waitForFunction(() => fallLineTest.mapReady(), null, { timeout: Number(process.env.PLAY_TIMEOUT) || 120000 })
     const detail = await g.page.evaluate(() => fallLineTest.settle())
     assert.equal(detail.failures, 0)
     console.log('detail', JSON.stringify(detail))
@@ -36,8 +36,8 @@ export default async function route(g) {
   await frame('ridge', true)
   for (const [site, label, seconds] of [[31, 'park', 3], [55, 'glades', 5], [28, 'ice', .5], [52, 'trailhead', .5]]) {
     await g.page.evaluate(k => fallLineTest.go(k), site)
-    await g.page.waitForFunction(() => fallLineTest.state().screen === 'play', null, { timeout: 60000 })
-    await g.page.waitForFunction(() => fallLineTest.dressed(), null, { timeout: 60000 })
+    await g.page.waitForFunction(() => fallLineTest.state().screen === 'play', null, { timeout: Number(process.env.PLAY_TIMEOUT) || 60000 })
+    await g.page.waitForFunction(() => fallLineTest.dressed(), null, { timeout: Number(process.env.PLAY_TIMEOUT) || 60000 })
     await g.run(seconds)
     await frame(label, site === 55)
   }

@@ -19,6 +19,18 @@ test('detail follows the camera, anticipates descent and ignores seeks and quick
   assert.equal(s.ahead.z, 10000)
 })
 
+test('long rock forecast damps camera shake, caps fast travel and resets on a seek', () => {
+  const s = detailStream({ load: page })
+  for (let i = 0; i <= 20; i++) s.begin({ ...here, x: i * 7 }, i / 10)
+  assert.ok(s.lead.x > 209 && s.lead.x <= 210)
+  s.begin({ ...here, x: 141, z: 0.5 }, 2.015)
+  assert.ok(s.lead.z > 0 && s.lead.z < 20)
+  for (let i = 1; i <= 20; i++) s.begin({ ...here, x: 141 + i * 15 }, 2.015 + i / 10)
+  assert.ok(s.lead.x > 319 && s.lead.x <= 320)
+  s.begin(here, 4.1)
+  assert.deepEqual(s.lead, { x: 0, y: 0, z: 0 })
+})
+
 test('nearest first with duplicate requests, one install per frame, then return buffer and eviction', async () => {
   let clock = 0
   const installed = [], evicted = []
@@ -88,14 +100,17 @@ test('a missing page retains the fallback and backs off without blocking other r
 
 test('a stalled worker cannot hold the only decode slot after changing sites', async t => {
   const { gzipSync } = await import('node:zlib')
-  const jobs = [], installed = []
+  const jobs = [], installed = [], cancelled = []
   const previous = globalThis.Worker
   t.after(() => {
     if (previous === undefined) delete globalThis.Worker
     else globalThis.Worker = previous
   })
   globalThis.Worker = class {
-    postMessage({ id }) { jobs.push({ id, worker: this }) }
+    postMessage({ id, url, cancel }) {
+      if (cancel !== undefined) cancelled.push(cancel)
+      else jobs.push({ id, url, worker: this })
+    }
     terminate() { this.stopped = true }
   }
   t.mock.method(globalThis, 'fetch', async name => new Response(gzipSync(name)))
@@ -114,6 +129,8 @@ test('a stalled worker cannot hold the only decode slot after changing sites', a
   await flush()
   assert.equal(jobs.length, 2)
   const { worker, id } = jobs[0]
+  assert.deepEqual(cancelled, [id])
+  assert.equal(jobs[1].url, './world/tunnel')
   worker.onmessage({ data: { id, data: new Uint8Array(3) } })
   worker.onmessageerror()
   const result = await s.settle()
@@ -151,4 +168,37 @@ test('a stationary view wakes for late detail, drains the queue and sleeps after
   assert.equal(draws, 6)
   assert.equal(s.report().failures, 1)
   assert.equal(dirty, false)
+})
+
+test('optional downloads use the document base and the worker returns ready bytes', async t => {
+  const jobs = []
+  const previous = { Worker: globalThis.Worker, document: globalThis.document }
+  t.after(() => {
+    for (const [key, value] of Object.entries(previous)) {
+      if (value === undefined) delete globalThis[key]
+      else globalThis[key] = value
+    }
+  })
+  globalThis.document = { baseURI: 'https://example.org/fall-line/?detail=0' }
+  globalThis.Worker = class {
+    postMessage(message) { jobs.push(message) }
+    terminate() {}
+    constructor() { worker = this }
+  }
+  let worker
+  const fetch = t.mock.method(globalThis, 'fetch', async () => { throw Error('Unexpected second transfer') })
+  const stream = detailStream()
+  const installed = []
+  stream.begin(here, 0)
+  stream.want('rock-abc.bin', 1, bytes => installed.push(bytes), noop)
+  stream.end()
+  assert.equal(jobs[0].url, 'https://example.org/fall-line/world/rock-abc.bin')
+  const bytes = new Uint8Array([1, 2])
+  worker.onmessage({ data: { id: jobs[0].id, data: bytes } })
+  const result = await stream.settle()
+  assert.equal(result.installed, 1)
+  assert.equal(installed[0], bytes)
+  assert.equal(fetch.mock.callCount(), 0)
+  // Retire the worker instead of keeping its idle timer alive in Node.
+  worker.onmessageerror()
 })

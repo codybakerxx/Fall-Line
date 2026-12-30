@@ -1,3 +1,4 @@
+import { readDetail } from './detail-file.js'
 import { worldURL } from './world-url.js'
 
 // Only optional surface detail travels here. Collision, entrances and
@@ -5,8 +6,6 @@ import { worldURL } from './world-url.js'
 function pageLoader() {
   let worker, idle, serial = 0, disabled = false
   const waiting = new Map()
-  const local = async blob => new Uint8Array(await new Response(
-    blob.stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer())
   function stop() {
     clearTimeout(idle)
     worker?.terminate()
@@ -17,61 +16,56 @@ function pageLoader() {
     disabled = true
     stop()
   }
-  function decode(blob, rock, signal) {
-    if (disabled || typeof Worker === 'undefined') return local(blob)
+  return async (name, signal, rock) => {
+    const path = worldURL(name)
+    if (disabled || typeof Worker === 'undefined') return readDetail(path, signal)
+    // The worker lives under assets/, but the survey belongs to the game
+    // document. Preserve subdirectory installs and version query strings.
+    const url = globalThis.document ? new URL(path, document.baseURI).href : path
+    const id = ++serial
     clearTimeout(idle)
     try {
       if (!worker) {
         worker = new Worker(new URL('./inflate.worker.js', import.meta.url), { type: 'module' })
-        worker.onmessage = ({ data: { id, data } }) => waiting.get(id)?.(data)
+        worker.onmessage = ({ data: { id, data, error } }) => waiting.get(id)?.(data, error)
         worker.onerror = worker.onmessageerror = fallback
       }
-      const id = ++serial
-      worker.postMessage({ id, blob, rock })
-      return new Promise((resolve, reject) => {
-        // Aborting a fetch after blob() cannot cancel a posted worker job.
-        // Free the slot immediately and ignore a late reply. If a worker
-        // silently hangs, retry its live jobs locally and retire the worker.
-        const timer = setTimeout(fallback, 10000)
-        const cancel = () => finish()
-        function finish(data) {
-          clearTimeout(timer)
-          signal.removeEventListener('abort', cancel)
-          waiting.delete(id)
-          if (worker && !waiting.size) idle = setTimeout(stop, 10000)
-          if (signal.aborted) reject(signal.reason)
-          else resolve(data ?? local(blob))
-        }
-        waiting.set(id, finish)
-        signal.addEventListener('abort', cancel, { once: true })
-      })
+      worker.postMessage({ id, url, rock })
     } catch {
       fallback()
-      return local(blob)
+      return readDetail(path, signal)
     }
-  }
-  return async (name, signal, rock) => {
-    const timeout = new AbortController()
-    const abort = () => timeout.abort()
-    signal.addEventListener('abort', abort, { once: true })
-    const timer = setTimeout(abort, 30000)
-    try {
-      const response = await fetch(worldURL(name), { signal: timeout.signal, priority: 'low' })
-      if (!response.ok) throw Error(name + ' unavailable')
-      const blob = await response.blob()
-      if (signal.aborted) throw signal.reason
-      return decode(blob, rock, signal)
-    } finally {
-      clearTimeout(timer)
-      signal.removeEventListener('abort', abort)
-    }
+    return new Promise((resolve, reject) => {
+      // The worker has a 30 s network deadline. If the frame itself took
+      // longer, let already queued worker replies run before retiring it.
+      const deadline = performance.now() + 40000
+      let timer = setTimeout(() => {
+        if (performance.now() > deadline + 500) timer = setTimeout(fallback, 1000)
+        else fallback()
+      }, 40000)
+      const cancel = () => {
+        worker?.postMessage({ cancel: id })
+        finish()
+      }
+      function finish(data, error) {
+        clearTimeout(timer)
+        signal.removeEventListener('abort', cancel)
+        waiting.delete(id)
+        if (worker && !waiting.size) idle = setTimeout(stop, 10000)
+        if (signal.aborted) reject(signal.reason)
+        else if (error) reject(Error(error))
+        else resolve(data ?? readDetail(path, signal))
+      }
+      waiting.set(id, finish)
+      signal.addEventListener('abort', cancel, { once: true })
+    })
   }
 }
 
 const MiB = 1024 * 1024
 export function detailStream({ low = true, parallel = 2, load = pageLoader(), wake, now = () => performance.now() } = {}) {
   const pages = new Map(), active = new Set(), limit = (low ? 16 : 32) * MiB
-  const ahead = { x: 0, y: 0, z: 0 }, previous = { ...ahead }
+  const ahead = { x: 0, y: 0, z: 0 }, previous = { ...ahead }, lead = { ...ahead }
   let frame = 0, last = NaN, resident = 0, pending = 0, failures = 0, cancelled = 0, installed = 0
   function begin(position, time) {
     frame++
@@ -81,6 +75,13 @@ export function detailStream({ low = true, parallel = 2, load = pageLoader(), wa
     const distance = Math.hypot(dx, dy, dz)
     // Never extrapolate a teleport, menu orbit jump or a replay seek.
     const scale = dt > 0 && dt < .4 && distance < 180 * dt + .5 ? Math.min(1.6 / dt, 225 / distance) : 0
+    // Use a steadier, longer forecast only for optional formation detail.
+    // Dampen small chase-camera swings so they don't churn pending requests.
+    const far = scale ? Math.min(3 / dt, 320 / distance) : 0,
+      blend = far && distance > 0 ? 1 - Math.exp(-dt / .11) : 1
+    lead.x += (dx * far - lead.x) * blend
+    lead.y += (dy * far - lead.y) * blend
+    lead.z += (dz * far - lead.z) * blend
     ahead.x = (previous.x = position.x) + dx * scale
     ahead.y = (previous.y = position.y) + dy * scale
     ahead.z = (previous.z = position.z) + dz * scale
@@ -182,5 +183,5 @@ export function detailStream({ low = true, parallel = 2, load = pageLoader(), wa
     } while (active.size || pending)
     return report()
   }
-  return { begin, want, end, ahead, report, settle }
+  return { begin, want, end, ahead, lead, report, settle }
 }
