@@ -19,6 +19,18 @@ test('detail follows the camera, anticipates descent and ignores seeks and quick
   assert.equal(s.ahead.z, 10000)
 })
 
+test('long rock forecast damps camera shake, caps fast travel and resets on a seek', () => {
+  const s = detailStream({ load: page })
+  for (let i = 0; i <= 20; i++) s.begin({ ...here, x: i * 7 }, i / 10)
+  assert.ok(s.lead.x > 209 && s.lead.x <= 210)
+  s.begin({ ...here, x: 141, z: 0.5 }, 2.015)
+  assert.ok(s.lead.z > 0 && s.lead.z < 20)
+  for (let i = 1; i <= 20; i++) s.begin({ ...here, x: 141 + i * 15 }, 2.015 + i / 10)
+  assert.ok(s.lead.x > 319 && s.lead.x <= 320)
+  s.begin(here, 4.1)
+  assert.deepEqual(s.lead, { x: 0, y: 0, z: 0 })
+})
+
 test('nearest first with duplicate requests, one install per frame, then return buffer and eviction', async () => {
   let clock = 0
   const installed = [], evicted = []

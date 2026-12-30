@@ -112,6 +112,10 @@ test('production rock pages preserve every collision, copy and caster through tr
     point = new T.Vector3(arch.x, arch.y + offset, arch.z)
   update(point)
   assert.ok(!requests.has(page))
+  stream.lead = { x: 0, y: -240, z: 0 }
+  update(point, 50)
+  const forecast = requests.get(page).priority
   update(point, 200)
+  assert.ok(forecast > requests.get(page).priority)
   assert.ok(Math.abs(requests.get(page).priority - (offset - 200 - arch.r + 100)) < 0.001)
 })

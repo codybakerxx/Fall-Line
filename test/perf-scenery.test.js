@@ -3,6 +3,7 @@ import test from 'node:test'
 import * as T from 'three'
 import { addCrags, copyFor } from '../src/crags.js'
 import { addTurf, barren } from '../src/turf.js'
+import { smooth } from '../src/world.js'
 import { read, world } from './mountain.js'
 
 test('rock batches match the exhaustive draw order, detail and transforms in front and rear views', async () => {
@@ -18,6 +19,8 @@ test('rock batches match the exhaustive draw order, detail and transforms in fro
     outputs.get(key).push({ g: mesh.geometry, n: 0 })
   }
   assert.ok(stone.all.length > 20000)
+  const rows = [...stone.shapes.keys()].filter(name => ['crag', 'ledge', 'face'].includes(name) || /^[bg]\d$/.test(name))
+  let visible = 0, early = 0, collapsing = 0
   for (let j = 0; j <= 16; j++) {
     const z = -300 * j, x = 190 * Math.sin(j / 8)
     camera.position.set(x, Math.max(world.height(x, z) + 20, 2420 - j * 145), z)
@@ -30,16 +33,27 @@ test('rock batches match the exhaustive draw order, detail and transforms in fro
       for (const o of stone.all) {
         const name = o.shape.name,
           d = Math.hypot(o.x - eye.x, o.y - eye.y, o.z - eye.z),
-          small = ['crag', 'ledge', 'face'].includes(name) ? 0.0015 * 1.65 : 0.0015
-        if (o.r / d < small) continue
+          row = rows.indexOf(name),
+          old = ['crag', 'ledge', 'face'].includes(name) ? 0.0015 * 1.65 : 0.0015,
+          small = row === -1 ? old : old / 2,
+          span = o.r / d
+        if (span < small) continue
         ball.center.set(o.x, o.y + o.shape.half[1] * o.scale * 0.5, o.z)
         ball.radius = o.r
         if (d > 90 + o.r && !frustum.intersectsSphere(ball)) continue
-        const batch = outputs.get(name)[copyFor(d, o.r, 110)],
+        const tier = row >= 0 && span < 0.011 ? 3 : copyFor(d, o.r, 110),
+          collapse = row >= 0 && tier === 3,
+          far = collapse && span < 0.007,
+          scale = far ? o.scale * smooth(small, 1.85 * small, span) : o.scale,
+          morph = far ? row : collapse ? 1 - smooth(0.007, 0.011, span) : 0,
+          batch = far ? outputs.get('scree')[0] : outputs.get(name)[tier],
           data = batch.g.attributes.place.data
         if (batch.n === data.count) continue
         const start = 8 * batch.n++
-        assert.deepEqual(data.array.subarray(start, start + 8), new Float32Array([o.x, o.y, o.z, o.scale, o.yaw, o.lean, o.flip, 0]))
+        if (far) visible++
+        if (span < old) early++
+        if (!far && morph > 0) collapsing++
+        assert.deepEqual(data.array.subarray(start, start + 8), new Float32Array([o.x, o.y, o.z, scale, o.yaw, o.lean, o.flip, morph]))
       }
       for (const levels of outputs.values())
         for (const output of levels) {
@@ -48,6 +62,7 @@ test('rock batches match the exhaustive draw order, detail and transforms in fro
         }
     }
   }
+  assert.ok(visible > 0 && early > 0 && collapsing > 0)
 })
 
 test('grass patches drop only certain snow, rock or submerged interiors, and recover after travel', () => {

@@ -828,7 +828,21 @@ vec2 runAt(vec2 p){
         vec3 dry=vec3(1.20,1.02,.80),lush=vec3(.78,.94,.78);
         base*=mix(vec3(1.),mix(lush,dry,smoothstep(-.25,.25,a+h*.8+b*.4))*(1.+.42*b+.26*a),open*.85*(1.-red*(1.-turf))*(1.-white));base*=1.+red*(1.-turf)*(.20*b+.16*a);
         base=mix(base,vec3(dot(base,vec3(.3,.59,.11))),turf*.14);
-        if(high>.01&&mask.a>.54&&dist<1500.){
+        #if LEVEL==0
+          // The phone has no geometry for individual grass blades. Carry
+          // clumps of grass and their shaded bases across the open slopes.
+          float pasture=turf*(1.-max(red,white))*(1.-smoothstep(360.,1500.,dist));
+          float tufts=smoothstep(-.14,.18,.66*a+.72*b+.25*h+.22*grain);
+          base*=mix(vec3(1.),mix(vec3(.82,.86,.84),vec3(1.03,1.12,1.08),tufts),pasture);
+          ao*=1.-.11*pasture*(1.-tufts);
+        #endif
+        // Reuse the filtered ground samples between distant crowns.
+        // Patches stay fixed to the slope and follow existing clearings.
+        float grove=wood*(1.-white)*smoothstep(105.,480.,dist);
+        float crowns=smoothstep(-.19,.21,a+.74*b+.42*h);
+        base=mix(base,base*vec3(.88,1.03,1.12)+vec3(.009,.017,.012)*crowns,grove);
+        ao*=1.+grove*(crowns-.5)*.48;
+        if(high>.01&&mask.a>.54&&dist<1800.){
           // Flowers past the last real one: drifts of colour, and in them single dots for as long as they can be told apart.
           float bed=clamp((mask.a-.55)/.20,0.,1.)*turf*high*smoothstep(14.,48.,dist)*(1.-smoothstep(1000.,1800.,dist)),apart=1.-smoothstep(60.,260.,dist);
           vec4 k=texture2D(drift,P.xz/137.),j=texture2D(drift,P.zx/71.+.4);

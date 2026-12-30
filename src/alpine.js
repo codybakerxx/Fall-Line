@@ -456,6 +456,7 @@ export const kinds = [
   // where(g, wet, h): how much a kind likes a place, 0 to 1. g: what the ground
   // is like (see groundOf), wet: metres to the bank of a creek, h: height.
   // wave: how wide its drifts are; clump: how much it keeps to them.
+  // peak: one altitude where it grows best, if not at 3000 m.
   {
     name: 'grass', flat: true, step: 0.52, share: 0.95, reach: [17, 20, 22, 26], size: [0.6, 1.45], clump: 0.2, steep: 1.0, wave: 17, far: 5,
     where: (g, wet, h) => max(g.meadow * (1.05 - 0.45 * smooth(3400, 3800, h)), g.grove),
@@ -503,6 +504,7 @@ export const kinds = [
   },
   {
     name: 'cushion', flat: true, step: 0.9, share: 0.6, reach: [20, 25, 30, 38], size: [0.7, 1.5], clump: 0.85, steep: 0.95, wave: 11, far: 6,
+    peak: 3600,
     where: (g, wet, h) => max(g.stones * 0.7, g.meadow * 0.6) * smooth(3280, 3500, h) * (1 - smooth(4080, 4200, h)),
     builds: [both(cushion, 111, hex(0xe0669e), hex(0xf7d7e4)), both(cushion, 112, hex(0x4f7fe0), hex(0xf4e6a0)), both(cushion, 113, hex(0xf1efe6), hex(0xe2c04a))],
   },
@@ -519,11 +521,13 @@ export const kinds = [
   },
   {
     name: 'talus', step: 1.25, share: 0.7, reach: [34, 44, 54, 68], size: [0.8, 2.6], clump: 0.5, steep: 1.1, wave: 15, far: 11,
+    peak: 3600,
     where: (g, wet, h) => max(g.stones, 0.16 * g.meadow * smooth(2900, 3500, h)),
     builds: [151, 152, 153].map((s) => both(stones, s, greys, 4, 0.5, 0.75, 0.24)),
   },
   {
     name: 'fern', flat: true, step: 1.05, share: 0.95, reach: [34, 52, 70, 88], size: [0.75, 1.7], clump: 0.62, steep: 1.0, wave: 23, far: 10,
+    peak: 2400,
     where: (g, wet, h) => max(g.grove, 0.12 * g.woods) * (1 - smooth(2500, 2750, h)),
     builds: [161, 162].map((s) => both(fern, s)),
   },
@@ -556,12 +560,17 @@ export function planted(kind, k, i, j, world, river, ground, coarse = world.qual
     x = (i + r()) * kind.step,
     z = (j + r()) * kind.step,
     luck = r()
-  if (luck > kind.share * 1.6 || z < 800 || highland(x, z) < 0.75) return null
+  if (luck > kind.share * 1.6 || z < 800 || (z < 2020 && highland(x, z) < 0.75)) return null
   const v = ground(x, z)
   if (v < 0.04 && !kind.banks) return null
-  const g = groundOf(v + (r() - 0.5) * 0.02),
-    wet = river.near(x, z)
+  const g = groundOf(v + (r() - 0.5) * 0.02)
+  // Discard unlikely squares before walking the creek network or sampling
+  // terrain. Every kind likes water or is indifferent to it.
+  const peak = kind.peak ?? 3000
+  if (luck > kind.share * kind.where(g, -9, peak)) return null
+  const wet = river.near(x, z)
   if (wet < (kind.banks ? -9 : 0.25)) return null
+  if (kind.banks && luck > kind.share * kind.where(g, wet, peak)) return null
   const y = world.height(x, z),
     likes = kind.share * kind.where(g, wet, y)
   if (luck > likes) return null
@@ -593,7 +602,7 @@ export function addAlpine(scene, world, maps, shadows, { creeks, walks }) {
     ground = (x, z) => cover((x - X0) / SPAN, (z - Z0) / DEEP),
     river = riverside(dense(creeks, 2.5), 40, true),
     // The road is wider than a footpath.
-    paths = riverside(dense(Object.entries(walks).map(([k, p]) => p.map(([x, z]) => [x, z, k === 'road' ? 2.6 : 0])), 1.2), 12, true)
+    paths = riverside(dense(Object.entries(walks).map(([k, p]) => p.map(([x, z]) => [x, z, k === 'road' ? 2.6 : 0])), 1.2), 6, true)
   const { update, around, needsMapDraw } = sow(scene, world, maps, shadows, {
     kinds,
     planted(kind, k, i, j) {

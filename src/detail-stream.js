@@ -71,7 +71,7 @@ function pageLoader() {
 const MiB = 1024 * 1024
 export function detailStream({ low = true, parallel = 2, load = pageLoader(), wake, now = () => performance.now() } = {}) {
   const pages = new Map(), active = new Set(), limit = (low ? 16 : 32) * MiB
-  const ahead = { x: 0, y: 0, z: 0 }, previous = { ...ahead }
+  const ahead = { x: 0, y: 0, z: 0 }, previous = { ...ahead }, lead = { ...ahead }
   let frame = 0, last = NaN, resident = 0, pending = 0, failures = 0, cancelled = 0, installed = 0
   function begin(position, time) {
     frame++
@@ -81,6 +81,13 @@ export function detailStream({ low = true, parallel = 2, load = pageLoader(), wa
     const distance = Math.hypot(dx, dy, dz)
     // Never extrapolate a teleport, menu orbit jump or a replay seek.
     const scale = dt > 0 && dt < .4 && distance < 180 * dt + .5 ? Math.min(1.6 / dt, 225 / distance) : 0
+    // Use a steadier, longer forecast only for optional formation detail.
+    // Dampen small chase-camera swings so they don't churn pending requests.
+    const far = scale ? Math.min(3 / dt, 320 / distance) : 0,
+      blend = far && distance > 0 ? 1 - Math.exp(-dt / .11) : 1
+    lead.x += (dx * far - lead.x) * blend
+    lead.y += (dy * far - lead.y) * blend
+    lead.z += (dz * far - lead.z) * blend
     ahead.x = (previous.x = position.x) + dx * scale
     ahead.y = (previous.y = position.y) + dy * scale
     ahead.z = (previous.z = position.z) + dz * scale
@@ -182,5 +189,5 @@ export function detailStream({ low = true, parallel = 2, load = pageLoader(), wa
     } while (active.size || pending)
     return report()
   }
-  return { begin, want, end, ahead, report, settle }
+  return { begin, want, end, ahead, lead, report, settle }
 }

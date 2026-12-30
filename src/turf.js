@@ -9,10 +9,10 @@ import { targetGLSL } from './target.js'
 // ground, take their colour from the ground photograph and shrink into it at
 // the edge of the field, so walking or skimming never shows a border.
 const BLADES = 8
-function tuft() {
+function tuft(blades) {
   const p = [],
     index = []
-  for (let b = 0; b < BLADES; b++) {
+  for (let b = 0; b < blades; b++) {
     const k = p.length / 3
     // side, height along the blade, blade number
     for (const [s, h] of [[-1, 0], [1, 0], [-0.8, 0.52], [0.8, 0.52], [0, 1]]) p.push(s, h, b)
@@ -57,17 +57,22 @@ export function barren(near, cover, x, z, side) {
 export function addTurf(scene, world, maps, shadows) {
   const quality = world.quality
   if (!quality) return { update() {} }
-  // Spacing, half width of the grid, inner edge, blade size.
+  // Spacing, half width of the grid, inner edge, blade size, blade count.
+  // Sparse, broader tufts carry the colour across the slope. Medium trades
+  // one near blade per tuft for an outer band of three-blade clumps.
   const rings = [
     [],
-    [[0.46, 34, 0, 1.25]],
+    [
+      [0.46, 34, 0, 1.25, 7],
+      [1.45, 23, 11, 2.25, 3],
+    ],
     [
       [0.25, 62, 0, 1],
-      [0.8, 70, 11, 2.0],
+      [1.0, 70, 11, 2.2],
     ],
     [
       [0.25, 76, 0, 1],
-      [0.78, 100, 14, 2],
+      [0.96, 100, 14, 2.2],
     ],
   ][quality]
   // Nothing grows through a floor: the ten nearest buildings, as their middle
@@ -81,7 +86,7 @@ export function addTurf(scene, world, maps, shadows) {
     const { x, z } = camera.position
     const near = (world.halls ?? [])
       .map((h) => [Math.hypot(h.x - x, h.z - z) - Math.hypot(h.w, h.d), h])
-      .filter(([d]) => d < 90)
+      .filter(([d]) => d < 100)
       .sort((a, b) => a[0] - b[0])
     for (let i = 0; i < TEN; i++) {
       const h = near[i]?.[1]
@@ -89,8 +94,9 @@ export function addTurf(scene, world, maps, shadows) {
       under.turned.value[i].set(h?.cos ?? 1, h?.sin ?? 0)
     }
   }
-  const meshes = rings.map(([step, half, inner, size]) => {
-    const g = tuft(),
+  const clearance = { value: 0 }
+  const meshes = rings.map(([step, half, inner, size, blades = BLADES]) => {
+    const g = tuft(blades),
       n = half * 2,
       across = Math.ceil(n / PATCH),
       offsets = new T.InstancedBufferAttribute(new Int16Array(across * across * 2), 2, false, PATCH * PATCH)
@@ -128,10 +134,11 @@ export function addTurf(scene, world, maps, shadows) {
           ground: { value: maps.ground },
           cover: { value: maps.cover },
           ways: { value: maps.ways },
+          clearance,
           ...under,
         },
         vertexShader: `
-        attribute vec2 patchAt;
+        attribute vec2 patchAt;uniform float clearance;
         uniform vec4 floors[${TEN}];uniform vec2 turned[${TEN}];uniform sampler2D ground,cover,ways,drift,lightMap;uniform float airTime;
         varying vec3 P,C,N;varying float tip,sun;varying vec2 site;
         ${surveyGLSL}${targetGLSL}${redGLSL}${frostGLSL}
@@ -144,9 +151,14 @@ export function addTurf(scene, world, maps, shadows) {
           vec4 r=hash(cell),e=hash(cell+vec2(7919.,-104.));
           vec2 at=(cell+r.xy)*${step.toFixed(3)};float away=distance(at,cameraPosition.xz);
           float R=${(half * step).toFixed(2)};
-          float show=(1.-smoothstep(R*.62,R*.97,away))*smoothstep(${(inner * 0.72 - 0.01).toFixed(2)},${inner.toFixed(2)},away);
+          // Stable variation breaks up the moving perimeter. Both the
+          // altitude gate and the local hillside test finish fading first.
+          float show=(1.-smoothstep(R*(.58+.17*e.y),R*.97,max(away,clearance*.85)))*smoothstep(${(inner * 0.72 - 0.01).toFixed(2)},${inner.toFixed(2)},away);
           gl_Position=vec4(2.,2.,2.,1.);
-          if(show<.02||abs(cameraPosition.y-lineAt(survey,${NEAR_STEP},(at-vec2(${X0}.,${Z0}.))/5.-.5,NEAR_CELLS))>R*1.2)return;
+          if(show<.02)return;
+          float rise=abs(cameraPosition.y-lineAt(survey,${NEAR_STEP},(at-vec2(${X0}.,${Z0}.))/5.-.5,NEAR_CELLS));
+          show*=1.-smoothstep(R*.90,R*1.2,rise);
+          if(show<.02)return;
           for(int i=0;i<${TEN};i++){vec4 f=floors[i];if(f.z<=0.)break;vec2 o=at-f.xy,t=turned[i];if(abs(o.x*t.x-o.y*t.y)<f.z&&abs(o.x*t.y+o.y*t.x)<f.w)return;}
           vec2 st=(at-vec2(${X0}.,${Z0}.))/vec2(${SPAN}.,${DEEP}.);
           vec4 mask=texture2D(cover,st);vec3 light=texture2D(lightMap,st).rgb;vec3 way=texture2D(ways,st).rgb;
@@ -190,7 +202,7 @@ export function addTurf(scene, world, maps, shadows) {
             float k=fract(texture2D(drift,at/61.).a*3.+e.x*.35);hue=k<.42?vec3(.56,.55,.50):k<.74?vec3(.55,.36,.02):k<.9?vec3(.20,.09,.36):vec3(.45,.12,.24);
           }
           P=vec3(at.x,y-.02,at.y)+v*show;tip=h;sun=light.r;site=light.gb;
-          C=hue.x+hue.y>0.?hue:soil*mix(vec3(.80),vec3(1.34,1.30,1.05),h)*mix(vec3(.90,1.,.94),vec3(1.12,1.05,.90),e.x*e.x);
+          C=hue.x+hue.y>0.?mix(soil,hue,show):soil*mix(vec3(.80),vec3(1.34,1.30,1.05),h)*mix(vec3(.90,1.,.94),vec3(1.12,1.05,.90),e.x*e.x);
           float f=1.5;N=normalize(vec3(groundAt(at-vec2(f,0.),false)-groundAt(at+vec2(f,0.),false),2.*f,groundAt(at-vec2(0.,f),false)-groundAt(at+vec2(0.,f),false))+vec3(d.x,0.,d.y)*.35);
           gl_Position=projectionMatrix*viewMatrix*vec4(P,1.);
         }`,
@@ -216,9 +228,11 @@ export function addTurf(scene, world, maps, shadows) {
     update(camera, time) {
       clearFloors(camera, time)
       const high = camera.position.y - world.height(camera.position.x, camera.position.z)
+      clearance.value = high
       for (const { mesh, reach, select } of meshes) {
-        if (high < reach * 0.9) select(camera.position)
-        mesh.visible = high < reach * 0.9 && mesh.geometry.instanceCount > 0
+        const near = high < reach * 1.15
+        if (near) select(camera.position)
+        mesh.visible = near && mesh.geometry.instanceCount > 0
       }
     },
   }

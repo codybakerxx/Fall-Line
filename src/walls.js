@@ -374,7 +374,8 @@ export function addWalls(scene, world, shadows, stone, quality) {
   const nets = reach.map((r, level) => hang(scene, world, shadows, stone, quality, { level, reach: r, inner: reach[level - 1] ?? 0, most: most[level], n, work }))
   const frustum = new T.Frustum(),
     both = new T.Matrix4(),
-    heading = new T.Vector3()
+    heading = new T.Vector3(),
+    forecastOrder = [nets[1], nets[0], nets[2]]
   let turn = 0
   // `all` fills everything in reach at once, for pictures.
   function update(camera, time, point, all = false) {
@@ -384,13 +385,19 @@ export function addWalls(scene, world, shadows, stone, quality) {
     turn++
     frustum.setFromProjectionMatrix(both.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
     camera.getWorldDirection(heading)
-    for (let i = 0; i < nets.length; i++) nets[i].look(eye, frustum, heading, all || turn % nets.length === i)
+    for (let i = 0; i < nets.length; i++) nets[i].look(eye, frustum, heading, all || turn % nets.length === i, !all)
     // The middle net goes first: it stands in for the finest one until that is
     // ready, and the widest one is far enough off to wait for its turn.
     const until = performance.now() + (all ? 1e9 : ms)
     nets[1].fill(performance.now() + (until - performance.now()) * 0.6)
     nets[0].fill(performance.now() + (until - performance.now()) * 0.6)
     nets[2].fill(until)
+    // Build ahead only with unused time and cache space, after all visible
+    // levels have had their turn. No extra work in a still picture.
+    if (!all) for (const net of forecastOrder) {
+      if (performance.now() >= until) break
+      net.fill(until, true)
+    }
     // A net only makes way where the finer one is there to take over.
     for (let i = 1; i < nets.length; i++) nets[i].yield(nets[i - 1].missing(), all)
     for (const net of nets) net.pick(eye, frustum)
@@ -480,7 +487,7 @@ function hang(scene, world, shadows, stone, quality, { level, reach, inner, most
     varying vec3 P,N,S;varying float cave,foot,rise,proud,seen;
     void main(){
       // Grow out of the hill as he comes closer, so nothing appears at once.
-      float d=distance(position,viewer),k=smoothstep(span.y,span.x,d)${inner ? '*smoothstep(span.z,span.w,d)' : ''};
+      float d=distance(position,viewer),k=(1.-smoothstep(span.x,span.y,d))${inner ? '*smoothstep(span.z,max(span.z+.001,span.w),d)' : ''};
       P=position+push*k-facing.xyz*(1.-k)*${(0.5 * size).toFixed(1)};N=facing.xyz;cave=facing.w;foot=30.;rise=9.;
       // It is pushed out along the normal of the hill behind it.
       proud=(push.y<0.?-1.:1.)*length(push)*k;
@@ -509,7 +516,7 @@ function hang(scene, world, shadows, stone, quality, { level, reach, inner, most
   const tiles = new Map(), wanted = [], lastEye = new T.Vector3(1e9, 0, 0),
     lastHeading = new T.Vector3(), way = new T.Vector3(), view = new T.Sphere(new T.Vector3(), slab * 0.87 + 4)
   let frame = 0, cursor = 0, idle = 0, full = false, grid = new Float32Array(SIDE * SIDE)
-  function gather(eye, frustum) {
+  function gather(eye, frustum, forecast) {
     let count = 0
     cursor = 0
     full = false
@@ -546,15 +553,18 @@ function hang(scene, world, shadows, stone, quality, { level, reach, inner, most
         for (let k = from; k <= to; k++) {
           const dy = max(k * c - eye.y, 0, eye.y - k * c - c),
             d = sqrt(dx * dx + dy * dy + dz * dz)
-          if (d > reach) continue
+          if (d > (forecast ? R : reach)) continue
           // All of it so close that the finer net has taken over.
           if (inner && hypot(max(eye.x - x0, x0 + c - eye.x), max(eye.y - k * c, k * c + c - eye.y), max(eye.z - z0, z0 + c - eye.z)) < inner * 0.36) continue
           // Give approaching walls a head start. Break near ties in favour
           // of exposed faces, without starving the rock behind a quick turn.
           view.center.set(x0 + c / 2, (k + 0.5) * c, z0 + c / 2)
           const ahead = (x0 + c / 2 - eye.x) * way.x + ((k + 0.5) * c - eye.y) * way.y + (z0 + c / 2 - eye.z) * way.z,
-            screened = ridge > (eye.y + view.center.y) / 2 + view.radius,
-            turn = d - 0.5 * ahead + (screened ? c : frustum.intersectsSphere(view) ? 0 : min(c * 0.5, d * 0.3))
+            screened = ridge > (eye.y + view.center.y) / 2 + view.radius
+          // The survey already includes this margin. Queue only the part
+          // we are flying towards, strictly after all in-range patches.
+          if (d > reach && (ahead < 0.55 * d || screened)) continue
+          const turn = (d > reach ? 3 * reach : 0) + d - 0.5 * ahead + (screened ? c : frustum.intersectsSphere(view) ? 0 : min(c * 0.5, d * 0.3))
           for (let axis = 0; axis < 4; axis++) if (tile.ways[axis] > STEEP[0] * 0.55) {
             const w = wanted[count] ?? (wanted[count] = {})
             w.key = (id * 1024 + k) * 4 + axis
@@ -564,7 +574,7 @@ function hang(scene, world, shadows, stone, quality, { level, reach, inner, most
             w.d = d
             w.turn = turn
             const slot = live.get(w.key)
-            if (slot) slot.used = generation
+            if (slot && d <= reach) slot.used = generation
             count++
           }
         }
@@ -598,6 +608,9 @@ function hang(scene, world, shadows, stone, quality, { level, reach, inner, most
       if (s.used < slot.used) slot = s
       if (slot.key === null) break
     }
+    // A speculative patch can replace only cold cache entries. It stays
+    // hidden, and immediately reusable, until an in-range survey claims it.
+    if (w.d > reach && slot.key !== null && slot.used >= generation - 1) return false
     if (slot.used === generation) {
       if (slots.length >= most) return false
       const first = slots.length
@@ -606,7 +619,7 @@ function hang(scene, world, shadows, stone, quality, { level, reach, inner, most
     }
     if (slot.key !== null) live.delete(slot.key)
     slot.key = w.key
-    slot.used = generation
+    slot.used = w.d > reach ? generation - 1 : generation
     live.set(w.key, slot)
     slot.count = count
     slot.ball.center.set(w.tile.x0 + slab / 2, (w.k + 0.5) * slab, w.tile.z0 + slab / 2)
@@ -623,12 +636,13 @@ function hang(scene, world, shadows, stone, quality, { level, reach, inner, most
     live: () => live.size,
     wanted: () => wanted.length,
     // A saturated pool cannot fill another patch until the view moves.
-    pending: () => !full && cursor < wanted.length,
+    pending: () => !full && cursor < wanted.length && wanted[cursor].d <= reach,
     // Distance to the nearest patch that should show by now and is not made.
     missing() {
       let d = Infinity
       for (let i = cursor; i < wanted.length; i++) {
         const w = wanted[i]
+        if (w.d > reach) break
         if (w.d < d && !live.has(w.key) && !settled.has(w.key)) d = w.d
       }
       return d
@@ -640,20 +654,22 @@ function hang(scene, world, shadows, stone, quality, { level, reach, inner, most
       value.z = (w * 0.42) / 0.68
       value.w = w
     },
-    look(eye, frustum, heading, mine) {
+    look(eye, frustum, heading, mine, forecast) {
       frame++
       // Reprioritize queued work after a look back, even at a standstill.
       const turned = cursor < wanted.length && lastHeading.dot(heading) < 0.7
       if (!mine || (!turned && eye.distanceToSquared(lastEye) < 9 * size)) return
-      gather(eye, frustum)
+      gather(eye, frustum, forecast)
       lastHeading.copy(heading)
       lastEye.copy(eye)
     },
-    fill(until) {
+    fill(until, forecast = false) {
       // Only a fresh survey can make a slot reusable at the ceiling.
       if (full) return
       while (cursor < wanted.length) {
-        const w = wanted[cursor++]
+        const w = wanted[cursor]
+        if ((w.d > reach) !== forecast) break
+        cursor++
         if (live.has(w.key) || settled.has(w.key)) continue
         if (!build(w)) {
           full = true
@@ -678,7 +694,7 @@ function hang(scene, world, shadows, stone, quality, { level, reach, inner, most
       }
       // Leave generous slack across bends. Trim a sustained surplus after
       // travelling from a cliff to the park, never in the middle of a build.
-      if (slots.length <= reserve || active * 3 > slots.length || cursor < wanted.length) idle = 0
+      if (slots.length <= reserve || active * 3 > slots.length || (cursor < wanted.length && wanted[cursor].d <= reach)) idle = 0
       else if (++idle >= 300) {
         replace(max(reserve, 2 * active))
         idle = 0

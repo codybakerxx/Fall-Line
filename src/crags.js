@@ -1,7 +1,7 @@
 import { expandRock } from './expand-rock.js'
 import { raceClearing } from './park-grade.js'
 import * as T from 'three'
-import { X0, Z0, gunzip, highland, rng } from './world.js'
+import { X0, Z0, gunzip, highland, rng, smooth } from './world.js'
 import { uniforms as air, glsl as airGLSL } from './air.js'
 import { surfaceGLSL, surveyGLSL } from './ground.js'
 import { readPlants } from './forest.js'
@@ -215,10 +215,9 @@ export function addBoulders(stone, plants, world) {
 // A rock a few dozen pixels wide needs few faces. Points that share a cell of
 // a coarse grid move to one of their own number, so it is only a new index over
 // the vertices that are there. The file stride is six shorts, packed is three.
-export function thin(v, index, half, cells, stride = 6) {
+export function thin(v, index, half, cells, stride = 6, mapped = new Int32Array(v.length / stride).fill(-1)) {
   const cell = (2 * Math.max(...half)) / cells,
     first = new Map(),
-    mapped = new Int32Array(v.length / stride).fill(-1),
     out = [],
     seen = new Set()
   const at = (i) => {
@@ -241,6 +240,47 @@ export function thin(v, index, half, cells, stride = 6) {
     out.push(a, b, c)
   }
   return new Uint16Array(out)
+}
+
+// Below a few pixels, keep the same stone, with the same surface light and
+// silhouette, in a single instanced draw for the whole slope. Collapse the
+// fourth copy onto this one's vertices before changing batches. The two
+// lists agree at the hand-off and neither needs a second, blended draw.
+function screeRow(g, half) {
+  const { position, facing, cavityAt } = g.attributes,
+    target = new Int32Array(position.count).fill(-1),
+    index = thin(position.array, g.index.array, half, 3, 3, target),
+    xyz = new Int16Array(position.count * 3),
+    light = new Int8Array(position.count * 4)
+  for (let i = 0; i < target.length; i++) {
+    const j = target[i]
+    if (j < 0) continue
+    for (let k = 0; k < 3; k++) xyz[i * 3 + k] = position.array[j * 3 + k]
+    for (let k = 0; k < 4; k++) light[i * 4 + k] = facing.data.array[j * 4 + k]
+  }
+  g.setAttribute('farPosition', new T.BufferAttribute(xyz, 3, true))
+  g.setAttribute('farFacing', new T.BufferAttribute(light, 4, true))
+  // Two texels per triangle corner, in local metres before instance scaling.
+  const row = new Float32Array(index.length * 8),
+    r = Math.hypot(...half)
+  for (let k = 0; k < index.length; k++) {
+    const i = index[k]
+    row.set([position.getX(i) * half[0], position.getY(i) * half[1], position.getZ(i) * half[2], r,
+      facing.getX(i), facing.getY(i), facing.getZ(i), cavityAt.getX(i)], k * 8)
+  }
+  return row
+}
+
+function screeGeometry(rows) {
+  // Unused triangles in shorter rows have three identical vertices.
+  const width = Math.max(...rows.map(row => row.length)) / 4,
+    data = new Float32Array(width * rows.length * 4),
+    texture = new T.DataTexture(data, width, rows.length, T.RGBAFormat, T.FloatType),
+    g = new T.InstancedBufferGeometry()
+  rows.forEach((row, i) => data.set(row, width * i * 4))
+  texture.needsUpdate = true
+  g.setAttribute('position', new T.BufferAttribute(new Float32Array(width / 2 * 3), 3))
+  return { g, texture }
 }
 
 // Three uploads one buffer for each typed view. Strip padding and keep
@@ -300,7 +340,7 @@ function rockPage(l, items, { g, mesh }, sharp, stream) {
   }
   return (eye) => {
     let priority = Infinity
-    const ahead = stream.ahead
+    const { ahead, lead } = stream
     for (const o of items) {
       // Order a second or more before the original finest-copy switch.
       const range = (0.6 * o.r + (o.r + 1.5) * sharp / 12 + 135) ** 2,
@@ -308,6 +348,16 @@ function rockPage(l, items, { g, mesh }, sharp, stream) {
         p = (o.x - ahead.x) ** 2 + (o.y - ahead.y) ** 2 + (o.z - ahead.z) ** 2
       if (d < range || p < range)
         priority = Math.min(priority, Math.sqrt(Math.min(d, p)) - o.r + (d < range ? 0 : 100))
+      else if (lead) {
+        // Also cover the space between the two forecasts on a fast dive,
+        // behind requests for detail already visible or about to be needed.
+        const x = o.x - eye.x, y = o.y - eye.y, z = o.z - eye.z,
+          along = x * lead.x + y * lead.y + z * lead.z
+        if (along <= 0) continue
+        const fraction = Math.min(1, along / (lead.x ** 2 + lead.y ** 2 + lead.z ** 2)),
+          closest = (x - fraction * lead.x) ** 2 + (y - fraction * lead.y) ** 2 + (z - fraction * lead.z) ** 2
+        if (closest < range) priority = Math.min(priority, Math.sqrt(d) - o.r + 260)
+      }
     }
     if (priority < Infinity) stream.want(l.page, priority, install, evict, l)
   }
@@ -316,7 +366,7 @@ function rockPage(l, items, { g, mesh }, sharp, stream) {
 // A separate broad phase for drawing. Each box encloses the shifted
 // display spheres as well as their origins. Keep the 90 m exception for
 // nearby shadows, and keep the file order even when a draw list fills.
-function rockBlocks(items, least) {
+function rockBlocks(items, batches) {
   const grid = new Map(),
     corner = new T.Vector3(),
     marked = new Uint32Array(Math.ceil(items.length / 32))
@@ -331,7 +381,7 @@ function rockBlocks(items, least) {
     block.box.min.min(corner.set(o.x - o.r, o.y - o.r, o.z - o.r))
     block.box.max.max(corner.set(o.x + o.r, o.y + o.r + o.shape.half[1] * o.scale * 0.5, o.z + o.r))
     block.ids.push(i)
-    block.reach = Math.max(block.reach, o.r / least)
+    block.reach = Math.max(block.reach, o.r / batches[i].small)
   }
   const blocks = [...grid.values()]
   return (eye, frustum) => {
@@ -369,8 +419,26 @@ export async function addCrags(scene, world, maps, shadows, read, stream) {
     ${surveyGLSL}
     vec3 swing(vec3 v){float c=cos(pose.y),s=sin(pose.y);v=vec3(v.x,c*v.y-s*v.z,s*v.y+c*v.z);c=cos(pose.x);s=sin(pose.x);return vec3(c*v.x+s*v.z,v.y,-s*v.x+c*v.z);}
     uniform vec3 halfSize;
+    #ifdef SCREE
+    uniform highp sampler2D stones;
+    #elif defined(COLLAPSE)
+    attribute vec3 farPosition;attribute vec4 farFacing;flat varying float collapse;
+    #endif
     void main(){
-      vec3 side=vec3(pose.z,1.,1.),v=position*halfSize*side;P=place.xyz+swing(v)*place.w;N=swing(facing*side);rise=P.y-groundAt(P.xz,false);cave=cavityAt;foot=v.y*place.w;small=smoothstep(12.,7.,length(halfSize)*place.w);
+      #ifdef SCREE
+      ivec2 cell=ivec2(2*gl_VertexID,int(pose.w));
+      vec4 rock=texelFetch(stones,cell,0),light=texelFetch(stones,cell+ivec2(1,0),0);
+      #elif defined(COLLAPSE)
+      collapse=pose.w;
+      vec4 rock=vec4(mix(position,farPosition,pose.w)*halfSize,length(halfSize));
+      vec4 light=mix(vec4(facing,cavityAt),farFacing,pose.w);
+      #else
+      vec4 rock=vec4(position*halfSize,length(halfSize)),light=vec4(facing,cavityAt);
+      #endif
+      vec3 side=vec3(pose.z,1.,1.),v=rock.xyz*side;
+      P=place.xyz+swing(v)*place.w;N=swing(light.xyz*side);
+      rise=P.y-groundAt(P.xz,false);cave=light.w;foot=v.y*place.w;
+      small=1.-smoothstep(7.,12.,rock.w*place.w);
       gl_Position=projectionMatrix*viewMatrix*vec4(P,1.);
     }`
   const fragment = `
@@ -385,7 +453,26 @@ export async function addCrags(scene, world, maps, shadows, read, stream) {
     #ifndef FACET
     #define FACET .8
     #endif
+    #ifdef COLLAPSE
+    flat varying float collapse;
+    #endif
+    #if defined(SCREE) || defined(COLLAPSE)
+    // A distant stone fills only a few pixels. Average the small facets
+    // with their surroundings so a single bright face cannot flash white.
+    // Both batches use this exact light at the end of the morph.
+    vec3 screeLight(){
+      vec3 soil=textureLod(ground,nearAt(P.xz),2.5).rgb;
+      vec3 stone=mix(vec3(.115,.111,.105),soil,.62);
+      float snow=max(frostAt(P.xz),smoothstep(2080.,2260.,P.y)*(1.-redAt(P.xz))*(1.-highAt(P.xz)));
+      stone=mix(stone,vec3(.55,.59,.66),snow*.77);
+      vec3 n=normalize(vec3(0.,1.,0.)+.52*N);
+      return lit(stone,n,P,siteLight(P.xz),.74,.66+.22*cave,cameraPosition,.93);
+    }
+    #endif
     void main(){
+      #ifdef SCREE
+      vec3 c=screeLight();
+      #else
       #ifdef WALL
       if(seen<-.05)discard;
       #endif
@@ -475,6 +562,10 @@ export async function addCrags(scene, world, maps, shadows, read, stream) {
       c+=bare*iceAt(P*1.7,dimple)*vec3(.35,.85,1.1)*(site.x*(.55*max(-dot(flatN,sunDir),0.)+.22)+.22*site.y)*(1.3-.6*cave);
       c+=bare*skyColor*site.y*.45*pow(1.-max(dot(n,v),0.),4.);
       #endif
+      #ifdef COLLAPSE
+      if(collapse>0.)c=mix(c,screeLight(),collapse);
+      #endif
+      #endif
       gl_FragColor=vec4(haze(c,P,cameraPosition),1.);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
@@ -484,32 +575,50 @@ export async function addCrags(scene, world, maps, shadows, read, stream) {
     pages = [],
     sharp = [72, 84, 110, 150][quality],
     icy = new Set(['serac', 'seracs', 'icearch', 'icering', 'curtain', 'cathedral', 'wave', 'lattice', 'sail', 'spikes'])
+  const rows = [], draws = []
+  function surface(own, defines = {}) {
+    return {
+      material: new T.ShaderMaterial({ uniforms: own, defines: { LEVEL: quality, ...defines }, vertexShader: vertex, fragmentShader: fragment, side: T.DoubleSide }),
+      shadowMaterial: new T.ShaderMaterial({ uniforms: own, defines, vertexShader: vertex, fragmentShader: depth, side: T.DoubleSide }),
+    }
+  }
+  function batch(g, name, capacity, { material, shadowMaterial }) {
+    const list = new T.InstancedInterleavedBuffer(new Float32Array(capacity * 8), 8)
+    list.setUsage(T.DynamicDrawUsage)
+    g.setAttribute('place', new T.InterleavedBufferAttribute(list, 4, 0))
+    g.setAttribute('pose', new T.InterleavedBufferAttribute(list, 4, 4))
+    if (g.attributes.position) release(g, ['place', 'pose'])
+    const mesh = new T.Mesh(g, material)
+    mesh.visible = false
+    g.instanceCount = 0
+    mesh.name = 'Stone ' + name
+    mesh.layers.enable(MIRRORED)
+    mesh.frustumCulled = false
+    mesh.renderOrder = 0
+    scene.add(mesh)
+    shadows.add(mesh, shadowMaterial, 2)
+    const draw = { mesh, g, list, n: 0, cap: list.count }
+    draws.push(draw)
+    return draw
+  }
+  let capacity = 0
+  const dressing = new Set(['crag', 'ledge', 'face'])
   for (const shape of stone.shapes.values()) {
-    const items = stone.all.filter((o) => o.shape === shape)
-    const own = { ...uniforms, halfSize: { value: new T.Vector3(...shape.half) } }
-    const material = new T.ShaderMaterial({ uniforms: own, defines: { LEVEL: quality, ...(icy.has(shape.name) ? { ICY: 1 } : {}) }, vertexShader: vertex, fragmentShader: fragment, side: T.DoubleSide })
-    const shadowMaterial = new T.ShaderMaterial({ uniforms: own, vertexShader: vertex, fragmentShader: depth, side: T.DoubleSide })
-    // Three modelled copies, and a fourth of a few hundred faces for far away.
-    const levels = rockCopies(bytes, shape).map((g) => {
-      const list = new T.InstancedInterleavedBuffer(new Float32Array(Math.min(items.length, 1200) * 8), 8)
-      list.setUsage(T.DynamicDrawUsage)
-      g.setAttribute('place', new T.InterleavedBufferAttribute(list, 4, 0))
-      g.setAttribute('pose', new T.InterleavedBufferAttribute(list, 4, 4))
-      if (g.index) release(g, ['place', 'pose'])
-      const mesh = new T.Mesh(g, material)
-      mesh.visible = false
-      g.instanceCount = 0
-      mesh.name = 'Stone ' + shape.name
-      mesh.layers.enable(MIRRORED)
-      mesh.frustumCulled = false
-      mesh.renderOrder = 0
-      scene.add(mesh)
-      shadows.add(mesh, shadowMaterial, 2)
-      return { mesh, g, list, n: 0, cap: list.count }
-    })
+    const items = stone.all.filter((o) => o.shape === shape),
+      own = { ...uniforms, halfSize: { value: new T.Vector3(...shape.half) } },
+      copies = rockCopies(bytes, shape),
+      small = dressing.has(shape.name) || /^[gb]\d$/.test(shape.name),
+      row = small ? rows.push(screeRow(copies.at(-1), shape.half)) - 1 : -1
+    if (small) capacity += items.length
+    const finish = surface(own, icy.has(shape.name) ? { ICY: 1 } : {}),
+      levels = copies.map((g, i) => batch(g, shape.name, Math.min(items.length, 1200),
+        small && i === 3 ? surface(own, { COLLAPSE: 1 }) : finish))
+    levels.row = row
     groups.set(shape, levels)
     if (stream && shape.lods[0].page) pages.push(rockPage(shape.lods[0], items, levels[0], sharp, stream))
   }
+  const { g, texture } = screeGeometry(rows),
+    scree = batch(g, 'scree', capacity, surface({ ...uniforms, stones: { value: texture } }, { SCREE: 1 }))
   // No render or collision array retains the unpacked source.
   bytes = plants = null
   const frustum = new T.Frustum(),
@@ -518,10 +627,11 @@ export async function addCrags(scene, world, maps, shadows, read, stream) {
   // At 250 km/h a rock 100 m off is next to him in a second and a half, so it
   // has to be the finished one long before that.
   const least = [0.0028, 0.0022, 0.0015, 0.001][quality],
-    dressing = new Set(['crag', 'ledge', 'face']),
-    blocks = rockBlocks(stone.all, least),
     batches = stone.all.map((o) => groups.get(o.shape))
-  for (const [shape, levels] of groups) levels.small = dressing.has(shape.name) ? least * 1.65 : least
+  // Halve the former angular limits. At the old cut-off even the most
+  // distant copy is fully present. Only sub-pixel stones taper away.
+  for (const [shape, levels] of groups) levels.small = levels.row < 0 ? least : least * (dressing.has(shape.name) ? 0.825 : 0.5)
+  const blocks = rockBlocks(stone.all, batches)
   return {
     ...stone,
     uniforms,
@@ -532,39 +642,42 @@ export async function addCrags(scene, world, maps, shadows, read, stream) {
       const eye = camera.position
       for (const page of pages) page(eye)
       const marked = blocks(eye, frustum)
-      for (const levels of groups.values()) for (const l of levels) l.n = 0
+      for (const l of draws) l.n = 0
       for (let k = 0; k < marked.length; k++)
         for (let word = marked[k]; word; word &= word - 1) {
           const id = k * 32 + 31 - Math.clz32(word & -word),
             o = stone.all[id],
             levels = batches[id],
-            d = Math.hypot(o.x - eye.x, o.y - eye.y, o.z - eye.z)
-          if (o.r / d < levels.small) continue
+            d = Math.sqrt(eye.distanceToSquared(o)),
+            span = o.r / d
+          if (span < levels.small) continue
           ball.center.set(o.x, o.y + o.shape.half[1] * o.scale * 0.5, o.z)
           ball.radius = o.r
           if (d > 90 + o.r && !frustum.intersectsSphere(ball)) continue
-          const lod = copyFor(d, o.r, sharp)
-          const l = levels[lod === 0 && !levels[0].g.index ? 1 : lod]
+          // Even a pebble with a very short detailed range must pass
+          // through the collapsing copy before entering the scree batch.
+          const lod = levels.row >= 0 && span < 0.011 ? 3 : copyFor(d, o.r, sharp),
+            collapse = levels.row >= 0 && lod === 3,
+            far = collapse && span < 0.007,
+            l = far ? scree : levels[lod === 0 && !levels[0].g.index ? 1 : lod]
           if (l.n >= l.cap) continue
           const a = l.list.array, at = 8 * l.n++
           a[at] = o.x
           a[at + 1] = o.y
           a[at + 2] = o.z
-          a[at + 3] = o.scale
+          a[at + 3] = o.scale * (far ? smooth(levels.small, levels.small * 1.85, span) : 1)
           a[at + 4] = o.yaw
           a[at + 5] = o.lean
           a[at + 6] = o.flip
-          // The last component is padding, zero since allocation.
+          a[at + 7] = far ? levels.row : collapse ? 1 - smooth(0.007, 0.011, span) : 0
         }
-      for (const levels of groups.values()) {
-        for (const l of levels) {
-          l.g.instanceCount = l.n
-          l.mesh.visible = l.n > 0
-          if (!l.n) continue
-          l.list.clearUpdateRanges()
-          l.list.addUpdateRange(0, l.n * 8)
-          l.list.needsUpdate = true
-        }
+      for (const l of draws) {
+        l.g.instanceCount = l.n
+        l.mesh.visible = l.n > 0
+        if (!l.n) continue
+        l.list.clearUpdateRanges()
+        l.list.addUpdateRange(0, l.n * 8)
+        l.list.needsUpdate = true
       }
     },
   }

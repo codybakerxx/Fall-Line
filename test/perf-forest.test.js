@@ -79,3 +79,45 @@ test('near instances survive a still frame, update on contact, clear after recoi
   forest.update(camera, .04)
   assert.ok(!b.visible || list.version > initial + 2)
 })
+
+test('dense aspens reserve nearest branches in every direction and keep the other crowns', async () => {
+  const { world, read } = await import('./mountain.js')
+  const scene = new T.Scene(), camera = new T.PerspectiveCamera(76, 844 / 390, .1, 20000)
+  const forest = await addForest(scene, { ...world, quality: 0 }, {}, {}, read)
+  const photo = scene.children.find(m => m.geometry.attributes.root && !m.geometry.attributes.touchAt)
+  const { modelRange, nearLimit } = photo.material.uniforms
+  const x = 160, z = 6100, y = world.height(x, z) + 16
+  camera.position.set(x, y, z)
+  const target = new T.Vector3(), expected = new Set()
+  let radius, checked = 0
+  for (const dx of [-1, 1]) {
+    camera.lookAt(x + dx, y - .25, z)
+    camera.updateMatrixWorld()
+    forest.update(camera, 0)
+    const limit = modelRange.value[11]
+    assert.ok(limit > 30 && limit < nearLimit.value)
+    if (radius) assert.equal(limit, radius, 'turns must not change model distance')
+    radius = limit
+    const frustum = new T.Frustum().setFromProjectionMatrix(new T.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
+    const d = forest.data
+    forest.around(x, z, limit, o => {
+      if ((d[o + 5] & 15) !== 11) return
+      target.fromArray(d, o)
+      if (target.distanceTo(camera.position) < .88 * limit && frustum.containsPoint(target)) expected.add(target.toArray().join())
+    })
+    checked += expected.size
+    for (const mesh of scene.children) {
+      const g = mesh.geometry
+      if (!mesh.visible || !g.attributes.touchAt) continue
+      assert.equal(mesh.material.uniforms.modelRange, modelRange)
+      for (let i = 0; i < g.instanceCount; i++)
+        expected.delete(target.fromBufferAttribute(g.attributes.root, i).toArray().join())
+    }
+    assert.equal(expected.size, 0, 'a tree with its photograph hidden also lost its branches')
+  }
+  // This camera is on the edge of the stand. One direction faces the clearing.
+  assert.ok(checked > 100, `only ${checked} aspens covered by the two views`)
+  camera.position.y += 1000
+  forest.update(camera, 0)
+  assert.equal(modelRange.value[11], nearLimit.value)
+})
