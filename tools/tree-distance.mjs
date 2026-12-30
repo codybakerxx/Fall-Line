@@ -83,8 +83,9 @@ try {
   console.table(rows)
   for (const { w, distance, visible, pixels } of rows) {
     if (distance === 500) assert.ok(visible > .95, 'Missing nearby firs')
-    if (distance === 2000) assert.ok(visible > (w === 844 ? .25 : .75), 'Crown loss at 2 km')
-    if (distance === 3000) assert.ok(visible > (w === 844 ? .1 : .45), 'Crown loss at 3 km')
+    if (distance === 1000) assert.ok(visible > .94, 'Gaps in the middle distance')
+    if (distance === 2000) assert.ok(visible > (w === 844 ? .47 : .91), 'Crown loss at 2 km')
+    if (distance === 3000) assert.ok(visible > (w === 844 ? .20 : .70), 'Crown loss at 3 km')
     if (distance === 3000 && w === 844)
       assert.ok(pixels > visible * .2 && pixels < visible * .6, 'Tiny crowns must cover only part of a pixel')
     if (distance === 5000) assert.ok(visible < .45, 'Subpixel trees are too large')

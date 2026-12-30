@@ -1,3 +1,4 @@
+import { readDetail } from './detail-file.js'
 import { worldURL } from './world-url.js'
 
 // Only optional surface detail travels here. Collision, entrances and
@@ -5,8 +6,6 @@ import { worldURL } from './world-url.js'
 function pageLoader() {
   let worker, idle, serial = 0, disabled = false
   const waiting = new Map()
-  const local = async blob => new Uint8Array(await new Response(
-    blob.stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer())
   function stop() {
     clearTimeout(idle)
     worker?.terminate()
@@ -17,54 +16,49 @@ function pageLoader() {
     disabled = true
     stop()
   }
-  function decode(blob, rock, signal) {
-    if (disabled || typeof Worker === 'undefined') return local(blob)
+  return async (name, signal, rock) => {
+    const path = worldURL(name)
+    if (disabled || typeof Worker === 'undefined') return readDetail(path, signal)
+    // The worker lives under assets/, but the survey belongs to the game
+    // document. Preserve subdirectory installs and version query strings.
+    const url = globalThis.document ? new URL(path, document.baseURI).href : path
+    const id = ++serial
     clearTimeout(idle)
     try {
       if (!worker) {
         worker = new Worker(new URL('./inflate.worker.js', import.meta.url), { type: 'module' })
-        worker.onmessage = ({ data: { id, data } }) => waiting.get(id)?.(data)
+        worker.onmessage = ({ data: { id, data, error } }) => waiting.get(id)?.(data, error)
         worker.onerror = worker.onmessageerror = fallback
       }
-      const id = ++serial
-      worker.postMessage({ id, blob, rock })
-      return new Promise((resolve, reject) => {
-        // Aborting a fetch after blob() cannot cancel a posted worker job.
-        // Free the slot immediately and ignore a late reply. If a worker
-        // silently hangs, retry its live jobs locally and retire the worker.
-        const timer = setTimeout(fallback, 10000)
-        const cancel = () => finish()
-        function finish(data) {
-          clearTimeout(timer)
-          signal.removeEventListener('abort', cancel)
-          waiting.delete(id)
-          if (worker && !waiting.size) idle = setTimeout(stop, 10000)
-          if (signal.aborted) reject(signal.reason)
-          else resolve(data ?? local(blob))
-        }
-        waiting.set(id, finish)
-        signal.addEventListener('abort', cancel, { once: true })
-      })
+      worker.postMessage({ id, url, rock })
     } catch {
       fallback()
-      return local(blob)
+      return readDetail(path, signal)
     }
-  }
-  return async (name, signal, rock) => {
-    const timeout = new AbortController()
-    const abort = () => timeout.abort()
-    signal.addEventListener('abort', abort, { once: true })
-    const timer = setTimeout(abort, 30000)
-    try {
-      const response = await fetch(worldURL(name), { signal: timeout.signal, priority: 'low' })
-      if (!response.ok) throw Error(name + ' unavailable')
-      const blob = await response.blob()
-      if (signal.aborted) throw signal.reason
-      return decode(blob, rock, signal)
-    } finally {
-      clearTimeout(timer)
-      signal.removeEventListener('abort', abort)
-    }
+    return new Promise((resolve, reject) => {
+      // The worker has a 30 s network deadline. If the frame itself took
+      // longer, let already queued worker replies run before retiring it.
+      const deadline = performance.now() + 40000
+      let timer = setTimeout(() => {
+        if (performance.now() > deadline + 500) timer = setTimeout(fallback, 1000)
+        else fallback()
+      }, 40000)
+      const cancel = () => {
+        worker?.postMessage({ cancel: id })
+        finish()
+      }
+      function finish(data, error) {
+        clearTimeout(timer)
+        signal.removeEventListener('abort', cancel)
+        waiting.delete(id)
+        if (worker && !waiting.size) idle = setTimeout(stop, 10000)
+        if (signal.aborted) reject(signal.reason)
+        else if (error) reject(Error(error))
+        else resolve(data ?? readDetail(path, signal))
+      }
+      waiting.set(id, finish)
+      signal.addEventListener('abort', cancel, { once: true })
+    })
   }
 }
 

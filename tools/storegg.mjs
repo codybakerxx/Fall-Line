@@ -13,7 +13,7 @@ export default async function storegg(g) {
       t.step(true)
       const w = canvas.width
       t.setQuality(q)
-      return [w, canvas.width, canvas.clientWidth]
+      return [w, canvas.width]
     }, nextScale)
     assert.equal(result[0], result[1], 'quality decision cleared a completed frame')
     await p.waitForFunction(() => fallLineTest.mapReady())

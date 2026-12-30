@@ -66,6 +66,16 @@ npm run play -- line --size phone --detail high
 npm run play -- --help
 ```
 
+### Check the Storegg glide
+
+Run `npm run play -- --site 0 --size landscape --detail low --script tools/storegg.mjs` to see the ridge, valley and fjord. The four valley shots are successive simulation frames. After the second, the harness requests an 8% drop in resolution, then full resolution again. Inspect the hillside on the left and the pale chute above the right wing. Look for a sudden change across a whole stand of trees, a flash of black or a band of stones appearing all at once. The terrain uses the normal frame budget for these shots.
+
+Run `npm run play -- --site 0 --size phone --detail low --script tools/treetops.mjs` for the lower pass. After the launch the pilot moves to a fixed point west of the ravine. The glide descends over the crowns from around 100 m to under 45 m above the ground. Watch for a gap as full branches replace the distant tree images.
+
+Run `node tools/tree-distance.mjs` for the isolated fir check and `npm run perf:check` for the five phone views. On a slow software renderer, `PLAY_TIMEOUT` sets the browser wait in milliseconds without changing in-game timers or performance limits.
+
+### Available scenes
+
 | Scene | What it plays |
 | --- | --- |
 | `menus` | Title, every way to play with its places, settings, from side to side, starting from the title, pause menu and controls |
