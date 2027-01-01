@@ -1717,7 +1717,7 @@ function restingPlace() {
   if (!impact || impact.water) return null
   const { x, y, z } = impact.center
   if (world.within(x, y, z)) return { x, z, y }
-  return y - world.height(x, z) > 6 ? null : standing(world, blocked, (a, b, h) => resort.level(a, b, h), x, z, 60)
+  return y - impact.land.height(x, z) > 6 ? null : standing(impact.land, blocked, (a, b, h) => resort.level(a, b, h), x, z, 60)
 }
 function standAgain() {
   const at = restingPlace()
@@ -2003,13 +2003,13 @@ function leaveChair() {
 // Out of the snow after a fall, right where he lies. On a cliff or in a tree it
 // is the nearest snow he can stand on.
 function upAgain() {
-  const { center } = impact,
-    { x, z } = world.within(center.x, center.y, center.z) ? center : standing(world, blocked, (a, b, h) => resort.level(a, b, h), center.x, center.z, 60) ?? center
+  const { center, land } = impact,
+    { x, z } = world.within(center.x, center.y, center.z) ? center : standing(land, blocked, (a, b, h) => resort.level(a, b, h), center.x, center.z, 60) ?? center
   impact.dispose()
   impact = null
   tape.reset()
   mist.visible = false
-  run.getUp(x, z, downhill(world, x, z, 5))
+  run.getUp(x, z, downhill(land, x, z, 5))
   eyeLevel = run.y
   look.reset()
   kit.reset()
@@ -2634,7 +2634,7 @@ function controls() {
   }
 }
 function impactFloor(x, z, y) {
-  return Math.max(floor(x, z, y), impact.strike ? world.river(x, z) : 0)
+  return Math.max(floor(x, z, y), impact.land.height(x, z), impact.seaAt(x, z))
 }
 function observeImpact(dt) {
   // Hold at the waterline as the pilot submerges. Looking below an opaque
@@ -2914,7 +2914,11 @@ function tick(dt) {
     if (run.b) {
       run.b.air ||= 0
       poise(run, pilot.root.quaternion, pilot.root.position)
+      // The fitting for a normal ride may raise the rider by the full
+      // height of a wall at the tip of a ski. The solver fits the crash.
+      const hips = pilot.root.position.clone()
       pilot.update({ time: elapsed, airspeed: run.speed, motion: run.b, snow: kit.stance(run, pilot) })
+      pilot.root.position.copy(hips)
       kit.show(pilot, null)
     } else pilot.root.position.set(run.x, run.contactY ?? run.y, run.z)
     if (!run.b) pilot.root.rotation.set(bodyPitch(run.f), -run.yaw, -bodyRoll(run.f), 'YXZ')
@@ -3996,7 +4000,7 @@ function testControls() {
     gates: course ? { next: course.i, made: course.made, points: course.points } : null,
     impact: impact ? impact.time : null,
     body: impact ? { x: impact.center.x, y: impact.center.y, z: impact.center.z, speed: impact.speed, settled: impact.finished, water: impact.water,
-      height: impact.center.y - Math.max(impact.sea, world.height(impact.center.x, impact.center.z)) } : null,
+      height: impact.center.y - Math.max(impact.sea, impact.land.height(impact.center.x, impact.center.z)) } : null,
     board: run.b ? { autoCarve: !!run.b.autoCarve, lean: run.b.lean, gear: run.b.gear, switch: run.b.switch, revert: run.b.revert?.t ?? 0, railSpin: run.b.railSpin ?? 0, railLeft: run.b.rail ? run.b.rail.long - run.b.s : 0, grind: run.b.grind, press: run.b.press, load: run.b.load, grab: run.b.grab, pressure: run.b.pressure, air: run.b.air, spin: run.b.spin, cork: run.b.cork, axisTilt: run.b.axisTilt, flip: run.b.flip, rail: run.b.rail?.name ?? '', edge: run.b.edge, deep: run.b.deep, scrape: run.b.scrape, sink: run.b.sink } : null,
     chair: run.perch ? { s: run.perch.at?.s, L: run.perch.lift.L } : null,
     combo: combo ? { names: combo.names, points: combo.points } : null,

@@ -2,6 +2,7 @@ import { launch, stepFlight, bodyPitch, bodyRoll, carry } from './flight.js'
 import { frostland, clamp, fields, mix, starts, smooth } from './world.js'
 import { score } from './target.js'
 import { fresh } from './board.js'
+import { sweepBlocked } from './sweep.js'
 
 const TURN = Math.PI * 2
 const wrap = (a) => a - TURN * Math.round(a / TURN)
@@ -370,7 +371,10 @@ export class Run {
   // Hand him over to the rigid bodies, moving and turning as he was.
   wipeOut(reason) {
     const { b } = this
-    this.f = Object.assign(launch(Math.hypot(b.vx, b.vz)), { yaw: b.way, vy: b.vy, time: 5, flight: 0, spread: 0 })
+    const speed = Math.hypot(b.vx, b.vz)
+    // The chase camera eases into a turn. The impact must follow the
+    // actual velocity, even while skidding sideways or riding switch.
+    this.f = Object.assign(launch(speed), { yaw: speed > 0 ? Math.atan2(b.vx, -b.vz) : b.way, vy: b.vy, time: 5, flight: 0, spread: 0 })
     this.turnRate = b.spinning
     this.pitchRate = b.flipping
     this.rollRate = 0
@@ -570,6 +574,14 @@ export class Run {
       this.x += Math.sin(f.yaw) * f.speed * dt
       this.z -= Math.cos(f.yaw) * f.speed * dt
       this.y += f.vy * dt
+      // A fast glide can cross a narrow trunk or a wall in one 120 Hz
+      // tick. Hand the impact solver the first contact along this path.
+      const obstacle = sweepBlocked(this.blocked, from[0], from[1], from[2], this.x, this.y, this.z)
+      if (obstacle !== null && obstacle < 1) {
+        this.x = mix(from[0], this.x, obstacle)
+        this.y = mix(from[1], this.y, obstacle)
+        this.z = mix(from[2], this.z, obstacle)
+      }
       const arch = this.thread(from, this)
       if (arch && !this.threaded.includes(arch)) this.threaded.push(arch)
       // Only credit a continuous climb after the initial leap.
@@ -588,7 +600,7 @@ export class Run {
       this.closing = Number.isFinite(this.flightGap) && dt > 0 ? (this.flightGap - gap) / dt : 0
       this.flightGap = gap
       const feet = 0.96 - 0.58 * f.flight
-      if (this.blocked(this.x, this.y, this.z)) {
+      if (obstacle !== null) {
         // Out of a wall of ice, or there would be nothing to fall on.
         if (this.world.buried?.(this.x, this.y, this.z)) [this.x, this.y, this.z] = from
         // A jump into a wall just drops you at the foot of it.

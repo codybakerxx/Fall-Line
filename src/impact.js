@@ -47,10 +47,31 @@ function samePatch(p, o, y) {
   return p && p.generation === generation && p.x === o.x && p.y === o.y && p.z === o.z && p.surfaceY === y
 }
 
+// The piste and the ramps are two different meshes. Sample their upper
+// envelope, keeping the lower floor inside ice caves. Bridges and roofs
+// remain separate obstacles, never a vertical extrusion down to the bed.
+function impactLand(run, at) {
+  const { world } = run, survey = world.surface ?? world.height, park = run.ride?.park
+  const near = park?.pieces?.some(p => Math.abs(at.x - p.x) < p.r + 26 && Math.abs(at.z - p.z) < p.r + 26)
+    ?? !!park?.over?.(at.x, at.z)
+  const layer = at.y
+  return {
+    water: world.water,
+    cell: near ? 0.36 : 1.6,
+    height(x, z) {
+      const h = survey(x, z, layer)
+      if (!park) return h
+      const sheet = park.drawn?.(x, z)
+      if (Number.isFinite(sheet)) return Math.max(h, sheet)
+      return park.over(x, z) > 0 ? Math.max(h, park.top(x, z)) : h
+    },
+  }
+}
+
 // Only straight, uninflated flights with an imminent surface strike. Repeat
 // the integrator with the last controls, without touching any live trick.
 function preparePatch(run) {
-  const { f, flightInput, world } = run
+  const { f, flightInput } = run
   if (!f || !flightInput || run.flightGap > 18 || f.opening || f.rollTurn || f.loopTurn || flightInput.stunt || run.speed < 12) return
   if (run.flightGap > 3 + 0.15 * Math.max(run.closing, -f.vy)) return
   const predicted = { ...f }, step = 1 / 120
@@ -67,11 +88,11 @@ function preparePatch(run) {
     if (!samePatch(p, { x, y, z }, surfaceY)) p = run.impactPatch = { x, y, z, surfaceY, generation: ++generation, ready: 0 }
     // A short slice once per presented frame. Finish any remaining rows
     // synchronously on contact, or discard them after a change of course.
-    const height = world.surface ?? world.height, sample = (u, v) => height(u, v, surfaceY)
+    const land = p.land ??= impactLand(run, { x, y: surfaceY, z })
     const until = performance.now() + 0.65, end = Math.min(rows, p.ready + 18)
     while (p.ready < end) {
       const next = Math.min(end, p.ready + 3)
-      sampleRows(sample, p, 1.6, 0, 0, p.ready, next)
+      sampleRows(land.height, p, land.cell, 0, 0, p.ready, next)
       p.ready = next
       if (performance.now() >= until) break
     }
@@ -123,7 +144,13 @@ function placeOnSurface(ground, land, origin, parts) {
     0.04,
     h(x, z - 0.02) - h(x, z + 0.02),
   ).normalize()
-  const margin = 2
+  sweepPose([ground], parts, normal, 2)
+}
+
+// Start on the approach side, then bring the whole pose up to the first
+// contact. A preset backwards jump can miss the face or put the trailing
+// limbs through a different object. Use only obstacles within reach.
+function sweepPose(colliders, parts, normal, margin) {
   const shift = normal.clone().multiplyScalar(margin)
   const inward = normal.clone().negate()
   const from = new V()
@@ -131,13 +158,18 @@ function placeOnSurface(ground, land, origin, parts) {
   for (const { body } of parts) {
     const c = body.collider(0)
     from.copy(c.translation()).add(shift)
-    const hit = ground.castShape(zero, c.shape, from, c.rotation(), inward, 0.008, distance, true)
-    if (hit) distance = Math.min(distance, hit.time_of_impact)
+    const rot = c.rotation()
+    for (const surface of colliders) {
+      const hit = surface.castShape(zero, c.shape, from, rot, inward, 0.008, distance, true)
+      if (hit) distance = Math.min(distance, hit.time_of_impact)
+    }
   }
   if (distance < margin) {
     shift.multiplyScalar(1 - distance / margin)
     for (const { body } of parts) body.setTranslation(from.copy(body.translation()).add(shift), true)
+    return true
   }
+  return false
 }
 
 // Integrate smoothstep analytically. At the same wall time, long and short
@@ -266,17 +298,15 @@ export class Impact {
     this.finished = false
     this.strike = strike
     const f = run.f
-    const origin = (this.origin = new V(run.x, run.contactY ?? run.y, run.z))
+    // A rider leans off the board. The last posed hips, not a point 96 cm
+    // above the bindings, are the pivot even midway through an inversion.
+    const origin = this.origin = run.b ? pilot.root.position.clone() : new V(run.x, run.contactY ?? run.y, run.z)
     const velocity = new V(Math.sin(f.yaw) * f.speed, f.vy, -Math.cos(f.yaw) * f.speed)
     // Resolve intrinsic yaw, pitch and bank rates about the actual flight axes.
     const spin = new V(0, 0, -(run.rollRate || 0)).applyQuaternion(pilot.root.quaternion)
     spin.add(new V(run.pitchRate || 0, 0, 0).applyAxisAngle(new V(0, 1, 0), -f.yaw))
     spin.y -= run.turnRate || 0
-    const onSurface = !strike && (run.contactY != null || scenery.length === 0)
-    // Only obstacles use the path offset. A water entry is already clear of
-    // terrain and the water force is continuous through the surface.
-    const rewind = strike ? balloonHit(strike, velocity, spin, f.yaw)
-      : onSurface ? new V() : velocity.clone().normalize().multiplyScalar(-1.12)
+    const rewind = strike ? balloonHit(strike, velocity, spin, f.yaw) : new V()
     if (strike?.kind === 'fabric') {
       // The cloth first yields beneath him. Spread the normal impulse
       // across the dimple's first compression and release, keeping the
@@ -288,17 +318,18 @@ export class Impact {
       rewind.multiplyScalar(0.65)
     }
     if (strike) this.speed = velocity.length()
-    const land = { height: (x, z) => (run.world.surface ?? run.world.height)(x, z, run.y) }
-    this.land = land
+    const staged = !strike && !run.b && run.contactY != null && samePatch(run.impactPatch, origin, run.y)
+    const land = this.land = staged ? run.impactPatch.land : impactLand(run, run)
     this.groundX = this.groundZ = 0
     // After striking a balloon the landing site can be hundreds of metres
     // away. Build contact geometry there, once he approaches the mountain.
-    this.cell = strike ? 0.8 : 1.6
-    const staged = !strike && run.contactY != null && samePatch(run.impactPatch, origin, run.y) ? run.impactPatch.ready : 0
-    this.ground = strike ? null : groundMesh(w, land, origin, this.cell, 0, 0, staged)
+    this.cell = strike ? 0.8 : land.cell
+    this.ground = strike ? null : groundMesh(w, land, origin, this.cell, 0, 0, staged ? run.impactPatch.ready : 0)
     run.impactPatch = null
-    this.scenery = strike ? scenery : null
-    if (!strike) this.obstacles(scenery, 0, 0, 0)
+    this.scenery = scenery
+    this.proxies = []
+    this.local = new V()
+    if (!strike) this.obstacles(0, 0, 0)
     pilot.root.updateMatrixWorld(true)
     const byName = {}
     spin.clampLength(0, 6)
@@ -347,8 +378,17 @@ export class Impact {
       this.parts.push({ node, body, parent, limits, inertia, mass, name })
       byName[name] = body
     }
-    if (onSurface && land.height(origin.x, origin.z) > 0) {
-      placeOnSurface(this.ground, land, origin, this.parts)
+    if (!strike) {
+      const obstacle = run.b ? run.b.hitSolid : run.contactY == null
+      if (obstacle && velocity.lengthSq() > 0 && this.proxies.length) {
+        const nearby = this.proxies.filter(c => {
+          const point = c.projectPoint(zero, true)?.point
+          return point && v.copy(point).lengthSq() < 12
+        })
+        if (nearby.length && sweepPose(nearby, this.parts, velocity.clone().normalize().negate(), 1.8))
+          w.propagateModifiedBodyPositionsToColliders()
+      }
+      if (land.height(origin.x, origin.z) > 0) placeOnSurface(this.ground, land, origin, this.parts)
       w.propagateModifiedBodyPositionsToColliders()
     }
     this.pelvis = byName.Pelvis
@@ -356,10 +396,19 @@ export class Impact {
     this.limbs = byName
     this.sync()
   }
-  obstacles(scenery, dx, dy, dz) {
-    const { world: w, origin } = this
+  obstacles(dx, dy, dz) {
+    const { world: w, origin, scenery, proxies } = this
+    // A fast tumble can cross multiple patches, including a long slide
+    // straight down a wall. Retire the previous window in its entirety.
+    for (const c of proxies) {
+      const body = c.parent()
+      if (body) w.removeRigidBody(body)
+      else w.removeCollider(c, false)
+    }
+    proxies.length = 0
+    this.local.set(dx, dy, dz)
     for (const source of scenery) {
-      for (const proxy of source.getColliders(origin.x + dx, origin.y + dy, origin.z + dz, 33)) {
+      for (const proxy of source.getColliders(origin.x + dx, origin.y + dy, origin.z + dz, 20)) {
         if (proxy.shape === 'trimesh') {
           // Outcrops have holes, overhangs and ledges. The local patch uses
           // the same triangles and impact-relative coordinates as groundMesh.
@@ -368,7 +417,9 @@ export class Impact {
             proxy.indices,
             R.TriMeshFlags.FIX_INTERNAL_EDGES,
           )
-          w.createCollider(patch.setTranslation(dx, dy, dz).setFriction(0.75).setRestitution(0.08))
+          const c = w.createCollider(patch.setTranslation(dx, dy, dz).setFriction(0.75).setRestitution(0.08))
+          c.clearShapeCache()
+          proxies.push(c)
           continue
         }
         const { shape, x, y, z, hx, hy, hz, yaw = 0, roll = 0, r, vx = 0 } = proxy
@@ -382,13 +433,13 @@ export class Impact {
             )
           : undefined
         if (!moving) cd.setTranslation(x - origin.x, y - origin.y, z - origin.z)
-        w.createCollider(
+        proxies.push(w.createCollider(
           cd
             .setRotation(new Q().setFromEuler(new T.Euler(0, yaw, roll, 'YXZ')))
             .setFriction(0.68)
             .setRestitution(0.12),
           moving,
-        )
+        ))
       }
     }
   }
@@ -425,9 +476,9 @@ export class Impact {
       this.groundX = Math.round(p.x / this.cell) * this.cell
       this.groundZ = Math.round(p.z / this.cell) * this.cell
       this.ground = groundMesh(w, this.land, this.origin, this.cell, this.groundX, this.groundZ)
-      if (this.scenery) this.obstacles(this.scenery, p.x, p.y, p.z)
-      this.scenery = null
     }
+    if (this.ground && this.scenery.length && this.local.distanceToSquared(p) > 14 ** 2)
+      this.obstacles(p.x, p.y, p.z)
     this.grounded = height < 1.25 && Math.abs(this.pelvis.linvel().y) < 5 ? this.grounded + dt : 0
     // A smooth half-cycle over 0.20 seconds, integrated on fixed steps.
     const spring = this.spring && this.time < 0.2
