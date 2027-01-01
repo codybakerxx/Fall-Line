@@ -537,8 +537,10 @@ export class Sound extends Mixer {
       this.recordings.load('door')
     }
     const step = cycle === null ? null : Math.floor(cycle * 2)
-    if (step !== null && this.step !== null && step !== this.step && walk > 0.05)
-      this.boot(walk * (0.72 + 0.5 * unit(Math.abs(speed) / 7.6)))
+    if (step !== null && this.step !== null && step !== this.step && walk > 0.05) {
+      const splash = material === 'water' ? .48 * unit((params.wetDepth ?? 0) / .5) : 0
+      this.boot(walk * (0.72 + 0.5 * unit(Math.abs(speed) / 7.6) + splash))
+    }
     this.step = step
   }
 }

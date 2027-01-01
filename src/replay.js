@@ -65,12 +65,19 @@ class Samples {
     for (const name of this.names) out[name] = a[j++]
     return out
   }
-  interpolate(t, out) {
+  interpolate(t, out, gear) {
     const lo = Math.max(0, Math.min(this.length - 2, this.floor(t)))
     const hi = Math.min(this.length - 1, lo + 1)
     const a = this.blocks[Math.floor(lo / PAGE)], b = this.blocks[Math.floor(hi / PAGE)]
     let i = (lo % PAGE) * this.stride, j = (hi % PAGE) * this.stride
     const ratio = hi === lo ? 0 : clamp((t - a[i]) / (b[j] - a[i]))
+    // Reconstruct wind for the loose scarf from the recorded trajectory.
+    if (gear && out.hit && hi !== lo) {
+      const dt = b[j] - a[i]
+      out.vx = (b[j + 1] - a[i + 1]) / dt
+      out.vy = (b[j + 2] - a[i + 2]) / dt
+      out.vz = (b[j + 3] - a[i + 3]) / dt
+    }
     for (const name of this.names) out[name] = mix(a[++i], b[++j], ratio)
     if (out.hit) {
       out.poseA = this.pose(lo)
@@ -78,9 +85,9 @@ class Samples {
       out.ratio = ratio
     }
   }
-  capture(index, parts) {
+  capture(index, parts, equipment) {
     const page = Math.floor(index / PAGE)
-    const width = this.width = parts.length * 4
+    const width = this.width = parts.length * 4 + (equipment?.length ?? 0) * 7
     if (this.poses[page]?.length !== width * PAGE) this.poses[page] = new Float32Array(width * PAGE)
     const block = this.poses[page], offset = (index % PAGE) * width
     for (let i = 0; i < parts.length; i++) {
@@ -88,6 +95,17 @@ class Samples {
       rotation.copy(body.rotation())
       if (parent) rotation.premultiply(before.copy(parent.rotation()).invert())
       rotation.normalize().toArray(block, offset + i * 4)
+    }
+    // Only a snow wipeout records equipment as well as the pilot. Positions
+    // remain relative to the solver origin so centimetres survive rounding.
+    let i = offset + parts.length * 4
+    if (equipment) for (const { body } of equipment) {
+      const p = body.translation()
+      block[i++] = p.x
+      block[i++] = p.y
+      block[i++] = p.z
+      rotation.copy(body.rotation()).normalize().toArray(block, i)
+      i += 4
     }
   }
   pose(i) {
@@ -111,6 +129,8 @@ export class FlightTape {
     this.frames.clear()
     this.hits.clear()
     this.contact = null
+    this.gear = null
+    this.origin = null
     this.strike = null
     this.splash = null
     this.duration = 0
@@ -128,6 +148,8 @@ export class FlightTape {
   capture(impact, force = false) {
     if (this.contact === null) {
       this.contact = this.duration
+      this.gear = impact.gear
+      this.origin = impact.origin
       if (this.frames.length) this.frames.read(this.frames.length - 1, this.last)
       if (impact.strike) this.strike = { kind: impact.strike.kind, speed: impact.strike.speed ?? impact.speed }
     }
@@ -138,7 +160,7 @@ export class FlightTape {
     const x = p.x + origin.x, y = p.y + origin.y, z = p.z + origin.z
     if (splash) this.splash = { t, x, y: impact.sea, z }
     const index = this.hits.append(t, x, y, z, impact.speed)
-    this.hits.capture(index, impact.parts)
+    this.hits.capture(index, impact.parts, this.gear?.parts)
     if (!index) this.hits.read(0, this.first)
     this.duration = t
   }
@@ -148,7 +170,7 @@ export class FlightTape {
     const list = hit ? this.hits : this.frames
     if (!list.length) return null
     const sample = { t, hit, clock: this.start + t }
-    list.interpolate(t, sample)
+    list.interpolate(t, sample, this.gear)
     if (hit) {
       sample.yaw = this.last.yaw ?? 0
       sample.chute = sample.bank = sample.spread = 0
@@ -199,7 +221,8 @@ export class FlightTape {
           .normalize()
         i += 4
       }
-      pilot.refreshCloth(sample.after, smooth(0.01, 0.49, sample.after))
+      this.gear?.play(this.origin, sample.poseA, sample.poseB, sample.ratio, i)
+      pilot.refreshCloth(sample.after, smooth(0.01, 0.49, sample.after), this.gear ? sample : null)
     }
   }
 }

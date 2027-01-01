@@ -132,7 +132,7 @@ export function ridePipe(ride, r, p, dt, jump, was) {
     dq = dt * (along * c - round * s * (k * a + sn) / 2)
   const x = r.x + (next - u) * p.c + dq * p.s, z = r.z + (next - u) * p.s - dq * p.c
   const y = ride.ground(x, z)
-  if (ride.blocked(x, y + 0.9, z)) return ride.fall(r, 'Hit something solid')
+  if (ride.obstruction(r, x, y, z)) return ride.fall(r, 'Hit something solid')
   r.x = x
   r.y = y
   r.z = z

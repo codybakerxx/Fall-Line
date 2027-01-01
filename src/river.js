@@ -2,7 +2,8 @@ import * as T from 'three'
 import { MIRRORED } from './mirror.js'
 import { release } from './thrift.js'
 import { uniforms as air, glsl as airGLSL } from './air.js'
-import { addSpray } from './stream.js'
+import { addSpray, stripLevel } from './stream.js'
+import { wakeGLSL } from './wake.js'
 
 // The rivers of the Fourteeners: full from bank to bank, in steps. A pool, a
 // lip, a fall into the next pool, white water below it that dies away.
@@ -144,7 +145,8 @@ const vertexShader = `attribute vec4 skin,lie;attribute float run;varying vec4 S
     float wild=min(1.,skin.z*2.5+lie.w)*(1.-abs(skin.x));P.y+=wild*(texture2D(drift,vec2(skin.x*skin.w/9.,(skin.y-airTime)*.21)).b-.42)*min(1.1,.16*skin.w);
     // Falling water stands off the rock behind it, or the two would fight.
     vec3 to=cameraPosition-P;gl_Position=projectionMatrix*viewMatrix*vec4(P,1.);vec4 near_=projectionMatrix*viewMatrix*vec4(P+to*min(.35,(.25+1.7*smoothstep(.5,1.4,skin.z))/max(length(to),.1)),1.);gl_Position.z=near_.z/near_.w*gl_Position.w;}`
-const fragmentShader = `varying vec4 S,D;varying vec3 P;varying float R;${airGLSL}
+const fragmentShader = (wake) => `varying vec4 S,D;varying vec3 P;varying float R;${airGLSL}
+  ${wake ? wakeGLSL : ''}
   // Crests: thin bright lines where a slow noise crosses its middle.
   float crest(float v){return 1.-smoothstep(.0,.075,abs(v-.5));}
   void main(){
@@ -179,6 +181,7 @@ const fragmentShader = `varying vec4 S,D;varying vec3 P;varying float R;${airGLS
     vec3 v=(cameraPosition-P)/dist,n=normalize(D.xyz);
     vec3 site=siteLight(P.xz);float sunny=site.x*cloudShade(P);
     float ripple=mix(.35,1.25,wild)*(1.-.6*smoothstep(80.,420.,dist));
+    ${wake ? 'n.xz-=wakeSlope(P)*(1.-fall);' : ''}
     vec3 m=normalize(n+vec3((w0-.5)*way.x*2.2+(a-.5)*.8+(lump-.5)*1.1*near_,0.,(w0-.5)*way.y*2.2+(b-.5)*.8+(w1-.5)*.6)*ripple*(1.-.5*fall));
     vec3 r=reflect(-v,m);r.y=abs(r.y);float F=.02+.98*pow(1.-max(dot(m,v),0.),5.);
     vec3 light=sunColor*sunny*(.26+.58*max(dot(m,sunDir),0.)+.16*fall)+skyColor*(.42+.55*site.y);
@@ -204,12 +207,22 @@ export function finer(points) {
 // A ragdoll falling down the valley can land in a pool metres above the bed.
 // Keep the position buffer and bin consecutive pairs of rows, never joining
 // the last row of one river to the first of the next one.
-function riverSurface(p, index) {
+function riverSurface(p, index, skin) {
   const tiles = new Map(), row = ACROSS.length * 3
   const tile = (x) => Math.floor(x / 16)
-  const bounds = new T.Box3(), a = new T.Vector3(), b = new T.Vector3(), c = new T.Vector3()
+  const bounds = new T.Box3(), a = new T.Vector3()
+  // One bit per quad. The lip breaks at a different place in each thread.
+  // Keep the falls for the camera and crash surface, skip them on foot.
+  const calm = new Uint8Array(p.length / row)
   for (let i = 0; i < index.length; i += (ACROSS.length - 1) * 6) {
     const start = 3 * index[i]
+    let previous = false
+    for (let j = index[i]; j < index[i] + ACROSS.length; j++) {
+      const k = j + ACROSS.length
+      const quiet = skin[j * 4 + 2] < 0.85 && skin[k * 4 + 2] < 0.85
+      if (previous && quiet) calm[start / row] |= 1 << (j - index[i] - 1)
+      previous = quiet
+    }
     bounds.makeEmpty()
     for (let j = start; j < start + 2 * row; j += 3) bounds.expandByPoint(a.fromArray(p, j))
     for (let x = tile(bounds.min.x); x <= tile(bounds.max.x); x++)
@@ -219,22 +232,15 @@ function riverSurface(p, index) {
         tiles.get(key).push(start)
       }
   }
-  const ray = new T.Ray(new T.Vector3(), new T.Vector3(0, -1, 0)), hit = new T.Vector3()
-  const height = (i, j, k) => ray.intersectTriangle(a.fromArray(p, i), b.fromArray(p, j), c.fromArray(p, k), false, hit)?.y ?? 0
-  return (x, z) => {
+  return (x, z, wading = false) => {
     const strips = tiles.get(tile(x) * 4096 + tile(z))
     if (!strips) return 0
-    ray.origin.set(x, 5000, z)
     let level = 0
-    for (const start of strips)
-      for (let i = start; i < start + row - 3; i += 3) {
-        const j = i + row
-        level = Math.max(level, height(i, j, i + 3), height(i + 3, j, j + 3))
-      }
+    for (const start of strips) level = Math.max(level, stripLevel(p, start, row, x, z, wading ? calm[start / row] : -1))
     return level
   }
 }
-export function addRivers(scene, world, courses, stones = []) {
+export function addRivers(scene, world, courses, stones = [], wake) {
   const plan = { p: [], skin: [], lie: [], run: [], index: [], falls: [], row: ACROSS.length, middles: [], ends: [] }
   for (const course of courses) {
     const points = course.some((q) => q[2] > 4) ? finer(course) : course
@@ -260,7 +266,7 @@ export function addRivers(scene, world, courses, stones = []) {
       lie: new T.Float32BufferAttribute(plan.lie, 4),
       run: new T.Float32BufferAttribute(plan.run, 1),
     },
-    material = new T.ShaderMaterial({ uniforms: { ...air }, transparent: true, depthWrite: false, side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4, vertexShader, fragmentShader })
+    material = new T.ShaderMaterial({ uniforms: { ...air, ...wake?.uniforms }, transparent: true, depthWrite: false, side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4, vertexShader, fragmentShader: fragmentShader(wake) })
   // In stretches, so that only what he can see is drawn. The wider, the further.
   const LONG = 110 * (ACROSS.length - 1) * 6,
     parts = []
@@ -287,7 +293,7 @@ export function addRivers(scene, world, courses, stones = []) {
     scene.add(water)
     parts.push(water)
   }
-  plan.surface = riverSurface(shared.position.array, plan.index)
+  plan.surface = riverSurface(shared.position.array, plan.index, plan.skin)
   plan.update = (camera) => {
     for (const m of parts) m.visible = m.geometry.boundingSphere.distanceToPoint(camera.position) < m.userData.reach
   }

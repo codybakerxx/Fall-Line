@@ -42,6 +42,7 @@ import { Daylight, sunlit, times } from './daylight.js'
 import { planMasts } from './piste.js'
 import { addGround, surveyMaps } from './ground.js'
 import { addWater } from './water.js'
+import { createWake } from './wake.js'
 import { addMirror, MIRRORED } from './mirror.js'
 import { addForest } from './forest.js'
 import { addCrags } from './crags.js'
@@ -259,6 +260,7 @@ let atlas,
   course = null,
   lights = null
 let hearWater
+let footWake
 // Direction follows the camera's right vector, even when looking back.
 // Sample at the rider's ears, never at the chase camera behind a wall.
 function earYaw() {
@@ -468,6 +470,7 @@ function screen(name) {
   frozen = false
 }
 function place(start = run.start, home = false, quiet = false) {
+  footWake?.clear()
   resetPacing()
   if (home) course = null
   course?.reset()
@@ -1717,7 +1720,7 @@ function restingPlace() {
   if (!impact || impact.water) return null
   const { x, y, z } = impact.center
   if (world.within(x, y, z)) return { x, z, y }
-  return y - world.height(x, z) > 6 ? null : standing(world, blocked, (a, b, h) => resort.level(a, b, h), x, z, 60)
+  return y - impact.land.height(x, z) > 6 ? null : standing(impact.land, blocked, (a, b, h) => resort.level(a, b, h), x, z, 60)
 }
 function standAgain() {
   const at = restingPlace()
@@ -2003,13 +2006,13 @@ function leaveChair() {
 // Out of the snow after a fall, right where he lies. On a cliff or in a tree it
 // is the nearest snow he can stand on.
 function upAgain() {
-  const { center } = impact,
-    { x, z } = world.within(center.x, center.y, center.z) ? center : standing(world, blocked, (a, b, h) => resort.level(a, b, h), center.x, center.z, 60) ?? center
+  const { center, land } = impact,
+    { x, z } = world.within(center.x, center.y, center.z) ? center : standing(land, blocked, (a, b, h) => resort.level(a, b, h), center.x, center.z, 60) ?? center
   impact.dispose()
   impact = null
   tape.reset()
   mist.visible = false
-  run.getUp(x, z, downhill(world, x, z, 5))
+  run.getUp(x, z, downhill(land, x, z, 5))
   eyeLevel = run.y
   look.reset()
   kit.reset()
@@ -2634,7 +2637,7 @@ function controls() {
   }
 }
 function impactFloor(x, z, y) {
-  return Math.max(floor(x, z, y), impact.strike ? world.river(x, z) : 0)
+  return Math.max(floor(x, z, y), impact.land.height(x, z), impact.seaAt(x, z))
 }
 function observeImpact(dt) {
   // Hold at the waterline as the pilot submerges. Looking below an opaque
@@ -2645,11 +2648,15 @@ function observeImpact(dt) {
   // basket swings. Ease out to the normal falling camera after separation.
   const strike = impact.strike
   const close = strike ? 1 - smooth(0.18, 0.82, impact.time) : 0
-  const u = smooth(0, strike ? 0.37 : 0.55, impact.age)
+  // Swing toward the open side of a wall. A glancing hit in particular
+  // can otherwise put the observer behind the rock and force a hard cut.
+  const wall = impact.wallNormal
+  const u = wall ? 1 - Math.exp(-impact.age * 4.1) : smooth(0, strike ? 0.37 : 0.55, impact.age)
   // Hold it wherever he drags it. Nothing pulls it back while he watches.
   look.update(dt, true)
-  const side = strike && strike.nx * Math.cos(run.yaw) + strike.nz * Math.sin(run.yaw) > 0.12 ? -1 : 1
-  const yaw = run.yaw + side * (0.86 + 0.43 * close + 0.24 * smooth(0, 3.2, impact.age)) + look.yaw
+  const across = wall ? wall.x * Math.cos(run.yaw) + wall.z * Math.sin(run.yaw) : 0
+  const side = (wall ? across > 0 : strike && strike.nx * Math.cos(run.yaw) + strike.nz * Math.sin(run.yaw) > 0.12) ? -1 : 1
+  const yaw = run.yaw + side * ((run.b ? 1.09 : .86) + .43 * close + .24 * smooth(0, 3.2, impact.age)) + look.yaw
   const back = (4.3 + 2.1 * close + Math.min(2.2, impact.speed * 0.046) + Math.max(0, 1 - camera.aspect)) * look.range
   const high = clamp(Math.atan2(2.16 + 0.5 * u, 4.3) - look.pitch, -0.35, 1.5),
     reach = Math.hypot(back, 2.2 * look.range)
@@ -2815,7 +2822,9 @@ function tick(dt) {
       $('results').hidden = !!run.b
       if (run.b) settled = 0.5
     }
-    if (run.b && impact.time > 3.2) upAgain()
+    // A rider can still be falling over a cliff when the recovery timer
+    // expires. Wait for support instead of teleporting to the valley.
+    if (run.b && impact.time > 3.2 && (impact.grounded > .15 || impact.water)) upAgain()
     return
   }
   if (jumpStroke.onFoot && run.mode !== 'walk') jumpStroke.clear()
@@ -2861,6 +2870,7 @@ function tick(dt) {
     rail.tick(now)
     run.step(1 / 120, { turn: steer, forward, analog, run: modifier || sprint, stunt: stunt || !!swipe, reach: swipe || grabDirection,
       load: load || holding, preload: sprint ? 0 : jumpStroke.power, tilt: tilting() })
+    if (before === 'walk' || run.mode === 'walk') footWake.step(run, now)
     if (firstMotion && (turn || forward || load)) {
       milestone('first steering or jump')
       firstMotion = false
@@ -2895,7 +2905,7 @@ function tick(dt) {
       const car = resort.cabins.entered(run.x, run.y, run.z)
       if (car) boardCabin(car)
     }
-    if (run.f) tape.record(run, run.mode !== 'air')
+    if (run.f && !run.b) tape.record(run, run.mode !== 'air')
     if (course) {
       if (run.mode === 'air' && before === 'air') gatePassed(course.step(1 / 120, from, run))
     } else if (run.threaded.length > cheered) cheer()
@@ -2911,11 +2921,15 @@ function tick(dt) {
   kit.flush()
   if (run.mode === 'crashed' && Impact) {
     // Keep the final animated pose, then let rigid bodies take control.
+    attire(run.snowy)
     if (run.b) {
       run.b.air ||= 0
       poise(run, pilot.root.quaternion, pilot.root.position)
+      // The fitting for a normal ride may raise the rider by the full
+      // height of a wall at the tip of a ski. The solver fits the crash.
+      const hips = pilot.root.position.clone()
       pilot.update({ time: elapsed, airspeed: run.speed, motion: run.b, snow: kit.stance(run, pilot) })
-      kit.show(pilot, null)
+      pilot.root.position.copy(hips)
     } else pilot.root.position.set(run.x, run.contactY ?? run.y, run.z)
     if (!run.b) pilot.root.rotation.set(bodyPitch(run.f), -run.yaw, -bodyRoll(run.f), 'YXZ')
     if (!run.b) pilot.update({
@@ -2938,13 +2952,17 @@ function tick(dt) {
     startEye.subVectors(camera.position, pilot.root.position)
     if (head || startEye.length() < 3 || startEye.length() > 11)
       startEye.set(-Math.sin(run.yaw) * 4.2, 1.7, Math.cos(run.yaw) * 4.2)
+    // A fast run-in can put a whole skipped frame between the last chase
+    // view and the hit. Keep the riding boom length through that handoff.
+    if (run.b) startEye.clampLength(0, 5.6 * Math.max(1, look.range))
     head = false
     thudAt = 0
     for (const s of sights) s.move?.(elapsed)
     look.reset()
     settled = 2.6
     roomy = [0, 1]
-    impact = new Impact(pilot, run, sights.filter((s) => s.getColliders), strike)
+    impact = new Impact(pilot, run, sights.filter((s) => s.getColliders), strike, kit)
+    if (run.b) tape.reset(elapsed)
     tape.capture(impact, true)
     screen('play')
     if (strike) sound.balloonHit(strike)
@@ -2995,7 +3013,7 @@ function changed(from) {
   // surface at touchdown even when the leap began on a different material.
   if (sound.on && (run.mode === 'landed' || (from === 'hop' && run.mode === 'walk'))) {
     const { wet } = hearWater(run.x, run.y, run.z, earYaw())
-    sound.material = groundMaterial(run, resort, indoors, wet)
+    sound.material = groundMaterial(run, resort, indoors, run.wetDepth > .01 || wet)
   }
   if (run.mode === 'landed') {
     const { sink, points } = run.landing
@@ -3753,6 +3771,7 @@ function attire(snow) {
 let adapted = 0,
   adaptedAt = -9
 function drawWorld(point, time, speed = impact ? 0 : run.speed, finish = null) {
+  footWake.update(time, mode === 'play' && !impact, run, pilot)
   air.airTime.value = time
   air.alpine.value = thinAir(camera.position.x, camera.position.z)
   // Kilometres of haze and a glove in front of the lens share one depth
@@ -3846,7 +3865,8 @@ function playSound(dt, listener, clearance) {
   sound.update(impact?.speed ?? run.speed, walking ? run.walk : 0, true, dt, {
     ...area,
     y: listener.y,
-    material: walking ? groundMaterial(run, resort, indoors, area.wet) : undefined,
+    material: walking ? groundMaterial(run, resort, indoors, run.wetDepth > .01 || area.wet) : undefined,
+    wetDepth: run.wetDepth,
     cycle: walking ? run.cycle : null,
     roll: flight?.roll ?? b?.spin ?? 0,
     loop: flight?.loop ?? b?.flip ?? 0,
@@ -3995,8 +4015,9 @@ function testControls() {
     ride: run.car ? { cabin: run.car.i + 1, stop: run.car.stop, door: run.car.door, height: run.y - floor(run.x, run.z) } : null,
     gates: course ? { next: course.i, made: course.made, points: course.points } : null,
     impact: impact ? impact.time : null,
+    wetDepth: run.wetDepth,
     body: impact ? { x: impact.center.x, y: impact.center.y, z: impact.center.z, speed: impact.speed, settled: impact.finished, water: impact.water,
-      height: impact.center.y - Math.max(impact.sea, world.height(impact.center.x, impact.center.z)) } : null,
+      height: impact.center.y - Math.max(impact.sea, impact.land.height(impact.center.x, impact.center.z)) } : null,
     board: run.b ? { autoCarve: !!run.b.autoCarve, lean: run.b.lean, gear: run.b.gear, switch: run.b.switch, revert: run.b.revert?.t ?? 0, railSpin: run.b.railSpin ?? 0, railLeft: run.b.rail ? run.b.rail.long - run.b.s : 0, grind: run.b.grind, press: run.b.press, load: run.b.load, grab: run.b.grab, pressure: run.b.pressure, air: run.b.air, spin: run.b.spin, cork: run.b.cork, axisTilt: run.b.axisTilt, flip: run.b.flip, rail: run.b.rail?.name ?? '', edge: run.b.edge, deep: run.b.deep, scrape: run.b.scrape, sink: run.b.sink } : null,
     chair: run.perch ? { s: run.perch.at?.s, L: run.perch.lift.L } : null,
     combo: combo ? { names: combo.names, points: combo.points } : null,
@@ -4082,6 +4103,14 @@ function testControls() {
     lifts: () => slopes.lifts.map(({ x0, z0, x1, z1, ux, uz, L }) => ({ x0, z0, x1, z1, ux, uz, L })),
     park: () => ({ jumps: park.pieces.filter((p) => p.jump && !p.big).map((p) => ({ size: p.size, x: p.x, z: p.z })), at: (s, u) => park.park(s, u) }),
     parkAt: (s, u) => park.park(s, u),
+    // A reproducible run-in to a face, then ordinary flight and contact.
+    approach({ x, y, z, yaw, speed, vy = 0 }) {
+      run.moveTo({ x, z, yaw })
+      run.fallIn(0)
+      Object.assign(run, { y, speed: Math.hypot(speed, vy) })
+      Object.assign(run.f, { yaw, speed, vy, time: 3, flight: 1, spread: 1, pitch: 0 })
+      eyeLevel = y
+    },
     branches: () => [...forest.brush.sample(elapsed).values()],
     // Put him on the board somewhere, moving.
     board({ x, z, yaw, speed = 0, switched = false }) {
@@ -4303,7 +4332,8 @@ async function start() {
   reportLoad(52, 'Lighting the valley')
   await next()
   ground = addGround(scene, renderer, world, maps, shadows)
-  addWater(scene, world, maps, maps.sky)
+  footWake = createWake(scene, tier)
+  addWater(scene, world, maps, maps.sky, undefined, undefined, footWake)
   reportLoad(55)
   await next()
   const crags = await addCrags(scene, world, maps, shadows, later, stream)
@@ -4339,13 +4369,13 @@ async function start() {
   sights.push((slopes = await addSlopes(scene, world, resort, shadows, ice, { park, drawn: ground.drawn, progress: progress(67, 5), crew: unpack(people, JSON.parse(new TextDecoder().decode(table)), park) })))
   reportLoad(72)
   await next()
-  const brooks = [addStream(scene, world, resort.places.stream)]
+  const brooks = [addStream(scene, world, resort.places.stream, undefined, footWake)]
   const red = [resort.places.river, ...resort.places.creeks]
-  brooks.push(addStream(scene, world, red, [0.02, 0.105, 0.1]))
-  brooks.push(addStream(scene, world, resort.places.melt, [0.03, 0.13, 0.17]))
+  brooks.push(addStream(scene, world, red, [0.02, 0.105, 0.1], footWake))
+  brooks.push(addStream(scene, world, resort.places.melt, [0.03, 0.13, 0.17], footWake))
   reportLoad(74, 'Following the rivers')
   await next()
-  const river = addRivers(scene, world, resort.places.high.creeks, crags.all)
+  const river = addRivers(scene, world, resort.places.high.creeks, crags.all, footWake)
   brooks.push(river)
   const lakes = lakesOf(resort.places)
   mirror = addMirror(renderer, scene, tier, (camera, on) => {
@@ -4354,13 +4384,14 @@ async function start() {
     forest?.mirrored(on, camera.position)
   })
   mirror.lakes = lakes
-  addWater(scene, world, maps, maps.sky, lakes, mirror)
+  addWater(scene, world, maps, maps.sky, lakes, mirror, footWake)
   // Only what hides the far stretches: the plans themselves can go.
   for (const { update } of brooks) sights.push({ update })
   world.cover = maps.cover.probe
   world.water = waterLevels(resort.places)
   world.river = river.surface
   hearWater = waterside(brooks)
+  world.wadeLevel = (x, z) => Math.max(world.river(x, z, true), hearWater.surface(x, z))
   sights.push(addTurf(scene, world, maps, shadows))
   sights.push(addDesert(scene, world, maps, shadows, red.flat()))
   reportLoad(76)
@@ -4390,15 +4421,12 @@ async function start() {
   pilot.root.traverse((o) => o.isMesh && o.layers.isEnabled(0) && o.layers.enable(MIRRORED))
   pilot.wear(tailor(prints, maps, maps.sky, reflections, tier))
   const rocks = sights[0]
+  blocked.sweep = resort.sweep
   arches = rocks.arches.length
   run = new Run(world, blocked, rocks.thread)
   floor.ceiling = world.cameraCeiling
   run.gear = preference('gear', 'board') === 'ski' ? 'ski' : 'board'
-  // The snow of the park counts as a floor, and there is no walking into it.
-  run.deck = (x, z, feet) => {
-    const h = park.over(x, z)
-    return Math.max(resort.level(x, z, feet), h > 0.04 ? world.height(x, z) + h : -Infinity)
-  }
+  run.deck = (x, z, feet) => resort.level(x, z, feet)
   run.ride = new Ride({
     ground: (x, z) => Math.max(0, park.top(x, z)),
     ceiling: park.top.ceiling,

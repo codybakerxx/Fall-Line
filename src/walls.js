@@ -289,6 +289,7 @@ export function weave(tile, k, way, n, out) {
       push[v * 3] = Q[e * 5]
       push[v * 3 + 1] = Q[e * 5 + 1]
       push[v * 3 + 2] = Q[e * 5 + 2]
+      if (!facing) continue // Collision needs positions only.
       const a = ok(e - wide) ? e - wide : e,
         b = ok(e + wide) ? e + wide : e,
         c = ok(e - 1) ? e - 1 : e,
@@ -364,6 +365,100 @@ export function touchWall(world) {
   }
 }
 
+// An impact can start on the back of the hill, before the camera has ever
+// seen it. Borrow the nearest net's finished patches when possible and weave
+// missing ones at the same resolution, without filling or evicting GPU slots.
+export function wallColliders(world, quality = world.quality ?? 0, net, work) {
+  const n = Math.round(SLAB / presets[quality].step) + 1
+  let grid, ids, inside, scratch
+  return (x, y, z, radius = 18) => {
+    net?.contact.clear()
+    // Impact refreshes the window after 14 m of travel in any direction.
+    // Leave room for outstretched limbs and for rock pushed out of its tile.
+    const reach = min(18, radius), R = reach + PAD
+    let vertices, indices, nv = 0, ni = 0
+    const allocate = size => {
+      const v = new Float32Array(size * 3), t = new Uint32Array(size * 6)
+      if (vertices) {
+        v.set(vertices)
+        t.set(indices)
+      }
+      vertices = v
+      indices = t
+    }
+    // Copy only triangles that reach the body. Consecutive faces in a
+    // patch reuse their vertices. Rapier welds the shared patch edges.
+    function append({ base, push, index, count }, way, low, coldKey) {
+      ids ??= new Int32Array(n * n)
+      inside ??= new Uint8Array(n * n)
+      ids.fill(-1)
+      for (let v = 0; v < ids.length; v++) {
+        const a = 3 * v, px = base[a] + push[a] - x,
+          py = base[a + 1] + push[a + 1] - y, pz = base[a + 2] + push[a + 2] - z
+        const d2 = px * px + py * py + pz * pz
+        inside[v] = d2 > reach * reach ? 0 : d2 < 16 ? 2 : 1
+      }
+      function add(v) {
+        if (ids[v] < 0) {
+          if (nv >= vertices.length) allocate(vertices.length * 2 / 3)
+          ids[v] = nv / 3
+          const a = 3 * v
+          vertices[nv++] = base[a] + push[a] - x
+          vertices[nv++] = base[a + 1] + push[a + 1] - y
+          vertices[nv++] = base[a + 2] + push[a + 2] - z
+        }
+        indices[ni++] = ids[v]
+      }
+      // The renderer is double-sided. Present the outside to Rapier.
+      const axis = way & 1 ? 2 : 0, reverse = way === 0 || way === 3
+      for (let t = 0; t < count; t += 3) {
+        const a = index[t], b = index[t + 1], c = index[t + 2]
+        if (!inside[a] && !inside[b] && !inside[c]) continue
+        // Only one tile owns the overlap of two neighbouring surveys.
+        const along = (base[3 * a + axis] + base[3 * b + axis] + base[3 * c + axis]) / 3
+        if (along < low || along >= low + SLAB) continue
+        // On a cold approach a joint can span four patches. Queue the
+        // actual contact faces together before the next live draw.
+        if (coldKey != null && (inside[a] === 2 || inside[b] === 2 || inside[c] === 2)) {
+          net.contact.add(coldKey)
+          coldKey = null
+        }
+        if (!vertices) allocate(n * n * 5)
+        add(a)
+        add(reverse ? c : b)
+        add(reverse ? b : c)
+      }
+    }
+    for (let i = floor((x - R) / SLAB); i <= floor((x + R) / SLAB); i++)
+      for (let j = floor((z - R) / SLAB); j <= floor((z + R) / SLAB); j++) {
+        const x0 = i * SLAB, z0 = j * SLAB, id = i * 8192 + j,
+          dx = max(0, x0 - x, x - x0 - SLAB), dz = max(0, z0 - z, z - z0 - SLAB),
+          room = R * R - dx * dx - dz * dz
+        if (room < 0) continue
+        const tile = net?.tiles.get(id) ?? survey(world, x0, z0, 1, grid ??= new Float32Array(SIDE * SIDE))
+        if (!tile.h) continue
+        const dy = sqrt(room), first = floor(max(tile.lo, y - dy, 0) / SLAB), last = floor(min(tile.hi, y + dy) / SLAB)
+        for (let k = first; k <= last; k++)
+          for (let way = 0; way < 4; way++) {
+            if (tile.ways[way] <= STEEP[0] * 0.55) continue
+            const key = (id * 1024 + k) * 4 + way
+            if (net?.settled.has(key)) continue
+            let patch = net?.patch(key)
+            if (!patch) {
+              scratch ??= work ? { ...work, facing: null } : {
+                base: new Float32Array(n * n * 3), push: new Float32Array(n * n * 3),
+                index: new Uint16Array((n - 1) ** 2 * 6), vertex: 0, first: 0,
+              }
+              scratch.count = weave(tile, k, way, n, scratch)
+              patch = scratch
+            }
+            if (patch.count) append(patch, way, way & 1 ? z0 : x0, net && patch === scratch ? key : null)
+          }
+      }
+    return ni ? [{ shape: 'trimesh', vertices: vertices.subarray(0, nv), indices: indices.subarray(0, ni) }] : []
+  }
+}
+
 export function addWalls(scene, world, shadows, stone, quality) {
   const { step, reach, most, ms } = presets[quality],
     n = Math.round(SLAB / step) + 1,
@@ -404,12 +499,14 @@ export function addWalls(scene, world, shadows, stone, quality) {
   }
   const wall = touchWall(world)
   return { meshes: nets.map((net) => net.mesh), update, collide: wall, solid: wall,
+    getColliders: wallColliders(world, quality, nets[0], work),
     needsMapDraw: () => nets.some(net => net.pending()),
     live: () => nets.map((net) => net.live()), wanted: () => nets.map((net) => net.wanted()), missing: () => nets.map((net) => net.missing()) }
 }
 function hang(scene, world, shadows, stone, quality, { level, reach, inner, most, n, work }) {
   const size = 2 ** level,
     slab = SLAB * size,
+    contactPriority = -2 * reach,
     verts = n * n,
     faces = (n - 1) * (n - 1) * 6,
     scrap = level ? faces * 0.025 * (level + 1) : 0
@@ -513,7 +610,7 @@ function hang(scene, world, shadows, stone, quality, { level, reach, inner, most
   if (level < 2) shadows.add(mesh, new T.ShaderMaterial({ uniforms, vertexShader, // Its hem lies under the hill, but not everywhere under the coarser hill that is drawn.
     fragmentShader: 'varying float seen,proud;void main(){if(seen<-.05||proud<.3)discard;gl_FragColor=vec4(1.);}', side: T.DoubleSide }), 2)
 
-  const tiles = new Map(), wanted = [], lastEye = new T.Vector3(1e9, 0, 0),
+  const tiles = new Map(), wanted = [], contact = new Set(), lastEye = new T.Vector3(1e9, 0, 0),
     lastHeading = new T.Vector3(), way = new T.Vector3(), view = new T.Sphere(new T.Vector3(), slab * 0.87 + 4)
   let frame = 0, cursor = 0, idle = 0, full = false, grid = new Float32Array(SIDE * SIDE)
   function gather(eye, frustum, forecast) {
@@ -572,7 +669,7 @@ function hang(scene, world, shadows, stone, quality, { level, reach, inner, most
             w.k = k
             w.axis = axis
             w.d = d
-            w.turn = turn
+            w.turn = contact.size && d <= reach && contact.has(w.key) ? contactPriority : turn
             const slot = live.get(w.key)
             if (slot && d <= reach) slot.used = generation
             count++
@@ -633,6 +730,16 @@ function hang(scene, world, shadows, stone, quality, { level, reach, inner, most
   }
   return {
     mesh,
+    tiles,
+    contact,
+    settled,
+    patch(key) {
+      const slot = live.get(key)
+      if (!slot) return null
+      const at = slot.i * verts * 3, end = at + verts * 3
+      return { base: base.array.subarray(at, end), push: push.array.subarray(at, end),
+        index: kept.subarray(slot.i * faces), count: slot.count }
+    },
     live: () => live.size,
     wanted: () => wanted.length,
     // A saturated pool cannot fill another patch until the view moves.
@@ -658,8 +765,9 @@ function hang(scene, world, shadows, stone, quality, { level, reach, inner, most
       frame++
       // Reprioritize queued work after a look back, even at a standstill.
       const turned = cursor < wanted.length && lastHeading.dot(heading) < 0.7
-      if (!mine || (!turned && eye.distanceToSquared(lastEye) < 9 * size)) return
+      if (!contact.size && (!mine || (!turned && eye.distanceToSquared(lastEye) < 9 * size))) return
       gather(eye, frustum, forecast)
+      contact.clear()
       lastHeading.copy(heading)
       lastEye.copy(eye)
     },
@@ -676,7 +784,7 @@ function hang(scene, world, shadows, stone, quality, { level, reach, inner, most
           cursor--
           break
         }
-        if (performance.now() > until) break
+        if (wanted[cursor]?.turn !== contactPriority && performance.now() > until) break
       }
     },
     // Only what he can see goes to the graphics card, and what is close enough

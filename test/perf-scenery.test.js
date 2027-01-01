@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import * as T from 'three'
-import { addCrags, copyFor } from '../src/crags.js'
+import { addCrags, copyFor, rockHeight } from '../src/crags.js'
 import { addTurf, barren } from '../src/turf.js'
 import { smooth } from '../src/world.js'
 import { read, world } from './mountain.js'
@@ -9,6 +9,7 @@ import { read, world } from './mountain.js'
 test('rock batches match the exhaustive draw order, detail and transforms in front and rear views', async () => {
   const scene = new T.Scene(),
     stone = await addCrags(scene, world, {}, { add() {} }, read),
+    height = rockHeight(world, stone.all),
     camera = new T.PerspectiveCamera(65, 0.55, 0.1, 50000),
     frustum = new T.Frustum(),
     ball = new T.Sphere(),
@@ -30,7 +31,7 @@ test('rock batches match the exhaustive draw order, detail and transforms in fro
       stone.update(camera)
       frustum.setFromProjectionMatrix(new T.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
       const eye = camera.position
-      for (const o of stone.all) {
+      for (const [id, o] of stone.all.entries()) {
         const name = o.shape.name,
           d = Math.hypot(o.x - eye.x, o.y - eye.y, o.z - eye.z),
           row = rows.indexOf(name),
@@ -38,7 +39,8 @@ test('rock batches match the exhaustive draw order, detail and transforms in fro
           small = row === -1 ? old : old / 2,
           span = o.r / d
         if (span < small) continue
-        ball.center.set(o.x, o.y + o.shape.half[1] * o.scale * 0.5, o.z)
+        const y = height(id, d)
+        ball.center.set(o.x, y + o.shape.half[1] * o.scale * 0.5, o.z)
         ball.radius = o.r
         if (d > 90 + o.r && !frustum.intersectsSphere(ball)) continue
         const tier = row >= 0 && span < 0.011 ? 3 : copyFor(d, o.r, 110),
@@ -53,7 +55,7 @@ test('rock batches match the exhaustive draw order, detail and transforms in fro
         if (far) visible++
         if (span < old) early++
         if (!far && morph > 0) collapsing++
-        assert.deepEqual(data.array.subarray(start, start + 8), new Float32Array([o.x, o.y, o.z, scale, o.yaw, o.lean, o.flip, morph]))
+        assert.deepEqual(data.array.subarray(start, start + 8), new Float32Array([o.x, y, o.z, scale, o.yaw, o.lean, o.flip, morph]))
       }
       for (const levels of outputs.values())
         for (const output of levels) {

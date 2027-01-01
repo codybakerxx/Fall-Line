@@ -1,9 +1,9 @@
 import { expandRock } from './expand-rock.js'
 import { raceClearing } from './park-grade.js'
 import * as T from 'three'
-import { X0, Z0, gunzip, highland, rng, smooth } from './world.js'
+import { SPAN, X0, Z0, gunzip, highland, rng, smooth } from './world.js'
 import { uniforms as air, glsl as airGLSL } from './air.js'
-import { surfaceGLSL, surveyGLSL } from './ground.js'
+import { coarseSurvey, drawnHeight, surfaceGLSL, surveyGLSL, terrainGrid } from './ground.js'
 import { readPlants } from './forest.js'
 import { iceGLSL } from './ice.js'
 import { holes } from './holes.js'
@@ -192,6 +192,8 @@ export function readStone(bytes, table) {
 }
 export function addBoulders(stone, plants, world) {
   const p = readPlants(plants),
+    [leaf, grid] = terrainGrid[world.quality],
+    drawn = drawnHeight(world, leaf / grid),
     random = rng(613),
     out = []
   for (let i = 0; i < p.n; i++) {
@@ -201,8 +203,11 @@ export function addBoulders(stone, plants, world) {
       shape = stone.shapes.get((highland(x, z) > 0.5 ? 'g' : 'b') + (p.kind[i] % 6))
     const scale = p.s[i] / 256 / (2 * shape.half[0]),
       yaw = random() * 6.283
-    const h = shape.half[1] * scale
-    const o = { shape, x, z, y: world.height(x, z) - h * (0.18 + 0.25 * random()), yaw, scale: scale * 1.3, lean: 0, flip: 1, cos: Math.cos(yaw), sin: Math.sin(yaw) }
+    // A survey peak may sit metres above the triangle spanning it. Anchor
+    // the stone in both surfaces before registering its collision shape.
+    const h = shape.half[1] * scale,
+      y = Math.min(world.height(x, z), drawn(x, z)) - h * (0.18 + 0.25 * random())
+    const o = { shape, x, z, y, yaw, scale: scale * 1.3, lean: 0, flip: 1, cos: Math.cos(yaw), sin: Math.sin(yaw) }
     o.r = Math.hypot(...shape.half) * o.scale
     if (raceClearing(x, z, o.r)) continue
     out.push(o)
@@ -210,6 +215,76 @@ export function addBoulders(stone, plants, world) {
   }
   stone.all.push(...out)
   return out
+}
+
+// An arch can have empty air at its centre. Take supports from its actual
+// hull, one low point facing each direction, shared by every instance.
+function supports({ hull: { v }, half }) {
+  const feet = []
+  for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
+    let k = 0, best = Infinity
+    for (let n = 0; n < v.length; n += 3) {
+      const score = v[n + 1] + i * v[n] + j * v[n + 2]
+      if (score < best) {
+        best = score
+        k = n
+      }
+    }
+    for (let a = 0; a < 3; a++) feet.push(v[k + a] / 32767 * half[a])
+  }
+  return feet
+}
+
+// Store 1 for a supported stone, 0 for an unvisited grid. The same bound
+// must enclose lowered display copies during broad phase culling.
+const MAX_DROP_CM = 65534
+
+// As terrain triangles merge, a ridge can sink clear of a rock. Match
+// that change only in the distant copies. Never move a collision proxy
+// with the camera. Cache centimetres on demand, one short per rock/level.
+export function rockHeight(world, items) {
+  const [leaf, grid, reach] = terrainGrid[world.quality],
+    coarse = { height: coarseSurvey(world) },
+    top = Math.log2(SPAN / leaf),
+    levels = Array.from({ length: top }, (_, i) => drawnHeight(i ? coarse : world, leaf / grid * 2 ** (i + 1))),
+    drops = new Uint16Array(items.length * top),
+    bases = new Map()
+  function at(id, o, level) {
+    if (!level) return o.y
+    const k = id * top + level - 1
+    if (!drops[k]) {
+      const ground = levels[level - 1]
+      let gap
+      if (!o.shape.volume) gap = o.y + 0.2 * o.shape.half[1] * o.scale - ground(o.x, o.z)
+      else {
+        let feet = bases.get(o.shape)
+        if (!feet) bases.set(o.shape, feet = supports(o.shape))
+        const c = Math.cos(o.lean), s = Math.sin(o.lean)
+        gap = Infinity
+        for (let k = 0; k < feet.length && gap > 0; k += 3) {
+          const u = o.flip * feet[k], v = s * feet[k + 1] + c * feet[k + 2],
+            x = o.x + (o.cos * u + o.sin * v) * o.scale,
+            z = o.z + (o.cos * v - o.sin * u) * o.scale,
+            y = o.y + (c * feet[k + 1] - s * feet[k + 2]) * o.scale
+          gap = Math.min(gap, y - ground(x, z))
+        }
+      }
+      drops[k] = 1 + Math.min(MAX_DROP_CM, Math.max(0, Math.ceil(100 * gap)))
+    }
+    return o.y - (drops[k] - 1) * 0.01
+  }
+  return (id, distance) => {
+    const o = items[id]
+    if (distance < reach * 0.6 || o.y <= 0) return o.y
+    let level = 0, span = reach
+    while (level < top && distance >= 0.94 * span) {
+      level++
+      span *= 2
+    }
+    const y = at(id, o, level)
+    return level === top || distance < 0.6 * span ? y :
+      y + (at(id, o, level + 1) - y) * ((distance / span - 0.6) / 0.34)
+  }
 }
 
 // A rock a few dozen pixels wide needs few faces. Points that share a cell of
@@ -383,12 +458,17 @@ function rockBlocks(items, batches) {
     block.ids.push(i)
     block.reach = Math.max(block.reach, o.r / batches[i].small)
   }
-  const blocks = [...grid.values()]
+  const blocks = [...grid.values()], display = new T.Box3()
   return (eye, frustum) => {
     marked.fill(0)
     for (const block of blocks) {
       const d = block.box.distanceToPoint(eye)
-      if (d > block.reach || (d > 90 && !frustum.intersectsBox(block.box))) continue
+      if (d > block.reach) continue
+      if (d > 90) {
+        display.copy(block.box)
+        display.min.y -= MAX_DROP_CM * 0.01
+        if (!frustum.intersectsBox(display)) continue
+      }
       for (const id of block.ids) marked[id >>> 5] |= 1 << (id & 31)
     }
     return marked
@@ -631,7 +711,7 @@ export async function addCrags(scene, world, maps, shadows, read, stream) {
   // Halve the former angular limits. At the old cut-off even the most
   // distant copy is fully present. Only sub-pixel stones taper away.
   for (const [shape, levels] of groups) levels.small = levels.row < 0 ? least : least * (dressing.has(shape.name) ? 0.825 : 0.5)
-  const blocks = rockBlocks(stone.all, batches)
+  const blocks = rockBlocks(stone.all, batches), visibleHeight = rockHeight(world, stone.all)
   return {
     ...stone,
     uniforms,
@@ -651,7 +731,8 @@ export async function addCrags(scene, world, maps, shadows, read, stream) {
             d = Math.sqrt(eye.distanceToSquared(o)),
             span = o.r / d
           if (span < levels.small) continue
-          ball.center.set(o.x, o.y + o.shape.half[1] * o.scale * 0.5, o.z)
+          const y = visibleHeight(id, d)
+          ball.center.set(o.x, y + o.shape.half[1] * o.scale * 0.5, o.z)
           ball.radius = o.r
           if (d > 90 + o.r && !frustum.intersectsSphere(ball)) continue
           // Even a pebble with a very short detailed range must pass
@@ -663,7 +744,7 @@ export async function addCrags(scene, world, maps, shadows, read, stream) {
           if (l.n >= l.cap) continue
           const a = l.list.array, at = 8 * l.n++
           a[at] = o.x
-          a[at + 1] = o.y
+          a[at + 1] = y
           a[at + 2] = o.z
           a[at + 3] = o.scale * (far ? smooth(levels.small, levels.small * 1.85, span) : 1)
           a[at + 4] = o.yaw

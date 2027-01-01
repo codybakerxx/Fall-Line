@@ -131,6 +131,16 @@ const waist = (z) => {
   return e > 0.8 ? w * Math.sqrt(max(0, 1 - ((e - 0.8) / 0.204) ** 2.2)) : w
 }
 const curve = (z) => 0.008 + (z < 0 ? 0.125 : 0.07) * max(0, (abs(z) / LONG - 0.74) / 0.26) ** 1.9
+// A small convex outline for a crash. Sample the running edge and the
+// upturned tips from the very curves that make the two meshes.
+function outline(ski) {
+  const points = []
+  for (const t of [-1, -.93, -.81, -.71, .71, .81, .93, 1]) {
+    const z = t * (ski ? LONG : HALF), x = ski ? waist(z) : width(z), y = ski ? curve(z) : rise(z)
+    points.push(-x, y, z, x, y, z)
+  }
+  return new Float32Array(points)
+}
 function ski(side) {
   const b = new Builder(),
     black = hex(0x101318),
@@ -625,6 +635,31 @@ export function addKit(scene, skins, { park, dust, ink }, height, low) {
       const state = posture(run)
       state.settle = (a, b) => settle(pilot.root, snow, run.b, a, b)
       return state
+    },
+    // Use the exact fitted transforms, including handed poles and crossed
+    // skis. The small shadow meshes already store this in world space.
+    wipeout(pilot, gear, released) {
+      this.show(pilot, 'ride', gear)
+      if (released) for (const f of pair) f.mesh.geometry.setDrawRange(0, f.unbooted)
+      const item = (i, type, side) => {
+        const shade = shades[i], f = fleets[min(i, 3)]
+        if (i < 3) f.bend(shade.quaternion)
+        return {
+          position: shade.position.clone(), rotation: shade.quaternion.clone(), type, side,
+          hull: type === 'pole' ? null : outline(type === 'ski'),
+          draw(at, orientation) {
+            shade.position.copy(at)
+            shade.quaternion.copy(orientation)
+            if (i < 3) place(f, 0, at, orientation)
+            else {
+              // The physics capsule sits at mid-shaft, the model at the grip.
+              p.set(0, 0, -POLE / 2).applyQuaternion(orientation).add(at)
+              place(f, i - 3, p, q.copy(orientation).multiply(poleAngle))
+            }
+          },
+        }
+      }
+      return gear === 'ski' ? [item(1, 'ski', 'L'), item(2, 'ski', 'R'), item(3, 'pole', 'L'), item(4, 'pole', 'R')] : [item(0, 'board')]
     },
     // On his feet, or on his back when he walks. `pilot` has just been posed.
     show(pilot, how, gear) {

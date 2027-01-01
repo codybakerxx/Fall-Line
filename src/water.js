@@ -1,15 +1,20 @@
 import * as T from 'three'
 import { uniforms as air, glsl as airGLSL } from './air.js'
 import { surveyGLSL } from './ground.js'
+import { wakeGLSL } from './wake.js'
 
 // The fjord, and with `lakes` the lakes of the high country, each at its own
 // level. Ripples are summed as slopes; whatever a pixel cannot resolve becomes
 // roughness, so distant water shimmers softly instead of sparkling.
-export function addWater(scene, world, maps, sky, lakes, mirror) {
+export function addWater(scene, world, maps, sky, lakes, mirror, wake) {
   const geo = lakes ? lakeMesh(lakes) : new T.CircleGeometry(1, 96).rotateX(-Math.PI / 2)
   if (mirror) mirror.height = world.top
   const low = world.quality < 1
   const material = new T.ShaderMaterial({
+    // Keep writing depth for spray and mist. At the edge of the water let
+    // the real lake bed, boots and submerged posts show through the shelf.
+    transparent: true,
+    depthWrite: true,
     uniforms: {
       ...air,
       ...maps.survey,
@@ -18,6 +23,7 @@ export function addWater(scene, world, maps, sky, lakes, mirror) {
       sky: { value: sky },
       waves: { value: maps.waves ??= waveMap() },
       ...mirror?.uniforms,
+      ...wake?.uniforms,
     },
     defines: { STEPS: [14, 22, 34, 46][world.quality], ...(lakes ? { LAKE: 1 } : {}) },
     vertexShader: lakes
@@ -29,6 +35,7 @@ export function addWater(scene, world, maps, sky, lakes, mirror) {
       'varying vec3 P;varying vec4 K;uniform sampler2D ground,farGround,sky,waves;' +
       airGLSL +
       surveyGLSL +
+      (wake ? wakeGLSL + 'uniform vec4 wetShins[2];' : '') +
       `
     vec3 skyAt(vec3 r){
       float e=degrees(asin(clamp(r.y,-1.,1.)));
@@ -60,11 +67,15 @@ export function addWater(scene, world, maps, sky, lakes, mirror) {
       // lives in world space, so a camera pan cannot drag it over the lake.
       k.y+=ripple;
       float wide=min(.05,sqrt(lost)*mix(.46,.75,smoothstep(.15,.45,K.w))+.10*length(k));
+      // At a grazing angle the far shore compresses into just a few
+      // rows of the smaller reflection image. Filter across those rows.
+      float grazing=1.-smoothstep(.025,.22,abs(v.y));
+      wide=max(wide,grazing*.97/tall.y);
       float span=wide*tall.y;
       vec2 lo=1.5/tall,hi=1.-lo,uv=at+k;
       vec3 c=min(textureLod(mirror,clamp(uv,lo,hi),0.).rgb,vec3(5.));
       if(span>.45){
-        vec2 dy=vec2(0.,.55*wide);
+        vec2 dy=vec2(.36*grazing/tall.x,.63*wide);
         vec3 nearPair=min(textureLod(mirror,clamp(uv-dy,lo,hi),0.).rgb,vec3(5.))
                      +min(textureLod(mirror,clamp(uv+dy,lo,hi),0.).rgb,vec3(5.));
         c=mix(c,.5*nearPair,.58*smoothstep(.45,1.6,span));
@@ -104,6 +115,7 @@ export function addWater(scene, world, maps, sky, lakes, mirror) {
       if(fine>0.){vec2 w=vec2(texture2D(waves,mat2(.8,.6,-.6,.8)*p/2.3+t*vec2(.13,.09)).x,texture2D(waves,mat2(.6,-.8,.8,.6)*p/2.9+t*vec2(-.10,.12)).y)*2.-1.,k=texture2D(waves,mat2(.3,.95,-.95,.3)*p/.83+t*vec2(.21,-.17)).xy*2.-1.;
         s+=(w*.11+k*.085*(1.-smoothstep(8.,45.,L)))*fine*gust;}
       float shore=smoothstep(0.,-3.,bed);s*=.35+.65*shore;s*=mix(1.,.45,smoothstep(150.,2500.,L));
+      ${wake ? 's+=wakeSlope(P);' : ''}
       vec3 n=normalize(vec3(-s.x,1.,-s.y));
       float nv=max(dot(n,-v),.02);
       float F=.02+.98*pow(1.-nv,5.);F=mix(F,F*.62+.02,clamp(lost*60.,0.,1.));
@@ -138,7 +150,7 @@ export function addWater(scene, world, maps, sky, lakes, mirror) {
       #ifdef LAKE
       if(seen>0.){
         float row=dot(p,vec2(.59,3.7))+t*1.18+b.g*2.6;
-        float ripple=sin(row)*(.00125+.0015*c.g)*smoothstep(0.,.32,-bed)
+        float ripple=(sin(row)*(.00165+.0015*c.g)+.0011*sin(1.72*row+4.*a.g-t))*smoothstep(0.,.25,-bed)
                     *(1.-smoothstep(16.,54.,L))*(1.-smoothstep(.16,.4,K.w));
         up=mix(up,mirrored(s,v,lost,ripple),seen);
       }
@@ -175,14 +187,31 @@ export function addWater(scene, world, maps, sky, lakes, mirror) {
       float rim=.16+L*.0011;col*=mix(.50,1.,smoothstep(rim*.15,rim,depth+.10*rim*(b.z-.5)));
       #endif
       col=haze(col,P,cameraPosition);
-      gl_FragColor=vec4(col,1.);
+      float shallow=(1.-smoothstep(9.,36.,L))*exp(-depth*.96/max(.32,nv));
+      float transmission=shallow*(1.-F)*(.70+.26*(1.-smoothstep(.0,.1,depth)));
+      ${wake ? `
+      // The shin is closer to the surface than the gravel beneath it.
+      if(L<15. && wetShins[0].w+wetShins[1].w>0.){
+        float leg=0.,rimLight=0.;
+        for(int i=0;i<2;i++){
+          vec4 foot=wetShins[i];
+          float radius=length(P.xz-foot.xy);
+          float w=foot.w*(1.-smoothstep(.01,.14,abs(P.y-foot.z)));
+          leg=max(leg,w*(1.-smoothstep(.06,.31,radius)));
+          rimLight+=w*(1.-smoothstep(.0,.027,abs(radius-.083+.025*(c.g-.5))));
+        }
+        col*=1.-.42*leg;
+        col+=rimLight*(.06+.6*abs(s.y))*skyColor;
+        transmission=mix(transmission,max(transmission,.72*(1.-.75*F)),leg);
+      }` : ''}
+      gl_FragColor=vec4(col,1.-transmission);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
     }`,
   })
   const mesh = new T.Mesh(geo, material)
   mesh.frustumCulled = false
-  mesh.renderOrder = 2
+  mesh.renderOrder = -10
   scene.add(mesh)
 }
 // A round sheet for every lake, a bit wider than its shore. The shader leaves

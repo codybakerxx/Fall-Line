@@ -456,17 +456,20 @@ function openingsMap(data) {
   t.generateMipmaps = t.needsUpdate = true
   return t
 }
+// Width, subdivisions and split distance of a finest terrain tile.
+export const terrainGrid = [
+  [80, 24, 112],
+  [40, 24, 78],
+  [40, 32, 104],
+  [40, 64, 124],
+]
+
 export function addGround(scene, renderer, world, maps, shadows) {
   const quality = world.quality
   const experiment = import.meta.env?.MODE === 'harness' ? new URL(location.href).searchParams.get('slopes') : null
   const layout = slopeLayout(renderer.capabilities.maxTextures, shadows.sizes.length, quality, experiment)
   const treeFade = shadows.sizes.length === 2 ? [40, 56] : [[0, 1], [30, 46], [108, 142], [155, 200]][quality]
-  const [leaf, grid, reach] = [
-    [80, 24, 112],
-    [40, 24, 78],
-    [40, 32, 104],
-    [40, 64, 124],
-  ][quality]
+  const [leaf, grid, reach] = terrainGrid[quality]
   const uniforms = {
     ...air,
     ...maps.survey,
@@ -1019,6 +1022,21 @@ vec2 runAt(vec2 p){
       writing.needsUpdate = true
       return count
     },
+  }
+}
+
+// Beyond the second grid the vertex shader reads the survey linearly
+// without hummocks. At the edge the detailed and outer surveys blend.
+export function coarseSurvey(world) {
+  const h = world.near
+  return (x, z) => {
+    if (!h || x < X0 + 80 || x > X0 + SPAN - 80 || z < Z0 + 80 || z > Z0 + DEEP - 80)
+      return (world.base ?? world.height)(x, z)
+    const u = (x - X0) * (CELLS / SPAN) - 0.5, v = (z - Z0) * (CELLS / SPAN) - 0.5,
+      i = Math.floor(u), j = Math.floor(v), k = i + j * CELLS,
+      a = h[k] + (h[k + 1] - h[k]) * (u - i),
+      b = h[k + CELLS] + (h[k + CELLS + 1] - h[k + CELLS]) * (u - i)
+    return (a + (b - a) * (v - j)) * NEAR_STEP - 512
   }
 }
 

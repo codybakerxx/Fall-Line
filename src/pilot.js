@@ -442,13 +442,15 @@ export async function createPilot(tier = 0) {
   }
 
   // Physics owns the fifteen local transforms until update() resumes.
-  function refreshCloth(time = 0, collapse = 0) {
+  function refreshCloth(time = 0, collapse = 0, wind = null) {
     ragdoll = true
-    if (cloth.off) scarf.update(time, null, root)
-    const t = min(1, max(0, collapse))
+    if (cloth.off) scarf.update(time, wind, root)
+    // A stretched wing dumps pressure quickly at contact. Keep the seam
+    // pinned to the moving arms as the loose fabric settles more slowly.
+    const t = min(1, max(0, collapse, .73 * (1 - Math.exp(-10 * time))))
     pelvis.getWorldQuaternion(orientation)
     gravity.set(0, -1, 0).applyQuaternion(orientation.invert())
-    bindCloth(time, 1 - t, 0, t * t * (3 - 2 * t))
+    bindCloth(time, 1 - t, 0, t * t * (3 - 2 * t), 44 * (1 - t))
     canopy.update(0, 0, time, sides)
   }
 

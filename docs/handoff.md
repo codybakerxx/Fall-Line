@@ -2,11 +2,21 @@
 
 Where the game stands, for whoever carries on: Claude, Codex or Cody. The rules for working together are in [AGENTS.md](../AGENTS.md). **Update this page at the end of every change**, so that it always describes `main`.
 
-*Last updated 29 December 2026 for the Storegg approach in #46.*
+*Last updated 1 January 2027 for the collision and water work in #47.*
 
 ## Right now
 
-- Main is still #45 (`5f859e2`). Review #46 on `codex/tree-distance`. The preview and local release have offline version `dc5df246e621`.
+- Main is #46 (`ca209bf`). Review #47 on `codex/terrain-contact`. The code preview at `7dbad44` has offline version `cbb570a73d13`. A merge publishes to the main site.
+- Movement checks the path between physics ticks. Built boxes and roof skins use exact segment intersections. Natural obstacles use samples at most 12 cm apart. Keep `blocked.sweep` bound before creating the ride. The park is ground for walkers, so they cannot climb the back of a jump as if every tick were another stair. The pipe still has its own ride solver.
+- Crashes sample the drawn jumps and add nearby wall and glacier contact faces. The local obstacle window follows a long fall. A sweep of the posed limbs and gear starts on the exposed side of the struck face. The closest Storegg patches get priority in the next frame. Keep the two slack limits across the flight suit's leg wing. A 58 m/s head-on impact could otherwise separate the boots by over 1.6 m. The snow gear uses existing rendered meshes. The board stays bound, skis can release and gear transforms are stored only on snow impacts. The three-second recovery check must wait for support.
+- Loose stones are seated against both the survey and the near rendered terrain. Only distant copies follow the coarser terrain transitions. Keep their collision coordinates independent of camera distance. Checked 22,304 loose stones per preset. Large formations and overhangs still need visual inspection when changing the survey.
+- Walkers measure water depth at the boots. `world.wadeLevel` queries stream triangles and skips waterfall curtains. Keep it separate from the in-flight landing level. Lakes and the fjord reveal the bed and the moving legs in shallow water. Six pooled footfalls supply all wake shaders. The stream probes retain about 1.5 MiB of vertex data on Low and Medium. No new texture, render target or vibration permission.
+- Reproduce with `npm run play -- --site 51 --script tools/contacts.mjs --size desktop --detail low`. It checks shallow and knee-deep walking, both sports into Big Air, snow replay and successive impact frames below Storegg. Also ran `crash water` from Storegg and reviewed High game captures at the lake, park and cliff. Refreshed the Storegg and Mirror Lake menu pictures.
+- The Low phone run measured 321.2 MB opening and 258.4 MB open after collection. All five scenes passed `npm run perf:check`, with a 422 MiB peak texture and renderbuffer estimate. The browser used software WebGL. Check real iPhone heat, audio, frame pacing, the feel of turning in a stream, glancing collisions and any brief helmet occlusion behind the pack.
+
+## Storegg approach in #46
+
+- Merged into main as `ca209bf`. Its release used offline version `dc5df246e621`.
 - A resolution change used to clear the visible canvas after drawing, even when the game was about to skip a frame. Queue quality decisions and let `fitForDraw()` resize the buffer just before drawing. Pause, battery saver and context restore use the same path.
 - Trees use filtered crowns over the original woodland survey. Keep the atlas edge guard tied to the capped texture gradient. Use projected width for fractional pixel coverage. The per-species model limits must agree between the trunks, boughs and distant photographs, even when a full aspen grove fills the buffers. Each tree gets its thinning threshold from a stable hash. Removing the block sort cut median CPU time for forest preparation from 733 to 559 ms on Low and 1,146 to 783 ms on Ultra in six local runs per setting. This measures forest preparation alone.
 - Flowers, shrubs and turf fade with clearance. Plant generation evicts old squares individually. Distant loose stones share one draw, with matching shape and light at the end of the transition. The cliff cache builds ahead only in its spare time. The three-second rock forecast is capped at 320 m and resets on seeks. Keep the shorter forecast for ice and near detail.
