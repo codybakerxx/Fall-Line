@@ -37,7 +37,7 @@ export default async function thumbs(g) {
     if (jump) assert.equal(jump.height, jump.width, 'Jump must be round')
     const pad = byId('tiltPad')
     if (!flying) return assert.equal(pad, undefined)
-    assert.ok(pad && pad.width > pad.height && pad.height >= 44, 'Missing or undersized tilt pad')
+    assert.ok(pad && pad.width >= 64 && pad.height >= 88, 'Missing or undersized tilt pad')
     assert.ok(onLeft ? pad.right <= width / 2 : pad.left >= width / 2)
     if (!onLeft) {
       if (jump) assert.ok(pad.top - jump.bottom >= 16, 'Tilt too close to Deploy')
@@ -143,6 +143,8 @@ export default async function thumbs(g) {
       // right, then reverse across the starting point without lifting.
       const partial = side < 0 && !onLeft
       if (partial) origin.x += 12
+      // Begin in the old upper and lower tilt slots, outside the old pill.
+      origin.y += side * (pad.height / 2 - 10)
       await send('touchStart', origin)
       if (partial) {
         const up = { ...origin, y: origin.y - pad.height }

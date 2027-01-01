@@ -129,10 +129,23 @@ function check({ side, top, bottom }) {
       }
       if (bindings && (Math.abs(cx(boxes.ride) - cx(boxes.jump)) > 1 || boxes.ride.top < boxes.jump.bottom + 15))
         fail('Binding switch must sit directly below Jump')
+      if (flight) {
+        const pad = $('tiltPad'), box = boxes.tiltPad, glass = pad.firstElementChild.getBoundingClientRect()
+        for (const edge of ['top', 'right', 'bottom', 'left']) {
+          if (Math.abs(glass[edge] - box[edge]) > 1) fail('Glass and tilt target differ at ' + edge)
+        }
+        for (const x of [box.left + 2, box.right - 2]) for (const y of [box.top + 2, box.bottom - 2]) {
+          if (!pad.contains(document.elementFromPoint(x, y))) fail('Tilt corner cannot start a drag')
+        }
+      }
       if (flight && !left && innerWidth === 430 && innerHeight === 725) {
-        const targets = [288, 455, 593]
+        const pad = boxes.tiltPad
+        if (Math.abs(pad.width - 89) > 1 || Math.abs(pad.height - 146) > 1 ||
+            Math.abs(cx(pad) - 359) > 1 || Math.abs(cy(pad) - 456) > 1)
+          fail('Tilt target must fill the marked rectangle')
+        const targets = [288, 456, 593]
         actions.forEach((id, i) => {
-          if (Math.abs(cy(boxes[id]) - targets[i]) > 3) fail(id + ' outside the marked circle')
+          if (Math.abs(cy(boxes[id]) - targets[i]) > 3) fail(id + ' outside its marked position')
         })
       }
       const gaps = []
