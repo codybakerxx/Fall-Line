@@ -62,3 +62,15 @@ test('a cancelled drag, deployment or new contact never inherits a swipe', () =>
   pad.release(point(310, 95, 900))
   assert.equal(pad.sample(dt), 0)
 })
+
+test('an off-centre start can reach full tilt on either side of a phone', () => {
+  const pad = new TiltDrag()
+  for (const side of [-1, 1]) {
+    const x = side < 0 ? 22 : 368
+    pad.start(point(x), 100, 390)
+    pad.move(point(x + side * 18))
+    assert.equal(pad.sample(dt), side)
+    pad.move(point(x - side * 19.5))
+    assert.equal(pad.sample(dt), -side / 2)
+  }
+})

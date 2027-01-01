@@ -1009,11 +1009,11 @@ kbd {
   height: clamp(42px, 78%, 56px);
   border-radius: inherit;
   border: 1px solid #effbff63;
-  background: linear-gradient(160deg, #f3fcff26, transparent 45%, #bbebff0d) #0b294020;
+  background: linear-gradient(160deg, #f3fcff26, transparent 45%, #bbebff0d) #0b294016;
   box-shadow: inset 0 1px 1px #ffffff75, inset 0 -1px 2px #ddf6ff57,
     inset 0 -4px 9px #0b223517, 0 1px 4px #001b303d;
-  -webkit-backdrop-filter: blur(2px) saturate(115%);
-  backdrop-filter: blur(2px) saturate(115%);
+  -webkit-backdrop-filter: blur(1px) saturate(110%);
+  backdrop-filter: blur(1px) saturate(110%);
 }
 #tiltPad span::before, #tiltPad span::after {
   content: '';
@@ -1035,9 +1035,11 @@ kbd {
   transition: transform .22s ease-out;
 }
 #tiltPad.held svg { transition: none }
-#tiltPad.held span { border-color: #e6faffbb; background-color: #16446747 }
-#tiltPad.held span::before { opacity: calc(.7 + var(--lean) * .7) }
-#tiltPad.held span::after { opacity: calc(.7 - var(--lean) * .7) }
+#tiltPad.held span { border-color: #e6faffbb; background-color: #12335724 }
+#tiltPad.held span::before, #tiltPad.held span::after {
+  /* Retire both arrows together before the pilot reaches either tip. */
+  opacity: clamp(0, 1.35 - 1.7 * max(var(--lean), -1 * var(--lean)), .72);
+}
 .tiltOnLeft #tiltPad {
   left: var(--edge);
   right: auto;
@@ -1162,7 +1164,7 @@ kbd {
     border-radius: 16px;
     text-wrap: balance;
   }
-  .touchDevice.flying.tiltOnLeft #hint { left: calc(var(--pad-end) + 86px) }
+  .touchDevice.flying.tiltOnLeft #hint { left: calc(var(--pad-end) + 100px) }
   #ride { padding: 0 10px; max-width: 146px; font-size: .8rem; line-height: 1.12 }
 }
 @media (max-height: 279px) and (min-width: 480px) {

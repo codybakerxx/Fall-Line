@@ -397,8 +397,9 @@ function centerStick() {
     run.b.tapSide = 0
   }
 }
-function resetTilt() {
-  tiltDrag.clear()
+function resetTilt(release) {
+  if (release) tiltDrag.release(release)
+  else tiltDrag.clear()
   tiltPad.classList.remove('held')
   tiltPad.style.removeProperty('--lean')
 }
@@ -2555,22 +2556,20 @@ function controls() {
     if (tiltDrag.id !== null && tiltPad.hasPointerCapture(tiltDrag.id)) return
     if (!captureHudPointer(e)) return
     e.preventDefault()
-    tiltDrag.start(e, tiltPad.getBoundingClientRect().width)
+    tiltDrag.start(e, tiltPad.getBoundingClientRect().width, innerWidth)
     tiltPad.style.removeProperty('--lean')
     tiltPad.classList.add('held')
   }
   tiltPad.onpointermove = e => {
     if (e.pointerId !== tiltDrag.id) return
     if (e.pointerType === 'mouse' && !e.buttons) return resetTilt()
+    const before = tiltDrag.value
     tiltDrag.move(e)
-    tiltPad.style.setProperty('--lean', tiltDrag.value)
+    if (before !== tiltDrag.value) tiltPad.style.setProperty('--lean', tiltDrag.value)
   }
   const endTilt = e => {
     if (e.pointerId !== tiltDrag.id) return
-    if (e.type !== 'pointerup') return resetTilt()
-    tiltDrag.release(e)
-    tiltPad.classList.remove('held')
-    tiltPad.style.removeProperty('--lean')
+    resetTilt(e.type === 'pointerup' ? e : null)
   }
   tiltPad.onlostpointercapture = endTilt
   for (const type of ['pointerup', 'pointercancel']) addEventListener(type, endTilt, true)
@@ -2738,7 +2737,7 @@ function banner(title, note) {
   el.classList.add('show')
 }
 const press = (...codes) => (codes.some((k) => keys.has(k)) ? 1 : 0)
-// On which side he should lie: a finger, a key or a trigger. Both at once is level.
+// Combine sideways thumb travel with the keys and analog triggers once per physics tick.
 const tilting = () => clamp(tiltDrag.sample(1 / 120) + press('KeyE') - press('KeyQ') + padState.tilt, -1, 1)
 const pushing = (split = false) => split ? [
   clamp(sx + padState.x + press('KeyD') - press('KeyA'), -1, 1),

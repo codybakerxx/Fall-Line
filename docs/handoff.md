@@ -2,11 +2,18 @@
 
 Where the game stands, for whoever carries on: Claude, Codex or Cody. The rules for working together are in [AGENTS.md](../AGENTS.md). **Update this page at the end of every change**, so that it always describes `main`.
 
-*Last updated 1 January 2027 for the collision and water work in #47.*
+*Last updated 1 January 2027 for the flight tilt pad in #48.*
 
 ## Right now
 
-- Main is #46 (`ca209bf`). Review #47 on `codex/terrain-contact`. The code preview at `7dbad44` has offline version `cbb570a73d13`. A merge publishes to the main site.
+- Main is #47 (`6f9563c`) with offline version `cbb570a73d13`. Review #48 on `codex/tilt-pad`. A merge publishes to the main site.
+- In wingsuit and canopy flight, the glass tilt pad replaces the two side buttons. At 430 × 725 the controls are centred at x=359, with Deploy at y=288, the pad at y=455 and Stunt at y=593. The pad stays in that slot after the canopy inflates. Earlier notes about the pair describe older builds.
+- `src/tilt-pad.js` measures horizontal travel from the original contact and handles quick swipes between frames. Keep the input separate from the stick, pitch, steering and free look. Only the owning pointer can release it. Clear the drag and any swipe on deployment, interruption or screen change. The existing flight solver sets the lean limits and return speed.
+- `fall-line.tiltSide` still sets the default side. The HUD editor uses a single `tiltPad` override. Existing customised pairs migrate on read. A saved position takes precedence over the side switch until the player resets the wingsuit layout.
+- The 66-screen layout check and focused gesture, flight and HUD tests passed. Exercise `tools/thumbs.mjs`, `tools/trial-ui.mjs` and `tools/hud-editor.mjs` with the play harness. Check thumb reach with Safari bars and edge gestures on a real iPhone, especially when steering and tilting together.
+
+## Collision and water in #47
+
 - Movement checks the path between physics ticks. Built boxes and roof skins use exact segment intersections. Natural obstacles use samples at most 12 cm apart. Keep `blocked.sweep` bound before creating the ride. The park is ground for walkers, so they cannot climb the back of a jump as if every tick were another stair. The pipe still has its own ride solver.
 - Crashes sample the drawn jumps and add nearby wall and glacier contact faces. The local obstacle window follows a long fall. A sweep of the posed limbs and gear starts on the exposed side of the struck face. The closest Storegg patches get priority in the next frame. Keep the two slack limits across the flight suit's leg wing. A 58 m/s head-on impact could otherwise separate the boots by over 1.6 m. The snow gear uses existing rendered meshes. The board stays bound, skis can release and gear transforms are stored only on snow impacts. The three-second recovery check must wait for support.
 - Loose stones are seated against both the survey and the near rendered terrain. Only distant copies follow the coarser terrain transitions. Keep their collision coordinates independent of camera distance. Checked 22,304 loose stones per preset. Large formations and overhangs still need visual inspection when changing the survey.

@@ -11,19 +11,24 @@ export class TiltDrag {
     this.value = this.tail = 0
   }
 
-  start(e, width) {
+  start(e, width, screenWidth = Infinity) {
     this.clear()
     this.id = e.pointerId
     this.touch = e.pointerType === 'touch'
     this.origin = e.clientX
     this.down = e.timeStamp
-    this.range = Math.max(28, Math.min(52, width * .36))
+    const range = Math.max(28, Math.min(52, width * .36))
+    // Near a screen edge, reach full tilt before running out of glass.
+    // Keep the normal sensitivity when dragging back into the screen.
+    this.left = Math.min(range, Math.max(14, this.origin - 4))
+    this.right = Math.min(range, Math.max(14, screenWidth - this.origin - 4))
   }
 
   move(e) {
     const dx = e.clientX - this.origin
+    const range = dx < 0 ? this.left : this.right
     const distance = Math.max(0, Math.abs(dx) - 3)
-    this.value = distance ? Math.sign(dx) * Math.min(1, distance / (this.range - 3)) : 0
+    this.value = distance ? Math.sign(dx) * Math.min(1, distance / (range - 3)) : 0
   }
 
   release(e) {

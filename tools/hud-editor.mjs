@@ -52,6 +52,17 @@ export default async function hudEditor(g) {
   await g.still('Deploy preview')
   await check(flight, 120, 60, -65, -32)
 
+  await page.selectOption('#layoutControl', 'tiltPad')
+  const pad = page.locator('#tiltPad')
+  const neutral = await pad.boundingBox()
+  await set(110, 72)
+  const checkPad = async () => {
+    const box = await pad.boundingBox()
+    assert.ok(Math.abs(box.width - 1.1 * neutral.width) < 1)
+    assert.equal(await pad.evaluate(p => Number(getComputedStyle(p).opacity)), .72)
+  }
+  await checkPad()
+
   // One save must retain all staged profiles, even for the same DOM button.
   await select('walk')
   const walk = await jump()
@@ -65,6 +76,8 @@ export default async function hudEditor(g) {
   await open()
   await select('flight')
   assert.deepEqual(await values(), [120, 60])
+  await page.selectOption('#layoutControl', 'tiltPad')
+  assert.deepEqual(await values(), [110, 72])
   await select('walk')
   assert.deepEqual(await values(), [90, 80])
   await set(110, 50)
@@ -82,6 +95,7 @@ export default async function hudEditor(g) {
   await g.click('#buttons .hot')
   assert.equal((await g.state()).screen, 'play')
   await g.shot('Resumed flight')
+  await checkPad()
   await check(flight, 120, 60, -65, -32)
   await g.click('#jump')
   assert.ok((await g.run(.6)).canopy > 0, 'Deploy did not open the canopy')
