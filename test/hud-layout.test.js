@@ -80,3 +80,17 @@ test('a large joystick still fits when turning onto a very short landscape scree
   assert.ok(x - 70 * scale >= bounds.left - .001 && y - 70 * scale >= bounds.top - .001)
   assert.ok(y + 70 * scale <= bounds.bottom + .001)
 })
+
+test('a saved pair becomes a single adjustable pad without moving other controls', () => {
+  const flight = {
+    tiltLeft: { x: .875, y: .75, opacity: 60, size: 120 },
+    tiltRight: { x: .875, y: .5, opacity: 70 }, jump: { size: 95 },
+  }
+  const read = () => load(JSON.stringify({ flight })).flight
+  assert.deepEqual(read(), { tiltPad: { x: .875, y: .625, opacity: 65, size: 120 }, jump: { size: 95 } })
+  flight.tiltLeft.x = .125
+  assert.equal(read().tiltPad.x, .875)
+  flight.tiltPad = { opacity: 52 }
+  assert.deepEqual(read().tiltPad, { opacity: 52 })
+  assert.deepEqual(load('{"flight":{"tiltRight":{"opacity":80}}}').flight, { tiltPad: { opacity: 80 } })
+})

@@ -78,7 +78,7 @@ function check({ side, top, bottom }) {
     stage.classList.toggle('boarding', snow)
     stage.classList.toggle('tiltOnLeft', left)
     $('tally').hidden = snow || mode === 'Strap in'
-    $('tiltLeft').hidden = $('tiltRight').hidden = !flight
+    $('tiltPad').hidden = !flight
     $('pace').hidden = $('runName').hidden = $('grind').hidden = !snow
     $('status').textContent = walk ? 'Storegg' : snow ? 'Snowboarding' : 'Wingsuit'
     $('heightUnit').textContent = walk ? 'm above sea' : snow ? 'm down' : 'm to ground'
@@ -87,7 +87,7 @@ function check({ side, top, bottom }) {
     $('jump').lastElementChild.textContent = flight ? 'Deploy' : 'Jump'
     $('stunt').lastElementChild.textContent = snow ? 'Grab' : 'Stunt'
     $('hint').textContent = snow ? 'Melon' : 'Tap Deploy to open your parachute'
-    const actions = walk ? ['dive', 'jump'] : snow ? ['grind', 'stunt', 'jump'] : ['jump', 'tiltRight', 'tiltLeft', 'stunt']
+    const actions = walk ? ['dive', 'jump'] : snow ? ['grind', 'stunt', 'jump'] : ['jump', 'tiltPad', 'stunt']
     const ids = [...tools, ...actions, 'corner', 'stick', 'hint', 'stats']
     if (!$('tally').hidden) ids.push('tally')
     if (snow) {
@@ -130,7 +130,7 @@ function check({ side, top, bottom }) {
       if (bindings && (Math.abs(cx(boxes.ride) - cx(boxes.jump)) > 1 || boxes.ride.top < boxes.jump.bottom + 15))
         fail('Binding switch must sit directly below Jump')
       if (flight && !left && innerWidth === 430 && innerHeight === 725) {
-        const targets = [288, 416, 494, 593]
+        const targets = [288, 455, 593]
         actions.forEach((id, i) => {
           if (Math.abs(cy(boxes[id]) - targets[i]) > 3) fail(id + ' outside the marked circle')
         })
@@ -143,7 +143,7 @@ function check({ side, top, bottom }) {
           fail(id + ' touches the extended stick')
         if (left && id.startsWith('tilt') ? a.right > innerWidth / 2 : a.left < innerWidth / 2)
           fail(id + ' on wrong side')
-        if (i && !(left && (id === 'tiltRight' || id === 'stunt'))) {
+        if (i && !(left && (id === 'tiltPad' || id === 'stunt'))) {
           const prev = boxes[actions[i - 1]]
           if (Math.abs(cx(a) - cx(prev)) > 1) fail(id + ' off center')
           gaps.push(a.top - prev.bottom)
