@@ -91,7 +91,11 @@ test('a 58 m/s frontal hit on Storegg stops every limb at the relief in front of
   const run = { world, x, y, z, speed, f: { speed, vy: 0, yaw } }
   const impact = new Impact(pilot, run, [{ getColliders: wallColliders(world, 0) }])
   t.after(() => impact.dispose())
+  const { ShinL, ShinR, BootL, BootR } = impact.limbs
+  const gap = (a, b) => new Vector3().copy(a.translation()).distanceTo(b.translation())
   const check = () => {
+    assert.ok(gap(ShinL, ShinR) < .68, 'leg wing stretched at the knees')
+    assert.ok(gap(BootL, BootR) < 1.02, 'leg wing stretched at the boots')
     for (const { name, body } of impact.parts) {
       const p = body.worldCom()
       assert.ok(!inside(p.x + x, p.y + y, p.z + z), name + ' passed the cliff')

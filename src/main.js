@@ -2921,9 +2921,9 @@ function tick(dt) {
   kit.flush()
   if (run.mode === 'crashed' && Impact) {
     // Keep the final animated pose, then let rigid bodies take control.
+    attire(run.snowy)
     if (run.b) {
       run.b.air ||= 0
-      attire(true)
       poise(run, pilot.root.quaternion, pilot.root.position)
       // The fitting for a normal ride may raise the rider by the full
       // height of a wall at the tip of a ski. The solver fits the crash.

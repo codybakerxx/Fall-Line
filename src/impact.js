@@ -239,7 +239,7 @@ function anatomy() {
         8.52,
         [0.133, 0.089],
         [0, -0.212, 0],
-        [-0.57, 1.86, -0.63, 0.63, s < 0 ? -1.04 : -0.15, s < 0 ? 0.15 : 1.04],
+        [-0.57, 1.86, -0.63, 0.63, s < 0 ? -0.78 : -0.15, s < 0 ? 0.15 : 0.78],
         0.118,
       ],
       ['Shin' + id, 3.85, [0.14, 0.066], [0, -0.2, 0], [-2.38, 0.032]],
@@ -397,6 +397,13 @@ export class Impact {
       }
       this.parts.push({ node, body, parent, limits, inertia, mass, name })
       byName[name] = body
+    }
+    // The leg wing can crumple freely, but it cannot stretch beyond its
+    // sewn span. Without that tension, a high-speed wall hit can fling
+    // the boots more than 1.6 m apart before the hip stops catch up.
+    if (!run.b && !run.snowy) {
+      w.createImpulseJoint(R.JointData.rope(.66, zero, zero), byName.ShinL, byName.ShinR, true)
+      w.createImpulseJoint(R.JointData.rope(1.0, zero, zero), byName.BootL, byName.BootR, true)
     }
     this.gear = run.b && kit ? crashGear(w, kit, pilot, run.b.gear, byName, velocity, spin) : null
     this.wind = this.gear ? {} : null
