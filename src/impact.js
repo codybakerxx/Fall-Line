@@ -2,6 +2,7 @@ import * as T from 'three'
 import R from '@dimforge/rapier3d-compat'
 import { clamp, smooth } from './world.js'
 import { stepFlight } from './flight.js'
+import { crashGear } from './crash-gear.js'
 
 const V = T.Vector3,
   Q = T.Quaternion
@@ -147,6 +148,24 @@ function placeOnSurface(ground, land, origin, parts) {
   sweepPose([ground], parts, normal, 2)
 }
 
+// On a grazing hit, backing up along the flight path leaves the outside
+// arm on the wrong side of a thin wall. Find the struck face from the last
+// stretch of the approach. A near miss by the pelvis (e.g. a helmet hit)
+// can still fit against the obstacle along the incoming direction.
+function approachNormal(nearby, velocity) {
+  const direction = velocity.clone().normalize()
+  const ray = new R.Ray(direction.clone().multiplyScalar(-1.8), direction)
+  let distance = 2.25, normal
+  for (const c of nearby) {
+    const hit = c.castRayAndGetNormal(ray, distance, true)
+    if (hit && hit.timeOfImpact > 0 && direction.dot(hit.normal) < -.0001) {
+      distance = hit.timeOfImpact
+      normal = hit.normal
+    }
+  }
+  return normal ? new V().copy(normal).normalize() : direction.negate()
+}
+
 // Start on the approach side, then bring the whole pose up to the first
 // contact. A preset backwards jump can miss the face or put the trailing
 // limbs through a different object. Use only obstacles within reach.
@@ -276,7 +295,7 @@ function limitJoint(p) {
 
 export class Impact {
   static prepare = preparePatch
-  constructor(pilot, run, scenery = [], strike = null) {
+  constructor(pilot, run, scenery = [], strike = null, kit = null) {
     this.world = new R.World({ x: 0, y: -9.81, z: 0 })
     const w = this.world
     w.timestep = dt
@@ -379,6 +398,8 @@ export class Impact {
       this.parts.push({ node, body, parent, limits, inertia, mass, name })
       byName[name] = body
     }
+    this.gear = run.b && kit ? crashGear(w, kit, pilot, run.b.gear, byName, velocity, spin) : null
+    this.bodies = this.gear ? this.parts.concat(this.gear.parts) : this.parts
     if (!strike) {
       const obstacle = run.b ? run.b.hitSolid : run.contactY == null
       if (obstacle && velocity.lengthSq() > 0 && this.proxies.length) {
@@ -386,10 +407,10 @@ export class Impact {
           const point = c.projectPoint(zero, true)?.point
           return point && v.copy(point).lengthSq() < 12
         })
-        if (nearby.length && sweepPose(nearby, this.parts, velocity.clone().normalize().negate(), 1.8))
+        if (nearby.length && sweepPose(nearby, this.bodies, approachNormal(nearby, velocity), 1.8))
           w.propagateModifiedBodyPositionsToColliders()
       }
-      if (land.height(origin.x, origin.z) > 0) placeOnSurface(this.ground, land, origin, this.parts)
+      if (land.height(origin.x, origin.z) > 0) placeOnSurface(this.ground, land, origin, this.bodies)
       w.propagateModifiedBodyPositionsToColliders()
     }
     this.pelvis = byName.Pelvis
@@ -486,7 +507,7 @@ export class Impact {
     const release = spring ? smooth(0, 0.2, this.time + dt) - smooth(0, 0.2, this.time) : 0
     let energy = 0
     const last = v.copy(this.pelvis.linvel()).length()
-    for (const part of this.parts) {
+    for (const part of this.bodies) {
       const { body, mass } = part
       if (spring) body.setLinvel(v.copy(body.linvel()).addScaledVector(this.spring, release), true)
       limitJoint(part)
@@ -516,7 +537,7 @@ export class Impact {
       w.step()
       // A glancing impulse into a light glove can spin the forearm more
       // than a full turn before the next joint-limit update.
-      for (const { body } of this.parts) {
+      for (const { body } of this.bodies) {
         const spin = v.copy(body.angvel())
         if (spin.lengthSq() > 38 * 38) body.setAngvel(spin.setLength(38), true)
       }
@@ -543,8 +564,10 @@ export class Impact {
     }
     this.center.copy(root.position).lerp(v.copy(this.limbs.Torso.worldCom()).add(this.origin), 0.56)
     this.pilot.refreshCloth(this.time, smooth(0.01, 0.49, this.time))
+    this.gear?.sync(this.origin)
   }
   dispose() {
+    this.gear?.clear()
     this.world.free()
   }
 }

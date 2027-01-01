@@ -72,3 +72,21 @@ test('a fast impact on a thin vertical wall keeps the whole pose on the approach
   hit.advance(.65, check)
   assert.ok(hit.speed < 32)
 })
+
+test('a grazing approach keeps the far arm outside a wall without killing lateral speed', async t => {
+  const pilot = await model(t)
+  const x = 3, z = .045, y = 180, yaw = 85 * Math.PI / 180
+  pilot.root.position.set(x, y, z)
+  pilot.root.rotation.set(0, -yaw, 0, 'YXZ')
+  pilot.update({ flight: 1, spread: 1 })
+  const run = { world: { height: () => 120 }, x, y, z, f: { speed: 78, yaw, vy: -2 }, speed: 78 }
+  const wall = { x, y, z: 0, hx: 20, hy: 20, hz: z }
+  const hit = new Impact(pilot, run, [{ getColliders: () => [wall] }])
+  t.after(() => hit.dispose())
+  const check = () => {
+    for (const { name, body } of hit.parts) assert.ok(body.worldCom().z > 0, name + ' crossed the wall')
+  }
+  check()
+  hit.advance(.22, check)
+  assert.ok(hit.center.x > x + 4)
+})

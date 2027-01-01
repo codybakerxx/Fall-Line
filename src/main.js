@@ -2818,7 +2818,9 @@ function tick(dt) {
       $('results').hidden = !!run.b
       if (run.b) settled = 0.5
     }
-    if (run.b && impact.time > 3.2) upAgain()
+    // A rider can still be falling over a cliff when the recovery timer
+    // expires. Wait for support instead of teleporting to the valley.
+    if (run.b && impact.time > 3.2 && (impact.grounded > .15 || impact.water)) upAgain()
     return
   }
   if (jumpStroke.onFoot && run.mode !== 'walk') jumpStroke.clear()
@@ -2899,7 +2901,7 @@ function tick(dt) {
       const car = resort.cabins.entered(run.x, run.y, run.z)
       if (car) boardCabin(car)
     }
-    if (run.f) tape.record(run, run.mode !== 'air')
+    if (run.f && !run.b) tape.record(run, run.mode !== 'air')
     if (course) {
       if (run.mode === 'air' && before === 'air') gatePassed(course.step(1 / 120, from, run))
     } else if (run.threaded.length > cheered) cheer()
@@ -2924,7 +2926,6 @@ function tick(dt) {
       const hips = pilot.root.position.clone()
       pilot.update({ time: elapsed, airspeed: run.speed, motion: run.b, snow: kit.stance(run, pilot) })
       pilot.root.position.copy(hips)
-      kit.show(pilot, null)
     } else pilot.root.position.set(run.x, run.contactY ?? run.y, run.z)
     if (!run.b) pilot.root.rotation.set(bodyPitch(run.f), -run.yaw, -bodyRoll(run.f), 'YXZ')
     if (!run.b) pilot.update({
@@ -2953,7 +2954,8 @@ function tick(dt) {
     look.reset()
     settled = 2.6
     roomy = [0, 1]
-    impact = new Impact(pilot, run, sights.filter((s) => s.getColliders), strike)
+    impact = new Impact(pilot, run, sights.filter((s) => s.getColliders), strike, kit)
+    if (run.b) tape.reset(elapsed)
     tape.capture(impact, true)
     screen('play')
     if (strike) sound.balloonHit(strike)
@@ -4412,6 +4414,7 @@ async function start() {
   pilot.root.traverse((o) => o.isMesh && o.layers.isEnabled(0) && o.layers.enable(MIRRORED))
   pilot.wear(tailor(prints, maps, maps.sky, reflections, tier))
   const rocks = sights[0]
+  blocked.sweep = resort.sweep
   arches = rocks.arches.length
   run = new Run(world, blocked, rocks.thread)
   floor.ceiling = world.cameraCeiling

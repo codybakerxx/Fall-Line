@@ -674,6 +674,7 @@ export function touch({ built, towers, lift }, cabins = null) {
   }
   return {
     collide,
+    sweep: built.sweep.bind(built),
     solid: (x, y, z) => !!built.hit(x, y, z, true),
     floor: (x, y, z) => built.under(x, y, z),
     level: (x, z, feet) => built.level(x, z, feet),

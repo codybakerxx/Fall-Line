@@ -256,6 +256,11 @@ export class Ride {
     this.nose = {}
     this.tail = {}
     this.bodyHits = (x, y, z) => this.blocked(x, y + 0.75, z) || this.blocked(x, y + 1.4, z)
+    if (blocked?.sweep) this.bodyHits.sweep = (x, y, z, x1, y1, z1) => {
+      const chest = blocked.sweep(x, y + 0.75, z, x1, y1 + 0.75, z1)
+      const head = blocked.sweep(x, y + 1.4, z, x1, y1 + 1.4, z1)
+      return chest === null ? head : head === null ? chest : Math.min(chest, head)
+    }
     this.highSnow = (x, y, z) => this.ground(x, z) > y
     // He cannot fall, if that is what somebody wants. And how the snow is today.
     this.safe = false

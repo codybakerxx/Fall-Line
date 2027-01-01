@@ -53,6 +53,72 @@ function select(tile) {
   for (const mesh of levels) if (mesh) mesh.visible = mesh === show
 }
 
+// A single heightfield can give the ragdoll the tunnel floor or the snow
+// above it, but never the underside of a bridge. Reconstruct just the local
+// roof and exposed faces from the same metre survey used by world.buried.
+// Keep the collision surface independent of tile downloads and eviction.
+export function iceColliders(world) {
+  return (x, y, z, radius = 20) => {
+    const r = Math.ceil(Math.min(20, radius))
+    if (x + r < ICE.x || z + r < ICE.z || x - r > ICE.x + ICE.nx || z - r > ICE.z + ICE.nz) return []
+    // One sample of overlap keeps the edge heights invariant as the patch moves.
+    const n = 2 * r + 2, x0 = Math.floor(x) - r - 1, z0 = Math.floor(z) - r - 1
+    const roof = new Float32Array(n * n), floor = new Float32Array(n * n)
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+      const a = x0 + i + .5, b = z0 + j + .5, k = j * n + i
+      const h = world.hollows.room(a, b)
+      if (!h) continue
+      floor[k] = world.top(a, b) - world.hollows.depth(a, b)
+      roof[k] = floor[k] + h
+    }
+    // Corner vertices are shared across cells. Average only solid roofs,
+    // leaving every opening in the snow exactly as wide as in the survey.
+    const ids = new Int32Array(3 * n * n).fill(-1), vertices = [], indices = []
+    function corner(k, layer) {
+      const key = 3 * k + layer
+      if (ids[key] >= 0) return ids[key]
+      const a = x0 + k % n, b = z0 + Math.floor(k / n)
+      let height = 0, count = 0
+      if (layer === 2) height = world.top(a, b)
+      else {
+        for (const t of [k, k - 1, k - n, k - n - 1]) {
+          const h = layer ? roof[t] : floor[t]
+          if (!h || !Number.isFinite(h)) continue
+          height += h
+          count++
+        }
+        height /= count
+      }
+      ids[key] = vertices.length / 3
+      vertices.push(a - x, height - y, b - z)
+      return ids[key]
+    }
+    function face(a, b, c, d) {
+      const lo = Math.min(vertices[3*a+1], vertices[3*b+1], vertices[3*c+1], vertices[3*d+1])
+      const hi = Math.max(vertices[3*a+1], vertices[3*b+1], vertices[3*c+1], vertices[3*d+1])
+      if (lo <= r && hi >= -r) indices.push(a, b, c, a, c, d)
+    }
+    function edge(a, b, layer, next) {
+      // A wall to the floor at the side of the bore, or up to the snow
+      // where it opens to the sky. Never bridge two empty cells.
+      if (next && (next !== Infinity || layer === 2)) return
+      const end = next ? 2 : 0
+      face(corner(a, layer), corner(a, end), corner(b, end), corner(b, layer))
+    }
+    for (let j = 1; j < n - 1; j++) for (let i = 1; i < n - 1; i++) {
+      const k = j * n + i
+      if (!roof[k]) continue
+      const layer = roof[k] === Infinity ? 2 : 1
+      if (layer === 1) face(corner(k, 1), corner(k + 1, 1), corner(k + n + 1, 1), corner(k + n, 1))
+      edge(k, k + 1, layer, roof[k - n])
+      edge(k + 1, k + n + 1, layer, roof[k + 1])
+      edge(k + n + 1, k + n, layer, roof[k + n])
+      edge(k + n, k, layer, roof[k - 1])
+    }
+    return indices.length ? [{ shape: 'trimesh', vertices: new Float32Array(vertices), indices: new Uint32Array(indices) }] : []
+  }
+}
+
 // The walls inside the glacier: tunnels, crevasses, snow bridges. Baked by
 // tools/mountain/ice.py in tiles of 160 m at three levels, each corner with
 // its own share of sun, sky and light from the nearest opening.
@@ -166,6 +232,7 @@ export function addIce(scene, world, maps, shadows, stream) {
   return {
     collide: world.buried,
     solid: world.buried,
+    getColliders: iceColliders(world),
     // 0 in the open, 1 where hardly any daylight gets.
     shade(x, y, z) {
       const { hollows, top } = world
