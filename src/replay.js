@@ -65,12 +65,19 @@ class Samples {
     for (const name of this.names) out[name] = a[j++]
     return out
   }
-  interpolate(t, out) {
+  interpolate(t, out, gear) {
     const lo = Math.max(0, Math.min(this.length - 2, this.floor(t)))
     const hi = Math.min(this.length - 1, lo + 1)
     const a = this.blocks[Math.floor(lo / PAGE)], b = this.blocks[Math.floor(hi / PAGE)]
     let i = (lo % PAGE) * this.stride, j = (hi % PAGE) * this.stride
     const ratio = hi === lo ? 0 : clamp((t - a[i]) / (b[j] - a[i]))
+    // Reconstruct wind for the loose scarf from the recorded trajectory.
+    if (gear && out.hit && hi !== lo) {
+      const dt = b[j] - a[i]
+      out.vx = (b[j + 1] - a[i + 1]) / dt
+      out.vy = (b[j + 2] - a[i + 2]) / dt
+      out.vz = (b[j + 3] - a[i + 3]) / dt
+    }
     for (const name of this.names) out[name] = mix(a[++i], b[++j], ratio)
     if (out.hit) {
       out.poseA = this.pose(lo)
@@ -163,7 +170,7 @@ export class FlightTape {
     const list = hit ? this.hits : this.frames
     if (!list.length) return null
     const sample = { t, hit, clock: this.start + t }
-    list.interpolate(t, sample)
+    list.interpolate(t, sample, this.gear)
     if (hit) {
       sample.yaw = this.last.yaw ?? 0
       sample.chute = sample.bank = sample.spread = 0
@@ -215,7 +222,7 @@ export class FlightTape {
         i += 4
       }
       this.gear?.play(this.origin, sample.poseA, sample.poseB, sample.ratio, i)
-      pilot.refreshCloth(sample.after, smooth(0.01, 0.49, sample.after))
+      pilot.refreshCloth(sample.after, smooth(0.01, 0.49, sample.after), this.gear ? sample : null)
     }
   }
 }

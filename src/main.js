@@ -2648,11 +2648,15 @@ function observeImpact(dt) {
   // basket swings. Ease out to the normal falling camera after separation.
   const strike = impact.strike
   const close = strike ? 1 - smooth(0.18, 0.82, impact.time) : 0
-  const u = smooth(0, strike ? 0.37 : 0.55, impact.age)
+  // Swing toward the open side of a wall. A glancing hit in particular
+  // can otherwise put the observer behind the rock and force a hard cut.
+  const wall = impact.wallNormal
+  const u = wall ? 1 - Math.exp(-impact.age * 4.1) : smooth(0, strike ? 0.37 : 0.55, impact.age)
   // Hold it wherever he drags it. Nothing pulls it back while he watches.
   look.update(dt, true)
-  const side = strike && strike.nx * Math.cos(run.yaw) + strike.nz * Math.sin(run.yaw) > 0.12 ? -1 : 1
-  const yaw = run.yaw + side * (0.86 + 0.43 * close + 0.24 * smooth(0, 3.2, impact.age)) + look.yaw
+  const across = wall ? wall.x * Math.cos(run.yaw) + wall.z * Math.sin(run.yaw) : 0
+  const side = (wall ? across > 0 : strike && strike.nx * Math.cos(run.yaw) + strike.nz * Math.sin(run.yaw) > 0.12) ? -1 : 1
+  const yaw = run.yaw + side * ((run.b ? 1.09 : .86) + .43 * close + .24 * smooth(0, 3.2, impact.age)) + look.yaw
   const back = (4.3 + 2.1 * close + Math.min(2.2, impact.speed * 0.046) + Math.max(0, 1 - camera.aspect)) * look.range
   const high = clamp(Math.atan2(2.16 + 0.5 * u, 4.3) - look.pitch, -0.35, 1.5),
     reach = Math.hypot(back, 2.2 * look.range)
@@ -2948,6 +2952,9 @@ function tick(dt) {
     startEye.subVectors(camera.position, pilot.root.position)
     if (head || startEye.length() < 3 || startEye.length() > 11)
       startEye.set(-Math.sin(run.yaw) * 4.2, 1.7, Math.cos(run.yaw) * 4.2)
+    // A fast run-in can put a whole skipped frame between the last chase
+    // view and the hit. Keep the riding boom length through that handoff.
+    if (run.b) startEye.clampLength(0, 5.6 * Math.max(1, look.range))
     head = false
     thudAt = 0
     for (const s of sights) s.move?.(elapsed)
@@ -3764,7 +3771,7 @@ function attire(snow) {
 let adapted = 0,
   adaptedAt = -9
 function drawWorld(point, time, speed = impact ? 0 : run.speed, finish = null) {
-  footWake.update(time, mode === 'play' && !impact)
+  footWake.update(time, mode === 'play' && !impact, run, pilot)
   air.airTime.value = time
   air.alpine.value = thinAir(camera.position.x, camera.position.z)
   // Kilometres of haze and a glove in front of the lens share one depth

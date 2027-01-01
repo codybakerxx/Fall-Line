@@ -163,7 +163,7 @@ function approachNormal(nearby, velocity) {
       normal = hit.normal
     }
   }
-  return normal ? new V().copy(normal).normalize() : direction.negate()
+  return normal ? new V().copy(normal).normalize() : null
 }
 
 // Start on the approach side, then bring the whole pose up to the first
@@ -399,6 +399,7 @@ export class Impact {
       byName[name] = body
     }
     this.gear = run.b && kit ? crashGear(w, kit, pilot, run.b.gear, byName, velocity, spin) : null
+    this.wind = this.gear ? {} : null
     this.bodies = this.gear ? this.parts.concat(this.gear.parts) : this.parts
     if (!strike) {
       const obstacle = run.b ? run.b.hitSolid : run.contactY == null
@@ -407,8 +408,12 @@ export class Impact {
           const point = c.projectPoint(zero, true)?.point
           return point && v.copy(point).lengthSq() < 12
         })
-        if (nearby.length && sweepPose(nearby, this.bodies, approachNormal(nearby, velocity), 1.8))
-          w.propagateModifiedBodyPositionsToColliders()
+        if (nearby.length) {
+          const normal = approachNormal(nearby, velocity)
+          if (normal && Math.abs(normal.y) < .64) this.wallNormal = normal
+          const outward = normal ?? velocity.clone().normalize().negate()
+          if (sweepPose(nearby, this.bodies, outward, 1.8)) w.propagateModifiedBodyPositionsToColliders()
+        }
       }
       if (land.height(origin.x, origin.z) > 0) placeOnSurface(this.ground, land, origin, this.bodies)
       w.propagateModifiedBodyPositionsToColliders()
@@ -563,7 +568,13 @@ export class Impact {
       else node.quaternion.copy(body.rotation()).normalize()
     }
     this.center.copy(root.position).lerp(v.copy(this.limbs.Torso.worldCom()).add(this.origin), 0.56)
-    this.pilot.refreshCloth(this.time, smooth(0.01, 0.49, this.time))
+    if (this.wind) {
+      const velocity = this.pelvis.linvel()
+      this.wind.vx = velocity.x
+      this.wind.vy = velocity.y
+      this.wind.vz = velocity.z
+    }
+    this.pilot.refreshCloth(this.time, smooth(0.01, 0.49, this.time), this.wind)
     this.gear?.sync(this.origin)
   }
   dispose() {

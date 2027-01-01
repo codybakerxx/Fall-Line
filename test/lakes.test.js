@@ -73,3 +73,20 @@ test('stream depth follows the feet and a sprint still does work below the knee'
   }
   assert.ok(speeds[1] > speeds[0] && speeds[1] < 2)
 })
+
+test('a deep pool blocks walking but leaves a bridge and flight clear', () => {
+  const w = { height: () => 10, wadeLevel: (_, z) => z < -1 ? 12 : 0 }
+  const r = new Run(w)
+  r.reset({ x: 0, z: 0, yaw: 0, foot: true })
+  for (let i = 0; i < 120; i++) r.step(1 / 120, { forward: 1 })
+  assert.ok(r.z >= -1 && r.z < -.9)
+  assert.equal(r.wetDepth, 0)
+  r.deck = () => 13
+  r.moveTo({ x: 0, z: 0, yaw: 0 })
+  for (let i = 0; i < 120; i++) r.step(1 / 120, { forward: 1 })
+  assert.ok(r.z < -2)
+  assert.equal(r.wetDepth, 0)
+  r.deck = () => -Infinity
+  r.fallIn(10)
+  assert.equal(r.under(r.x, r.z, r.y), 10)
+})

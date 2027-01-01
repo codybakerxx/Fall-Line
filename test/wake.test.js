@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { Scene } from 'three'
+import { Object3D, Scene } from 'three'
 import { createWake } from '../src/wake.js'
 import { addWater } from '../src/water.js'
 
@@ -53,6 +53,29 @@ test('dry feet, standing still, jumping and pausing do not generate spray', () =
   wake.clear()
   wake.update(1.1, true)
   assert.ok(!drops.visible && bounds.w === 0)
+})
+
+test('the waterline follows both moving shins and disappears when the pilot leaves', () => {
+  const { wake, run } = wading()
+  const joints = {}, root = new Object3D()
+  for (const side of ['L', 'R']) {
+    const x = side === 'L' ? -1 : 1
+    const knee = joints['Shin' + side] = new Object3D()
+    const boot = joints['Boot' + side] = new Object3D()
+    knee.position.set(x, 1494.2, 2)
+    boot.position.set(x, 1493.8, 0)
+    root.add(knee, boot)
+  }
+  wake.update(1, true, run, { root, joints })
+  const [a, b] = wake.uniforms.wetShins.value
+  assert.equal(a.x, -1)
+  assert.equal(b.x, 1)
+  assert.ok(Math.abs(a.y - 1) < .0001 && a.w === 1)
+  joints.BootR.position.y = 1494.2
+  wake.update(2, true, run, { root, joints })
+  assert.ok(a.w && !b.w)
+  wake.update(3, false)
+  assert.equal(a.w, 0)
 })
 
 test('a fast step displaces more water but a submerged boot throws less spray', () => {

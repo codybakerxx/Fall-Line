@@ -28,6 +28,33 @@ test('cliff contacts agree before and after the renderer visits Storegg', () => 
   assert.deepEqual(walls.getColliders(-3173, 1266, -1561), [])
 })
 
+test('all four faces at the Storegg seam appear together on the first impact frame', t => {
+  // Force the normal patch budget to expire after a single weave.
+  let clock = 0
+  t.mock.method(performance, 'now', () => (clock += 5))
+  const walls = addWalls({ add() {} }, world, { add() {} }, { uniforms: {}, fragment: '' }, 0)
+  const eye = new PerspectiveCamera(65, 1.78)
+  eye.position.set(0, 2306, -17)
+  eye.lookAt(0, 2304.54, -12)
+  eye.updateMatrixWorld()
+  function draw(all) {
+    walls.update(eye, 0, null, all)
+    const { attributes: { position, push }, index, drawRange } = walls.meshes[0].geometry
+    const close = new Set()
+    for (let i = 0; i < drawRange.count; i++) {
+      const j = index.array[i]
+      const x = position.getX(j) + push.getX(j), y = position.getY(j) + push.getY(j), z = position.getZ(j) + push.getZ(j)
+      if (x * x + (y - 2304.54) ** 2 + (z + 12) ** 2 < 9) close.add([x, y, z].join())
+    }
+    return close
+  }
+  walls.getColliders(0, 2304.54, -12)
+  const first = draw(false)
+  assert.ok(first.size > 24)
+  assert.deepEqual(draw(false), first)
+  assert.deepEqual(draw(true), first)
+})
+
 test('both sides of either cliff axis face out and meet across the tile seam', () => {
   const ray = new Ray(), a = new Vector3(), b = new Vector3(), c = new Vector3(), hit = new Vector3()
   for (const axis of ['x', 'z']) for (const slope of [-5, 5]) {

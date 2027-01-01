@@ -27,9 +27,10 @@ export const wakeGLSL = /* glsl */ `
       // behind it. Widen the train as it spreads out over the shallows.
       vec2 n=v/max(.05,r);
       float ahead=dot(n,jet.xy);
-      float x=(r-front-.025*ahead)/(.13+.05*t);
+      float broken=sin(5.*n.x+8.*n.y+2.*r)*sin(3.*n.y-6.*n.x);
+      float x=(r-front-.025*ahead+.015*broken)/(.092+.053*t);
       float crest=sin(x*3.6)*exp(-x*x*(x>0.?3.:.65));
-      slope-=n*wave.w*crest*level*(1.+.22*ahead);
+      slope-=n*wave.w*crest*level*(.74+.21*ahead+.28*broken);
     }
     return slope*(1.-smoothstep(.025,.105,max(pixel.x,pixel.y)));
   }
@@ -47,7 +48,7 @@ function spray(uniforms, quality) {
     seed[i] = -.45 + random() * 1.8
     seed[i+1] = -.26 + random() * 1.55
     seed[i+2] = .48 + random() ** 1.4 * 1.74
-    seed[i+3] = .005 + random() ** 2 * .013
+    seed[i+3] = .0025 + random() ** 2 * .007
   }
   geo.setAttribute('seed', new T.InstancedBufferAttribute(seed, 4))
   const mesh = new T.Mesh(geo, new T.ShaderMaterial({
@@ -71,7 +72,7 @@ function spray(uniforms, quality) {
         vec2 along=motion/max(.001,length(motion));
         float size=seed.w*kick,wide=max(size,-eye.z*.0015);
         q=position.xy;
-        eye.xy+=vec2(along.y,-along.x)*q.x*wide+along*q.y*(wide+.009*length(motion));
+        eye.xy+=vec2(along.y,-along.x)*q.x*wide+along*q.y*(wide+.006*length(motion));
         fade=smoothstep(0.,.035,h)*size/wide;
         gl_Position=projectionMatrix*eye;
       }`,
@@ -81,7 +82,8 @@ function spray(uniforms, quality) {
       void main(){
         float a=fade*(1.-smoothstep(.1,1.,dot(q,q)));
         vec3 c=(sunColor*.25*siteLight(P.xz).x*cloudShade(P)+skyColor*.82);
-        gl_FragColor=vec4(c,a*.83);
+        float edge=smoothstep(-.45,.78,q.x+.46*q.y);
+        gl_FragColor=vec4(c*(.46+edge),a*(.49+.44*edge));
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,
@@ -95,12 +97,15 @@ function spray(uniforms, quality) {
 export function createWake(scene, quality) {
   const vectors = () => Array.from({ length: COUNT }, () => new T.Vector4(0, 0, 0, 0))
   const waves = vectors(), jets = vectors(), bounds = new T.Vector4(0, 0, 0, 0)
-  const uniforms = { footWaves: { value: waves }, bootJets: { value: jets }, wakeBounds: { value: bounds } }
+  const shins = [new T.Vector4(), new T.Vector4()]
+  const knee = new T.Vector3(), boot = new T.Vector3()
+  const uniforms = { wetShins: { value: shins }, footWaves: { value: waves }, bootJets: { value: jets }, wakeBounds: { value: bounds } }
   const drops = spray(uniforms, quality), foot = [0, 0, 0]
   scene.add(drops)
   const times = new Float64Array(COUNT).fill(-Infinity), strengths = new Float32Array(COUNT)
   let next = 0, previous = -1, last = -Infinity
   function clear() {
+    shins[0].w = shins[1].w = 0
     times.fill(-Infinity)
     for (const wave of waves) wave.w = 0
     bounds.w = next = 0
@@ -133,7 +138,22 @@ export function createWake(scene, quality) {
     bounds.set(x, z, 0, 0)
     next = (next + 1) % COUNT
   }
-  function update(time, visible) {
+  // Two intersections from the posed rig let the shelf shader keep the
+  // first few centimetres of each leg legible without another depth pass.
+  function waterline(out, ankle, shin, y) {
+    ankle.getWorldPosition(boot)
+    shin.getWorldPosition(knee)
+    const depth = y - boot.y
+    boot.lerp(knee, Math.min(1, Math.max(0, depth / Math.max(.01, knee.y - boot.y))))
+    out.set(boot.x, boot.z, y, smooth(-.07, .04, depth))
+  }
+  function update(time, visible, run, pilot) {
+    shins[0].w = shins[1].w = 0
+    if (visible && run?.wetDepth > .005 && run.mode === 'walk' && pilot?.root.visible) {
+      const level = run.y - STAND + run.wetDepth, { BootL, BootR, ShinL, ShinR } = pilot.joints
+      waterline(shins[0], BootL, ShinL, level)
+      waterline(shins[1], BootR, ShinR, level)
+    }
     drops.visible = false
     if (!visible || time - last >= LIFE) {
       if (bounds.w) for (const wave of waves) wave.w = 0
