@@ -292,7 +292,8 @@ export class Impact {
     this.sound = 0
     this.splash = false
     this.water = false
-    this.seaAt = (x, z) => Math.max(run.sea?.(x, z) ?? 0, strike ? run.world.river?.(x, z) ?? 0 : 0)
+    this.seaAt = (x, z) => Math.max(run.sea?.(x, z) ?? 0, run.world.wadeLevel?.(x, z) ?? 0,
+      strike ? run.world.river?.(x, z) ?? 0 : 0)
     this.sea = this.seaAt(run.x, run.z)
     this.grounded = 0
     this.finished = false
