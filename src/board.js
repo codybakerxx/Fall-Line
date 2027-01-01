@@ -1,5 +1,6 @@
 import { carveEdge, carveInput } from './autocarve.js'
 import { ridePipe } from './superpipe.js'
+import { sweepBlocked } from './sweep.js'
 import { StickCircle } from './revert.js'
 import { clamp, mix, smooth } from './world.js'
 export { snowOf } from './groom.js'
@@ -33,6 +34,7 @@ export const fresh = (yaw = 0, gear = 'board') => ({
   // Travel the camera follows, turning rate, and the ground under the board.
   way: yaw, base: yaw, rate: 0, nx: 0, ny: 1, nz: 0,
   autoCarve: null,
+  hitSolid: false,
   pipeAssist: false, pipeTarget: 0, pipeBlend: 0, pipeSide: 0,
   // In the air: time, turned so far, somersault so far, their speeds.
   air: 0, whole: 0, spin: 0, flip: 0, spinning: 0, flipping: 0, grab: '', compact: 0, hand: 0, folded: 0, held: 0, grabs: [], tweak: 0, tall: 0, from: 0,
@@ -253,6 +255,8 @@ export class Ride {
     this.barPoint = {}
     this.nose = {}
     this.tail = {}
+    this.bodyHits = (x, y, z) => this.blocked(x, y + 0.75, z) || this.blocked(x, y + 1.4, z)
+    this.highSnow = (x, y, z) => this.ground(x, z) > y
     // He cannot fall, if that is what somebody wants. And how the snow is today.
     this.safe = false
     this.glide = this.grip = 1
@@ -316,6 +320,34 @@ export class Ride {
     b.nx = nx / l
     b.ny = 1 / l
     b.nz = nz / l
+  }
+  // A steep bank can be ridden along its tangent. A wall in front of the
+  // nose cannot. Test before the averaged snow normal turns forward speed
+  // into uphill speed and before the binding height snaps up to the crest.
+  face(r, dt) {
+    const { b, x, y, z } = r
+    const speed = sqrt(b.vx * b.vx + b.vz * b.vz)
+    if (speed < 0.01) return false
+    const tip = b.gear === 'ski' ? 0.9 : 0.79
+    const reach = tip + speed * dt
+    const t = reach / speed
+    const rise = this.ground(x + b.vx * t, z + b.vz * t) - y
+    // Smooth takeoffs and open banks stay rideable. The pipe has its own
+    // solver for following the tangent through the near-vertical section.
+    return rise > 1.45 * reach && rise > b.vy * t + 0.35
+  }
+  // Check the intervening snow too. On fast traverses a narrow ridge
+  // can lie between the old and new bindings, behind the leading tip.
+  crossesFace(r, x, y, z, g) {
+    const limit = max(r.y, y) + 0.35
+    if (g > limit) return true
+    return (x - r.x) ** 2 + (z - r.z) ** 2 > 0.12 ** 2 &&
+      sweepBlocked(this.highSnow, r.x, limit, r.z, x, limit, z) !== null
+  }
+  // Sweep the torso and helmet, including vertical travel during the tick.
+  // A hard hit leaves the boot centre on the clear side for the ragdoll.
+  obstruction(r, x, y, z) {
+    return sweepBlocked(this.bodyHits, r.x, r.y, r.z, x, y, z) !== null
   }
   // `r` has x, y, z (the snow under his boots), yaw and b. Returns what became
   // of it: '', 'air', 'land', 'rail', 'off', or a reason he fell.
@@ -462,6 +494,7 @@ export class Ride {
       const outcome = ridePipe(this, r, pipe, dt, jump, was)
       if (outcome !== undefined) return outcome
     }
+    if (this.face(r, dt)) return this.stop(r, speed, 'Hit a steep face')
     const heading = speed > 0.4 ? atan2(b.vx, -b.vz) : r.yaw
     // Which end goes first.
     const pivot = b.revert
@@ -597,15 +630,10 @@ export class Ride {
     this.align(r, dt, x)
     const x1 = r.x + b.vx * dt,
       z1 = r.z + b.vz * dt
-    if (this.blocked(x1, r.y + 0.75, z1) || this.blocked(x1, r.y + 1.4, z1)) {
-      if (speed > 6.5) return this.fall(r, 'Hit something solid')
-      b.vx *= -0.25
-      b.vz *= -0.25
-      b.vy = 0
-      return ''
-    }
     const y1 = r.y + b.vy * dt - 0.5 * G * dt * dt,
       g1 = ground(x1, z1)
+    if (this.crossesFace(r, x1, y1, z1, g1)) return this.stop(r, speed, 'Hit a steep face')
+    if (this.obstruction(r, x1, y1, z1)) return this.stop(r, speed, 'Hit something solid')
     // Would the snow have to fall away faster than his legs can follow?
     const o = this.nextNormal
     this.normal(o, x1, z1)
@@ -886,12 +914,14 @@ export class Ride {
     b.flip += b.flipping * dt
     r.yaw = b.base + b.spin
     const x1 = r.x + b.vx * dt,
-      z1 = r.z + b.vz * dt
-    if (this.blocked(x1, r.y + 0.9, z1)) return this.fall(r, 'Hit something solid')
+      z1 = r.z + b.vz * dt,
+      y1 = r.y + b.vy * dt,
+      g = this.ground(x1, z1)
+    if (this.crossesFace(r, x1, y1, z1, g) || this.face(r, dt)) return this.fall(r, 'Hit a steep face')
+    if (this.obstruction(r, x1, max(g, y1), z1)) return this.fall(r, 'Hit something solid')
     r.x = x1
     r.z = z1
-    r.y += b.vy * dt
-    const g = this.ground(r.x, r.z)
+    r.y = y1
     b.tall = max(b.tall, r.y - g)
     this.track(b, r, dt)
     if (this.catch(r, true)) return 'rail'
@@ -912,6 +942,12 @@ export class Ride {
       // the bases flat in time, never if he comes in sideways or headfirst.
       apron = (this.park?.landing?.(r.x, r.z) ?? 0) * (1 - smooth(0.3, 0.9, max(off, tip))),
       soft = 1 + max(0.4 * loose, 0.36 * apron)
+    // A failed landing still carries its incoming speed and airborne pose
+    // into the impact. Only a successful catch absorbs the normal impulse.
+    const reason = hit > 14 * soft ? 'Landed too hard'
+      : tip > 1.2 ? tip > 2.4 ? 'Landed on his head' : 'Not all the way round'
+      : off > 1.3 && speed > 6 ? 'Caught an edge' : ''
+    if (reason && !this.safe) return this.fall(r, reason)
     const air = b.air
     b.air = 0
     b.airTurn = null
@@ -919,9 +955,7 @@ export class Ride {
     b.vx += hit * b.nx
     b.vy += hit * b.ny
     b.vz += hit * b.nz
-    if (hit > 14 * soft) return this.fall(r, 'Landed too hard')
-    if (tip > 1.2) return this.fall(r, tip > 2.4 ? 'Landed on his head' : 'Not all the way round')
-    if (off > 1.3 && speed > 6) return this.fall(r, 'Caught an edge')
+    if (reason) return this.fall(r, reason)
     const rough = max(smooth(0.4, 1.3, off) * smooth(2, 8, speed), smooth(0.45, 1.2, tip), smooth(8.5, 14, hit / soft))
     b.wobble = max(b.wobble, rough)
     // Loose snow cushions impact. A landing across the fall line skids
@@ -1225,6 +1259,13 @@ export class Ride {
     if (!popped) b.spinning = clamp(b.pivot * 0.5, -4, 4)
     return 'off'
   }
+  stop(r, speed, reason) {
+    if (speed > 6.5) return this.fall(r, reason)
+    r.b.vx *= -0.25
+    r.b.vz *= -0.25
+    r.b.vy = 0
+    return ''
+  }
   fall(r, reason) {
     const b = r.b
     if (this.safe) {
@@ -1249,6 +1290,7 @@ export class Ride {
     }
     b.parts = []
     b.done = null
+    b.hitSolid = reason === 'Hit something solid'
     b.why = reason
     return reason
   }
