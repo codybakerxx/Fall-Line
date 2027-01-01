@@ -290,7 +290,6 @@ svg.brand {
   }
 }
 .blur,
-.tools button,
 .soft {
   border: 1px solid #ffffff40;
   background: #12222e57;
@@ -312,9 +311,7 @@ svg.brand {
 }
 @media (hover: hover) {
   .blur:hover,
-  .tools button:hover,
-  .soft:hover,
-  #back:hover {
+  .soft:hover {
     background: #ffffff38;
   }
 }
@@ -331,7 +328,6 @@ svg.brand {
   position: absolute;
   top: 15px;
   right: 15px;
-  background: #ffffff12;
 }
 .label {
   font-size: 0.76rem;
@@ -523,9 +519,6 @@ kbd {
   left: calc(var(--side) + var(--in));
   width: var(--stick);
   height: var(--stick);
-  background: #17263845;
-  border: 1px solid #ffffff91;
-  box-shadow: inset 0 0 0 14px #ffffff0f;
   touch-action: none;
 }
 #stick i {
@@ -533,14 +526,7 @@ kbd {
   will-change: transform;
   width: max(44px, 40%);
   height: max(44px, 40%);
-  background: #f5faffda;
-  border: 1px solid white;
-  box-shadow: 0 1px 12px #0012273d;
   border-radius: 50%;
-}
-#stick:active i {
-  background: white;
-  box-shadow: 0 0 0 4px #ffffff45, 0 2px 12px #00122755;
 }
 #jump {
   right: var(--edge);
@@ -678,18 +664,13 @@ kbd {
   padding: 0 21px;
   gap: 8px;
   border-radius: 24px;
-  color: var(--accent-ink);
-  background: linear-gradient(var(--accent-light), var(--accent));
-  box-shadow: inset 0 1px #ffffff82, 0 3px 14px #08233555;
   font-weight: 800;
 }
 .fallen #restart span { display: inline }
-#restart:active { filter: brightness(.88) }
 #results {
   padding: 12px 20px;
   border-radius: 24px;
   font-size: 0.9rem;
-  background: #0e1c28af;
 }
 
 /* Replays keep the centre of the screen clear for orbiting. */
@@ -882,55 +863,65 @@ kbd {
     touch-action: pan-y;
   }
 }
-/* Glass on moving terrain. Two narrow reflected edges and a clear middle
-   let the ground colour through. The shadow stays close to the lettering. */
-.touch button, .touchDevice #swap {
+/* One surface for the controls over the mountain. Keep the contrast on the
+   glyphs so snow and rock stay visible through the centre of each control. */
+#stage {
+  --hud-glass: linear-gradient(160deg, #f3fcff1f, transparent 40%, #bbebff0b) #0b294010;
+  --hud-filter: blur(1px) saturate(110%);
+  --hud-rim: #effbff59;
+  --hud-pressed: #12335724;
+}
+.touch button, .tools button, button.glass, #tiltPad span, #stick, #stick i,
+#cornerMode::before, #corner b {
+  border: 1px solid var(--hud-rim);
+  background: var(--hud-glass);
+  box-shadow: inset 0 1px 1px #ffffff75, inset 0 -1px 2px #ddf6ff57,
+    inset 0 -4px 9px #0b223517, 0 1px 4px #001b303d;
+  -webkit-backdrop-filter: var(--hud-filter);
+  backdrop-filter: var(--hud-filter);
+}
+.touch button, .tools button, button.glass, #corner b {
   -webkit-appearance: none;
   appearance: none;
   color: white;
-  border: 1px solid #ffffff69;
-  background:
-    radial-gradient(ellipse 82% 52% at 27% -3%, #fff9, #effbff21 43%, transparent 77%),
-    radial-gradient(ellipse 82% 53% at 74% 112%, #ccf4ffa8, #caf4ff23 56%, transparent 78%),
-    linear-gradient(147deg,#f3feff22,#06192921 55%,#def7ff0c) #091e344f;
-  box-shadow: inset 0 1px 1px #ffffffb8, inset 1px 0 3px #ffffff47,
-    inset 0 -2px 4px #d6f2ff43, inset 0 -6px 12px #0d29404a,
-    0 1px 2px #00142d47, 0 4px 12px #00192e26;
-  -webkit-backdrop-filter: blur(5px) saturate(136%);
-  backdrop-filter: blur(5px) saturate(136%);
   text-shadow: 0 1px 2px #001124, 0 0 6px #001932cc;
-  transition: background-color .1s, box-shadow .1s;
+  transition: background-color .1s, border-color .1s;
 }
-/* The rim never increases the hit area. The snow direction dot takes its
-   place during a drag. */
-.touch button:not(.held)::after {
-  content: '';
-  position: absolute;
-  inset: -1px;
-  padding: 1.5px;
-  border-radius: inherit;
-  background: linear-gradient(143deg,#fff 6%,#ffffff17 31%,#ffffff00 58%,#d2f4ffed 88%);
-  -webkit-mask: linear-gradient(black 0 0) content-box, linear-gradient(black 0 0);
-  -webkit-mask-composite: xor;
-  mask-composite: exclude;
-}
-.touch button:is(:active, .held, .loading), .touchDevice #swap:active {
-  transform: none;
-  border-color: white;
-  background-color: #11639591;
-  box-shadow: inset 0 0 0 1px white, inset 0 0 16px #a5edff72,
-    0 0 0 5px #ffffff4d, 0 2px 15px #002e5370;
+:is(.touch button, .tools button, button.glass, #cornerMode) svg {
+  filter: drop-shadow(0 1px 1.5px #00152ae0);
 }
 .touch button > *, .touch button::before, .touch button::after { pointer-events: none }
-.touch button svg, .touchDevice #swap svg { filter: drop-shadow(0 1px 2px #00152ad9) }
-@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
-  .touch button, .touchDevice #swap { background: #132d43ee; border-color: white }
+.touch button:active, #swap:active { transform: none }
+:is(.touch button, .tools button, button.glass):is(:active, .held, .loading, [aria-pressed=true]),
+#cornerMode:active::before, #tiltPad.held span, #stick:active i {
+  border-color: #e6faffbb;
+  background-color: var(--hud-pressed);
 }
-@supports not ((backdrop-filter: blur(2px)) or (-webkit-backdrop-filter: blur(2px))) {
-  .touch button, .touchDevice #swap { background-color: #152c419c }
+/* Only the base samples the terrain. The moving handle is a clear ring. */
+#stick i {
+  --hud-filter: none;
+  border-color: #f1fbffab;
+  box-shadow: inset 0 1px 2px #fff9, inset 0 -2px 5px #16334c35, 0 1px 4px #001b305c;
+}
+#stick:active i {
+  border-color: white;
+  box-shadow: inset 0 1px 3px #fff9, 0 0 0 3px #ffffff38, 0 1px 6px #001b3066;
+}
+@media (hover: hover) {
+  :is(.touch button, .tools button, button.glass):hover, #cornerMode:hover::before {
+    border-color: white;
+  }
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  #stage {
+    --hud-glass: #132d43ee;
+    --hud-pressed: #075384;
+    --hud-rim: white;
+    --hud-filter: none;
+  }
 }
 @media (prefers-reduced-motion: reduce) {
-  .touch button { transition: none }
+  .touch button, .tools button, button.glass { transition: none }
 }
 
 /* Keep these slots fixed as the canopy opens. Coordinates are measured
@@ -1008,12 +999,6 @@ kbd {
   place-items: center;
   height: 100%;
   border-radius: 14px;
-  border: 1px solid #effbff59;
-  background: linear-gradient(160deg, #f3fcff1f, transparent 40%, #bbebff0b) #0b294010;
-  box-shadow: inset 0 1px 1px #ffffff75, inset 0 -1px 2px #ddf6ff57,
-    inset 0 -4px 9px #0b223517, 0 1px 4px #001b303d;
-  -webkit-backdrop-filter: blur(1px) saturate(110%);
-  backdrop-filter: blur(1px) saturate(110%);
 }
 #tiltPad span::before, #tiltPad span::after {
   content: '';
@@ -1035,7 +1020,6 @@ kbd {
   transition: transform .22s ease-out;
 }
 #tiltPad.held svg { transition: none }
-#tiltPad.held span { border-color: #e6faffbb; background-color: #12335724 }
 #tiltPad.held span::before, #tiltPad.held span::after {
   /* Retire both arrows together before the pilot reaches either tip. */
   opacity: clamp(0, 1.35 - 1.7 * max(var(--lean), -1 * var(--lean)), .72);
@@ -1047,9 +1031,6 @@ kbd {
 }
 @media (prefers-reduced-motion: reduce) {
   #tiltPad svg { transition: none }
-}
-@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
-  #tiltPad span, #tiltPad.held span { background: #132d43ee; border-color: white }
 }
 #stunt svg, #grind svg { width: 24px; height: 24px }
 #stunt, #grind { font-size: .82rem; gap: 3px }
@@ -1767,8 +1748,6 @@ button:focus-visible {
 }
 
 /* Isolate the compositor cost in the harness without moving hit targets. */
-.testLightGlass .touch button, .testLightGlass.touchDevice #swap {
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-  background-color: #09203784;
+#stage.testLightGlass {
+  --hud-filter: none;
 }

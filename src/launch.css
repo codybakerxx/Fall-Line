@@ -16,8 +16,6 @@
   gap:4px;
   font-size:.88rem;
   padding:0 15px 0 9px;
-  background:var(--tray);
-  border:1px solid var(--line);
   border-radius:25px;
 }
 [data-screen='home'] #settings {
@@ -26,10 +24,6 @@
   padding:0 15px;
   gap:7px;
   font-size:.88rem;
-}
-[data-screen='home'] .tools button {
-  background-color:#081d2ebf;
-  border-color:#ffffff40;
 }
 #launch {
   position:absolute;
@@ -256,7 +250,7 @@
 @media (hover:hover) {
   #launch button:hover::after { border:2px solid white }
   .sports button:hover img, .regions button:hover img { transform:scale(1.06) }
-  #launch nav button:hover, #launch nav #enter:hover, .choices button:hover, #prevStep:hover, [data-screen='home'] .tools button:hover { background-color:#294761 }
+  #launch nav button:hover, #launch nav #enter:hover, .choices button:hover { background-color:#294761 }
 }
 @media (max-width:539px) {
   [data-screen='home'] #mute { width:44px }

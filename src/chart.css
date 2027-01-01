@@ -71,11 +71,9 @@
   width: 19px;
   height: 19px;
   border-radius: 6px;
-  background: #12222ee0;
   color: #fff;
   font-size: 0.68rem;
-  line-height: 19px;
-  text-shadow: none;
+  line-height: 17px;
 }
 #corner b::before {
   content: '';
@@ -83,7 +81,8 @@
   left: 6.5px;
   top: -3px;
   border: 3px solid transparent;
-  border-bottom-color: #12222ee0;
+  border-bottom-color: #fff;
+  filter: drop-shadow(0 1px 1px #00152acc);
   border-top: 0;
 }
 #cornerMode {
@@ -95,29 +94,29 @@
   height: 44px;
   -webkit-touch-callout: none;
 }
-#cornerMode svg {
+/* Keep the 44px tap area. Put the glass behind the icon so the shadow
+   follows its strokes even over the palest part of the map. */
+#cornerMode::before { content: ''; box-sizing: border-box }
+#cornerMode::before, #cornerMode svg {
   position: absolute;
   top: 4px;
   right: 10px;
   width: 30px;
   height: 30px;
-  padding: 5px;
-  background: #12222ee0;
-  border: 1px solid #ffffff54;
+  padding: 6px;
   border-radius: 10px;
 }
 #hud #corner[data-hud="small"] { width: 84px; height: 64px; }
 #hud #corner[data-hud="hidden"] { width: 44px; height: 44px; }
 #corner[data-hud="hidden"] #cornerOpen { display: none; }
 #corner[data-hud="hidden"] #cornerMode { right: 0; }
-#corner[data-hud="hidden"] svg {
+#corner[data-hud="hidden"] #cornerMode::before, #corner[data-hud="hidden"] svg {
   top: 0;
   right: 0;
   width: 44px;
   height: 44px;
   padding: 10px;
   border-radius: 50%;
-  background: #12222e90;
 }
 #swap {
   position: absolute;
@@ -289,9 +288,6 @@
 .mapTools button svg {
   width: 21px;
   height: 21px;
-}
-.mapTools button {
-  background: #10202cad;
 }
 #lean {
   font-size: 0.86rem;
@@ -732,7 +728,6 @@ h4 + .found {
 }
 #map[data-hud="small"] .mapHead { background: none; }
 #map[data-hud="small"] #mapModes { margin-top: 0; }
-#map[data-hud="hidden"] #mapHud { background: #12222e90; }
 #findMe {
   width: auto;
   font-size: 13px;

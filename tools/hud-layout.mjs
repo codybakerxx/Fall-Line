@@ -170,6 +170,29 @@ function check({ side, top, bottom }) {
   return [...errors].map(e => innerWidth + '×' + innerHeight + ' · ' + e)
 }
 
+// Home and play load different toolbar rules. Check the final paint, including
+// the map toggle's small face inside its larger target and the moving handle.
+function checkGlass() {
+  const stage = document.getElementById('stage')
+  const pad = getComputedStyle(document.querySelector('#tiltPad span'))
+  const errors = []
+  const contrast = matchMedia('(prefers-contrast: more)').matches
+  if (contrast !== (pad.backdropFilter === 'none')) errors.push('Glass filter did not follow contrast preference')
+  const controls = document.querySelectorAll('.tools button, .touch button, button.glass, #cornerMode, #stick, #stick i')
+  for (const screen of ['home', 'play']) {
+    stage.dataset.screen = screen
+    for (const el of controls) {
+      const style = getComputedStyle(el, el.id === 'cornerMode' ? '::before' : null)
+      if (style.backgroundColor !== pad.backgroundColor || style.backgroundImage !== pad.backgroundImage)
+        errors.push(screen + ' · different glass on ' + (el.id || 'stick handle'))
+      // The handle moves over the filtered base. Never blur the terrain twice.
+      if (style.backdropFilter !== (el.matches('#stick i') ? 'none' : pad.backdropFilter))
+        errors.push(screen + ' · unexpected backdrop on ' + (el.id || 'stick handle'))
+    }
+  }
+  return errors
+}
+
 let browser
 try {
   await server.listen()
@@ -180,6 +203,10 @@ try {
   page.on('pageerror', e => errors.push(e.message))
   await page.goto(server.resolvedUrls.local[0])
   await page.waitForSelector('#stage[data-screen=play]')
+  errors.push(...await page.evaluate(checkGlass))
+  await page.emulateMedia({ contrast: 'more', reducedMotion: 'reduce' })
+  errors.push(...await page.evaluate(checkGlass))
+  await page.emulateMedia({ contrast: 'no-preference', reducedMotion: 'no-preference' })
   const storedMap = () => page.evaluate(() => localStorage.getItem('fall-line.corner'))
   const reloadMap = async expected => {
     await page.reload()

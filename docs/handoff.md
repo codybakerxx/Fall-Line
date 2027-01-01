@@ -2,11 +2,12 @@
 
 Where the game stands, for whoever carries on: Claude, Codex or Cody. The rules for working together are in [AGENTS.md](../AGENTS.md). **Update this page at the end of every change**, so that it always describes `main`.
 
-*Last updated 1 January 2027 for the flight tilt pad in #48.*
+*Last updated 1 January 2027 for the flight tilt pad and transparent controls in #48.*
 
 ## Right now
 
 - Main is #47 (`6f9563c`) with offline version `cbb570a73d13`. Review #48 on `codex/tilt-pad`. A merge publishes to the main site.
+- The tilt pad, action buttons, joystick and top controls (including Settings) now share the same glass in `src/style.css`. Use `button.glass` for standalone controls over scenery. Keep the moving joystick handle free of a second backdrop filter and keep shadows on the icons for snow. The map toggle has a separate glass face inside its 44px target. The contrast and reduced transparency preferences give these controls a darker backing. `tools/hud-layout.mjs` checks the shared styles and high contrast in addition to size and placement.
 - In wingsuit and canopy flight, the glass tilt pad replaces the two side buttons. At 430 × 725 the controls are centred at x=359, with Deploy at y=288, the pad at y=456 and Stunt at y=593. Both the glass and the input surface span the marked 89 × 146 rectangle. Only the inner glass has rounded corners so touches anywhere in the rectangle work. The pad contracts to fit smaller screens and stays in the same slot after the canopy inflates. Earlier notes about the pair describe older builds.
 - `src/tilt-pad.js` measures horizontal travel from the original contact and handles quick swipes between frames. Keep the input separate from the stick, pitch, steering and free look. Only the owning pointer can release it. Clear the drag and any swipe on deployment, interruption or screen change. The existing flight solver sets the lean limits and return speed.
 - `fall-line.tiltSide` still sets the default side. The HUD editor uses a single `tiltPad` override. Existing customised pairs migrate on read. A saved position takes precedence over the side switch until the player resets the wingsuit layout.
