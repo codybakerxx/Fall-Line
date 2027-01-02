@@ -39,11 +39,18 @@ test('only a lake he looks across is drawn twice', () => {
 
 test('trees on a crest go down with the coarser land that is drawn far off', async () => {
   const { forest } = await scenery(3)
+  assert.ok(forest.data instanceof Float32Array)
+  assert.equal(forest.data.BYTES_PER_ELEMENT * 8, 32)
   let sunk = 0
   for (let i = 0; i < forest.count; i++) {
-    const kind = forest.data[i * 8 + 5]
-    assert.ok(Number.isInteger(kind) && kind >= 0 && kind < 256)
-    if (kind > 63) sunk++
+    const packed = forest.data[i * 8 + 5]
+    // Same float lane as before. Four species bits and two depths in
+    // quarter metres replace the old single depth in half metres.
+    const mid = (packed >> 4) & 63, far = packed >> 10
+    assert.ok(Number.isInteger(packed) && packed >= 0 && packed < 65536)
+    assert.ok((packed & 15) <= 11 && mid <= 32 && far <= 32)
+    // Retain the original 1.75 m cutoff (rounding to four half metres).
+    if (Math.max(mid, far) >= 7) sunk++
   }
   // A few on the ridges, not the woods.
   assert.ok(sunk > 200 && sunk < forest.count * 0.25, sunk + ' of ' + forest.count)
