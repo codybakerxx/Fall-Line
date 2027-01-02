@@ -337,7 +337,7 @@ export async function createPilot(tier = 0) {
   const panels = [-1, 1, 0].map((sign) => makeWing(pelvis, sign, ripstop, detail))
   const canopy = makeCanopy(root, detail)
   const wings = pelvis.children.filter((m) => m.name.endsWith('wing'))
-  const gravity = vec()
+  const gravity = vec(), trail = vec(), walking = { vx: 0, vy: 0, vz: 0 }
   const cloth = { sides, gravity }
   const orientation = new T.Quaternion()
   let phase = 0
@@ -543,7 +543,7 @@ export async function createPilot(tier = 0) {
     crashed = false,
     stuntRate = 0,
     loop = 0,
-    airspeed = 44,
+    airspeed = walk && !flight ? pace : 44,
     // On a snowboard, or in a chair: everything stance.js wants to know.
     snow = null,
     motion = null,
@@ -613,7 +613,7 @@ export async function createPilot(tier = 0) {
     }
     if (feet > 0 && !flop) {
       const crouch = max(squash ? absorb(squash) : 0, preload * (0.24 - 0.12 * walk))
-      blend(pose, onFoot(ground, { cycle: phase, pace, walk, lean, time, loaded: cloth.off, ground: footing, crouch }), feet)
+      blend(pose, onFoot(ground, { cycle: phase, pace, speed: airspeed, walk, lean, time, loaded: cloth.off, ground: footing, crouch }), feet)
     }
     if (!flop && !touch) {
       springing(pose, spring * (1 - chute), { fall, pace, side, time })
@@ -650,7 +650,14 @@ export async function createPilot(tier = 0) {
       fore.rotation.set(...pose.fore[i])
       hand.rotation.set(...pose.hand[i])
     }
-    if (cloth.off) scarf.update(time, null, root, true)
+    if (cloth.off) {
+      // The wool streams behind a running rider even with the board stowed.
+      trail.set(0, 0, -pace * walk).applyQuaternion(root.quaternion)
+      walking.vx = trail.x
+      walking.vy = trail.y
+      walking.vz = trail.z
+      scarf.update(time, walking, root, true)
+    }
     bindCloth(time, spread, left, 0, airspeed, dive)
     canopy.update(crashed ? 0 : chute, bank, time, sides, trim, airspeed, stuntRate, loop, touch, footing)
   }

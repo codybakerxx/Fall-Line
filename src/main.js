@@ -1735,7 +1735,7 @@ function restingPlace() {
   if (!impact || impact.water) return null
   const { x, y, z } = impact.center
   if (world.within(x, y, z)) return { x, z, y }
-  return y - impact.land.height(x, z) > 6 ? null : standing(impact.land, blocked, (a, b, h) => resort.level(a, b, h), x, z, 60)
+  return recoverySpot(impact.land, blocked, resort.level, x, y, z)
 }
 function standAgain() {
   if (!impact?.finished || run.b) return
@@ -3814,7 +3814,10 @@ function drawWorld(point, time, speed = impact ? 0 : run.speed, finish = null) {
   const eye = camera.position,
     hall = resort?.homes.inside(point.x, point.y, point.z),
     looking = resort?.homes.inside(eye.x, eye.y, eye.z),
-    near = clamp(Math.min(eye.distanceTo(point) * 0.22, (eye.y - floor(eye.x, eye.z, eye.y)) * 0.4, looking || hall || world.within(eye.x, eye.y, eye.z) ? 0.1 : 9), 0.1, 1.4)
+    // During a close pass the cabin can be right in front of the lens
+    // even with the pilot several metres away. Keep its near wall intact.
+    byLift = resort?.lift.nearLine(eye.x, eye.y, eye.z, 3),
+    near = clamp(Math.min(eye.distanceTo(point) * 0.22, (eye.y - floor(eye.x, eye.z, eye.y)) * 0.4, looking || hall || byLift || world.within(eye.x, eye.y, eye.z) ? 0.1 : 9), 0.1, 1.4)
   if (Math.abs(near - camera.near) > 0.02) {
     camera.near = near
     camera.updateProjectionMatrix()
@@ -4111,6 +4114,8 @@ function testControls() {
       return aloft.where()
     },
     traffic: (time = elapsed) => slopes.traffic?.(time),
+    bikers: (time = elapsed) => resort.bikers(time),
+    trail: (x, z) => resort.trail(x, z),
     walkers: () => wilds.walkers.map(({ x, y, z, yaw }) => ({ x, y, z, yaw })),
     cabins: () => resort.cabins.all.map(({ i, x, z, floor, door, stop, yaw }) => ({ i, x, z, floor, door, stop, yaw })),
     homes: () => resort.homes.homes.map(({ i, x, z, yaw, top, m, hw, hd, A, B, e, rise, doorZ, theme, side, name, roof }) => ({ i, x, z, yaw, top, m, hw, hd, A, B, e, rise, doorZ, theme, side, name, roof })),
@@ -4470,6 +4475,7 @@ async function start() {
   floor.ceiling = world.cameraCeiling
   run.gear = preference('gear', 'board') === 'ski' ? 'ski' : 'board'
   run.deck = (x, z, feet) => resort.level(x, z, feet)
+  run.trail = resort.trail
   run.ride = new Ride({
     ground: (x, z) => Math.max(0, park.top(x, z)),
     ceiling: park.top.ceiling,

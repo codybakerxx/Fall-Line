@@ -134,7 +134,8 @@ export function candle(b, x, y, z, h = 0.12) {
   b.ball(x, y + h + 0.05, z, 0.009, 0.026, 0.009, [1, 0.62, 0.2], LAMP, 7)
 }
 export function pot(b, x, y, z, seed, size = 1, tone = null) {
-  const r = rng(seed),
+  // Consecutive seeds give nearly identical first draws. Mix the seed before choosing a species.
+  const r = rng(Math.imul(seed, 0x9e3779b1)),
     kind = floor(r() * 4),
     c = tone ?? H(0xa85a38, 0xd9d2c0, 0x3f5a66, 0x8a8f86)[floor(r() * 4)]
   const s = size

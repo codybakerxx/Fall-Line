@@ -168,11 +168,28 @@ export function follow({ data, rate }, l, t, out = {}) {
     i = Math.floor(f),
     u = f - i,
     a = (l.from + i) * C,
-    b = a + C
+    b = a + C,
+    step = u * (1 - u)
   for (let c = 0; c < C; c++) {
-    const p = data[a + c],
-      q = data[b + c]
-    out[FORM[c][0]] = c > 2 && c < 6 ? p + wrap(q - p) * u : p + (q - p) * u
+    const p = data[a + c], q = data[b + c]
+    let d = q - p
+    if (!step || c === 6) {
+      out[FORM[c][0]] = p + d * u
+      continue
+    }
+    // Cubic tangents remove the 10 Hz steps in velocity and joint angles.
+    // Stop the tangent at an extremum so the curve stays inside the two
+    // measured samples (and their traffic bounds), even on a tight turn.
+    let left = i ? p - data[a - C + c] : d
+    let right = i < l.n - 2 ? data[b + C + c] - q : d
+    if (c >= 3) {
+      left = wrap(left)
+      right = wrap(right)
+      d = wrap(d)
+    }
+    const m = left * d > 0 ? 2 * left * d / (left + d) : 0
+    const n = right * d > 0 ? 2 * right * d / (right + d) : 0
+    out[FORM[c][0]] = p + d * u + step * ((m - d) * (1 - u) - (n - d) * u)
   }
   return out
 }

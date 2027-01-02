@@ -2,7 +2,9 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { gunzipSync } from 'node:zlib'
 import { read, places, world } from './mountain.js'
-import { unpack } from '../src/riders.js'
+import * as T from 'three'
+import { fitRider } from '../src/slopes.js'
+import { unpack, follow } from '../src/riders.js'
 import { planPark } from '../src/park.js'
 import { outfit, pose, tailor } from '../src/ski-suits.js'
 import { planCrew, treatment, traffic, rebound, schedule } from '../src/ski-traffic.js'
@@ -228,4 +230,39 @@ test('a late cut-in can still knock a braking skier down without freezing the re
   assert.ok(at(2.5).drop > 0.99)
   assert.equal(at(9).brake, 0)
   assert.ok(at(9).speed > 9.99)
+})
+
+test('the inside ski leads each turn while both boots keep their own loaded edge on the snow', () => {
+  const p = { kind: 'ski', seed: 0 }
+  p.suit = outfit(p)
+  const data = new Float32Array(320)
+  const snow = (x, z) => .16 * x + .33 * z
+  for (const turn of [-1,1]) {
+    const state = { x: 0, z: 0, y: 0, yaw: 0, pitch: 0, roll: .41 * turn, balance: .66 * turn,
+      turn, deep: .45, speed: 13, brake: 0, drop: 0, stagger: 0 }
+    const edge = fitRider(state, true, 4, snow, false)
+    const { pitch, carve, lead } = state
+    assert.ok(turn * carve > .3 && turn * lead > .02)
+    pose(data, 0, p, state, edge, 0)
+    const transform = new T.Euler(pitch, Math.PI, edge, 'YXZ')
+    for (const e of [-1,1]) {
+      const ski = new T.Vector3(e * .155, 0, -e * lead)
+      const at = (x, y) => new T.Vector3(x, y, 0).applyAxisAngle(new T.Vector3(0, 0, 1), carve)
+        .add(ski).applyEuler(transform)
+      const ankle = new T.Vector3().fromArray(data, (e < 0 ? 4 : 10) * 16 + 12)
+      assert.ok(ankle.distanceTo(at(0, .168)) < .0001)
+      const contact = at(-turn * .055, 0)
+      assert.ok(Math.abs(state.y + contact.y - snow(contact.x, contact.z)) < .01)
+    }
+  }
+})
+
+test('recorded motion carries velocity through frame boundaries and wraps headings the short way', () => {
+  const data = new Float32Array(28)
+  const l = { n: 4, from: 0 }
+  for (let i = 0; i < 4; i++) data.set([i*i,0,-i,i < 2 ? 3 + .1*i : -3.1 + .1*(i-2),0,0,.4], 7*i)
+  const at = t => follow({ data, rate: 10 }, l, t)
+  const h = 1e-5, before = at(.1 - h), on = at(.1), after = at(.1 + h)
+  assert.ok(Math.abs(before.x - 2 * on.x + after.x) / h < .01)
+  assert.ok(Math.abs(at(.15).yaw) > 3.1)
 })

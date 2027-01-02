@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Run } from '../src/run.js'
 import { rng, field, SPAN, starts, X0, Z0 } from '../src/world.js'
-import { describe, downhill, fromAbove, onFoot, standing, steepness } from '../src/spots.js'
+import { describe, downhill, fromAbove, onFoot, recoverySpot, standing, steepness } from '../src/spots.js'
 import { scenery, world } from './mountain.js'
 
 const { built, blocked, forest } = await scenery(3)
@@ -89,4 +89,13 @@ test('he looks downhill, or at the landing field on the flat', () => {
   assert.ok(world.height(Math.sin(y) * 30, -400 - Math.cos(y) * 30) < world.height(0, -400))
   const a = fromAbove(world, 700, -5500, 800)
   assert.ok(Math.abs(a.yaw - Math.atan2(field.x - 700, -5500 - field.z)) < 0.01 && a.air === 800)
+})
+
+test('a dry elevated roof allows getting up in place with support and headroom', () => {
+  const land = { height: () => 1400 }
+  const level = (x, z, feet) => feet >= 1410 && Math.abs(x) < 3 ? 1410 : -Infinity
+  assert.deepEqual(recoverySpot(land, () => false, level, 0, 1410.2, 2), { x: 0, z: 2, y: 1410.02 })
+  assert.equal(recoverySpot(land, () => false, level, 2.96, 1410.2, 2), null)
+  assert.equal(recoverySpot(land, (x,y) => y >= 1411, level, 0, 1410.2, 2), null)
+  assert.equal(recoverySpot(land, () => false, level, 0, 1409.3, 2), null)
 })

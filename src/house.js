@@ -169,6 +169,9 @@ export function shell(b, fine, H, built, land, doors) {
       const k = W.s * hd,
         tri = [[-hw, e, k], [hw, e, k], [0, e + rise, k]]
       b.face(W.s > 0 ? tri : tri.reverse(), H.tone, H.boards, 2.1)
+      site.box(0, e - 0.1, k - W.s * 0.13, w, rise + 0.1, DEEP, {
+        ridge: { e: top + e, rise, hw, filled: true, thickness: 0 },
+      })
     }
     // The drip board between the storeys, and boards on the corners.
     wallBox(b, W, 0, UP - 0.28, 0.03, 2 * L + 0.1, 0.13, 0.08, trim, PAINT)
@@ -343,7 +346,10 @@ export function roof(b, fine, H, site) {
   for (const x of [-0.2, 0.2]) fine.lathe(x, high + 0.12, cz, [[0.14, 0], [0.12, 0.34], [0.15, 0.36], [0.15, 0.42], [0.09, 0.42], [0.08, 0.1]], hex(0x9a5238), MATTE, 10)
   const [wx, wz] = site.world(0, cz)
   H.chimney = [wx, H.top + high + 0.55, wz]
-  site.box(0, 0, 0, H.w + 1.6, e + rise + 0.5, H.d + 1.9, { ridge: { e: H.top + e, rise, hw } })
+  site.box(0, from, cz, cw, high + 0.12 - from, cd, { walkable: true })
+  site.box(0, ey, 0, H.w + 2 * o, e + rise + th - ey, H.d + 2 * oz, {
+    ridge: { e: H.top + e, rise, hw, thickness: th },
+  })
 }
 function balcony(b, fine, H, site, land) {
   const { hd, w, trim } = H,
@@ -425,6 +431,10 @@ function entrance(b, fine, H, site, land) {
       site.box(out(at), -drop - 0.4, z + k, run, drop + 1.6, 0.3)
     }
   // Little roof on two posts, lantern, name board and a mat.
+  const awning = new Site(site.solids, site.x, site.y, site.z, site.yaw + PI / 2)
+  awning.box(-z, 2.36, out((deep + 0.05) / 2), 2.3, 0.59, deep + 0.15, {
+    ridge: { e: H.top + 2.36, rise: 0.53, hw: 1.15, thickness: 0.06 },
+  })
   for (const k of [-1, 1]) {
     b.box(out(deep - 0.2), 0, z + k * 0.88, 0.1, 2.5, 0.1, trim, PAINT)
     site.box(out(deep - 0.2), 0, z + k * 0.88, 0.45, 2.2, 0.45)

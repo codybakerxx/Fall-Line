@@ -52,8 +52,11 @@ export async function makeSkins(scene, world, maps, shadows) {
       vec3 v=position,n=normal,tint=paint;number=0.;
       #ifdef MOVING
       number=tilt.z;
+      #ifdef LOCAL_FLEX
+      flex(v,n,tint,tilt);
+      #endif
       float c=cos(tilt.y),s=sin(tilt.y);v.xy=vec2(c*v.x-s*v.y,s*v.x+c*v.y);n.xy=vec2(c*n.x-s*n.y,s*n.x+c*n.y);c=cos(tilt.x);s=sin(tilt.x);v.yz=vec2(c*v.y-s*v.z,s*v.y+c*v.z);n.yz=vec2(c*n.y-s*n.z,s*n.y+c*n.z);c=cos(spot.w);s=sin(spot.w);v=vec3(c*v.x+s*v.z,v.y,-s*v.x+c*v.z)+spot.xyz;n=vec3(c*n.x+s*n.z,n.y,-s*n.x+c*n.z);
-      #ifdef FLEX
+      #if defined(FLEX) && !defined(LOCAL_FLEX)
       flex(v,n,tint,spot.xyz);
       #endif
       #endif
@@ -103,6 +106,15 @@ export async function makeSkins(scene, world, maps, shadows) {
       #ifdef INDOOR
       g*=.35;
       #endif
+      #ifdef MOVING
+      // Numbered cabins use tinted panoramic glazing. Leave a clear view
+      // through the middle and build the sky reflection at grazing angles.
+      if(number>.5){
+        float fresnel=clamp(f+.13,.0,1.);
+        vec3 pane=vec3(.019,.058,.078)+g*vec3(.66,.86,1.)*fresnel;
+        gl_FragColor=vec4(haze(pane,P,cameraPosition),min(.88,.12+fresnel*.76));
+      }else
+      #endif
       gl_FragColor=vec4(haze(g*f+vec3(.010,.016,.015)*3.,P,cameraPosition),clamp(f+.10,0.,.95));
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
@@ -122,7 +134,11 @@ export async function makeSkins(scene, world, maps, shadows) {
           float value=floor(number+.5),count=value>99.?3.:value>9.?2.:1.,x=S.x*3.+(count-3.)*.5,k=floor(x);
           float on=step(0.,k)*step(k,count-.5),digit=mod(floor(value/pow(10.,count-1.-k)+.001),10.);
           vec2 q=vec2((digit+clamp(x-k,.02,.98))*${DIGIT.u.toFixed(6)},S.y*${DIGIT.v.toFixed(6)});
-          float a=texture2D(signs,q).r*on;if(a<.4)discard;
+          // Derivatives must stay continuous across digit boundaries or
+          // the atlas picks a neighbouring letter's mip at the seam.
+          vec2 span=S.xy*vec2(${(3*DIGIT.u).toFixed(6)},${DIGIT.v.toFixed(6)});
+          float a=textureGrad(signs,q,dFdx(span),dFdy(span)).r*on;
+          if(a<.4 || abs(x-k-.5)>.475)discard;
           c=shine(C,n,site,shadow,1.,.5);
         }else c=shine(texture2D(signs,S.xy).rgb,n,site,shadow,1.,.6);
       }else if(layer==43.)c=C*mix(1.1,5.,late.y);

@@ -1,4 +1,5 @@
 import { rng } from './world.js'
+import { closedGable } from './solids.js'
 import { BOARDS, LOGS, SLATE, RUBBLE, PLAIN, GLASS, STEEL, hex, wood, steel, dark, stoneTone, white } from './build.js'
 
 // What stands around the houses: farm barns, boathouses, fences, parked cars
@@ -81,7 +82,7 @@ export function bigBarn(b, x, y, z, yaw, seed, land, solids) {
   b.face([[-2, g(-2, out), out], [2, g(2, out), out], [2, 1.2, e], [-2, 1.2, e]], [0.2, 0.18, 0.15], 6, 2.4)
   b.face([[2, g(2, out), out], [3.6, g(3.6, e) - 0.2, e], [2, 1.2, e]], grass, 3, 6)
   b.face([[-3.6, g(-3.6, e) - 0.2, e], [-2, g(-2, out), out], [-2, 1.2, e]], grass, 3, 6)
-  solids.push({ x, z, y: lo - 1, top: top + peak - rise * 0.45, w: w / 2 + 0.3, d: d / 2 + 0.3, cos: Math.cos(yaw), sin: Math.sin(yaw) })
+  closedGable(solids, x, lo - 1, z, yaw, w / 2, d / 2, top + peak - rise, rise, 0.55, 0.55, 0.18)
 }
 export function boathouse(b, x, y, z, yaw, seed, land, solids) {
   const r = rng(seed * 17 + 11),
@@ -104,7 +105,7 @@ export function boathouse(b, x, y, z, yaw, seed, land, solids) {
     const t = (i + 0.5) / 10
     b.tube([-0.95, 0.12 - t * (0.4 + top), d / 2 + t * 9], [0.95, 0.12 - t * (0.4 + top), d / 2 + t * 9], 0.07, 0.07, wood[1], BOARDS, 6)
   }
-  solids.push({ x, z, y: lo - 1, top: top + peak - rise * 0.5, w: w / 2 + 0.2, d: d / 2 + 0.2, cos: Math.cos(yaw), sin: Math.sin(yaw) })
+  closedGable(solids, x, lo - 1.2, z, yaw, w / 2, d / 2, top + peak - rise, rise, 0.4, 0.4, 0.18)
 }
 // A family car, nose towards +Z, wheels at y = 0. The body is lofted through
 // stations that sit on the edges of the glass, so every line stays crisp.
@@ -304,7 +305,7 @@ export function addYards(fresh, places, world, solids) {
     const s = Math.sin(yaw),
       c = Math.cos(yaw),
       y = (land(x + 1.3 * s, z + 1.3 * c) + land(x - 1.3 * s, z - 1.3 * c)) / 2
-    solids.push({ x, z, y: y - 1, top: y + 1.4, w: 0.95, d: 2.2, cos: c, sin: s })
+    solids.push({ x, z, y: y - 1, top: y + 1.4, w: 0.95, d: 2.2, cos: c, sin: s, walkable: true })
     parked.push([x, z, y + 0.02, yaw, Math.floor(r() * COATS.length)])
   }
   for (const road of roads)

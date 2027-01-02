@@ -2,7 +2,7 @@ import { Builder, BOARDS, RUBBLE, PLAIN, GLASS, STEEL, PAINT, LAMP, SIGN, NUMBER
 import { cells } from './signs.js'
 import { person, skinTones } from './people.js'
 import { Site } from './solids.js'
-import { Ropeway, parts, HALF_DOOR } from './ropeway.js'
+import { Ropeway, parts, HALF_DOOR, CABIN_FLOOR } from './ropeway.js'
 
 // The gondola: one rope loop from the valley over the middle station to the
 // top and back. Cabins let go of the rope inside a station, creep past the
@@ -12,7 +12,7 @@ import { Ropeway, parts, HALF_DOOR } from './ropeway.js'
 // keeps right, so cabins going up pass at +x and those coming down at -x.
 export const GAUGE = 3.1
 const RAIL = 4.4,
-  HANG = 3.8,
+  HANG = -CABIN_FLOOR,
   DECK = 0.55,
   PIT = 0.2,
   // The rails run level this far out of a station, then the rope begins.
@@ -25,9 +25,10 @@ const concrete = hex(0x8f8d88),
   graphite = hex(0x2e3438),
   shell = hex(0xd9dbd8),
   caution = hex(0xf0b423),
-  red = hex(0xb02a22)
+  red = hex(0xad211b)
 export const stationNames = ['Top station', 'Middle station', 'Valley station']
 
+const parties = [0, -1, 1, -1, 2, -1, -1]
 export class Lift extends Ropeway {
   constructor(spans) {
     super()
@@ -199,6 +200,7 @@ export class Lift extends Ropeway {
     }
     out.clock = time
     out.i = i
+    out.party = parties[i % parties.length]
     out.l = l
     out.speed = this.speedAt(l)
     out.door = 0
@@ -377,17 +379,47 @@ export function cabinParts() {
   })
   body.loft(inner, (r, i) => (r === 3 || (i === lineDoor && r <= 3) ? null : [r < 3 ? lining : shell, MATTE]), { crease: 0.5 })
   body.face(rounded(WIDE, LONG, 0.3, F + 0.03, 0.04), hex(0x33373a), PLAIN, 0.6)
-  body.face(rounded(WIDE, LONG, 0.3, F + 2.03, 0.2).reverse(), shell, MATTE, 0.6)
+  body.face(inner.at(-1), shell, MATTE, 0.6)
   for (const e of [-1, 1]) {
     const z = e * (LONG / 2 - 0.3)
-    body.box(0.06, F + 0.36, z, 1.5, 0.07, 0.42, hex(0x9a4a34), CLOTH, 0.6)
-    body.box(0.06, F + 0.06, z + e * 0.12, 1.4, 0.3, 0.1, graphite, PAINT)
-    body.box(0.06, F + 0.5, z + e * 0.21, 1.5, 0.3, 0.05, hex(0x9a4a34), CLOTH, 0.6)
+    // Split bench cushions, setback seam and a continuous grab handle.
+    for (const u of [-0.32, 0.43]) {
+      body.box(u, F + 0.36, z, 0.735, 0.07, 0.42, hex(0x374455), CLOTH, 0.6)
+      body.box(u, F + 0.48, z + e * 0.21, 0.735, 0.3, 0.05, hex(0x374455), CLOTH, 0.6)
+    }
+    body.tube([-0.66, F + 0.84, e * 1.006], [0.66, F + 0.84, e * 1.006], 0.017, 0.017, steel, STEEL, 8)
+    // Louvered vents just below the weather seal and a narrow polished
+    // sill at the belt line, all inside the existing bumper envelope.
+    const lip = e * (LONG / 2 + 0.006)
+    body.box(0, F + 0.707, lip, 1.34, 0.027, 0.018, steel, STEEL)
+    for (const x of [-0.51, 0.51]) {
+      body.box(x, F + 0.405, lip, 0.197, 0.128, 0.012, dark, PLAIN)
+      for (let j = 0; j < 4; j++) body.box(x, F + 0.413 + 0.032 * j, lip + e * 0.008, 0.19, 0.011, 0.017, graphite, PAINT)
+    }
+    body.box(0, F + 0.085, lip, 1.32, 0.061, 0.016, graphite, PAINT)
+    body.box(0, F + 0.154, lip, 1.32, 0.014, 0.014, shell, PAINT)
+    // A sliding ventilation pane on each end beneath the roof moulding.
+    body.box(0, F + 1.682, e * 1.057, 1.32, 0.024, 0.033, dark, PAINT)
+    body.box(0, F + 1.706, e * 1.05, 0.022, 0.23, 0.035, dark, PAINT)
+    body.box(0.065, F + 1.708, e * 1.028, 0.082, 0.032, 0.023, graphite, PAINT)
+    body.box(0.06, F + 0.03, z + e * 0.12, 1.4, 0.33, 0.1, graphite, PAINT)
   }
   for (const [a, b] of posts) body.tube(a, b, .028, .028, dark, PAINT, 6)
-  body.tube([0.35, F + 0.06, 0], [0.35, F + 2.0, 0], 0.018, 0.018, steel, STEEL, 8)
-  body.tube([0.35, F + 1.82, -0.8], [0.35, F + 1.82, 0.8], 0.016, 0.016, steel, STEEL, 8)
-  body.box(0, F + 2.0, 0, 0.5, 0.025, 0.16, [1, 0.95, 0.82], LAMP)
+  for (const e of [-1, 1]) {
+    body.box(0.87, F + 1.795, e * 0.83, 0.16, 0.05, 0.052, graphite, PAINT)
+    // Quarter lights and a sun visor frame, with recessed latches.
+    body.box(0.898, F + 1.682, e * 0.416, 0.031, 0.025, 0.84, dark, PAINT)
+    body.box(0.894, F + 1.712, e * 0.36, 0.036, 0.034, 0.106, graphite, PAINT)
+    body.box(0.964, F + 0.208, e * 0.702, 0.017, 0.426, 0.012, graphite, PAINT)
+    body.box(0.967, F + 0.366, e * 0.64, 0.019, 0.093, 0.073, graphite, PAINT)
+    body.box(0.978, F + 0.392, e * 0.64, 0.009, 0.028, 0.059, steel, STEEL)
+  }
+  body.box(0.964, F + 0.707, 0, 0.018, 0.027, 1.65, steel, STEEL)
+  body.box(0.964, F + 0.085, 0, 0.016, 0.061, 1.65, graphite, PAINT)
+  body.box(0.964, F + 0.154, 0, 0.014, 0.014, 1.65, shell, PAINT)
+  body.tube([0.806, F + 0.03, 0], [0.806, F + 2.03, 0], 0.018, 0.018, steel, STEEL, 8)
+  body.tube([0.806, F + 1.82, -0.865], [0.806, F + 1.82, 0.865], 0.016, 0.016, steel, STEEL, 8)
+  body.box(0, F + 1.981, 0, 0.5, 0.023, 0.16, [1, 0.95, 0.82], LAMP)
   body.sign(0.86, F + 0.52, 0, -PI / 2, 0.09, cells.eight, null, 0.012)
   // Rubber buffer, step and ski racks.
   body.box(-(WIDE / 2 + 0.05), F - 0.03, 0, 0.16, 0.05, 1.3, steel, STEEL)
@@ -439,6 +471,7 @@ export function cabinParts() {
   }
   for (const z of [0.025, D - 0.025]) leaf.tube([lx + 0.02, F, z], [lx + 0.083, F + 1.923, z], 0.022, 0.022, dark, PAINT, 6)
   leaf.box(lx + .084, F + 1.898, D / 2, .052, .054, D - .006, dark, PAINT)
+  leaf.box(lx - 0.004, F + 0.707, D / 2, 0.016, 0.027, D - 0.04, steel, STEEL)
   leaf.box(lx - 0.012, F + 0.95, 0.07, 0.02, 0.36, 0.03, steel, STEEL)
   return { body, glass, far, grip, leaf, leafGlass, D }
 }
@@ -970,15 +1003,5 @@ export function bullwheel() {
     b.tube([0.4 * cos(a), 0, 0.4 * sin(a)], [(r - 0.3) * cos(a), 0, (r - 0.3) * sin(a)], 0.13, 0.09, caution, PAINT, 8)
   }
   b.lathe(0, -0.22, 0, [[0.0, 0], [0.55, 0], [0.55, 0.44], [0.3, 0.52], [0, 0.52]], steel, STEEL, 24)
-  return b
-}
-// People on their way up or down, seated on both benches.
-export function passengers(k) {
-  const b = new Builder(),
-    coats = [0x2c6fb5, 0xd8432a, 0x3f7a4c, 0xd9a520, 0x6b4a8a].map(hex)
-  const seat = (x, e, i) => person(b, { at: [x, F + 0.0, e * 0.76], turn: e > 0 ? PI : 0, pose: 'sit', coat: coats[(i + k) % 5], legs: hex([0x2b2f36, 0x3b4a5c, 0x4a4038][(i + k) % 3]), hat: (i + k) % 3 ? hex([0xb02a22, 0x2a6f8f, 0xe8e2d0][(i * 2 + k) % 3]) : null, hair: hex([0x4a3423, 0xb98a4a, 0x1d1712][(i + k) % 3]), tone: skinTones[(i + 2 * k) % 4], height: 0.96 })
-  seat(-0.32, 1, 0)
-  if (k !== 1) seat(0.3, 1, 1)
-  if (k) seat(0.05, -1, 2)
   return b
 }

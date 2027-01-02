@@ -143,7 +143,10 @@ export function furnish(H) {
     }
   }
   const ceil = UP - 0.24
-  for (const name of ['px', 'nx', 'pz', 'nz']) line(name, 0, ceil, wallTone)
+  // The floor normally hides the 24 cm between the ceiling and the next
+  // storey. Beside the open stairs the wall lining has to span it.
+  const stairWall = m > 0 ? 'nx' : 'px'
+  for (const name of ['px', 'nx', 'pz', 'nz']) line(name, 0, name === stairWall ? UP : ceil, wallTone)
   for (const name of ['px', 'nx']) line(name, UP, e + rise * (1 - A / hw) - 0.02, [pale, BOARDS, 1.8])
   for (const name of ['pz', 'nz']) line(name, UP, e, [look.wall, MATTE, 1.5])
   // Gables, sloping ceiling, rafters and ridge.

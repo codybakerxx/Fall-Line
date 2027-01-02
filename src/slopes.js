@@ -2,6 +2,7 @@ import * as T from 'three'
 import { clamp, frostland, mix, rng } from './world.js'
 import { follow } from './riders.js'
 import { planCrew, treatment, traffic } from './ski-traffic.js'
+import { contactShade } from './contact-shade.js'
 import { visitors } from './ski-suits.js'
 export { planCrew } from './ski-traffic.js'
 import { parkSteps } from './parkview.js'
@@ -162,25 +163,22 @@ function equipment(ski) {
     accent = hex(ski ? 0xd95129 : 0x1a8da4),
     side = hex(0x79828c),
     deck = ski ? skiProfile : boardProfile
-  for (const x of ski ? [-0.155, 0.155] : [0]) {
-    for (let i = 1; i < deck.length; i++) {
-      const [z0, y0, w0] = deck[i - 1],
-        [z1, y1, w1] = deck[i],
-        p = [x - w0, y0, z0],
-        q = [x - w1, y1, z1],
-        r = [x + w1, y1, z1],
-        s = [x + w0, y0, z0],
-        [a, c, d, e] = [p, q, r, s].map(([x, y, z]) => [x, y + 0.018, z])
-      b.face([a, c, d, e], i === 2 || i === deck.length - 2 ? accent : toe, PAINT)
-      b.face([s, r, q, p], toe, PAINT)
-      b.face([p, q, c, a], side, STEEL)
-      b.face([e, d, r, s], side, STEEL)
-    }
+  for (let i = 1; i < deck.length; i++) {
+    const [z0, y0, w0] = deck[i - 1],
+      [z1, y1, w1] = deck[i],
+      p = [-w0, y0, z0],
+      q = [-w1, y1, z1],
+      r = [w1, y1, z1],
+      s = [w0, y0, z0],
+      [a, c, d, e] = [p, q, r, s].map(([x, y, z]) => [x, y + 0.018, z])
+    b.face([a, c, d, e], i === 2 || i === deck.length - 2 ? accent : toe, PAINT)
+    b.face([s, r, q, p], toe, PAINT)
+    b.face([p, q, c, a], side, STEEL)
+    b.face([e, d, r, s], side, STEEL)
   }
-  for (const e of [-1, 1]) {
-    const x = ski ? e * 0.155 : 0,
-      z = ski ? 0 : e * 0.27
-    b.frame(x, 0, z, ski ? 0 : PI / 2 - e * 0.25)
+  for (const e of ski ? [0] : [-1, 1]) {
+    const z = e * 0.27
+    b.frame(0, 0, z, ski ? 0 : PI / 2 - e * 0.25)
     b.box(0, 0.017, ski ? 0.018 : 0, 0.121, 0.035, ski ? 0.325 : 0.263, toe, PAINT)
     b.ball(0, 0.10, 0.02, 0.06, 0.069, 0.157, toe, PLAIN, 8)
     b.tube([0, 0.087, -0.04], [0, 0.24, 0.012], 0.068, 0.078, toe, PLAIN, 8)
@@ -342,9 +340,9 @@ function aidStations(b, groups, snow) {
 // lateral offset or a dodge the new line can be well above the recorded one.
 // Fit the equipment in the same local order as the instanced vertex shader
 // (bank, pitch, then heading). Leave the body free to lean above the boots.
-function fitRider(r, ski, far, snow, stationary) {
+export function fitRider(r, ski, far, snow, stationary) {
   const weight = clamp((78 - far) / 23) * clamp(r.deep / 0.24)
-  r.cross = 0
+  r.cross = r.carve = r.lead = 0
   if (!weight) return r.roll
   const s = sin(r.yaw),
     c = cos(r.yaw),
@@ -355,105 +353,31 @@ function fitRider(r, ski, far, snow, stationary) {
     cp = cos(pitch),
     sp = sin(pitch),
     cross = atan2((h(width, 0) - h(-width, 0)) * cp, 2 * width),
-    lean = stationary ? 0 : clamp(r.roll - cross, -0.47, 0.47),
-    roll = cross + (ski ? 0 : lean * 0.85),
-    cr = cos(roll),
-    sr = sin(roll),
-    under = (x, z) => h(x * cr, z * cp + x * sr * sp) - x * sr * cp + z * sp,
+    // The legs angle into the turn relative to the slope. Roll each
+    // ski about its own edge, never about the gap between the skis.
+    lean = stationary ? 0 : clamp(.74 * ((r.balance || 0) - cross) + .47 * (r.roll - cross), -.78, .78) * (1 - r.brake),
+    roll = cross + (ski ? 0 : lean * .88),
     deck = ski ? skiProfile : boardProfile
+  r.carve = ski ? lean * weight : 0
+  r.lead = .092 * r.carve
+  const cr = cos(roll + r.carve), sr = sin(roll + r.carve)
+  const cx = .155 * cos(cross), cy = .155 * sin(cross)
+  const under = (foot, w, z) => {
+    const x = foot * cx + w * cr, y = foot * cy + w * sr, d = z - foot * r.lead
+    return h(x, d * cp + y * sp) - y * cp + d * sp
+  }
   let y = -Infinity
-  // The three running sections of each deck. Check both edges of each ski
-  // because they may straddle a crest or opposite sides of a groomer seam.
   for (let i = 2; i <= 4; i++) {
-    const z = deck[i][0],
-      w = deck[i][2],
-      outer = ski ? 0.155 + w : w
-    y = max(y, under(-outer, z), under(outer, z))
-    if (ski) y = max(y, under(-0.155 + w, z), under(0.155 - w, z))
-    else y = max(y, under(0, z))
+    const [z, , w] = deck[i]
+    if (ski) y = max(y, under(-1,-w,z), under(-1,w,z), under(1,-w,z), under(1,w,z))
+    else y = max(y, under(0,-w,z), under(0,0,z), under(0,w,z))
   }
   r.pitch = mix(r.pitch, pitch, weight)
   r.y = mix(r.y, y + 0.003, weight)
   r.cross = cross
   const edge = mix(r.roll, roll, weight)
-  r.roll = mix(r.roll, cross + lean * (ski ? 0.8 : 1.08), weight)
+  r.roll = mix(r.roll, cross + lean, weight)
   return edge
-}
-
-// Contact shade beneath the edges and boots. The larger shadow maps
-// resolve the silhouette, but miss this contact, especially in Low.
-function contactShade(limit) {
-  const mat = new T.ShaderMaterial({
-    transparent: true,
-    depthWrite: false,
-    premultipliedAlpha: true,
-    blending: T.MultiplyBlending,
-    vertexShader: `
-      varying vec2 at; varying vec3 mark;
-      void main(){
-        at=position.xz;
-        mark=instanceColor;
-        vec4 eye=viewMatrix*instanceMatrix*vec4(position,1.);
-        eye.xyz*=1.-.003;
-        gl_Position=projectionMatrix*eye;
-      }`,
-    fragmentShader: `
-      varying vec2 at; varying vec3 mark;
-      void main(){
-        vec2 p=abs(at);
-        float foot=abs(p.x-.155*mark.x);
-        float base=(1.-smoothstep(.01,.21-.075*mark.x,foot))*(1.-smoothstep(.36,.87,p.y));
-        float body=1.-smoothstep(.0,1.,length(at*mix(vec2(1.62,1.24),vec2(1.9,.85),mark.y)));
-        float shade=mark.z*((.33+.25*mark.y)*body+.36*base*(1.-mark.y));
-        if(mark.y<-.5) {
-          vec2 size=mark.y<-1.5?vec2(.21,.11):vec2(.11,.63);
-          shade=mark.z*.34*(1.-smoothstep(.0,.15,length(max(vec2(0.),p-size))));
-        }
-        gl_FragColor=vec4(1.-shade*vec3(1.06,1.,.84),1.);
-      }`,
-  })
-  const mesh = new T.InstancedMesh(new T.PlaneGeometry(1.58, 2.38).rotateX(-PI / 2), mat, limit)
-  const matrix = new T.Matrix4(), turn = new T.Matrix4().makeRotationY(PI / 2), tilt = new T.Euler(), tint = new T.Color()
-  const boots = new T.Vector3(1, 1, .42)
-  mesh.setColorAt(0, tint)
-  mesh.count = 0
-  mesh.renderOrder = 3
-  mesh.frustumCulled = false
-  return {
-    mesh,
-    audience(p, far) {
-      matrix.makeRotationFromEuler(tilt.set(p.slope, PI - p.yaw, p.bank, 'YXZ'))
-      matrix.scale(boots).setPosition(p.x, p.y + .011, p.z)
-      mesh.setMatrixAt(mesh.count, matrix)
-      mesh.setColorAt(mesh.count++, tint.setRGB(1, 0, .8 * clamp((42 - far) / 15)))
-    },
-    gear(group, eye, snow) {
-      const { crew: [p], pack, yaw } = group, s = sin(yaw), c = cos(yaw)
-      const far = hypot(eye.x - p.x, eye.z - p.z)
-      if (far > 42) return
-      for (const [x, z, type] of [[p.x + 0.78 * s, p.z - 0.78 * c, -1], [pack.x, pack.z, -2]]) {
-        const slope = atan2(snow(x - 0.2 * s, z + 0.2 * c) - snow(x + 0.2 * s, z - 0.2 * c), 0.4)
-        const bank = atan2((snow(x - 0.2 * c, z - 0.2 * s) - snow(x + 0.2 * c, z + 0.2 * s)) * cos(slope), 0.4)
-        matrix.makeRotationFromEuler(tilt.set(slope, PI - yaw, bank, 'YXZ'))
-        if (type === -1) matrix.multiply(turn)
-        matrix.setPosition(x, snow(x, z) + 0.015, z)
-        mesh.setMatrixAt(mesh.count, matrix)
-        mesh.setColorAt(mesh.count++, tint.setRGB(0, type, clamp((42 - far) / 15)))
-      }
-    },
-    add(p, c, far, snow) {
-      if (far > 42 || c.deep <= 0) return
-      const low = p.role === 'patient' ? 1 : p.role === 'medic' ? 0.55 : c.drop
-      const alpha = clamp((42 - far) / 15) * clamp(c.deep / 0.25)
-      matrix.makeRotationFromEuler(tilt.set(c.pitch, PI - c.yaw, c.cross, 'YXZ'))
-      matrix.setPosition(c.x, snow(c.x, c.z) + 0.009, c.z)
-      mesh.setMatrixAt(mesh.count, matrix)
-      mesh.setColorAt(mesh.count++, tint.setRGB(p.kind === 'ski' ? 1 : 0, low, alpha))
-    },
-    flush() {
-      if (mesh.count) mesh.instanceMatrix.needsUpdate = mesh.instanceColor.needsUpdate = true
-    },
-  }
 }
 
 export async function addSlopes(scene, world, { skins, places, size, built }, shadows, ice, { park, crew, drawn = world.height, progress }) {
@@ -518,7 +442,7 @@ export async function addSlopes(scene, world, { skins, places, size, built }, sh
     bodies = visitors(skins, hill.all, fans),
     shade = contactShade(hill.all.length + fans.length + 2 * groups.length),
     gearRows = {
-      ski: fleet(equipment(true), hill.all.length),
+      ski: fleet(equipment(true), hill.all.length * 2),
       board: fleet(equipment(false), hill.all.length),
     },
     rows = Object.values(gearRows),
@@ -619,9 +543,23 @@ export async function addSlopes(scene, world, { skins, places, size, built }, sh
       if (c.deep > 0 && far < 260) c.y += H(c.x, c.z) - world.base(c.x, c.z)
       const edge = fitRider(c, p.kind === 'ski', far, snow, !!p.role)
       if (!p.role || p.role === 'lookout') {
-        const row = gearRows[p.kind], k = row.mesh.geometry.instanceCount++
-        row.spot.setXYZW(k, c.x, c.y, c.z, PI - c.yaw)
-        row.tilt.setXYZ(k, c.pitch, edge, 0)
+        const row = gearRows[p.kind]
+        if (p.kind === 'ski') {
+          const x = .155 * cos(edge), up = .155 * sin(edge)
+          const y = up * cos(c.pitch) + c.lead * sin(c.pitch)
+          const z = up * sin(c.pitch) - c.lead * cos(c.pitch)
+          const dx = -cos(c.yaw) * x + sin(c.yaw) * z
+          const dz = -sin(c.yaw) * x - cos(c.yaw) * z
+          for (const e of [-1,1]) {
+            const k = row.mesh.geometry.instanceCount++
+            row.spot.setXYZW(k, c.x + e*dx, c.y + e*y, c.z + e*dz, PI - c.yaw)
+            row.tilt.setXYZ(k, c.pitch, edge + c.carve, 0)
+          }
+        } else {
+          const k = row.mesh.geometry.instanceCount++
+          row.spot.setXYZW(k, c.x, c.y, c.z, PI - c.yaw)
+          row.tilt.setXYZ(k, c.pitch, edge, 0)
+        }
       }
       bodies.add(p, c, edge, time, far)
       shade.add(p, c, far, snow)

@@ -9,6 +9,21 @@
 const CELL = 12
 const key = (i, j) => i * 65536 + j
 
+// The enclosed gable ends at the wall. Only the boards project beyond it.
+// Keeping them separate leaves real headroom under the eaves on a slope.
+export function closedGable(solids, x, y, z, yaw, hw, hd, e, rise, over, depth, thickness) {
+  const cos = Math.cos(yaw), sin = Math.sin(yaw)
+  solids.push(
+    { x, y, z, cos, sin, w: hw, d: hd, margin: 0.24, top: e + rise, ridge: { e, rise, hw, filled: true, thickness: 0 } },
+    { x, y: e - over * rise / hw, z, cos, sin, w: hw + over, d: hd + depth, top: e + rise + thickness,
+      ridge: { e, rise, hw, thickness } },
+  )
+}
+
+function topAt(o, u) {
+  return o.ridge ? o.top - Math.abs(u) * o.ridge.rise / o.ridge.hw : o.top
+}
+
 // When the line a + d*t first reaches [lo, hi]. Negating the time
 // for the reverse direction gives the other end of the interval.
 function enter(a, d, lo, hi) {
@@ -18,18 +33,20 @@ function enter(a, d, lo, hi) {
 
 // A short lintel or a glancing corner can fit between two point probes.
 // Clip the step against the three slabs of the box in its own frame.
-function entry(o, x, y, z, dx, dy, dz, side = 0) {
+function entry(o, x, y, z, dx, dy, dz, below, above, side = 0) {
   const u = x * o.cos - z * o.sin, du = dx * o.cos - dz * o.sin
   const v = x * o.sin + z * o.cos, dv = dx * o.sin + dz * o.cos
-  const lo = side > 0 ? 0 : -o.w, hi = side < 0 ? 0 : o.w
-  let start = Math.max(0, enter(u, du, lo, hi), enter(v, dv, -o.d, o.d), enter(y, dy, o.y, o.top))
-  let end = Math.min(1, -enter(u, -du, lo, hi), -enter(v, -dv, -o.d, o.d), -enter(y, -dy, o.y, o.top))
+  // Leave shoulder room on foot, without enlarging flight or camera hits.
+  const margin = above ? o.margin ?? 0 : 0, d = o.d + margin
+  const lo = side > 0 ? 0 : -o.w - margin, hi = side < 0 ? 0 : o.w + margin
+  let start = Math.max(0, enter(u, du, lo, hi), enter(v, dv, -d, d), enter(y, dy, o.y - above, o.top + below))
+  let end = Math.min(1, -enter(u, -du, lo, hi), -enter(v, -dv, -d, d), -enter(y, -dy, o.y - above, o.top + below))
   if (side && start <= end) {
-    // Clip each half of a pitched roof to its skin, leaving the loft open.
-    const { e, hw, rise } = o.ridge, slope = side * rise / hw
-    const h = y - e - rise + slope * u, dh = dy + slope * du
-    start = Math.max(start, enter(h, dh, -0.04, 0.5))
-    end = Math.min(end, -enter(h, -dh, -0.04, 0.5))
+    const { hw, rise, filled, thickness = 0.5 } = o.ridge, slope = side * rise / hw
+    const h = y - o.top + slope * u, dh = dy + slope * du
+    const underside = filled ? -Infinity : -thickness - above
+    start = Math.max(start, enter(h, dh, underside, below))
+    end = Math.min(end, -enter(h, -dh, underside, below))
   }
   // A point already touching the box can move away from it.
   return start <= end && end > 0 ? start : Infinity
@@ -42,7 +59,7 @@ export class Solids {
     this.list = []
   }
   put(map, o) {
-    const r = Math.hypot(o.w, o.d)
+    const m = o.margin ?? 0, r = Math.hypot(o.w + m, o.d + m)
     for (let i = Math.floor((o.x - r) / CELL); i <= Math.floor((o.x + r) / CELL); i++)
       for (let j = Math.floor((o.z - r) / CELL); j <= Math.floor((o.z + r) / CELL); j++) {
         const k = key(i, j)
@@ -56,6 +73,7 @@ export class Solids {
     if (o.top <= o.y || o.w <= 0 || o.d <= 0) return o
     this.list.push(o)
     this.put(this.boxes, o)
+    if ((o.ridge && !o.ridge.filled) || o.walkable) this.floor(o)
     return o
   }
   floor(o) {
@@ -73,9 +91,8 @@ export class Solids {
       const u = Math.abs(dx * o.cos - dz * o.sin)
       if (u > o.w || Math.abs(dx * o.sin + dz * o.cos) > o.d) continue
       if (o.ridge) {
-        // Only the two slopes of a roof, half a metre thick.
-        const y0 = o.ridge.e + o.ridge.rise * (1 - u / o.ridge.hw)
-        if (y < y0 - 0.04 || y > y0 + 0.5) continue
+        const top = topAt(o, u)
+        if (y > top || (!o.ridge.filled && y < top - (o.ridge.thickness ?? 0.5))) continue
       }
       return o
     }
@@ -83,10 +100,10 @@ export class Solids {
   }
   // Usually one empty cell. Reusing the point-query grid also covers the
   // two side cells when the step cuts diagonally across a grid corner.
-  sweep(x, y, z, x1, y1, z1, skipLift = false) {
+  sweep(x, y, z, x1, y1, z1, skipLift = false, below = 0, above = 0) {
     const left = Math.floor(Math.min(x, x1) / CELL), right = Math.floor(Math.max(x, x1) / CELL)
     const back = Math.floor(Math.min(z, z1) / CELL), front = Math.floor(Math.max(z, z1) / CELL)
-    const low = Math.min(y, y1), high = Math.max(y, y1)
+    const low = Math.min(y, y1) - below, high = Math.max(y, y1) + above
     const dx = x1 - x, dy = y1 - y, dz = z1 - z
     let first = Infinity
     for (let i = left; i <= right; i++) for (let j = back; j <= front; j++) {
@@ -95,8 +112,11 @@ export class Solids {
       for (const o of near) {
         if (o.open || o.top < low || o.y > high || (skipLift && o.lift)) continue
         const a = x - o.x, b = z - o.z
-        if (o.ridge) first = Math.min(first, entry(o, a, y, b, dx, dy, dz, -1), entry(o, a, y, b, dx, dy, dz, 1))
-        else first = Math.min(first, entry(o, a, y, b, dx, dy, dz))
+        // Furniture already has extra width for the body. The open space
+        // over a chair seat still has to be usable in a narrow room.
+        if (o.soft) first = Math.min(first, entry(o, a, y, b, dx, dy, dz, 0, 0))
+        else if (o.ridge) first = Math.min(first, entry(o, a, y, b, dx, dy, dz, below, above, -1), entry(o, a, y, b, dx, dy, dz, below, above, 1))
+        else first = Math.min(first, entry(o, a, y, b, dx, dy, dz, below, above))
       }
     }
     return first === Infinity ? null : first
@@ -105,10 +125,12 @@ export class Solids {
   under(x, y, z) {
     let top = -1
     for (const o of this.boxes.get(key(Math.floor(x / CELL), Math.floor(z / CELL))) ?? []) {
-      if (o.top > y || o.top <= top || o.open || o.ridge) continue
+      if (o.top <= top || o.open) continue
       const dx = x - o.x,
-        dz = z - o.z
-      if (Math.abs(dx * o.cos - dz * o.sin) < o.w && Math.abs(dx * o.sin + dz * o.cos) < o.d) top = o.top
+        dz = z - o.z, u = dx * o.cos - dz * o.sin
+      if (Math.abs(u) > o.w || Math.abs(dx * o.sin + dz * o.cos) > o.d) continue
+      const h = topAt(o, u)
+      if (h <= y && h > top) top = h
     }
     return top
   }
@@ -120,8 +142,8 @@ export class Solids {
         dz = z - o.z,
         u = dx * o.cos - dz * o.sin,
         v = dx * o.sin + dz * o.cos
-      if (Math.abs(u) > o.w || Math.abs(v) > o.d) continue
-      const y = o.y + v * (o.rise ?? 0)
+      if (Math.abs(u) > o.w || Math.abs(v) > o.d || o.open) continue
+      const y = o.top === undefined ? o.y + v * (o.rise ?? 0) : topAt(o, u)
       if (y <= feet && y > best) best = y
     }
     return best

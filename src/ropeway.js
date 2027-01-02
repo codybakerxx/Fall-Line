@@ -56,6 +56,15 @@ export function carTurn(car, out, grip = false) {
   return out.setFromEuler(angles.set(pitch, car.yaw, grip ? 0 : car.sway, 'YXZ'))
 }
 export const HALF_DOOR = 0.62
+export const CABIN_FLOOR = -3.8
+// Match the rendered floor and the swept hull. The standing pilot keeps
+// his balance over his boots as the suspension moves around the grip.
+export function onCabinFloor(car, u, v, rider) {
+  p.set(u, CABIN_FLOOR + 0.03, v).applyQuaternion(carTurn(car, q))
+  rider.x = car.x + p.x
+  rider.y = car.floor - CABIN_FLOOR + p.y + 0.96
+  rider.z = car.z + p.z
+}
 export function leafOffset(car, side, out) {
   return out.set(-0.05 * min(1, car.door * 6), 0, side * (HALF_DOOR - 0.04) * car.door)
 }

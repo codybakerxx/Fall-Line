@@ -150,6 +150,8 @@ export function neckwear(torso, material, flow = new T.Vector4(), high, head) {
     // When he's on foot route the loose end over the right shoulder
     // outside the slanting edge of the board, away from the bindings.
     if (loaded) {
+      // Keep the loose end behind the shoulder when there is no wind.
+      p.z = max(0.13, p.z)
       const offset = p.x * alongX + (p.y - SLING_HEIGHT) * alongY
       p.x += max(0, 0.25 - offset) / alongX * ease(0.12, 0.192, p.z)
     }

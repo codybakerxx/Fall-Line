@@ -2,6 +2,7 @@ import { launch, stepFlight, bodyPitch, bodyRoll, carry } from './flight.js'
 import { frostland, clamp, fields, mix, starts, smooth } from './world.js'
 import { score } from './target.js'
 import { fresh } from './board.js'
+import { onCabinFloor } from './ropeway.js'
 import { sweepBlocked } from './sweep.js'
 
 const TURN = Math.PI * 2
@@ -166,7 +167,7 @@ export class Run {
   }
   // The ground as he meets it: in a tunnel its floor, over one the snow.
   floor(x, z, y = this.y) {
-    return Math.max(this.sea(x, z), this.ground(x, z, y))
+    return Math.max(this.sea(x, z), this.ground(x, z, y), this.trail?.(x, z) ?? -Infinity)
   }
   // The level of the fjord, or of the lake he is over.
   sea(x, z) {
@@ -192,7 +193,7 @@ export class Run {
     // Sculpted snow is continuous ground. Calling it a deck lets the
     // walker take a 43 cm stair up its rear face every physics tick.
     const snow = this.ride?.park?.over?.(x, z) ?? 0
-    return Math.max(h < sea - 0.6 ? sea : -Infinity, solid + snow, this.deck(x, z, feet))
+    return Math.max(h < sea - 0.6 ? sea : -Infinity, solid + snow, this.trail?.(x, z) ?? -Infinity, this.deck(x, z, feet))
   }
   // Walking, or in the middle of a jump or a roll.
   get onFoot() {
@@ -282,16 +283,16 @@ export class Run {
       const du = mx * c - mz * s,
         dv = mx * s + mz * c
       if (car.door > 0.75 && seat.u < -0.44 && du < -0.35 && Math.abs(seat.v) < 0.45 && !seat.fresh) return this.alightFrom(-1.62)
-      seat.u = clamp(seat.u + du * 1.3 * dt, -0.5, 0.58)
+      seat.u = clamp(seat.u + du * 1.3 * dt, -0.5, 0.51)
       seat.v = clamp(seat.v + dv * 1.3 * dt, -0.4, 0.4)
       this.yaw += wrap(a - this.yaw) * (1 - Math.exp(-dt * 6))
     }
     this.walk += (push * 0.5 - this.walk) * (1 - Math.exp(-dt * 8))
     this.pace = this.walk * 1.1
     this.stride(dt)
-    this.x = car.x + seat.u * c + seat.v * s
-    this.z = car.z - seat.u * s + seat.v * c
-    this.y = car.floor + 0.99
+    // Preserve an aisle between seated riders' boots, even on boarding.
+    if (car.party >= 0) seat.v = clamp(seat.v, car.party === 0 ? -0.4 : -0.105, 0.105)
+    onCabinFloor(car, seat.u, seat.v, this)
     this.speed = car.speed
     this.ready = false
   }
@@ -589,11 +590,15 @@ export class Run {
       this.y += f.vy * dt
       // A fast glide can cross a narrow trunk or a wall in one 120 Hz
       // tick. Hand the impact solver the first contact along this path.
-      const obstacle = sweepBlocked(this.blocked, from[0], from[1], from[2], this.x, this.y, this.z)
-      if (obstacle !== null && obstacle < 1) {
-        this.x = mix(from[0], this.x, obstacle)
-        this.y = mix(from[1], this.y, obstacle)
-        this.z = mix(from[2], this.z, obstacle)
+      const feet = 0.96 - 0.58 * f.flight
+      const dirt = this.trail?.sweep?.(from[0], from[1] - feet, from[2], this.x, this.y - feet, this.z) ?? Infinity
+      const wall = sweepBlocked(this.blocked, from[0], from[1], from[2], this.x, this.y, this.z)
+      const obstacle = wall !== null && wall <= dirt
+      const first = obstacle ? wall : dirt
+      if (first < 1) {
+        this.x = mix(from[0], this.x, first)
+        this.y = mix(from[1], this.y, first)
+        this.z = mix(from[2], this.z, first)
       }
       const arch = this.thread(from, this)
       if (arch && !this.threaded.includes(arch)) this.threaded.push(arch)
@@ -612,8 +617,7 @@ export class Run {
       const gap = this.y - surface
       this.closing = Number.isFinite(this.flightGap) && dt > 0 ? (this.flightGap - gap) / dt : 0
       this.flightGap = gap
-      const feet = 0.96 - 0.58 * f.flight
-      if (obstacle !== null) {
+      if (obstacle) {
         // Out of a wall of ice, or there would be nothing to fall on.
         if (this.world.buried?.(this.x, this.y, this.z)) [this.x, this.y, this.z] = from
         // A jump into a wall just drops you at the foot of it.
@@ -626,13 +630,17 @@ export class Run {
         } else this.crash('Clipped an obstacle')
       } else if (f.chute > 0.6 && this.canopyStrike()) {
         this.crash('Clipped the canopy')
-      } else if (this.y <= surface + feet) {
-        this.contactY = this.y
+      } else if (this.y <= surface + feet || dirt <= 1) {
+        // A roof sits above the terrain mesh. Its own pitched slabs need
+        // the same whole-pose impact sweep as the walls beneath them.
+        const built = this.deck(this.x, this.z, this.y - 0.25) >= surface - 1e-6
+        this.contactY = built ? null : this.y
         this.y = surface + feet
         // The lean of the ground he is on, not of a drop that starts beside it.
+        const grade = (x, z) => built ? this.under(x, z, surface + 1.1) : this.floor(x, z)
         const lean = (dx, dz) => {
-          const a = this.floor(this.x + dx, this.z + dz) - surface,
-            b = surface - this.floor(this.x - dx, this.z - dz)
+          const a = grade(this.x + dx, this.z + dz) - surface,
+            b = surface - grade(this.x - dx, this.z - dz)
           return (Math.abs(a) < Math.abs(b) ? a : b) / 0.9
         }
         const px = lean(0.9, 0),
@@ -759,11 +767,16 @@ export class Run {
     this.speed += clamp(gap * 7, -15, 8.5 - (this.sprinting ? 1 : 4) * wet) * dt
     this.speed /= 1 + dt * wet * 4.6 * this.speed
     if (pace === 0 && this.speed < 0.06) this.speed = 0
+    const fromX = this.x, fromZ = this.z
     if (this.speed > 0) this.advance(dt)
     this.wetDepth = this.mode === 'walk' ? this.immersion() : 0
-    this.walk += (clamp(this.speed / 1.3) - this.walk) * (1 - Math.exp(-dt * 11))
-    this.pace += (this.speed - this.pace) * (1 - Math.exp(-dt * 12))
-    this.stride(dt)
+    // Smooth the size of the stride, but advance it only by the ground
+    // actually covered. A blocked step settles without running in place.
+    const distance = Math.hypot(this.x - fromX, this.z - fromZ)
+    const moving = distance > 0 ? this.speed : 0
+    this.walk += (clamp(moving / 1.3) - this.walk) * (1 - Math.exp(-dt * 11))
+    this.pace += (moving - this.pace) * (1 - Math.exp(-dt * 12))
+    this.cycle += distance / strideLength(this.pace)
     this.settle(dt)
     this.probe()
   }
@@ -802,6 +815,12 @@ export class Run {
     this.swing(dt, x, y, push)
     return push
   }
+  // A jump can carry his belt past an eave with his boots still below it.
+  // Sweep the upright body through built surfaces, including the head
+  // while descending. A few cm at the soles let him take a sloping step.
+  bodyBlocked(x, y, z) {
+    return this.blocked.sweep?.(this.x, this.y, this.z, x, y, z, 0.88, 0.84) != null || this.blocked(x, y, z)
+  }
   soar(dt, x, y) {
     const l = this.leap
     l.age += dt
@@ -817,13 +836,16 @@ export class Run {
     // Before jumping onto a steep bank, check for room to plant the
     // next step. Otherwise repeated hops can staircase up a wall.
     const bank = this.steepBank(nx, nz) && this.under(nx + dx * 0.8, nz + dz * 0.8, this.y - 0.5) > this.y - 0.96
-    if (bank || this.blocked(nx, this.y, nz) || this.under(nx, nz, this.y - 0.5) > this.y - 0.96 + 0.4) this.speed = 0
+    const up = Math.max(0, l.vy * dt)
+    if (bank || this.bodyBlocked(nx, this.y + up, nz) || this.under(nx, nz, this.y - 0.5) > this.y - 0.96 + 0.4) this.speed = 0
     else {
       this.x = nx
       this.z = nz
     }
-    const head = this.y + 0.75 + l.vy * dt
-    if (l.vy > 0 && this.blocked(this.x, head, this.z)) l.vy = 0
+    const head = this.y + 0.84
+    if (up > 0 && (this.blocked.sweep?.(this.x, head, this.z, this.x, head + up, this.z) != null ||
+      this.blocked(this.x, head + up, this.z))) l.vy = 0
+    const feet = this.y - 0.96
     this.y += l.vy * dt
     let tight = 0
     if (l.spin) {
@@ -843,7 +865,7 @@ export class Run {
     this.pace = this.speed
     this.carryBody(l.loop)
     this.probe()
-    const ground = this.under(this.x, this.z, this.y - 0.5)
+    const ground = this.under(this.x, this.z, Math.max(feet, this.y - 0.5))
     if (this.y - 0.96 <= ground && l.vy <= 0) this.alight(ground)
     // Nothing under his boots any more: the jump is a flight.
     else if (l.vy < -3 && l.top - this.y > 1.4 && this.y - 0.96 - ground > 8) this.takeWing()
@@ -919,6 +941,13 @@ export class Run {
   // A side-step can make the rise along the step look tiny even when
   // both boots would be planted on a wall. Check across the boot span.
   steepBank(x, z) {
+    const trail = this.trail?.(x, z)
+    if (Number.isFinite(trail) && trail > this.ground(x, z, this.y)) {
+      return Math.hypot(
+        this.floor(x + 0.2, z) - this.floor(x - 0.2, z),
+        this.floor(x, z + 0.2) - this.floor(x, z - 0.2),
+      ) > 0.4 * 1.35
+    }
     const bank = this.ride?.park?.over
     return bank?.(x, z) > 0 && Math.hypot(
       bank(x + 0.2, z) - bank(x - 0.2, z),
@@ -937,16 +966,17 @@ export class Run {
         built = this.deck(x, z, h + 0.01) >= h - 1e-6 || this.deck(this.x, this.z, this.y - 0.95) >= this.y - 0.961
       // Ground may slope, a floor may be a step up or down.
       const reach = built ? 0.43 : 0.0005 + d * 1.1
-      if (y - this.y > reach || (!built && steep && y > this.y) || h <= this.deep(x, z) || this.blocked(x, y, z)) continue
+      if (y - this.y > reach || (!built && steep && y > this.y) || h <= this.deep(x, z)) continue
       if (this.y - y > reach) {
-        if ((!built && !steep) || this.y - y > 4 || this.blocked(x, this.y, z)) continue
+        if ((!built && !steep) || this.y - y > 4 || this.bodyBlocked(x, this.y, z)) continue
         // Off the end of a platform or back down a snow face.
         this.x = x
         this.z = z
         this.airborne(-0.2)
         return
       }
-      if (built) this.lift += this.y - y
+      if (this.bodyBlocked(x, y, z)) continue
+      if (built && Math.abs(this.y - y) > 0.0005 + d * 1.1) this.lift += this.y - y
       this.x = x
       this.z = z
       this.y = y

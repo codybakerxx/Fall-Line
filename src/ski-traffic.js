@@ -145,6 +145,7 @@ export function traffic(people, crew, park, treatment) {
     const hit = p.hit, elapsed = hit ? time - hit.at : Infinity
     const hurt = elapsed >= 0 && elapsed < hit?.span
     o.brake = o.stagger = o.drop = o.turn = o.speed = 0
+    o.balance = o.reach = o.prepare = o.land = 0
     if (p.role) {
       o.x = p.x
       o.z = p.z
@@ -176,15 +177,28 @@ export function traffic(people, crew, park, treatment) {
             eye.z < box.top - margin || eye.z > box.bottom + margin) return null
       }
       follow(crew, p.l, t, o)
+      if (full) {
+        // Measure curvature from the route under the feet. During a skid
+        // the direction of the tips alone would tip the rider the wrong way.
+        const dt = .32, moving = pace * (1 - o.brake)
+        follow(crew, p.l, t + dt, after)
+        follow(crew, p.l, t - dt, before)
+        const ax = o.x - before.x, az = o.z - before.z
+        const bx = after.x - o.x, bz = after.z - o.z
+        const bend = atan2(ax * bz - az * bx, ax * bx + az * bz)
+        o.speed = moving * hypot(ax + bx, az + bz) / (2 * dt)
+        o.turn = clamp(wrap(after.yaw - before.yaw) / .94, -1, 1) * moving
+        o.balance = atan2(bend * o.speed * moving, dt * 9.81)
+        o.reach = clamp(wrap(after.yaw - o.yaw) * 2.8, -1, 1) * moving
+        const down = smooth(0, .25, o.deep)
+        o.prepare = down * (1 - smooth(0, .25, after.deep))
+        o.land = down * (1 - smooth(0, .25, before.deep))
+      }
       if (p.aside) {
+        const x = o.x, z = o.z
         o.x += cos(o.yaw) * p.aside
         o.z += sin(o.yaw) * p.aside
-      }
-      if (full) {
-        follow(crew, p.l, t + 0.18, after)
-        follow(crew, p.l, t - 0.18, before)
-        o.speed = pace * hypot(after.x - before.x, after.z - before.z) * (1 - o.brake) / 0.36
-        o.turn = clamp(wrap(after.yaw - before.yaw) * 1.9, -1, 1) * (1 - o.brake)
+        if (full && o.deep < .25) o.y += park.top(o.x, o.z) - park.top(x, z)
       }
       if (o.brake) {
         o.yaw += (p.seed % 2 ? -1 : 1) * o.brake * 1.29
@@ -205,7 +219,10 @@ export function traffic(people, crew, park, treatment) {
       o.yaw += o.stagger * (severe ? 1.7 : 0.47)
       o.speed += hypot(vx, vz) * Math.exp(-elapsed * drag) * fade
     }
-    if (full && (p.role || p.aside || hurt || o.brake || o.deep > 0)) o.y = park.top(o.x, o.z)
+    if (full && (p.role || hurt || o.brake || o.deep > 0)) {
+      const top = park.top(o.x, o.z)
+      o.y = o.deep >= .25 || hurt || o.brake ? top : Math.max(top, o.y)
+    }
     return o
   }
 
