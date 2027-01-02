@@ -69,7 +69,7 @@ function survey({ points, features }, ground) {
           for (const f of [-axle, axle]) {
             const yaw = from.yaw + angle(to.yaw - from.yaw) * u + side * 0.21 * sin(PI * u) ** 2
             const h = ground(x + f * cos(pitch) * sin(yaw), z + f * cos(pitch) * cos(yaw))
-            const rise = h + 0.012 + f * sin(pitch) - mix(from.y, to.y, u)
+            const rise = h + 0.028 + f * sin(pitch) - mix(from.y, to.y, u)
             if (rise > 0) duration = max(duration, sqrt((2 * rise) / (9.81 * u * (1 - u))))
           }
       }
@@ -157,8 +157,12 @@ function descent(line, ground, id) {
   const pace = 8.05 + ((id * 7) % 5) * 0.53
   const { time, speed } = timing(line, pace)
   const braking = speed.map((v, i) => (i && i + 1 < speed.length ? clamp((speed[i - 1] - speed[i + 1]) / (time[i + 1] - time[i - 1]) / 4.2) : 0))
-  const period = time.at(-1),
-    lag = (period * (id % 5)) / 5
+  const period = time.at(-1)
+  // A taller launch can change the route time enough to put a rider
+  // mid-whip at the start of a run. Stage the group on the ground.
+  let lag = (period * (id % 5)) / 5
+  let k = time.findIndex(t => t >= lag)
+  while (line[k]?.gap && k + 1 < line.length) lag = time[++k]
   const o = { id }
   const foot = id % 3 === 2 ? -1 : 1
   function at(clock, eye, range) {

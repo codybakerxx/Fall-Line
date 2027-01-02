@@ -45,7 +45,7 @@ function record({ stereo = true } = {}) {
   })
   c.createBufferSource = c.createOscillator = () => ({
     ...node(),
-    playbackRate: {},
+    playbackRate: new Param(),
     start(time, offset) {
       this.startTime = time
       this.offset = offset
@@ -380,7 +380,7 @@ test('woodland near misses, snow, water and cloth use their own faders', () => {
   assert.equal(sources.length, after)
 })
 
-test('all 18 sliders can be heard from pause without waking the world or changing the rider', async () => {
+test('all mixer sliders can be heard from pause without waking the world or changing the rider', async () => {
   const { sound, c } = record()
   sound.update(21, 0, true, 1 / 60, { underwater: true, material: 'wood' })
   sound.update(0, 0, false, 0)
@@ -502,4 +502,32 @@ test('mute drains then suspends, and a quick reversal never leaves the audio thr
   resolve()
   await Promise.resolve()
   assert.equal(c.state, 'suspended')
+})
+
+test('bike tyres leave the ground, the freehub keeps ticking and timber rattles only on the deck', () => {
+  const { sound, sources } = record()
+  const bike = { speed: 12, crank: 3, skid: 0, surface: 'dirt', compress: 0, pedal: 0, brake: 0, air: 0, jumps: 0 }
+  const update = () => sound.update(12, 0, true, 1 / 60, { bike })
+  update()
+  const { tyre, hub, planks } = sound.wheels
+  assert.equal(tyre.src.to.to.to, sound.bus.bike)
+  assert.ok(tyre.gain.value > 0 && hub.gain.value > 0)
+  assert.equal(planks.gain.value, 0)
+  const before = sources.length
+  bike.surface = 'wood'
+  update()
+  assert.ok(planks.gain.value > 0)
+  assert.equal(sources.length, before)
+  bike.air = 0.12
+  update()
+  assert.equal(planks.gain.value, 0)
+  assert.equal(tyre.gain.value, 0)
+  assert.ok(hub.gain.value > 0)
+  bike.air = 0
+  bike.jumps++
+  update()
+  assert.equal(sound.groupOf.get(sources.at(-1)), 'bike')
+  sound.update(0, 0, true, 1 / 60)
+  assert.equal(sound.wheels, null)
+  assert.ok(hub.src.stopTime < 0.1)
 })

@@ -21,7 +21,7 @@ export const formations = stoneTable.formations
 export async function scenery(quality = 2) {
   const stone = readStone(await gunzip(await read('stone.bin')), stoneTable)
   const boulders = addBoulders(stone, await gunzip(await read('rocks.bin')), world)
-  const forest = plantForest(world, await gunzip(await read('trees.bin')), quality)
+  const forest = plantForest(world, await gunzip(await read('trees.bin')), quality, places.trails)
   const plan = planResort(places, world)
   planAloft(plan.built)
   const built = touch(plan)

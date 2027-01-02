@@ -275,7 +275,7 @@ export function remoteTracks(scene, ink, segments, rows, capacity, lay) {
 
 // Powder in the air. Every grain knows when and where it was thrown and how
 // fast; the rest happens on the graphics card.
-export function spray(count) {
+export function spray(count, { soil = false } = {}) {
   const g = new T.BufferGeometry(),
     at = new T.BufferAttribute(new Float32Array(count * 4), 4),
     go = new T.BufferAttribute(new Float32Array(count * 4), 4)
@@ -365,6 +365,10 @@ export function spray(count) {
           if(a<.005)discard;
           float up=.52-.42*q.y,glint=mix(1.34+.69*seed.x,.78,grain);
           vec3 c=ambient*(.68+.54*up)+light*glint*(.08+.69*up+.32*n);
+          ${soil ? `// Gravel is dark and opaque, suspended fines catch the light.
+          c*=mix(vec3(.16,.088,.042),vec3(.59,.40,.24),grain);
+          c*=.63+.7*seed.x;
+          a*=mix(1.,.72,grain);` : ''}
           gl_FragColor=vec4(c,a);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>

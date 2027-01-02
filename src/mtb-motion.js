@@ -1,0 +1,123 @@
+// Driving line in plan view. Keep the distance along the actual survey,
+// including its uneven spacing, independent of the surface under the tyres.
+import { clamp, mix, smooth } from './world.js'
+
+const { abs, atan2, cos, hypot, max, min, sin, sqrt } = Math
+export const angle = a => atan2(sin(a), cos(a))
+const cell = x => Math.floor(x / 16)
+const key = (i, j) => i * 65536 + j
+
+export class TrailGuide {
+  constructor(trails, height) {
+    this.grid = new Map()
+    this.lines = trails.map(({ points, finishIndex, features = [], wood = [] }, route) => {
+      const line = []
+      let distance = 0
+      for (let i = 1; i < points.length; i++) {
+        const [x, z] = points[i - 1], [X, Z] = points[i]
+        const length = hypot(X - x, Z - z)
+        if (!length) continue
+        const p = { x, z, route, index: line.length, distance, length,
+          dx: (X - x) / length, dz: (Z - z) / length, yaw: atan2(X - x, Z - z),
+          grade: (height(x, z) - height(X, Z)) / length }
+        line.push(p)
+        distance += length
+        for (let u = cell(min(x, X)); u <= cell(max(x, X)); u++)
+          for (let v = cell(min(z, Z)); v <= cell(max(z, Z)); v++) {
+            const id = key(u, v)
+            if (!this.grid.has(id)) this.grid.set(id, [])
+            this.grid.get(id).push(p)
+          }
+      }
+      // While lining up a jump, aim partway into the landing. A bike
+      // cannot turn in midair. Scrub speed earlier on curved runouts.
+      for (const [kind, i] of features) {
+        if (kind !== 'jump' || !line[i]) continue
+        const timber = wood.some(q => q.type === 'kicker' && q.i === i)
+        const lip = line[i].distance + (timber ? 0.95 : -0.56)
+        const ahead = line[min(i + (timber ? 9 : 7), line.length - 1)]
+        const turn = abs(angle(ahead.yaw - line[i].yaw))
+        const target = mix(timber ? 15.2 : 17, 10.6, smooth(0.03, 0.32, turn))
+        const launch = { lip, target, time: timber ? 1.62 : 1.08 }
+        for (let j = i + 1; j >= max(0, i - 7); j--) if (line[j]) line[j].launch = launch
+      }
+      // Work backwards from tight turns and steep drops. The controller
+      // can then ease off several bike lengths before the corner.
+      const finish = line[finishIndex]?.distance ?? distance
+      let next = 2.2
+      for (let i = line.length - 1; i >= 0; i--) {
+        const p = line[i], a = line[max(0, i - 2)], b = line[min(line.length - 1, i + 2)]
+        const bend = abs(angle(b.yaw - a.yaw)) / max(1, b.distance - a.distance)
+        const limit = mix(19.5, 7, smooth(0.65, 1.3, p.grade))
+        p.target = next = p.distance >= finish ? 2.2 : min(limit, p.launch?.target ?? Infinity, sqrt(5.8 / max(bend, 0.01)), sqrt(next * next + 6 * p.length))
+      }
+      return { line, distance: finish }
+    })
+  }
+
+  locate(b) {
+    let best = 16 * 16, segment, along
+    const u = cell(b.x), v = cell(b.z)
+    for (let i = u - 1; i <= u + 1; i++) for (let j = v - 1; j <= v + 1; j++) {
+      const nearby = this.grid.get(key(i, j))
+      if (!nearby) continue
+      for (const p of nearby) {
+        if (b.route >= 0 && p.route !== b.route) continue
+        const x = b.x - p.x, z = b.z - p.z
+        const s = clamp(x * p.dx + z * p.dz, 0, p.length)
+        const d = (x - s * p.dx) ** 2 + (z - s * p.dz) ** 2
+        if (d < best) {
+          best = d
+          segment = p
+          along = s
+        }
+      }
+    }
+    b.offTrail = segment ? sqrt(best) : Infinity
+    b.segment = segment
+    if (!segment) return
+    const { distance } = this.lines[segment.route]
+    b.s = segment.distance + along
+    if (b.route >= 0 && b.s >= distance && b.offTrail < 2.7) b.finished = true
+    b.progress = b.finished ? 1 : min(b.s / distance, 0.999)
+  }
+
+  // The rider can also pop on an unmarked bend. Aim the takeoff at the
+  // forecast touchdown point while both tyres still have purchase.
+  jump(b, turn) {
+    const speed = hypot(b.vx, b.vz)
+    const span = speed * b.airLeft()
+    if (span < 3) return
+    const error = this.aim(b, b.s + span, turn)
+    b.heading += clamp(error, -0.2, 0.2)
+    b.vx = sin(b.heading) * speed
+    b.vz = cos(b.heading) * speed
+  }
+
+  // Pure pursuit. Steer towards a point farther ahead at speed. Only the
+  // tyres turn the bike, never move it onto the line or set its heading.
+  steer(b, speed, turn) {
+    const p = b.segment
+    if (!p) return 0
+    const launch = p.launch
+    const duration = launch ? (launch.lip - b.s) / max(speed, 1) : Infinity
+    const anticipate = smooth(0.82, 0.05, duration) * smooth(-0.03, 0.04, duration)
+    const look = clamp(0.55 * speed, 3, 9)
+    const aim = b.s + mix(look, max(look, (launch?.time ?? 0) * speed * 0.89), anticipate)
+    const error = this.aim(b, aim, turn)
+    const gain = mix(2 * max(2, speed) / max(2, b.look), 6, anticipate)
+    return clamp(gain * sin(error), -1.8, 1.8)
+  }
+
+  aim(b, aim, turn) {
+    const p = b.segment
+    const { line } = this.lines[p.route]
+    let q = p
+    while (q.index + 1 < line.length && aim > q.distance + q.length) q = line[q.index + 1]
+    const side = b.auto ? 0.95 * turn : 0
+    const x = q.x + (aim - q.distance) * q.dx - q.dz * side - b.x
+    const z = q.z + (aim - q.distance) * q.dz + q.dx * side - b.z
+    b.look = hypot(x, z)
+    return angle(atan2(x, z) - b.heading)
+  }
+}

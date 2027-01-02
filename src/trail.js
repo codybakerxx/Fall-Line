@@ -1,4 +1,4 @@
-// Packed dirt is part of the ground. Use the actual triangles (including
+// Packed dirt and timber decks are part of the ground. Use the actual triangles (including
 // the diagonal the builder chose for each bank), not a second ramp profile.
 // Keep only the inverse XZ transform and plane, never the scenery builders.
 const CELL = 6
@@ -13,18 +13,28 @@ function inside(t, dx, dz) {
 
 export function trailSurface() {
   const grid = new Map()
-  function height(x, z) {
+  function sample(x, z, wood, identify) {
     const list = grid.get(key(cell(x), cell(z)))
     let top = -Infinity
+    let feature = null
     if (list)
       for (const t of list) {
+        if (wood && !t.deck) continue
         const dx = x - t.x,
           dz = z - t.z
-        if (inside(t, dx, dz)) top = Math.max(top, t.y + t.hx * dx + t.hz * dz)
+        if (!inside(t, dx, dz)) continue
+        const y = t.y + t.hx * dx + t.hz * dz
+        if (y > top) {
+          top = y
+          feature = t.deck
+        }
       }
-    return top
+    return identify ? feature : top
   }
-  height.add = ({ p, i }, first) => {
+  const height = (x, z) => sample(x, z, false, false)
+  height.wood = (x, z) => sample(x, z, true, false)
+  height.feature = (x, z) => sample(x, z, false, true)
+  height.add = ({ p, i }, first, deck = null) => {
     for (let k = first; k < i.length; k += 3) {
       const a = i[k] * 3,
         b = i[k + 1] * 3,
@@ -44,7 +54,7 @@ export function trailSurface() {
         vz = bx / det
       const by = p[b + 1] - y,
         cy = p[c + 1] - y
-      const t = { x, y, z, ux, uz, vx, vz, hx: ux * by + vx * cy, hz: uz * by + vz * cy }
+      const t = { deck, x, y, z, ux, uz, vx, vz, hx: ux * by + vx * cy, hz: uz * by + vz * cy }
       const right = cell(Math.max(x, p[b], p[c])),
         front = cell(Math.max(z, p[b + 2], p[c + 2]))
       for (let u = cell(Math.min(x, p[b], p[c])); u <= right; u++)

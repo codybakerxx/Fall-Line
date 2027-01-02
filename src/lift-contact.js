@@ -1,5 +1,6 @@
 import { Quaternion, Vector3, Euler } from 'three'
 import { bodyPitch, bodyRoll, launch, MAX_BANK } from './flight.js'
+import { axle, radius } from './bikes.js'
 import { poise } from './kit.js'
 import { clamp, mix, smooth } from './world.js'
 
@@ -31,6 +32,23 @@ export function pose(points, r, mode, time, sail) {
     p.fabric = fabric
     p.link = -1
     n++
+  }
+  if (mode === 'bike') {
+    const b = r.bike
+    // Rotate the two wheels, bars and rider around the same centre of
+    // mass as the bike rig. An inverted landing can catch a cable by tyre.
+    q.setFromEuler(a.set(b.pitch, b.yaw, b.lean, 'YXZ'))
+    root.set(0, .87, 0).applyQuaternion(q).add(b)
+    q.setFromEuler(a.set(b.pitch + b.flip, b.yaw + b.spin, b.lean, 'YXZ'))
+    add(0, .57 - .1 * b.crouch, .21, .19)
+    add(0, .32, -.03, .25)
+    add(0, .05, -.24, .23)
+    add(0, -.4, -.13, .19)
+    for (const sign of [-1, 1]) {
+      add(.34 * sign, .13, .32, .105)
+      add(0, radius - .87, axle * sign, radius * .83)
+    }
+    return n
   }
   const bent = board ? .19 : mode === 'tumble' || mode === 'flop' ? .49 : 0
   const side = .23 + .045 * wide
@@ -115,7 +133,7 @@ export class LiftContact {
     this.y = run.contactY ?? y
     this.z = z
     this.sail = mode === 'air' && run.f.chute > .008
-    this.parts = this.lift.near(x, y, z, (this.sail ? 8 : mode === 'board' ? 2.2 : 1.65) + (run.speed + 12) * dt, time)
+    this.parts = this.lift.near(x, y, z, (this.sail ? 8 : mode === 'board' || mode === 'bike' ? 2.2 : 1.65) + (run.speed + 12) * dt, time)
     if (!this.parts.length) {
       this.active = false
       return
@@ -126,7 +144,8 @@ export class LiftContact {
     if (!this.active) return
     const mode = this.mode
     const air = mode === 'air', board = mode === 'board'
-    if ((air && !r.f) || (board && !r.b)) return
+    const bike = mode === 'bike' && r.bike
+    if ((air && !r.f) || (board && !r.b) || (mode === 'bike' && !bike)) return
     const count = Math.min(this.count, pose(this.next, r, mode, time, this.sail))
     let best
     for (let i = 0; i < count; i++) {
@@ -138,7 +157,7 @@ export class LiftContact {
       // The existing floor solver carries boots across ramps and thresholds.
       if (mode === 'walk' && h.py < r.y - .46 && h.kind === 'station' &&
         (h.part === 'pit' || h.part === 'platform' || h.part === 'ramp')) continue
-      if (!air && h.ny > .72 && h.py < r.y - .49 && !r.b?.air && mode !== 'hop') continue
+      if (!air && h.ny > .72 && h.py < r.y - .49 && !r.b?.air && !bike?.air && mode !== 'hop') continue
       if (mode === 'walk') {
         // Stair snapping changes height discontinuously at walking speed.
         // Only real approach speed can knock someone off their feet.
@@ -153,7 +172,7 @@ export class LiftContact {
     const bodyY = r.contactY ?? r.y
     const vx = (r.x - this.x) / dt - h.vx, vy = (bodyY - this.y) / dt - h.vy, vz = (r.z - this.z) / dt - h.vz
     const speed = Math.hypot(vx, vy, vz)
-    const fatal = r.mode === 'crashed' || h.fabric || (air || board ?
+    const fatal = r.mode === 'crashed' || h.fabric || (bike ? !bike.safe && h.speed > 6.5 : air || board ?
       h.speed > 4.4 && (h.speed > .17 * speed || h.speed > 10) : h.speed > 8)
     const tap = time - this.last > .16 && h.speed > .65
     if (tap || fatal) {
@@ -168,7 +187,10 @@ export class LiftContact {
       r.contactY = null
       this.crash = h
       const reason = labels[h.kind] ?? 'Hit the gondola'
-      if (board) {
+      if (bike) {
+        Object.assign(bike, { x: r.x, y: r.y - .96, z: r.z, crash: reason })
+        r.bikeCrash(reason)
+      } else if (board) {
         Object.assign(r.sole, { x: r.x, y: r.y - .96, z: r.z })
         r.wipeOut(reason)
       } else {
@@ -184,25 +206,26 @@ export class LiftContact {
     const skin = h.speed * dt * (1 - h.t) + .002
     r.x += h.nx * skin
     r.z += h.nz * skin
-    if (air || board || mode === 'hop') r.y += h.ny * skin
-    if (air || board) {
-      const u = board ? r.b : r.f
-      const x = board ? u.vx : Math.sin(u.yaw) * u.speed
-      const z = board ? u.vz : -Math.cos(u.yaw) * u.speed
+    if (air || board || bike || mode === 'hop') r.y += h.ny * skin
+    if (air || board || bike) {
+      const u = bike || (board ? r.b : r.f)
+      const x = board || bike ? u.vx : Math.sin(u.yaw) * u.speed
+      const z = board || bike ? u.vz : -Math.cos(u.yaw) * u.speed
       const impulse = Math.max(0, (h.vx - x) * h.nx + (h.vy - u.vy) * h.ny + (h.vz - z) * h.nz)
       const keep = 1 - Math.min(.12, impulse * .014)
       const ax = h.vx + (x - h.vx + impulse * h.nx) * keep
       const az = h.vz + (z - h.vz + impulse * h.nz) * keep
       u.vy = h.vy + (u.vy - h.vy + impulse * h.ny) * keep
-      if (board) {
+      if (board || bike) {
         u.vx = ax
         u.vz = az
-        Object.assign(r.sole, { x: r.x, y: r.y - .96, z: r.z })
+        Object.assign(bike || r.sole, { x: r.x, y: r.y - .96, z: r.z })
       } else {
         u.speed = Math.hypot(ax, az)
         if (u.speed > .1) r.yaw = u.yaw = Math.atan2(ax, -az)
       }
       r.speed = Math.hypot(ax, u.vy, az)
+      if (bike) bike.speed = r.speed
     } else {
       r.speed = Math.max(0, r.speed - h.speed * Math.min(1, h.speed / Math.max(.1, speed)))
       if (r.leap && r.leap.vy * h.ny < 0) r.leap.vy = 0

@@ -307,6 +307,11 @@ def pack():
         x, z, a = along(L, t, side)
         if n in CORE: x, z, a = fly(n, x, z, a, sc); stand(n, x, z, a, sc, min(sink, 3))          # a sink below nought lifts it, where the slope would fill the hole
         else: stand(n, x, z, a + turn, sc, sink)
+    # Keep these three feet of rock clear of the Ridge Runner and Fjord
+    # Flow descents. The arch still faces the dive from above the ridge.
+    out[10][1:4] = [-401.2, 1413.79, -1745.52]
+    out[12][1:4] = [-499.26, 1268.49, -2117.36]
+    out[17][1:4] = [-256.69, 840.68, -3176.73]
     for t, turn, sc in bridges:
         x, z, a = along(G, t, 0); c, s = np.cos(a), np.sin(a); rim = np.mean([sorted(ground(x + c * w * k, z - s * w * k) for w in (44, 54, 64, 74))[1] for k in (-1, 1)]); stand('bridge', x, z, a + turn, sc, 0, rim - 3)
     x, z, a = along(L, gate[0], 0); best = max(np.arange(-120, 120, 4), key=lambda d: ground(x, z - d + 14) - ground(x, z - d - 22)); x, z, a = fly('gate', x, z - best + 13, 0, gate[2]); stand('gate', x, z, a, gate[2], 3)

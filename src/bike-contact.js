@@ -21,14 +21,26 @@ function clock(q, time) {
 }
 
 function cyclist(route) {
+  let passing = false, lead = 0
   const stops = [],
     impacts = []
   function at(time, eye, range) {
     let i = stops.length - 1
     while (i >= 0 && time < stops[i].at) i--
     const q = stops[i],
-      o = route.at(clock(q, time), eye, range)
+      o = route.at(clock(q, time) + lead, eye, range)
     if (!o) return null
+    // Leave the centre for faster riders. Shift the entire line, including
+    // the two ends of a jump, so the moving bike and collider agree.
+    if (passing) {
+      const old = route.ground(o.x, o.z)
+      // A high whip can put the rider's shoulder half a metre closer
+      // than their tyres. Leave room to pass through to the landing.
+      const lane = 1.26 + 0.32 * sin(Math.PI * o.air) ** 2
+      o.x += lane * cos(o.yaw)
+      o.z -= lane * sin(o.yaw)
+      o.y += route.ground(o.x, o.z) - old
+    }
     if (q && time < q.until + release) {
       const brake = smooth(0, q.rise, time - q.at) * smooth(release, 0, time - q.until)
       o.speed *= 1 - brake
@@ -47,7 +59,11 @@ function cyclist(route) {
     }
     return o
   }
-  return { ...route, stops, impacts, at }
+  function lane(on, start) {
+    passing = on
+    if (start) lead = on && route.id % 5 === 0 ? 3.1 : 0
+  }
+  return { ...route, stops, impacts, at, lane }
 }
 
 // Search the surveyed turns for a crossing, including the moving pilot's
@@ -164,17 +180,21 @@ function sweep(points, count, from, run, prev, now) {
 function respond(h, from, run, sound) {
   const air = run.mode === 'air',
     board = run.mode === 'board'
-  const hard = h.speed > (air ? 4.4 : 6.5) && !(board && run.ride.safe)
-  const grounded = !air && !board && run.mode !== 'hop'
+  const bike = run.mode === 'bike' && run.bike
+  const hard = h.speed > (air ? 4.4 : 6.5) && !(board && run.ride.safe) && !bike?.safe
+  const grounded = !air && !board && !bike && run.mode !== 'hop'
   const shove = hard ? 0 : (h.speed * dt * (1 - h.t) + 0.001) / (grounded ? max(0.5, 1 - h.ny ** 2) : 1)
   const t = hard ? h.t : 1
   run.x = mix(from[0], run.x, t) + h.nx * shove
   run.z = mix(from[2], run.z, t) + h.nz * shove
-  if (air || board || run.mode === 'hop' || hard) run.y = mix(from[1], run.y, t) + h.ny * shove
-  if (board) Object.assign(run.sole, { x: run.x, y: run.y - 0.96, z: run.z })
+  if (air || board || bike || run.mode === 'hop' || hard) run.y = mix(from[1], run.y, t) + h.ny * shove
+  if (board || bike) Object.assign(bike || run.sole, { x: run.x, y: run.y - 0.96, z: run.z })
   if (hard) {
     const reason = 'Hit a mountain biker'
-    if (board) run.wipeOut(reason)
+    if (bike) {
+      bike.crash = reason
+      run.bikeCrash(reason)
+    } else if (board) run.wipeOut(reason)
     else {
       if (!air) {
         run.f = Object.assign(launch(run.speed), { yaw: run.yaw, vy: run.leap?.vy ?? 0 })
@@ -184,8 +204,8 @@ function respond(h, from, run, sound) {
     }
     return
   }
-  if (air || board) {
-    const u = air ? run.f : run.b
+  if (air || board || bike) {
+    const u = bike || (air ? run.f : run.b)
     const vx = (air ? sin(u.yaw) * u.speed : u.vx) + h.speed * h.nx
     const vz = (air ? -cos(u.yaw) * u.speed : u.vz) + h.speed * h.nz
     u.vy += h.speed * h.ny
@@ -196,7 +216,8 @@ function respond(h, from, run, sound) {
     } else {
       u.vx = vx
       u.vz = vz
-      u.wobble = clamp(h.speed / 9)
+      if (bike) bike.speed = run.speed
+      else u.wobble = clamp(h.speed / 9)
     }
   } else {
     run.speed = max(0, run.speed - h.speed)
@@ -223,16 +244,26 @@ export function bikeContact(descents, trails) {
       top = min(top, z - 46)
       bottom = max(bottom, z + 46)
     }
-  let next, lastX, lastZ, heard
+  let next, lastX, lastZ, heard, passing
   function clear() {
-    for (const r of riders) r.stops.length = r.impacts.length = 0
+    for (const r of riders) {
+      r.stops.length = r.impacts.length = 0
+      r.lane(false, true)
+    }
+    passing = false
     near.length = 0
     next = heard = -Infinity
   }
   clear()
+  function lane(on, start = true) {
+    passing = on
+    for (const r of riders) r.lane(on, start)
+    next = -Infinity
+  }
   function bump(from, run, time, sound) {
     const { x, y, z, mode } = run
     if (x < left || x > right || z < top || z > bottom || mode === 'chair' || mode === 'ride' || mode === 'crashed') return
+    if (passing !== (mode === 'bike')) lane(mode === 'bike', false)
     if (time >= next || abs(x - lastX) + abs(z - lastZ) > 8) {
       next = time + 0.1
       lastX = x
@@ -272,5 +303,5 @@ export function bikeContact(descents, trails) {
     if (tap && hit.speed > 0.65) heard = time
     return hit
   }
-  return { riders, clear, bump }
+  return { riders, clear, lane, bump }
 }

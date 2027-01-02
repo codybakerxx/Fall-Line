@@ -347,7 +347,7 @@ export class Impact {
     const f = run.f
     // A rider leans off the board. The last posed hips, not a point 96 cm
     // above the bindings, are the pivot even midway through an inversion.
-    const origin = this.origin = run.b ? pilot.root.position.clone() : new V(run.x, run.contactY ?? run.y, run.z)
+    const origin = this.origin = run.b || run.bike ? pilot.root.position.clone() : new V(run.x, run.contactY ?? run.y, run.z)
     const velocity = new V(Math.sin(f.yaw) * f.speed, f.vy, -Math.cos(f.yaw) * f.speed)
     // Resolve intrinsic yaw, pitch and bank rates about the actual flight axes.
     const spin = new V(0, 0, -(run.rollRate || 0)).applyQuaternion(pilot.root.quaternion)
@@ -432,7 +432,7 @@ export class Impact {
     // The leg wing can crumple freely, but it cannot stretch beyond its
     // sewn span. Without that tension, a high-speed wall hit can fling
     // the boots more than 1.6 m apart before the hip stops catch up.
-    if (!run.b && !run.snowy) {
+    if (!run.b && !run.bike && !run.snowy) {
       w.createImpulseJoint(R.JointData.rope(.66, zero, zero), byName.ShinL, byName.ShinR, true)
       w.createImpulseJoint(R.JointData.rope(1.0, zero, zero), byName.BootL, byName.BootR, true)
     }

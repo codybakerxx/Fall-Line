@@ -1,3 +1,4 @@
+import { tyreContact } from './mtb-audio.js'
 import { footstep } from './footing.js'
 
 // Reuse the decoded files and actual cues. A switch to another channel
@@ -122,6 +123,10 @@ export class Audition {
       s.event('drip')
     }
     if (id === 'boots') footstep(s, 'snow', 1, -0.4, 3)
+    if (id === 'bike') {
+      this.texture(0.23, 1140)
+      tyreContact(s, 0.76, 0.27)
+    }
     if (id === 'snow') {
       this.texture(0.35, 1170)
       this.texture(0.21, 2060, 0.6)

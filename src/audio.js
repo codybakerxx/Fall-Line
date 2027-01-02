@@ -1,4 +1,5 @@
 import { Mixer, channels, target } from './mix.js'
+import { bikeSound } from './mtb-audio.js'
 import { airflow } from './airflow.js'
 import { footstep } from './footing.js'
 import { Recordings } from './recordings.js'
@@ -46,6 +47,7 @@ export class Sound extends Mixer {
     this.on = this.active = false
     this.recordings = new Recordings(this)
     this.ambience = new Ambience()
+    this.wheels = null
     this.hits = new Set()
     this.processors = []
     const noise = (this.noise = c.createBuffer(1, Math.floor(c.sampleRate * 5.29), c.sampleRate))
@@ -515,6 +517,7 @@ export class Sound extends Mixer {
     mod(this.sail.gain, chute)
     airflow(this, speed, params)
     this.ambience.update(this, speed, dt, params)
+    bikeSound(this, params.bike)
 
     // Steel chatter follows the rail. On snow the two skis scrape more
     // brightly, with a soft varying swish as loose powder covers the edges.

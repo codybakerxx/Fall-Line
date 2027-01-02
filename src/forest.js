@@ -65,10 +65,10 @@ function cutOff(near, x, z, y, N) {
 
 // Shared by flight, walking and snow sports. Only a direct hit on wood
 // stops the player. Account for shoulders and the taper of the trunk.
-export function plantForest(world, bytes, quality) {
-  return buildNow(plantSteps(world, bytes, quality))
+export function plantForest(world, bytes, quality, trails) {
+  return buildNow(plantSteps(world, bytes, quality, trails))
 }
-function* plantSteps(world, bytes, quality) {
+function* plantSteps(world, bytes, quality, trails = []) {
   const p = readPlants(bytes),
     keep = [0.34, 0.62, 0.92, 1][quality],
     // The woods of the Fourteeners are what he flies through: nearly all of them.
@@ -107,6 +107,34 @@ function* plantSteps(world, bytes, quality) {
       }
     }
   }
+  // Young firs in sheltered groups above the timberline. Leave windows
+  // to the valley and keep the full spread of the boughs off the landings.
+  // These are real trunks, retained with their shadows at every setting.
+  const stands = [
+    [9, -17, 26, 37, -46, -59, 67, 89, -109],
+    [-9, 15, -28, -39, 53, -68, 75, 94, -106],
+    [5, 11, -16, 18, 25, 37, -43, 49, 60, -73, 79, -97, 104, 125, -128, 143, 154],
+  ]
+  for (const [course, { points }] of trails.entries()) {
+    for (const anchor of stands[course] ?? []) {
+      const i = Math.abs(anchor)
+      if (!points[i + 1]) continue
+      const [a, b] = points[i - 1], [u, v] = points[i + 1]
+      const len = Math.hypot(u - a, v - b), dx = (u - a) / len, dz = (v - b) / len
+      const id = i * 41 + 317 * course
+      for (let j = 0; j < 3 + hash(id) * 4; j++) {
+        const seed = id + j * 6, d = (j - 2) * 3.4 + hash(seed + 1)
+        const side = Math.sign(anchor) * (6.7 + hash(seed + 2) * (j < 2 ? 3.5 : 12))
+        const x = points[i][0] + d * dx + side * dz, z = points[i][1] + d * dz - side * dx
+        const slope = Math.hypot(world.height(x + 1, z) - world.height(x - 1, z),
+          world.height(x, z + 1) - world.height(x, z - 1)) / 2
+        if (slope > 1.12) continue
+        const size = (4 + 9 * hash(seed + 3)) * (1 - 0.32 * slope)
+        const tree = -tips.push({ x, z, size, low: 0 })
+        lists[Math.floor((z - Z0) / BLOCK) * blocks + Math.floor((x - X0) / BLOCK)].push(tree)
+      }
+    }
+  }
   const count = lists.reduce((a, l) => a + l.length, 0),
     data = new Float32Array(count * STRIDE),
     ranges = []
@@ -124,7 +152,7 @@ function* plantSteps(world, bytes, quality) {
         z = tip ? tip.z : Z0 + p.z[i] / 4,
         size = tip ? tip.size : p.s[i] / 256,
         o = k * STRIDE
-      if (tip) buried.add(o)
+      if (tip?.low) buried.add(o)
       const v = variants[tip ? 0 : p.kind[i]]
       // The willows of the high creeks have no trunk to show: thickets, round and low.
       const low = tip ? tip.low : p.kind[i] === 3 && size < 4.5 && highland(x, z) > 0.5 ? 0.3 * size : 0,
@@ -374,7 +402,7 @@ export async function addForest(scene, world, maps, shadows, read, bounds, progr
     read('trees.bin').then(gunzip),
     read('boughs.bin').then(gunzip),
   ])
-  const forest = await buildInSlices(plantSteps(world, plants, quality), progress)
+  const forest = await buildInSlices(plantSteps(world, plants, quality, maps.places?.trails), progress)
   const brush = brushwood(forest, cards)
   // How far trees are modelled. A photograph is 128 dots high on Low and
   // Medium and 256 on the others, and it may only take over from a tree where it

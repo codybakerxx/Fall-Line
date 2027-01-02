@@ -2,7 +2,7 @@
 export const channels = [
   ['music', 'Menu music'], ['wind', 'Wind'], ['suit', 'Wingsuit'], ['canopy', 'Ripcord & canopy'],
   ['trees', 'Trees'], ['birds', 'Birds'], ['water', 'Rivers & falls'], ['cave', 'Ice caves'],
-  ['boots', 'Footsteps'], ['snow', 'Skis & snowboard'], ['grind', 'Grinds'],
+  ['boots', 'Footsteps'], ['bike', 'Mountain bike'], ['snow', 'Skis & snowboard'], ['grind', 'Grinds'],
   ['doors', 'House doors'], ['fire', 'Fireplaces'], ['train', 'Train'], ['whistle', 'Steam whistle'],
   ['lifts', 'Lifts & balloons'], ['impact', 'Impacts & splashes'], ['cues', 'Trick & race cues'],
 ]
