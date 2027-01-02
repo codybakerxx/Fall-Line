@@ -273,6 +273,19 @@ const rings = shellRows.map(([y, inset]) => rounded(WIDE, LONG, 0.3, F + y, inse
 const door = rings[2].findIndex(([x, , z], i, row) => x < -0.9 && Math.abs(z - row[(i + 1) % row.length][2]) > 0.6)
 const D = HALF_DOOR
 
+// Run each post into both the sill and cap, following the rake of the
+// glazing. The sliding leaves have their own top rail outside these posts.
+const posts = [], braces = []
+for (const e of [-1, 1]) {
+  const bottom = F + shellRows[4][0] - .03, top = F + shellRows[5][0] + .028
+  const base = shellRows[4][1] - .004, cap = shellRows[5][1] + .016
+  for (const x of [-.66, .66])
+    posts.push([[x, bottom, e * (LONG / 2 - base)], [x, top, e * (LONG / 2 - cap)]])
+  posts.push([[WIDE / 2 - base, bottom, e * D], [WIDE / 2 - cap, top, e * D]])
+  posts.push([[-WIDE / 2 + .04, F + .05, e * (D + .03)], [-WIDE / 2 + cap, top, e * (D + .03)]])
+  braces.push([[e * .1, F + 2.19, -.32], [.17, F + 2.49, -.015]])
+}
+
 // A hollow shell with a real opening. Narrow corner panels follow the
 // chamfer, the windows lean in, and the two doors move independently.
 function cabinSolids() {
@@ -313,11 +326,14 @@ function cabinSolids() {
   hull.box('frame', 0, F + 2.14, 0, 0.5, 0.07, 1.3)
   for (const sign of [-1, 1]) {
     hull.box('frame', -(WIDE / 2 + 0.05), F + 0.2, sign * 0.86, 0.09, 0.5, 0.26)
-    hull.box('frame', -(WIDE / 2 - 0.04), F + 0.05, sign * (D + 0.03), 0.06, 1.85, 0.06)
+    leaf = sign
+    hull.box('frame', -WIDE / 2 + .056, F + 1.898, sign * D / 2, .052, .054, D - .006)
+    leaf = 0
   }
+  for (const post of posts) hull.pipe('frame', post, .028)
   kind = 'hanger'
   hull.pipe('arm', hanger, 0.055)
-  for (const e of [-1, 1]) hull.pipe('brace', [[e * 0.1, F + 2.22, -0.32], [e * 0.1, F + 2.5, -0.1]], 0.03)
+  for (const brace of braces) hull.pipe('brace', brace, .03)
   kind = 'grip'
   hull.box('clamp', 0.02, -0.13, 0, 0.16, 0.2, 0.62)
   hull.box('jaw', 0, 0.05, 0, 0.1, 0.09, 0.34)
@@ -367,11 +383,8 @@ export function cabinParts() {
     body.box(0.06, F + 0.36, z, 1.5, 0.07, 0.42, hex(0x9a4a34), CLOTH, 0.6)
     body.box(0.06, F + 0.06, z + e * 0.12, 1.4, 0.3, 0.1, graphite, PAINT)
     body.box(0.06, F + 0.5, z + e * 0.21, 1.5, 0.3, 0.05, hex(0x9a4a34), CLOTH, 0.6)
-    // Window pillars.
-    for (const x of [-0.66, 0.66]) body.box(x, F + 0.78, e * (LONG / 2 - 0.05), 0.05, 1.1, 0.05, dark, PAINT)
-    body.box(0.02 + WIDE / 2 - 0.06, F + 0.78, e * 0.62, 0.05, 1.1, 0.05, dark, PAINT)
-    body.box(-(WIDE / 2 - 0.04), F + 0.05, e * (D + 0.03), 0.06, 1.85, 0.06, dark, PAINT)
   }
+  for (const [a, b] of posts) body.tube(a, b, .028, .028, dark, PAINT, 6)
   body.tube([0.35, F + 0.06, 0], [0.35, F + 2.0, 0], 0.018, 0.018, steel, STEEL, 8)
   body.tube([0.35, F + 1.82, -0.8], [0.35, F + 1.82, 0.8], 0.016, 0.016, steel, STEEL, 8)
   body.box(0, F + 2.0, 0, 0.5, 0.025, 0.16, [1, 0.95, 0.82], LAMP)
@@ -397,8 +410,8 @@ export function cabinParts() {
   for (const e of [-1, 1]) {
     grip.tube([-0.17, 0.06, e * 0.2], [-0.09, 0.06, e * 0.2], 0.085, 0.085, dark, PLAIN, 12)
     grip.tube([0.09, 0.06, e * 0.2], [0.17, 0.06, e * 0.2], 0.085, 0.085, dark, PLAIN, 12)
-    body.tube([e * 0.1, F + 2.22, -0.32], [e * 0.1, F + 2.5, -0.1], 0.03, 0.03, dark, STEEL, 8)
   }
+  for (const [a, b] of braces) body.tube(a, b, .03, .03, dark, STEEL, 8)
   // Its number: nose, tail, window side, and the panels beside the doors.
   for (const x of [body, far]) {
     for (const e of [-1, 1]) {
@@ -424,7 +437,8 @@ export function cabinParts() {
       builder.face(q.map(([x, y, z]) => [x + 0.035, y, z]).reverse(), lining, MATTE)
     } else builder.face(q, [1, 1, 1], CLEAR)
   }
-  for (const z of [0.025, D - 0.025]) leaf.tube([lx + 0.02, F, z], [lx + 0.09, F + 1.87, z], 0.022, 0.022, dark, PAINT, 6)
+  for (const z of [0.025, D - 0.025]) leaf.tube([lx + 0.02, F, z], [lx + 0.083, F + 1.923, z], 0.022, 0.022, dark, PAINT, 6)
+  leaf.box(lx + .084, F + 1.898, D / 2, .052, .054, D - .006, dark, PAINT)
   leaf.box(lx - 0.012, F + 0.95, 0.07, 0.02, 0.36, 0.03, steel, STEEL)
   return { body, glass, far, grip, leaf, leafGlass, D }
 }

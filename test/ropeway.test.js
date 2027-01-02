@@ -118,6 +118,8 @@ test('a moving cabin has separate underside, glass, shell, roof, arm and clamp c
   const lift = new Lift(route), c = lift.cabin(3, 19, {})
   for (const [part, start, end] of [
     ['window', [1.5, -2.45, 0], [0, -2.45, 0]],
+    ['frame', [1.5, -2.45, .62], [0, -2.45, .62]],
+    ['brace', [-.1, -1.47, -.6], [.06, -1.47, 0]],
     ['body', [1.5, -3.45, 0], [0, -3.45, 0]],
     ['roof', [-.54, -.8, 0], [-.54, -2, 0]],
     ['underside', [0, -4.7, 0], [0, -3.5, 0]],
