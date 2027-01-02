@@ -458,11 +458,9 @@ function screen(name) {
   // Size the pad before the first touch, even if the HUD has yet to draw.
   if (name === 'play') stage.classList.toggle('boarding', run.mode === 'board')
   $('hud').hidden = name !== 'play' || !!impact
-  $('after').hidden = name !== 'play' || !impact || !!run.b
-  $('results').hidden = !impact?.finished
+  recoveryControls()
   $('overlay').hidden = !['pause', 'result', 'settings'].includes(name)
   $('levels').hidden = name !== 'select'
-  $('stand').hidden = !impact?.finished || !!run.b || !restingPlace()
   if (name !== 'play') $('award').hidden = true
   document.querySelector('.tools').hidden = name !== 'home' && name !== 'play'
   $('map').hidden = name !== 'map'
@@ -1723,6 +1721,14 @@ function report(safe) {
     note: miss.toFixed(1) + ' m from the middle' + (ring ? '. ' + rings[ring - 1][1] + ' points inside ' + rings[ring - 1][0] + ' m' : ''),
   })
 }
+// A fall can end without changing screens. Update both actions at the
+// final physics tick as well as when returning from pause or replay.
+function recoveryControls() {
+  const show = mode === 'play' && impact?.finished && !run.b
+  $('after').hidden = !show
+  $('results').hidden = !show
+  $('stand').hidden = !show || !restingPlace()
+}
 // Where he could stand up after a crash, or null: next to where he lies, or
 // not at all in the water and on a wall.
 function restingPlace() {
@@ -1732,6 +1738,7 @@ function restingPlace() {
   return y - impact.land.height(x, z) > 6 ? null : standing(impact.land, blocked, (a, b, h) => resort.level(a, b, h), x, z, 60)
 }
 function standAgain() {
+  if (!impact?.finished || run.b) return
   const at = restingPlace()
   if (!at) return
   impact.dispose()
@@ -2833,8 +2840,9 @@ function tick(dt) {
     }
     if (look.x || look.y) settled = Infinity
     if (impact.finished) {
-      $('results').hidden = !!run.b
+      recoveryControls()
       if (run.b) settled = 0.5
+      else if (!$('stand').hidden) settled = Math.max(settled, 5)
     }
     // A rider can still be falling over a cliff when the recovery timer
     // expires. Wait for support instead of teleporting to the valley.

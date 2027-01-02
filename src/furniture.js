@@ -159,24 +159,23 @@ export function pot(b, x, y, z, seed, size = 1, tone = null) {
   }
   if (kind === 0) for (let i = 0; i < 16; i++) blade(i * 2.4, (0.2 + 0.18 * r()) * s, (0.24 + 0.3 * r()) * s, 0.035 * s)
   else if (kind === 1) {
-    b.tube([x, y0, z], [x, y0 + 0.5 * s, z], 0.014 * s, 0.01 * s, wood[2], BOARDS, 6)
-    for (let i = 0; i < 4; i++) b.tube([x, y0 + (0.2 + i * 0.09) * s, z], [x + 0.13 * s * cos(i * 2.2), y0 + (0.38 + i * 0.09) * s, z + 0.13 * s * sin(i * 2.2)], 0.006 * s, 0.004 * s, wood[2], BOARDS, 4)
-    for (let i = 0; i < 40; i++) {
-      // Leaves that turn their faces up and out from the middle.
-      const a = i * 2.4,
-        q = Math.sqrt((i + 0.5) / 40),
-        cx = x + 0.2 * s * q * cos(a),
-        cz = z + 0.2 * s * q * sin(a),
-        cy = y0 + (0.5 + 0.22 * Math.sqrt(1 - q * q * 0.9) * (i % 3 ? 1 : -0.7)) * s,
-        l = (0.06 + 0.03 * r()) * s,
-        w = l * 0.55,
-        dx = cos(a + r() - 0.5),
-        dz = sin(a + r() - 0.5),
-        dip = 0.35 + 0.5 * r()
-      const f = [[cx - dx * l, cy, cz - dz * l], [cx - dz * w, cy + 0.012 * s, cz + dx * w], [cx + dx * l, cy - l * dip, cz + dz * l], [cx + dz * w, cy + 0.012 * s, cz - dx * w]],
-        c = leafy[i % 4]
-      b.face(f, c, CLOTH, 0.4)
-      b.face([...f].reverse(), c, CLOTH, 0.4)
+    // Each rosette grows at a branch fork. Keep the leaf roots on the
+    // stem even on the big floor plants seen at eye level.
+    b.tube([x, y0, z], [x, y0 + 0.62 * s, z], 0.014 * s, 0.006 * s, wood[2], BOARDS, 6)
+    for (let j = 0; j < 7; j++) {
+      const a = j * 2.4, reach = j === 6 ? 0 : (0.11 + 0.05 * r()) * s
+      const cx = x + reach * cos(a), cz = z + reach * sin(a), cy = y0 + (0.29 + 0.055 * j) * s
+      if (reach) b.tube([x, cy - 0.16 * s, z], [cx, cy, cz], 0.007 * s, 0.004 * s, wood[2], BOARDS, 4)
+      for (let i = 0; i < 5; i++) {
+        const angle = a + i * 2 * PI / 5 + r() * 0.32,
+          dx = cos(angle), dz = sin(angle), l = (0.09 + 0.07 * r()) * s, w = l * 0.26,
+          lift = (r() - 0.54) * l, mid = cy + 0.26 * l + 0.38 * lift
+        const f = [[cx, cy, cz], [cx + dx * l * 0.46 - dz * w, mid, cz + dz * l * 0.46 + dx * w],
+          [cx + dx * l, cy + lift, cz + dz * l], [cx + dx * l * 0.46 + dz * w, mid, cz + dz * l * 0.46 - dx * w]]
+        const c = leafy[(i + j) % 4]
+        b.face(f, c, CLOTH, 0.4)
+        b.face([...f].reverse(), c, CLOTH, 0.4)
+      }
     }
   } else if (kind === 2) for (let i = 0; i < 9; i++) blade(i * 0.72, (0.05 + 0.05 * r()) * s, (0.4 + 0.3 * r()) * s, 0.028 * s)
   else {
@@ -675,11 +674,18 @@ export const passions = {
       b.pipe([[-0.82, 0.06, 0.12], [-0.66, 0.2, 0.12], [-0.6, 0.25, 0.12]], 0.013, hex(0x3f7a5c), PAINT, 6)
     },
     wall(b, seed) {
+      // A continuous sill on two steel brackets stays legible at phone
+      // resolution, even from the other end of the living room.
+      b.box(0, 0.12, 0.147, 1.56, 0.044, 0.31, wood[3], BOARDS, 1)
+      for (const x of [-0.54, 0.54]) {
+        b.box(x, -0.12, 0.006, 0.038, 0.24, 0.026, iron, STEEL)
+        b.box(x, 0.098, 0.137, 0.038, 0.022, 0.255, iron, STEEL)
+        b.tube([x, -0.08, 0.014], [x, 0.11, 0.229], 0.012, 0.012, iron, STEEL, 6)
+      }
       for (let i = 0; i < 4; i++) {
-        const x = -0.6 + i * 0.4,
-          y = 0.2 + 0.2 * (i % 2)
-        b.tube([x, y + 0.6, 0.18], [x, y + 0.2, 0.18], 0.003, 0.003, cream, CLOTH, 3)
-        pot(b, x, y, 0.18, seed + i * 13, 0.75)
+        const x = -0.555 + i * 0.37
+        b.lathe(x, 0.164, 0.158, [[0.082, 0], [0.095, 0.014], [0, 0.014]], cream, MATTE, 12)
+        pot(b, x, 0.178, 0.158, seed + i * 13, [0.53, 0.62, 0.48, 0.58][i])
       }
     },
   },

@@ -287,7 +287,9 @@ export function furnish(H) {
   const inward = (m * PI) / 2 // from the stair wall into the room
   const [mw, md] = main.size
   put(-m * (A - md / 2 - 0.04), 0, max(-1.4 - mw / 2, -B + 0.08 + mw / 2), inward, (q) => main.piece(q, H.seed), [mw, 1.0, md])
-  put(-m * (A - 0.005), 1.52, 0.78, inward, (q) => main.wall?.(q, H.seed))
+  // Keep the deep shelf off the stair flight and between the window and the first tread.
+  const shelf = H.theme === 'plants'
+  put(-m * (A - 0.005), shelf ? 1.61 : 1.52, shelf ? max(-1.23, -B + 3.16) : 0.78, inward, (q) => main.wall?.(q, H.seed))
 
   // --- Kitchen along the balcony side, table in the middle, coats by the door.
   const kw = min(4.5, 2 * A - STAIR.wide - 0.5),
