@@ -2,11 +2,18 @@
 
 Where the game stands, for whoever carries on: Claude, Codex or Cody. The rules for working together are in [AGENTS.md](../AGENTS.md). **Update this page at the end of every change**, so that it always describes `main`.
 
-*Last updated 1 January 2027 for the alpine terrain and gondola work in #49.*
+*Last updated 1 January 2027 for mountain motion and contact in #50.*
 
 ## Right now
 
-- Main is #48 (`4a95b1f`) with the tilt pad and glass controls. Review [#49](https://github.com/codybakerxx/Fall-Line/pull/49) on `codex/meadow-lifts`. A merge publishes to the main site.
+- Main is [#49](https://github.com/codybakerxx/Fall-Line/pull/49) (`76b0f9a`). Review [#50](https://github.com/codybakerxx/Fall-Line/pull/50) on `codex/mountain-motion`. A merge publishes to the main site.
+- At Fjord village, check the dirt jump by the stone arch, Utsikten's plant shelf and both run-ups to the barn. Walking, wingsuit contact, ragdoll ground and bike routes now share the drawn trail triangles. Keep the gable filler separate from the overhang, and the church tower separate from its tapered spire. Otherwise an open loft can become solid or boots can go through the roof edge. Keep the recovery controls in both the screen switch and the final impact tick. Get up requires dry support and space to stand. Ski and board falls still use automatic recovery.
+- Running advances by actual distance travelled. The rider rigs follow the wheels, pedals and bindings. Keep crossing events on the replay clock and draw the cabin occupants and their shadows in the same rocking frame as the floor. The trail riders have authored routes and a reaction to the player. The bike sweep covers the body, bike and wheels but does not simulate parachute fabric catching a wheel.
+- Ran the [ground and traffic checks](playtest.md#dirt-buildings-and-mountain-traffic), gondola, foot, house and Storegg crash through replay. Checked the first settled frame at 390 × 658 without pausing, consecutive barn jumps and rider frames, and the 66-screen HUD check. The first crash run exposed a missing recovery import, fixed before the successful rerun. The 627 tests include a church spire regression that checks hits and misses on all four faces and the ragdoll mesh. The Low phone route reached 422 MiB estimated WebGL storage against 432 MiB. Keep the budget intact.
+- Still check sound, frame pacing, stride feel and the newly adjacent Reset and Pause targets on a physical phone. Look at the boot planting on sharp crests and how traffic brakes when someone waits at a landing. Close-up faces remain simplified behind goggles.
+
+## Terrain and lift in #49
+
 - All four presets now have grass, wind, low leaves, flowers, ground debris and boot pressure. Keep the root hashes in `ground.js` and `turf.js` together. Match the trail lookup in `soil.js` to the shader and release the large path image on Low and Medium. The dirt on jumps uses the same scans as the trail. Only High and Ultra shift close gravel with viewing angle. Refreshed the Fjord village and Flower basin menu shots.
 - The lift uses one set of spans and cabin poses for drawing, contact and replay. Keep the radius at 26 mm and tune distant visibility separately. Generic movement uses `resort.offLift` so the 120 Hz sweep can handle the moving doors, harness, board and skis. In `addCabins`, mirror the leaf before uploading it. Keep the window posts and hanger braces shared between the mesh and contact geometry. Station ramps and cabin thresholds still rely on the walking floor solver. Ragdolls use local Rapier bodies on the 180 Hz clock. Keep each snag's clock and initial contact together when seeking.
 - Checked the alpine and lift passes, a first-person walk, four consecutive Storegg flight frames, both directions of the cable, a deployment snag, a moving car, and boarding through the middle station to the top on touch controls. The rope tests include 59,008 glances and as many near misses at 155 m/s. The Low phone route reached 422 MiB of estimated textures and renderbuffers against a 432 MiB budget. Avoid another resident map.

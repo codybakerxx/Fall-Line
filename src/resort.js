@@ -70,7 +70,11 @@ function church(b, x, y, z, yaw, solids) {
     s = Math.sin(yaw)
   const rise = 5.85 * 4.2 / 4.9
   closedGable(solids, x, y - 8, z, yaw, 4.2, 7.5, y + 6, rise, 0.7, 0.5, 5.25 - rise)
-  solids.push({ x: x + 9.4 * s, z: z + 9.4 * c, y: y - 3, top: y + 20, w: 2.3, d: 2.3, cos: c, sin: s })
+  const tower = { x: x + 9.4 * s, z: z + 9.4 * c, cos: c, sin: s }
+  solids.push(
+    { ...tower, y: y - 9, top: y + 15, w: 2.1, d: 2.1, margin: 0.2 },
+    { ...tower, y: y + 15, top: y + t, w: a, d: a, pyramid: true },
+  )
 }
 
 export function planResort(places, world) {
@@ -608,6 +612,13 @@ export function touch({ built, lift, trail }, cabins = null) {
       return [
         ...built.near(x, z, radius).filter((o) => !o.open && !o.lift).flatMap((o) => {
           const yaw = Math.atan2(o.sin, o.cos)
+          if (o.pyramid) {
+            const points = [o.x - x, o.top - y, o.z - z]
+            for (const [u, v] of [[-o.w, o.d], [o.w, o.d], [o.w, -o.d], [-o.w, -o.d]])
+              points.push(o.x - x + u * o.cos + v * o.sin, o.y - y, o.z - z - u * o.sin + v * o.cos)
+            return { shape: 'trimesh', vertices: new Float32Array(points),
+              indices: new Uint32Array([0, 1, 2, 0, 2, 3, 0, 3, 4, 0, 4, 1, 1, 3, 2, 1, 4, 3]) }
+          }
           if (!o.ridge) return { x: o.x, y: (o.y + o.top) / 2, z: o.z, hx: o.w, hy: (o.top - o.y) / 2, hz: o.d, yaw }
           if (o.ridge.filled) return gableMesh(o, x, y, z)
           // The mesh gives vertical thickness, the solver wants thickness

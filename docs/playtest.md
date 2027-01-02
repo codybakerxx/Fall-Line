@@ -72,6 +72,21 @@ The alpine pass records consecutive meadow frames, a later gust, two paths, loos
 
 The lift pass checks a terminal dive, a fast crossing in the opposite direction, deployment below the rope and a moving cabin hit. Check that the sail briefly catches before it separates. Use the `gondola` scene to exercise boarding and exits too. On a phone, also check smoothness, battery use and control feel under sustained play.
 
+### Dirt, buildings and mountain traffic
+
+```sh
+npm run play -- --site 3 --size landscape --detail low --script tools/ground-check.mjs
+npm run play -- --site 3 --size desktop --detail high --script tools/mountain-motion.mjs
+npm run play -- --site 30 --size landscape --script tools/visitors.mjs
+npm run play -- --site 0 --size landscape gondola foot house crash
+```
+
+The ground check waits for a fall on dry grass, taps Get up without opening Pause and measures the gap between Reset and Pause. It then checks the jump near the arch, the shelf at Utsikten and two charged jumps at the barn. The longer run-up must land on the slates. The shorter jump should stop at the eave and drop outside. Inspect the consecutive frames at both contacts.
+
+The motion check follows an occupied cabin, a jump, the landing, a skier and patrol. A walker blocks a rider's line and a fast wingsuit crossing tests an impact. Set `VIEWS` to a comma-separated subset of `gondola,passengers,jump,landing,carve,patrol,crossing` to isolate scenes. `FULL_HD=1` captures one 1920 × 1080 frame per camera on High. The default includes adjacent frames.
+
+On a phone, hold the stick into a wall, turn to free the shoulder, then run up and down the slope. Check the foot roll and the difference between a short hop and a charged sprint. Try boarding with other passengers, looking around and stepping off at the next station. The rider should stay in the aisle as the cabin rocks.
+
 ### Check the Storegg glide
 
 Run `npm run play -- --site 0 --size landscape --detail low --script tools/storegg.mjs` to see the ridge, valley and fjord. The four valley shots are successive simulation frames. After the second, the harness requests an 8% drop in resolution, then full resolution again. Inspect the hillside on the left and the pale chute above the right wing. Look for a sudden change across a whole stand of trees, a flash of black or a band of stones appearing all at once. The terrain uses the normal frame budget for these shots.

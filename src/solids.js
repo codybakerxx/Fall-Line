@@ -20,7 +20,8 @@ export function closedGable(solids, x, y, z, yaw, hw, hd, e, rise, over, depth, 
   )
 }
 
-function topAt(o, u) {
+function topAt(o, u, v) {
+  if (o.pyramid) return o.top - (o.top - o.y) * Math.max(Math.abs(u) / o.w, Math.abs(v) / o.d)
   return o.ridge ? o.top - Math.abs(u) * o.ridge.rise / o.ridge.hw : o.top
 }
 
@@ -47,6 +48,16 @@ function entry(o, x, y, z, dx, dy, dz, below, above, side = 0) {
     const underside = filled ? -Infinity : -thickness - above
     start = Math.max(start, enter(h, dh, underside, below))
     end = Math.min(end, -enter(h, -dh, underside, below))
+  } else if (o.pyramid && start <= end) {
+    // Clip against all four rising planes. A single box misses the tip
+    // and catches flyers in clear air around the spire.
+    for (const k of [-1, 1]) {
+      const sx = k * (o.top - o.y) / o.w, sz = k * (o.top - o.y) / o.d
+      const a = y - o.top + sx * u, b = y - o.top + sz * v
+      const da = dy + sx * du, db = dy + sz * dv
+      start = Math.max(start, enter(a, da, -Infinity, below), enter(b, db, -Infinity, below))
+      end = Math.min(end, -enter(a, -da, -Infinity, below), -enter(b, -db, -Infinity, below))
+    }
   }
   // A point already touching the box can move away from it.
   return start <= end && end > 0 ? start : Infinity
@@ -88,11 +99,11 @@ export class Solids {
       if (y > o.top || y < o.y || o.open || (eye && o.soft) || (skipLift && o.lift)) continue
       const dx = x - o.x,
         dz = z - o.z
-      const u = Math.abs(dx * o.cos - dz * o.sin)
-      if (u > o.w || Math.abs(dx * o.sin + dz * o.cos) > o.d) continue
-      if (o.ridge) {
-        const top = topAt(o, u)
-        if (y > top || (!o.ridge.filled && y < top - (o.ridge.thickness ?? 0.5))) continue
+      const u = Math.abs(dx * o.cos - dz * o.sin), v = Math.abs(dx * o.sin + dz * o.cos)
+      if (u > o.w || v > o.d) continue
+      if (o.ridge || o.pyramid) {
+        const top = topAt(o, u, v)
+        if (y > top || (o.ridge && !o.ridge.filled && y < top - (o.ridge.thickness ?? 0.5))) continue
       }
       return o
     }
@@ -127,9 +138,9 @@ export class Solids {
     for (const o of this.boxes.get(key(Math.floor(x / CELL), Math.floor(z / CELL))) ?? []) {
       if (o.top <= top || o.open) continue
       const dx = x - o.x,
-        dz = z - o.z, u = dx * o.cos - dz * o.sin
-      if (Math.abs(u) > o.w || Math.abs(dx * o.sin + dz * o.cos) > o.d) continue
-      const h = topAt(o, u)
+        dz = z - o.z, u = dx * o.cos - dz * o.sin, v = dx * o.sin + dz * o.cos
+      if (Math.abs(u) > o.w || Math.abs(v) > o.d) continue
+      const h = topAt(o, u, v)
       if (h <= y && h > top) top = h
     }
     return top
@@ -143,7 +154,7 @@ export class Solids {
         u = dx * o.cos - dz * o.sin,
         v = dx * o.sin + dz * o.cos
       if (Math.abs(u) > o.w || Math.abs(v) > o.d || o.open) continue
-      const y = o.top === undefined ? o.y + v * (o.rise ?? 0) : topAt(o, u)
+      const y = o.top === undefined ? o.y + v * (o.rise ?? 0) : topAt(o, u, v)
       if (y <= feet && y > best) best = y
     }
     return best

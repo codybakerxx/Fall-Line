@@ -113,6 +113,27 @@ test('a low pass catches the lip between clear endpoints, including across a gri
   assert.ok(run.z > 0 && run.z < 0.04)
 })
 
+test('the spire catches a fast crossing on each face and leaves the air beside its tip clear', () => {
+  const o = plan.solids.find(o => o.pyramid)
+  const point = (u, h, v) => [o.x + u * o.cos + v * o.sin, o.y + h, o.z - u * o.sin + v * o.cos]
+  const height = o.top - o.y
+  for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+    for (const f of [0.15, 0.5, 0.99]) {
+      const h = height * f, r = (1 - f) * o.w
+      const line = offset => built.sweep(...point(4 * a - offset * b, h, 4 * b + offset * a),
+        ...point(-4 * a - offset * b, h, -4 * b + offset * a))
+      close(line(0), (4 - r) / 8)
+      assert.equal(line(r + 0.01), null)
+      assert.equal(built.collide(...point((r - 0.01) * a, h, (r - 0.01) * b)), true)
+      assert.equal(built.collide(...point((r + 0.01) * a, h, (r + 0.01) * b)), false)
+      close(built.floor(...point(r * a, height + 1, r * b)), o.y + h)
+    }
+  }
+  const spire = built.getColliders(o.x, o.top, o.z, 1).find(c => c.vertices?.length === 15)
+  assert.deepEqual([...spire.vertices.slice(0, 3)], [0, 0, 0])
+  assert.equal(spire.indices.length, 18)
+})
+
 test('the barn has solid gables, a pitched roof and space under the overhang', () => {
   const [x, z] = site.world(0, barn.d - 0.05)
   assert.ok(built.collide(x, barn.top - 0.1, z))

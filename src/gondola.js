@@ -407,7 +407,7 @@ export function cabinParts() {
   }
   for (const [a, b] of posts) body.tube(a, b, .028, .028, dark, PAINT, 6)
   for (const e of [-1, 1]) {
-    body.box(0.87, F + 1.795, e * 0.83, 0.16, 0.05, 0.052, graphite, PAINT)
+    body.box(0.839, F + 1.816, e * 0.76, 0.116, 0.056, 0.052, graphite, PAINT)
     // Quarter lights and a sun visor frame, with recessed latches.
     body.box(0.898, F + 1.682, e * 0.416, 0.031, 0.025, 0.84, dark, PAINT)
     body.box(0.894, F + 1.712, e * 0.36, 0.036, 0.034, 0.106, graphite, PAINT)
@@ -419,7 +419,7 @@ export function cabinParts() {
   body.box(0.964, F + 0.085, 0, 0.016, 0.061, 1.65, graphite, PAINT)
   body.box(0.964, F + 0.154, 0, 0.014, 0.014, 1.65, shell, PAINT)
   body.tube([0.806, F + 0.03, 0], [0.806, F + 2.03, 0], 0.018, 0.018, steel, STEEL, 8)
-  body.tube([0.806, F + 1.82, -0.865], [0.806, F + 1.82, 0.865], 0.016, 0.016, steel, STEEL, 8)
+  body.tube([0.806, F + 1.82, -0.76], [0.806, F + 1.82, 0.76], 0.016, 0.016, steel, STEEL, 8)
   body.box(0, F + 2.009, 0, 0.5, 0.023, 0.16, [1, 0.95, 0.82], LAMP)
   body.sign(0.86, F + 0.52, 0, -PI / 2, 0.09, cells.eight, null, 0.012)
   // Rubber buffer, step and ski racks.
@@ -429,9 +429,21 @@ export function cabinParts() {
     for (let k = -1; k <= 1; k++) body.box(-(WIDE / 2 + 0.11), F + 0.56, e * 0.86 + k * 0.08, 0.05, 0.12, 0.02, steel, STEEL)
   }
   // Roof frame, sprung hanger arm and the grip that bites the rope.
+  // The arm bends in the XY plane. Share a mitred ring at each elbow
+  // so there's no daylight between tube ends, even in the far model.
+  const angles = hanger.slice(1).map(([x, y], i) => Math.atan2(x - hanger[i][0], y - hanger[i][1]))
   for (const x of [body, far]) {
     x.box(0, F + 2.14, 0, 0.5, 0.07, 1.3, graphite, PAINT)
-    x.pipe(hanger, 0.055, steel, STEEL, x === far ? 5 : 9)
+    const sides = x === far ? 5 : 9
+    const arm = hanger.map(([px, py, pz], i) => {
+      const a = angles[i - 1] ?? angles[0], b = angles[i] ?? a
+      const m = (a + b) / 2, radius = 0.055 / Math.cos((a - b) / 2)
+      return Array.from({ length: sides }, (_, j) => {
+        const t = 2 * PI * j / sides, r = radius * Math.cos(t)
+        return [px + r * Math.cos(m), py - r * Math.sin(m), pz - 0.055 * Math.sin(t)]
+      })
+    })
+    x.loft(arm, () => [steel, STEEL], { crease: 0.2 })
     x.face([...rings[0]].reverse(), graphite, PAINT)
     x.face(rings.at(-1), shell, PAINT)
   }
