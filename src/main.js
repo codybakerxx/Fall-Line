@@ -18,6 +18,9 @@ import { SnowFollow, GrabControl } from './snowview.js'
 import { Orbit, RearView, Pad, chase, canopyFocus } from './view.js'
 import { optics } from './finish.js'
 import { cascades, shade } from './cascades.js'
+import { snaggedWing } from './canopy.js'
+import { addLitter } from './litter.js'
+import { soilProbe } from './soil.js'
 import { createDebris } from './debris.js'
 import { FlightTape } from './replay.js'
 import { playback } from './player.js'
@@ -51,6 +54,7 @@ import { addWalls } from './walls.js'
 import { addIce } from './ice.js'
 import { addSlopes } from './slopes.js'
 import { addResort } from './resort.js'
+import { LiftContact } from './lift-contact.js'
 import { createSplash } from './splash.js'
 import { addStream, waterside } from './stream.js'
 import { addRivers } from './river.js'
@@ -261,7 +265,7 @@ let atlas,
   course = null,
   lights = null
 let hearWater
-let footWake
+let footWake, liftContact, snag
 // Direction follows the camera's right vector, even when looking back.
 // Sample at the rider's ears, never at the chase camera behind a wall.
 function earYaw() {
@@ -310,7 +314,7 @@ let impact = null,
 const impactEye = new T.Vector3()
 // Under the ice: turned and tilted this much to find room for the camera.
 let roomy = [0, 1]
-const startEye = new T.Vector3()
+const startEye = new T.Vector3(), snagPoint = new T.Vector3()
 let mist
 const handControl = new GrabControl(), snowFollow = new SnowFollow(),
   jumpStroke = new JumpStroke(), grabSwipe = new GrabSwipe(), grindSwipe = new GrabSwipe('grind'), touchCircle = new StickCircle()
@@ -473,6 +477,9 @@ function screen(name) {
 }
 function place(start = run.start, home = false, quiet = false) {
   footWake?.clear()
+  debris?.clear()
+  liftContact?.clear()
+  snag?.clear()
   resetPacing()
   if (home) course = null
   course?.reset()
@@ -2649,7 +2656,7 @@ function observeImpact(dt) {
   if (impact.water) point.y = Math.max(impact.sea + 0.28, point.y)
   // Swing to a three-quarter view while the cloth springs back or the
   // basket swings. Ease out to the normal falling camera after separation.
-  const strike = impact.strike
+  const strike = impact.strike ?? liftContact.crash
   const close = strike ? 1 - smooth(0.18, 0.82, impact.time) : 0
   // Swing toward the open side of a wall. A glancing hit in particular
   // can otherwise put the observer behind the rock and force a hard cut.
@@ -2667,6 +2674,10 @@ function observeImpact(dt) {
   if (close) {
     const distance = point.distanceTo(impact.origin)
     point.lerp(impact.origin, u * close * Math.min(0.42, 1.3 / Math.max(0.1, distance)))
+  }
+  if (liftContact.crash?.fabric && close) {
+    const h = liftContact.crash
+    point.lerp(snagPoint.set(h.px, h.py, h.pz), .38 * close)
   }
   impactEye.lerpVectors(startEye, impactEye, u).add(point)
   // Keep the observer on the visible side of the cliff on glancing impacts.
@@ -2871,16 +2882,20 @@ function tick(dt) {
     const airborne = !!b?.air
     const now = elapsed - acc + 1 / 120
     rail.tick(now)
+    liftContact.begin(run, now, 1 / 120)
     run.step(1 / 120, { turn: steer, forward, analog, run: modifier || sprint, stunt: stunt || !!swipe, reach: swipe || grabDirection,
       load: load || holding, preload: sprint ? 0 : jumpStroke.power, tilt: tilting() })
+    const brush = liftContact.end(run, now, 1 / 120)
+    if (brush && !liftContact.crash) sound.event('impact', Math.min(.45, .08 + brush.speed * .04))
     if (before === 'walk' || run.mode === 'walk') footWake.step(run, now)
+    debris.step(run, now, before)
     if (firstMotion && (turn || forward || load)) {
       milestone('first steering or jump')
       firstMotion = false
     }
     if (b && airborne !== !!b.air) touchCircle.reset()
     if (before === 'board' && run.mode === 'board') slopes.bump?.(from, run, now, sound)
-    if (before === 'air' && (run.mode === 'air' || run.mode === 'crashed')) {
+    if (!liftContact.crash && before === 'air' && (run.mode === 'air' || run.mode === 'crashed')) {
       // Sweep the flight segment. A thin basket wall or an entire panel
       // near the top of the envelope can lie between consecutive positions.
       strike = aloft.strike(from, run, now)
@@ -2907,6 +2922,11 @@ function tick(dt) {
     if (run.mode === 'walk' && run.speed > 0.3 && resort.stop(run.x, run.z)) {
       const car = resort.cabins.entered(run.x, run.y, run.z)
       if (car) boardCabin(car)
+    }
+    if (liftContact.crash) {
+      // The cable and cabin in the hand-off frame must be at contact time.
+      elapsed = liftContact.crash.time
+      if (before !== 'air') tape.reset(elapsed)
     }
     if (run.f && !run.b) tape.record(run, run.mode !== 'air')
     if (course) {
@@ -2952,6 +2972,7 @@ function tick(dt) {
       stuntRate: run.f.stuntRate,
       chute: run.f.chute,
     })
+    if (liftContact.crash?.fabric) snag.catch(pilot.root, liftContact.crash)
     startEye.subVectors(camera.position, pilot.root.position)
     if (head || startEye.length() < 3 || startEye.length() > 11)
       startEye.set(-Math.sin(run.yaw) * 4.2, 1.7, Math.cos(run.yaw) * 4.2)
@@ -2964,8 +2985,10 @@ function tick(dt) {
     look.reset()
     settled = 2.6
     roomy = [0, 1]
-    impact = new Impact(pilot, run, sights.filter((s) => s.getColliders), strike, kit)
+    impact = new Impact(pilot, run, sights.filter((s) => s.getColliders), strike, kit,
+      { lift: resort.lift, hit: liftContact.crash, time: elapsed })
     if (run.b) tape.reset(elapsed)
+    if (liftContact.crash) tape.start = elapsed - tape.duration
     tape.capture(impact, true)
     screen('play')
     if (strike) sound.balloonHit(strike)
@@ -3811,6 +3834,9 @@ function drawWorld(point, time, speed = impact ? 0 : run.speed, finish = null) {
   renderer.toneMappingExposure = adapted
   const preparing = performance.now()
   stream.begin(camera.position, time)
+  snag?.update(time)
+  // Keep the CPU visibility tests in step on replay seeks as well.
+  if (mode === 'replay') camera.updateMatrixWorld()
   ground.update(camera)
   dome(camera)
   // The test build has no frames to spread the work over.
@@ -3818,7 +3844,7 @@ function drawWorld(point, time, speed = impact ? 0 : run.speed, finish = null) {
   stream.end()
   lights(mode === 'replay' || mode === 'home' ? null : course, time)
   party.update(mode === 'replay' ? -1e9 : time)
-  debris(tape, mode === 'replay' ? time - tape.start : tape.duration)
+  debris(tape, mode === 'replay' ? time - tape.start : tape.duration, time)
   pilot.lod(camera.position.distanceTo(pilot.root.position))
   const submitting = performance.now()
   if (statsVisible) stats.sample('scene', submitting - preparing)
@@ -4396,7 +4422,9 @@ async function start() {
   world.river = river.surface
   hearWater = waterside(brooks)
   world.wadeLevel = (x, z) => Math.max(world.river(x, z, true), hearWater.surface(x, z))
-  sights.push(addTurf(scene, world, maps, shadows))
+  world.soil = soilProbe(maps, air.drift.value)
+  sights.push(addLitter(scene, world, maps, shadows, () => economy))
+  sights.push(addTurf(scene, world, maps, shadows, () => economy))
   sights.push(addDesert(scene, world, maps, shadows, red.flat()))
   reportLoad(76)
   await next()
@@ -4425,9 +4453,12 @@ async function start() {
   pilot.root.traverse((o) => o.isMesh && o.layers.isEnabled(0) && o.layers.enable(MIRRORED))
   pilot.wear(tailor(prints, maps, maps.sky, reflections, tier))
   const rocks = sights[0]
-  blocked.sweep = resort.sweep
+  const travel = (x, y, z) => sights.some(s => s === resort ? s.offLift(x, y, z) : s.collide?.(x, y, z))
+  travel.sweep = resort.sweep
   arches = rocks.arches.length
-  run = new Run(world, blocked, rocks.thread)
+  run = new Run(world, travel, rocks.thread)
+  liftContact = new LiftContact(resort.lift)
+  snag = snaggedWing(scene)
   floor.ceiling = world.cameraCeiling
   run.gear = preference('gear', 'board') === 'ski' ? 'ski' : 'board'
   run.deck = (x, z, feet) => resort.level(x, z, feet)
@@ -4436,7 +4467,7 @@ async function start() {
     ceiling: park.top.ceiling,
     powder: (x, z) => (air.fresh.value > 0 && park.over(x, z) < 0.03 ? park.loose.fresh(x, z) : park.loose(x, z)),
     park,
-    blocked,
+    blocked: travel,
   })
   // Snow under a roof is smooth, and so is what is drawn there.
   const snowline = (x, z) => (world.hollows.depth(x, z) > 0 ? world.height(x, z) : ground.drawn(x, z))

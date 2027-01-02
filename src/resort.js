@@ -5,6 +5,7 @@ import { uniforms as air, glsl as airGLSL } from './air.js'
 import { makeSkins, meshOf } from './skins.js'
 import { Solids } from './solids.js'
 import { release } from './thrift.js'
+import { carTurn, leafOffset, ROPE_RADIUS } from './ropeway.js'
 import { GAUGE, Lift, bullwheel, cabinParts, mirrored, passengers, station, tower } from './gondola.js'
 import { Builder, BOARDS, LOGS, SLATE, RUBBLE, DIRT, PLAIN, GLASS, STEEL, hex, wood, painted, steel, dark, stoneTone, slate, dirt, white } from './build.js'
 import { addHomes, homeSteps } from './homes.js'
@@ -131,9 +132,8 @@ function* resortSteps(places, world) {
   const lift = new Lift(places.lift),
     towers = []
   let mast = 0
-  lift.up.forEach((t, i) => {
+  lift.up.forEach((t) => {
     if (t.lip) return
-    const p = lift.pieces[Math.min(i, lift.pieces.length - 1)]
     if (t.station) {
       k = fresh()
       k.range = 900
@@ -141,8 +141,7 @@ function* resortSteps(places, world) {
       return
     }
     if (mast % 4 === 0) k = fresh()
-    const q = lift.pieces[i - 1]
-    tower(k, t, ++mast, Math.atan2(p.dx + q.dx, p.dz + q.dz), towers)
+    tower(k, t, ++mast, lift, towers)
   })
   // Trail features: packed-dirt jumps and leaning berms.
   const jumps = []
@@ -390,7 +389,10 @@ export function ropeMesh(strands, size) {
         const float N=-.35;if(p.z>N&&q.z<N)p=mix(q,p,(N-q.z)/(p.z-q.z));else if(q.z>N&&p.z<N)q=mix(p,q,(N-p.z)/(q.z-p.z));
         vec4 a=projectionMatrix*p,b=projectionMatrix*q;
         vec2 d=normalize((b.xy/max(b.w,.01)-a.xy/max(a.w,.01))*size+1e-5);
-        float px=.052*projectionMatrix[1][1]*size.y*.5/max(a.w,.05),w=max(px,1.1);solid=min(1.,px/1.1);across=edge;
+        float px=${2 * ROPE_RADIUS}*projectionMatrix[1][1]*size.y*.5/max(a.w,.05),w=max(px,1.1);solid=min(1.,px/1.1);across=edge;
+        // Keep both ropes legible against a bright hillside on approach.
+        // Fade the contrast floor away before the distant spans.
+        solid=max(solid,.42*(1.-smoothstep(105.,275.,a.w)));
         a.xy+=vec2(-d.y,d.x)*edge*(w+.6)/size*a.w;gl_Position=a;}`,
       fragmentShader: `varying vec3 P;varying float solid,across;${airGLSL}
         void main(){vec3 s=siteLight(P.xz);vec3 c=vec3(.075,.078,.08)*(sunColor*.42*cloudShade(P)+skyColor*.7);
@@ -403,6 +405,38 @@ export function ropeMesh(strands, size) {
   ropes.frustumCulled = false
   ropes.renderOrder = 6
   return ropes
+}
+// Only rewrite the affected span, and only during vibration or a replay
+// seek through it. Each vertex has its neighbour for the screen-space edge.
+export function wireMotion(lift, geometry) {
+  const { position, other } = geometry.attributes
+  const a = new T.Vector3(), b = new T.Vector3()
+  const moving = new Set()
+  return time => {
+    for (const wire of lift.waves) if (lift.waveAt(wire[0].u, time)) moving.add(wire)
+    if (!moving.size) return
+    for (const wire of moving) {
+      for (const o of wire) {
+        lift.ripple(o.u, time, a)
+        lift.ripple(o.w, time, b)
+        for (let j = 0; j < 4; j++) {
+          const here = j < 2 ? a : b, there = j < 2 ? b : a
+          position.setXYZ(4 * o.index + j, here.x, here.y, here.z)
+          other.setXYZ(4 * o.index + j, there.x, there.y, there.z)
+        }
+      }
+      // Four XYZ vertices per contiguous section. A typical strike
+      // changes about 4 kB instead of both full 88 kB buffers.
+      for (const attr of [position, other]) {
+        if (attr.updateRanges.length >= lift.wires.length) {
+          attr.clearUpdateRanges()
+          attr.addUpdateRange(0, attr.array.length)
+        } else attr.addUpdateRange(12 * wire[0].index, 12 * wire.length)
+      }
+      if (!lift.waveAt(wire[0].u, time)) moving.delete(wire)
+    }
+    position.needsUpdate = other.needsUpdate = true
+  }
 }
 export async function addResort(scene, world, maps, shadows, progress) {
   const { places } = maps
@@ -466,19 +500,13 @@ export async function addResort(scene, world, maps, shadows, progress) {
     mine.forEach(([x, z, y, yaw], k) => spot.setXYZW(k, x, y, z, yaw))
     spot.needsUpdate = true
   })
-  const strands = [],
-    o = {}
-  for (const side of [-GAUGE, GAUGE])
-    for (const p of lift.pieces) {
-      if (p.rail) continue
-      const L = Math.hypot(p.d, p.b.y - p.a.y),
-        m = 18
-      for (let i = 0; i < m; i++) strands.push([{ ...lift.at(p.from + (i / m) * L + 1e-3, side, o) }, { ...lift.at(p.from + ((i + 1) / m) * L - 1e-3, side, o) }])
-    }
   const size = { value: new T.Vector2(1, 1) }
-  scene.add(ropeMesh(strands, size))
+  const rope = ropeMesh(lift.strands, size)
+  scene.add(rope)
+  const vibrate = wireMotion(lift, rope.geometry)
   function move(time) {
     cabins.move(time)
+    vibrate(time)
     homes.move(time)
     for (const { mine, spot, tilt } of bikes) {
       mine.forEach((r, i) => {
@@ -526,14 +554,16 @@ export async function addResort(scene, world, maps, shadows, progress) {
 // The cabins on the rope: simple ones everywhere, and close to the camera the
 // real thing with doors that slide, glass to look through and people inside.
 function addCabins(lift, fleet) {
-  const { body, glass, far, leaf, leafGlass, D } = cabinParts(),
+  const { body, glass, far, grip, leaf, leafGlass } = cabinParts(),
     near = 9,
     n = lift.count,
     all = Array.from({ length: n }, (_, i) => ({ i }))
   const crowd = [0, 1, 2].map((k) => fleet(passengers(k), near)),
     distant = fleet(far, n),
+    clamps = fleet(grip, n),
     close = { body: fleet(body, near), glass: fleet(glass, near, { clear: true }) },
-    leaves = [1, -1].map((e) => ({
+    // fleet consumes each builder. Mirror before uploading the originals.
+    leaves = [-1, 1].map((e) => ({
       e,
       solid: fleet(e > 0 ? leaf : mirrored(leaf), near),
       pane: fleet(e > 0 ? leafGlass : mirrored(leafGlass), near, { clear: true }),
@@ -547,26 +577,16 @@ function addCabins(lift, fleet) {
   }
   function move(time) {
     clock = time
-    const q = {}
     for (const c of all) {
       lift.cabin(c.i, time, c)
-      if (c.stop >= 0) {
-        // Round the bends by the chord, not the corner.
-        const a = lift.around(c.l - 1.1, q),
-          x = a.x,
-          z = a.z
-        lift.around(c.l + 1.1, q)
-        c.yaw = Math.atan2(q.x - x, q.z - z)
-        c.pitch = c.sway = 0
-      } else {
-        // It swings a little, each to its own time.
-        c.sway = 0.018 * Math.sin(time * 1.1 + c.i * 2.3) + 0.01 * Math.sin(time * 0.63 + c.i)
-        c.pitch = 0.014 * Math.sin(time * 0.9 + c.i * 1.7)
-      }
+      clamps.spot.setXYZW(c.i, c.x, c.y, c.z, c.yaw)
+      clamps.tilt.setXY(c.i, -Math.atan(c.grade), 0)
     }
+    clamps.spot.needsUpdate = clamps.tilt.needsUpdate = true
     ends.forEach((t, k) => wheels.spot.setXYZW(k, t.x, t.y + 0.28, t.z, (k ? -1 : -1) * time * (8 / GAUGE)))
     wheels.spot.needsUpdate = true
   }
+  const shift = new T.Vector3(), turn = new T.Quaternion()
   let taken = -1
   function look(camera) {
     const eye = camera.position
@@ -580,13 +600,11 @@ function addCabins(lift, fleet) {
     by.forEach((c, j) => {
       put(close.body, j, c)
       put(close.glass, j, c)
-      const slide = (D - 0.04) * c.door
+      carTurn(c, turn)
       for (const { e, solid, pane } of leaves) {
-        const s = e * slide,
-          x = c.x + s * Math.sin(c.yaw) - 0.05 * Math.min(1, c.door * 6) * Math.cos(c.yaw),
-          z = c.z + s * Math.cos(c.yaw) + 0.05 * Math.min(1, c.door * 6) * Math.sin(c.yaw)
-        put(solid, j, c, x, c.y, z)
-        put(pane, j, c, x, c.y, z)
+        const { x, y, z } = leafOffset(c, e, shift).applyQuaternion(turn).add(c)
+        put(solid, j, c, x, y, z)
+        put(pane, j, c, x, y, z)
       }
       // Two in five carry somebody, but never the one he rides in.
       const kind = [0, -1, 1, -1, 2, -1, -1][c.i % 7]
@@ -618,8 +636,7 @@ function addCabins(lift, fleet) {
     hit(x, y, z) {
       for (const c of all) {
         if (Math.abs(c.x - x) > 3 || Math.abs(c.z - z) > 3 || y < c.floor - 0.3 || y > c.y + 0.2 || c.i === taken) continue
-        const [u, v, h] = local(c, x, y, z)
-        if (h > 2.2 ? Math.abs(u) < 0.45 && Math.abs(v) < 0.4 : Math.abs(u) < 1.14 && Math.abs(v) < 1.3 && !(c.door > 0.7 && u < 0 && Math.abs(v) < 0.5)) return true
+        if (lift.onCar(c, x, y, z)) return true
       }
       return false
     },
@@ -639,49 +656,35 @@ function addCabins(lift, fleet) {
   }
 }
 // What a pilot can hit: walls, masts, cabins and the ropes themselves.
-export function touch({ built, towers, lift }, cabins = null) {
-  // Rope spans by 64 m squares, because he asks a hundred times a second.
-  const G = 64,
-    spans = new Map()
-  for (const q of lift.pieces) {
-    if (q.rail) continue
-    const n = Math.ceil(q.d / 24)
-    for (let i = 0; i <= n; i++) {
-      const x = q.a.x + (q.b.x - q.a.x) * (i / n),
-        z = q.a.z + (q.b.z - q.a.z) * (i / n)
-      for (const e of [-24, 24])
-        for (const f of [-24, 24]) {
-          const k = Math.floor((x + e) / G) * 4096 + Math.floor((z + f) / G)
-          if (!spans.has(k)) spans.set(k, new Set())
-          spans.get(k).add(q)
-        }
-    }
-  }
+export function touch({ built, lift }, cabins = null) {
   function collide(x, y, z, eye = false) {
-    if (built.hit(x, y, z, eye)) return true
-    for (const t of towers) if (y < t.top && y > t.y && (x - t.x) ** 2 + (z - t.z) ** 2 < t.r * t.r) return true
-    if (cabins?.hit(x, y, z)) return true
-    for (const q of spans.get(Math.floor(x / G) * 4096 + Math.floor(z / G)) ?? []) {
-      const u = (x - q.a.x) * q.dx + (z - q.a.z) * q.dz
-      if (u < 0 || u > q.d) continue
-      const v = -(x - q.a.x) * q.dz + (z - q.a.z) * q.dx
-      if (Math.abs(Math.abs(v) - GAUGE) > 0.45) continue
-      const t = u / q.d,
-        h = q.a.y + (q.b.y - q.a.y) * t - q.sag * 4 * t * (1 - t)
-      if (Math.abs(y - h) < 0.4) return true
-    }
-    return false
+    if (built.hit(x, y, z, eye, true)) return true
+    if (!lift.nearLine?.(x, y, z, 0)) return false
+    return lift.point(x, y, z, cabins?.now()) || !!cabins?.hit(x, y, z)
   }
   return {
     collide,
-    sweep: built.sweep.bind(built),
+    // LiftContact owns the complete motion interval. A point test against
+    // the previous render pose must not stop a sweep short of the real car.
+    offLift: (x, y, z) => !!built.hit(x, y, z, false, true),
+    sweep: (x, y, z, u, h, w) => built.sweep(x, y, z, u, h, w, true),
     solid: (x, y, z) => !!built.hit(x, y, z, true),
     floor: (x, y, z) => built.under(x, y, z),
-    level: (x, z, feet) => built.level(x, z, feet),
+    level(x, z, feet) {
+      const deck = built.level(x, z, feet)
+      // Bridge the narrow gap from the platform to the open step. A foot
+      // dropping to the service pit here would fake a high-speed impact.
+      if (!cabins || !Number.isFinite(deck) || feet < deck || !lift.nearLine(x, deck, z, 1)) return deck
+      for (const c of cabins.all) {
+        if (c.door < .7 || c.floor <= deck || c.floor > feet || Math.abs(c.x - x) > 2 || Math.abs(c.z - z) > 2) continue
+        const [u, v] = cabins.local(c, x, feet, z)
+        if (u > -1.55 && u < .6 && Math.abs(v) < .53) return c.floor
+      }
+      return deck
+    },
     getColliders(x, y, z, radius = 40) {
-      const near = (o, r) => Math.hypot(o.x - x, o.z - z) < radius + r
       return [
-        ...built.near(x, z, radius).filter((o) => !o.open).flatMap((o) => {
+        ...built.near(x, z, radius).filter((o) => !o.open && !o.lift).flatMap((o) => {
           const yaw = Math.atan2(o.sin, o.cos)
           if (!o.ridge) return { x: o.x, y: (o.y + o.top) / 2, z: o.z, hx: o.w, hy: (o.top - o.y) / 2, hz: o.d, yaw }
           // Two slabs leaning on each other.
@@ -690,7 +693,6 @@ export function touch({ built, towers, lift }, cabins = null) {
             u = o.w / 2
           return [-1, 1].map((s) => ({ x: o.x + s * u * o.cos, y: e + rise * (1 - u / hw) + 0.14, z: o.z - s * u * o.sin, hx: u / Math.cos(lean), hy: 0.13, hz: o.d, yaw, roll: -s * lean }))
         }),
-        ...towers.filter((t) => near(t, 2)).map((t) => ({ x: t.x, y: (t.y + t.top) / 2, z: t.z, r: 0.6, hy: (t.top - t.y) / 2, shape: 'cylinder' })),
       ]
     },
   }

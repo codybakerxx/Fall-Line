@@ -64,7 +64,13 @@ npm run play
 npm run play -- glide crash
 npm run play -- line --size phone --detail high
 npm run play -- --help
+npm run play -- --site 3 --size desktop --detail low --script tools/alpine-pass.mjs
+npm run play -- --site 3 --size desktop --detail low --script tools/lift-pass.mjs
 ```
+
+The alpine pass records consecutive meadow frames, a later gust, two paths, loose gravel, a shaped jump and a view over the valley. Compare the same camera on High. The ground should stay put under the grass. Watch for missing stones on turns, bright edges along paths and dust above water. Use `VIEWS=meadow,gravel` for a shorter run.
+
+The lift pass checks a terminal dive, a fast crossing in the opposite direction, deployment below the rope and a moving cabin hit. Check that the sail briefly catches before it separates. Use the `gondola` scene to exercise boarding and exits too. On a phone, also check smoothness, battery use and control feel under sustained play.
 
 ### Check the Storegg glide
 

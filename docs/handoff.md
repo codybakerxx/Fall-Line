@@ -2,11 +2,18 @@
 
 Where the game stands, for whoever carries on: Claude, Codex or Cody. The rules for working together are in [AGENTS.md](../AGENTS.md). **Update this page at the end of every change**, so that it always describes `main`.
 
-*Last updated 1 January 2027 for the flight tilt pad and transparent controls in #48.*
+*Last updated 1 January 2027 for the alpine terrain and gondola work in #49.*
 
 ## Right now
 
-- Main is #47 (`6f9563c`) with offline version `cbb570a73d13`. Review #48 on `codex/tilt-pad`. A merge publishes to the main site.
+- Main is #48 (`4a95b1f`) with the tilt pad and glass controls. Review [#49](https://github.com/codybakerxx/Fall-Line/pull/49) on `codex/meadow-lifts`. A merge publishes to the main site.
+- All four presets now have grass, wind, low leaves, flowers, ground debris and boot pressure. Keep the root hashes in `ground.js` and `turf.js` together. Match the trail lookup in `soil.js` to the shader and release the large path image on Low and Medium. The dirt on jumps uses the same scans as the trail. Only High and Ultra shift close gravel with viewing angle. Refreshed the Fjord village and Flower basin menu shots.
+- The lift uses one set of spans and cabin poses for drawing, contact and replay. Keep the radius at 26 mm and tune distant visibility separately. Generic movement uses `resort.offLift` so the 120 Hz sweep can handle the moving doors, harness, board and skis. In `addCabins`, mirror the leaf before uploading it. Keep the window posts and hanger braces shared between the mesh and contact geometry. Station ramps and cabin thresholds still rely on the walking floor solver. Ragdolls use local Rapier bodies on the 180 Hz clock. Keep each snag's clock and initial contact together when seeking.
+- Checked the alpine and lift passes, a first-person walk, four consecutive Storegg flight frames, both directions of the cable, a deployment snag, a moving car, and boarding through the middle station to the top on touch controls. The rope tests include 59,008 glances and as many near misses at 155 m/s. The Low phone route reached 422 MiB of estimated textures and renderbuffers against a 432 MiB budget. Avoid another resident map.
+- Next, check a sustained flight and walk on a physical iPhone. Watch the thin grass against snow, the cable against the sunlit slope and the handoff to replay after catching a line. The wing uses grouped lines and an animated collapse. Decorative paragliders and the separate open chairlifts do not use the player's gondola solver. See [playtest notes](playtest.md) for the automated scenes.
+
+## Tilt and glass in #48
+
 - The tilt pad, action buttons, joystick and top controls (including Settings) now share the same glass in `src/style.css`. Use `button.glass` for standalone controls over scenery. Keep the moving joystick handle free of a second backdrop filter and keep shadows on the icons for snow. The map toggle has a separate glass face inside its 44px target. The contrast and reduced transparency preferences give these controls a darker backing. `tools/hud-layout.mjs` checks the shared styles and high contrast in addition to size and placement.
 - In wingsuit and canopy flight, the glass tilt pad replaces the two side buttons. At 430 × 725 the controls are centred at x=359, with Deploy at y=288, the pad at y=456 and Stunt at y=593. Both the glass and the input surface span the marked 89 × 146 rectangle. Only the inner glass has rounded corners so touches anywhere in the rectangle work. The pad contracts to fit smaller screens and stays in the same slot after the canopy inflates. Earlier notes about the pair describe older builds.
 - `src/tilt-pad.js` measures horizontal travel from the original contact and handles quick swipes between frames. Keep the input separate from the stick, pitch, steering and free look. Only the owning pointer can release it. Clear the drag and any swipe on deployment, interruption or screen change. The existing flight solver sets the lean limits and return speed.

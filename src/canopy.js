@@ -581,3 +581,63 @@ export function makeCanopy(root, detail) {
   }
   return { update, wear }
 }
+
+// When the suspension catches, the pilot separates from the sail. Snapshot
+// the actual morph pose and line endpoints before the ragdoll takes over.
+// Share the skin, geometry and art. Only one small set of cords is retained,
+// on demand, and every transform is a function of replay time.
+export function snaggedWing(scene) {
+  const loose = new T.Group(), pose = new T.Quaternion(), offset = vec(), contact = vec(), twist = new T.Euler()
+  let fabric, suspension, mark
+  loose.visible = false
+  return {
+    clear() {
+      mark = null
+      loose.visible = false
+    },
+    catch(root, hit) {
+      const rig = root.getObjectByName('Parachute')
+      if (!rig?.visible || !hit?.fabric) return
+      const wing = rig.getObjectByName('Ram air canopy'), source = rig.getObjectByName('Cords')
+      if (!fabric) {
+        fabric = wing.clone(false)
+        suspension = cords(source.geometry.instanceCount)
+        suspension.uniforms.lit = source.material.uniforms.lit
+        loose.add(fabric, suspension.mesh)
+        scene.add(loose)
+      }
+      fabric.material = wing.material
+      fabric.position.copy(wing.position)
+      fabric.quaternion.copy(wing.quaternion)
+      fabric.scale.copy(wing.scale)
+      wing.morphTargetInfluences.forEach((a, i) => { fabric.morphTargetInfluences[i] = a })
+      suspension.ends.array.set(source.geometry.attributes.a.data.array)
+      suspension.tint.array.set(source.geometry.attributes.tint.array)
+      suspension.ends.needsUpdate = suspension.tint.needsUpdate = true
+      mark = hit
+      contact.set(hit.px, hit.py, hit.pz)
+      rig.getWorldQuaternion(pose)
+      offset.copy(contact)
+      rig.worldToLocal(offset)
+    },
+    update(time) {
+      if (!mark) return
+      const t = time - mark.time
+      loose.visible = t >= -1e-6 && t < 2.5
+      if (!loose.visible) return
+      const fold = smoothstep(t, .015, .72), release = max(0, t - .34)
+      // Lose pressure around the fixed snag, then tumble free. Keep the
+      // harness ends for the first instant, before the lines pull loose.
+      const trail = 1 - Math.exp(-2.6 * max(0, t))
+      loose.quaternion.setFromEuler(twist.set(.38 * fold + .65 * release, .29 * sin(t * 4),
+        -.41 * fold + .48 * release, 'YXZ')).multiply(pose)
+      loose.scale.set(1 - .69 * fold, 1 - .48 * fold, 1 - .34 * fold).multiplyScalar(1 - smoothstep(t, 1.3, 2.5))
+      loose.position.copy(offset).multiply(loose.scale).applyQuaternion(loose.quaternion).negate().add(contact)
+      loose.position.x += .27 * mark.vx * trail + .4 * release
+      loose.position.z += .27 * mark.vz * trail + .27 * release
+      loose.position.y += .27 * mark.vy * trail - 3.5 * release ** 2
+      fabric.morphTargetInfluences[4] = .81 * fold
+      suspension.mesh.visible = t < .2
+    },
+  }
+}

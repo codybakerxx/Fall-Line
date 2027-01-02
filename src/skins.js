@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { uniforms as air, glsl as airGLSL } from './air.js'
-import { surfaceGLSL } from './ground.js'
-import { GLASS, PARK_NET, PARK_SNOW, PLAIN } from './build.js'
+import { earthGLSL, surfaceGLSL } from './ground.js'
+import { DIRT, GLASS, PARK_NET, PARK_SNOW, PLAIN } from './build.js'
 import { PANE } from './house.js'
 import { DIGIT, paintSigns } from './signs.js'
 import { release } from './thrift.js'
@@ -62,6 +62,9 @@ export async function makeSkins(scene, world, maps, shadows) {
   const fragmentShader = `
     varying vec3 P,N,C;varying vec3 S;varying float number;uniform sampler2D sky,signs;uniform vec3 live;
     ${airGLSL}${surfaceGLSL}${shadows.glsl}
+    #if !defined(MOVING) && !defined(INDOOR) && !defined(CLEAR_GLASS)
+    ${earthGLSL}
+    #endif
     #ifdef INDOOR
     uniform vec4 lampAt[${LAMPS}];uniform vec3 lampTint[${LAMPS}];uniform vec4 paneAt[${PANES}];uniform vec3 paneFace[${PANES}];uniform float flicker;
     #endif
@@ -235,6 +238,24 @@ export async function makeSkins(scene, world, maps, shadows) {
       }else if(layer==48.){
         vec2 q=S.xy*2.4;float wear=texture2D(drift,q*.05).g*.5+texture2D(drift,q*.31).a*.3+texture2D(drift,q*1.9).b*.2;
         c=shine(C*(.72+.56*wear),n,site,shadow,.62+.38*smoothstep(-.9,.2,n.y),.85);
+      #if !defined(MOVING) && !defined(INDOOR) && !defined(CLEAR_GLASS)
+      }else if(layer==${DIRT}.){
+        // Across a kicker the face coordinates restart every metre.
+        // Keep the same earth under a tyre from trail to lip to landing.
+        // The builder gives the loose banks a darker colour than the deck.
+        vec4 clod=clods(P.xz);
+        float dry=meadowAt(P.xz,P.y,site.z,0.).y;
+        float deck=smoothstep(.12,.16,C.r);
+        float rolled=deck*clamp(.94+.64*clod.g,0.,1.);
+        Earth bed=earthAt(P.xz,length(fwidth(P)),n,clod,dry,0.,0.,0.,1.,rolled,1.-deck);
+        vec3 color=bed.color*mix(vec3(.70,.74,.72),vec3(1.),deck);
+        // On a steep flank, project crushed stone into the bank as well.
+        float flank=1.-smoothstep(.35,.72,n.y);
+        if(flank>0.)color*=mix(vec3(1.),bankTone(4.,P/1.24,smoothstep(.2,.8,abs(n.x))),.77*flank);
+        float hollow=hollowAt(bed.relief.z);
+        n=earthNormal(n,bed.relief.xy*1.04);
+        c=shine(color*(1.-.17*hollow),n,site,shadow,bed.shade-.38*hollow,bed.roughness);
+      #endif
       }else{
         bool cloth=layer>45.5;float skin=cloth?${PLAIN}.:layer;
         vec3 t=tone(skin,S.xy),b=bump(skin,S.xy);
