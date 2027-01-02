@@ -152,3 +152,29 @@ test('the pole, crossarm, sloping sheave bank and station support are solid whil
   assert.equal(lift.strike(at(c, -2, -2.85, 0), at(c, 0, -2.85, 0), 19, .23), null)
   assert.equal(lift.strike(at(c, -2, -2.4, .75), at(c, 0, -2.4, .75), 19, .2).part, 'window')
 })
+
+test('approaches all around the moving cabin stop at the outer shell, including the closed doorway', () => {
+  const lift = new Lift(route), time = 19, dt = 1 / 120
+  const now = lift.cabin(3, time, {}), prev = lift.cabin(3, time - dt, {})
+  assert.equal(now.door, 0)
+  for (let i = 0; i < 32; i++) {
+    const angle = Math.PI * i / 16, dx = Math.sin(angle), dz = Math.cos(angle)
+    for (const v of [-2.41, -3.38]) {
+      const a = at(prev, dx * 1.75, v, dz * 1.75)
+      const b = at(now, dx * .46, v, dz * .46)
+      const h = lift.strike(a, b, time, .12, dt)
+      assert.equal(h?.car, 3, 'direction ' + i + ' at height ' + v)
+      assert.ok(h.t > 0 && h.t < 1 && h.speed > 20)
+      assert.ok(new Vector3(h.nx, h.ny, h.nz).dot(b.sub(a)) < 0)
+    }
+  }
+})
+
+test('the platform transition does not give the hangers an artificial impulse', () => {
+  const lift = new Lift(route), atDoor = 524.733
+  for (let i = -12; i <= 12; i++) {
+    const t = atDoor + i / 120
+    const a = lift.cabin(0, t - 1/120, {}), b = lift.cabin(0, t, {})
+    assert.ok(at(a, 0, -3.8, 0).distanceTo(at(b, 0, -3.8, 0)) * 120 < 1.2)
+  }
+})

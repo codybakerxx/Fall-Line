@@ -109,16 +109,17 @@ export function litterPatch(world, floor, i, j, out, start) {
 }
 
 export function addLitter(scene, world, maps, shadows, economy) {
-  const reach = [4.8, 6.9, 9, 11][world.quality]
+  const reach = [4.65, 6.9, 9, 10.65][world.quality]
   const radius = Math.ceil((reach + 1.3) / cell), side = 2 * radius + 1
   const [size, n] = terrainGrid[world.quality], floor = drawnHeight(world, size / n)
-  const slots = side * side, data = new T.InstancedInterleavedBuffer(new Float32Array(slots * perCell * stride), stride)
+  const slots = side * side, cache = new Float32Array(slots * perCell * stride)
+  const data = new T.InstancedInterleavedBuffer(new Float32Array(cache.length), stride)
   data.setUsage(T.DynamicDrawUsage)
   const patch = stone(), range = { value: reach }
   for (const [k, attr] of ['anchor', 'shape', 'paint'].entries())
     patch.setAttribute(attr, new T.InterleavedBufferAttribute(data, 4, k * 4))
   patch.setAttribute('slope', new T.InterleavedBufferAttribute(data, 3, 12))
-  patch.instanceCount = slots * perCell
+  patch.instanceCount = 0
   const scatter = `
     attribute vec4 anchor,shape,paint;
     attribute vec3 slope;
@@ -222,9 +223,12 @@ export function addLitter(scene, world, maps, shadows, economy) {
   mesh.frustumCulled = foot.frustumCulled = mesh.visible = foot.visible = false
   scene.add(mesh, foot)
   const cells = new Float64Array(slots).fill(NaN), counts = new Uint8Array(slots)
-  let row, col, total = 0, last
+  const origin = new T.Vector3(Infinity, 0, 0), orientation = new T.Quaternion()
+  const frustum = new T.Frustum(), clip = new T.Matrix4(), spot = new T.Vector3()
+  let row, col, last, projectionX, projectionY
   return {
-    update({ position: p }, time) {
+    update(camera, time) {
+      const p = camera.position
       const dt = Math.min(.1, Math.abs(time - last) || .016)
       last = time
       range.value = mix(range.value, reach * (economy() ? .66 : 1), 1 - Math.exp(-dt * 4))
@@ -234,7 +238,8 @@ export function addLitter(scene, world, maps, shadows, economy) {
         return
       }
       const a = Math.floor(p.x / cell), b = Math.floor(p.z / cell)
-      if (a !== col || b !== row) {
+      const moved = a !== col || b !== row
+      if (moved) {
         col = a
         row = b
         for (let i = a - radius; i <= a + radius; i++) for (let j = b - radius; j <= b + radius; j++) {
@@ -242,19 +247,39 @@ export function addLitter(scene, world, maps, shadows, economy) {
           if (cells[k] === key) continue
           cells[k] = key
           const offset = k * perCell * stride
-          total -= counts[k]
-          counts[k] = litterPatch(world, floor, i, j, data.array, offset)
-          total += counts[k]
-          data.addUpdateRange(offset, perCell * stride)
-        }
-        data.needsUpdate = true
-        // Empty or offscreen patches can stay off the GPU for a long time.
-        if (data.updateRanges.length > slots) {
-          data.clearUpdateRanges()
-          data.addUpdateRange(0, data.array.length)
+          counts[k] = litterPatch(world, floor, i, j, cache, offset)
         }
       }
-      foot.visible = mesh.visible = total > 0
+      // Pack only occupied, nearby records. Reserve a margin wider than
+      // the maximum translation + camera arc between updates, so a turn
+      // cannot reveal a new row of stones. No uploads on a steady view.
+      const lens = camera.projectionMatrix.elements
+      if (moved || p.distanceToSquared(origin) > .25 || Math.abs(orientation.dot(camera.quaternion)) < .999 ||
+          lens[0] !== projectionX || lens[5] !== projectionY) {
+        origin.copy(p)
+        orientation.copy(camera.quaternion)
+        projectionX = lens[0]
+        projectionY = lens[5]
+        frustum.setFromProjectionMatrix(clip.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
+        const pad = .8 + .1 * reach
+        let dst = 0
+        for (let k = 0; k < slots; k++) {
+          const start = k * perCell * stride, end = start + counts[k] * stride
+          entries: for (let src = start; src < end; src += stride) {
+            const distance = spot.fromArray(cache, src).distanceToSquared(origin)
+            if (distance > (reach + .6) ** 2) continue
+            for (const plane of frustum.planes) if (plane.distanceToPoint(spot) < -pad) continue entries
+            for (let m = 0; m < stride; m++) data.array[dst++] = cache[src + m]
+          }
+        }
+        patch.instanceCount = feet.instanceCount = dst / stride
+        if (dst) {
+          data.clearUpdateRanges()
+          data.addUpdateRange(0, dst)
+          data.needsUpdate = true
+        }
+      }
+      foot.visible = mesh.visible = patch.instanceCount > 0
     },
   }
 }

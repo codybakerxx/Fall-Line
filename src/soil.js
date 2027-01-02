@@ -34,7 +34,8 @@ float trailEdge(float d,float grain,float high,float road){
 // An exact copy of the path offsets matters: the high trail is less than a
 // metre wide in a five-metre survey. Almost all 8 x 8 blocks are constant.
 export function trailProbe(image, discard) {
-  const planes = [0, 1, 2].map(c => mapProbe(image, c, discard))
+  // Keep the released RGBA image out of the sampler closure on Low.
+  const planes = [mapProbe(image, 0, discard), mapProbe(image, 1, discard), mapProbe(image, 2, discard)]
   const { width, height } = image
   function sample(x, z, high, grain, out) {
     const u = (x - X0) * (width / SPAN) - .5, v = (z - Z0) * (height / DEEP) - .5

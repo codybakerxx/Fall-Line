@@ -422,6 +422,14 @@ export function wireMotion(lift, geometry) {
           other.setXYZ(4 * o.index + j, there.x, there.y, there.z)
         }
       }
+      // Four XYZ vertices per contiguous section. A typical strike
+      // changes about 4 kB instead of both full 88 kB buffers.
+      for (const attr of [position, other]) {
+        if (attr.updateRanges.length >= lift.wires.length) {
+          attr.clearUpdateRanges()
+          attr.addUpdateRange(0, attr.array.length)
+        } else attr.addUpdateRange(12 * wire[0].index, 12 * wire.length)
+      }
       if (!lift.waveAt(wire[0].u, time)) moving.delete(wire)
     }
     position.needsUpdate = other.needsUpdate = true

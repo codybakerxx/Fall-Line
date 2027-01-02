@@ -1,8 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { Euler, Vector3 } from 'three'
+import { Euler, Scene, Vector3 } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+import { snaggedWing } from '../src/canopy.js'
 import { Builder } from '../src/build.js'
 import { launch } from '../src/flight.js'
 import { Lift, station } from '../src/gondola.js'
@@ -50,6 +51,31 @@ async function tumble(t, lift, start, velocity, { approach, scenery = [], ground
   pilot.root.position.copy(run)
   pilot.root.rotation.set(0, -yaw, 0, 'YXZ')
   pilot.update({ flight: f.flight, spread: f.spread, chute: f.chute })
+  if (hit?.fabric) {
+    const scene = new Scene(), snag = snaggedWing(scene)
+    const source = pilot.root.getObjectByName('Ram air canopy')
+    source.updateWorldMatrix(true, false)
+    snag.catch(pilot.root, hit)
+    assert.equal(scene.children.length, 1)
+    const broken = scene.getObjectByName('Ram air canopy')
+    snag.update(hit.time)
+    scene.updateMatrixWorld(true)
+    assert.equal(broken.geometry, source.geometry)
+    assert.ok(broken.matrixWorld.elements.every((v, k) => Math.abs(v - source.matrixWorld.elements[k]) < 1e-5))
+    snag.update(hit.time + .19)
+    scene.updateMatrixWorld(true)
+    const at = broken.matrixWorld.clone()
+    snag.update(hit.time - .1)
+    assert.equal(scene.children[0].visible, false)
+    snag.update(hit.time + .19)
+    scene.updateMatrixWorld(true)
+    assert.ok(broken.matrixWorld.equals(at))
+    snag.update(hit.time + 3)
+    assert.equal(scene.children[0].visible, false)
+    snag.clear()
+    snag.update(hit.time)
+    assert.equal(scene.children[0].visible, false)
+  }
   const impact = new Impact(pilot, run, scenery, null, null, { lift, hit, time: hit?.time ?? clock })
   t.after(() => impact.dispose())
   return { hit, impact }

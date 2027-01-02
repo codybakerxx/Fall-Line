@@ -3835,6 +3835,8 @@ function drawWorld(point, time, speed = impact ? 0 : run.speed, finish = null) {
   const preparing = performance.now()
   stream.begin(camera.position, time)
   snag?.update(time)
+  // Keep the CPU visibility tests in step on replay seeks as well.
+  if (mode === 'replay') camera.updateMatrixWorld()
   ground.update(camera)
   dome(camera)
   // The test build has no frames to spread the work over.
