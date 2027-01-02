@@ -85,6 +85,7 @@ export class Run {
       // The snowboard under his feet, and the chair he sits in.
       b: null,
       bike: null,
+      bikeStop: null,
       perch: null,
       // Extra height and reach of the body over the walking position, how far
       // he is curled up, how much of the jump is in his limbs, bent knees.
@@ -127,8 +128,21 @@ export class Run {
   cycleOn(machine, route = -1) {
     if (this.mode !== 'walk' || this.leap || this.car) return false
     this.bike = machine.mount(this.x, this.y - .96, this.z, this.yaw, route)
-    this.bike.time = 0
-    this.bike.startY = this.bike.y
+    const b = this.bike, stop = this.bikeStop
+    b.time = 0
+    b.startY = b.y
+    b.continuous = route >= 0
+    b.usedAuto = false
+    // A short hike, or getting up after a fall, keeps this run's score.
+    // The separate continuous-run record requires a full ride from the gate.
+    if (route === -1 && stop && Math.hypot(stop.x - b.x, stop.z - b.z) < 80) {
+      b.score = stop.score
+      b.jumps = stop.jumps
+      b.time = stop.time
+      b.startY = stop.startY
+      if (stop.route >= 0 && b.segment?.route === stop.route) b.route = stop.route
+    }
+    this.bikeStop = null
     this.mode = 'bike'
     this.ready = this.snowy = false
     this.exploring = this.roaming = true
@@ -147,7 +161,9 @@ export class Run {
     const b = this.bike
     const racing = !b.finished
     b.step(dt, input)
-    if (racing && b.started) b.time += dt
+    if (racing && (b.started || b.time > 0)) b.time += dt
+    if (b.auto) b.usedAuto = true
+    if (b.relocated || b.safe) b.continuous = false
     this.x = b.x
     this.y = b.y + .96
     this.z = b.z
@@ -192,6 +208,10 @@ export class Run {
   }
   // Up again after a crash, a little shaken, where there is room to stand.
   standUp({ x, z, y = Infinity }) {
+    if (this.bike && !this.bike.finished) {
+      const { route, x, z, score, jumps, time, startY } = this.bike
+      this.bikeStop = { route, x, z, score, jumps, time, startY }
+    }
     this.yaw = this.rig = this.b?.way ?? this.yaw
     Object.assign(this, { x, z, b: null, bike: null, sole: null, reason: '', flop: null, lift: 0, nudge: 0, curl: 0, spring: 0 })
     this.y = this.under(x, z, y) + 0.96

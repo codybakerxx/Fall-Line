@@ -18,7 +18,7 @@ function load(raw) {
 
 test('missing, damaged or blocked storage leaves every HUD at its defaults', () => {
   for (const raw of [null, '{', new Error('Storage blocked')]) {
-    assert.deepEqual(load(raw), { flight: {}, walk: {}, board: {}, ski: {} })
+    assert.deepEqual(load(raw), { flight: {}, walk: {}, bike: {}, board: {}, ski: {} })
   }
 })
 
@@ -35,17 +35,18 @@ test('only known controls, complete coordinates and bounded percentages survive 
   assert.deepEqual(saved, { flight: {
     jump: { x: 0, y: 1, size: 165, opacity: 15 },
     stick: { size: 60, opacity: 100 }, menu: { opacity: 63 },
-  }, walk: {}, board: {}, ski: {} })
+  }, walk: {}, bike: {}, board: {}, ski: {} })
 })
 
 test('the same button has independent settings for flying, walking, boarding and skiing', () => {
   const saved = load(JSON.stringify({
     flight: { jump: { size: 80 } }, walk: { jump: { size: 90 } },
-    board: { jump: { size: 110 } }, ski: { jump: { size: 120 } },
+    bike: { jump: { size: 135 } }, board: { jump: { size: 110 } }, ski: { jump: { size: 120 } },
   }))
   const size = (mode, gear) => saved[activityOf({ mode, gear })].jump.size
   assert.equal(size('air', 'ski'), 80)
   assert.equal(size('walk', 'board'), 90)
+  assert.equal(size('bike', 'board'), 135)
   assert.equal(size('board', 'board'), 110)
   assert.equal(size('board', 'ski'), 120)
 })

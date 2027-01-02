@@ -160,23 +160,25 @@ export function editHud(stage, safe, initial, draft, finish) {
     activity.value = key = next
     history[key] ??= []
     const { photo, actions, name } = activities[key]
-    $('layoutReset').lastChild.textContent = 'Reset ' + ({ board: 'board', walk: 'on foot', ski: 'skis' }[key] || 'wingsuit')
+    $('layoutReset').lastChild.textContent = 'Reset ' + ({ bike: 'bike', board: 'board', walk: 'on foot', ski: 'skis' }[key] || 'wingsuit')
     $('layoutReset').setAttribute('aria-label', 'Reset ' + name + ' layout')
     if (!panel.classList.contains('folded')) panelAt = null
     const labels = controlsFor(key)
     backdrop.style.backgroundImage = 'url("' + new URL('./places/' + photo + '.webp', document.baseURI).href + '")'
-    stage.classList.toggle('boarding', key === 'ski' || key === 'board')
+    stage.classList.toggle('boarding', key === 'ski' || key === 'board' || key === 'bike')
     stage.classList.toggle('flying', key === 'flight')
     stage.classList.toggle('onFoot', key === 'walk')
     $('jump').querySelector('use').setAttribute('href', key === 'flight' ? '#chute' : '#hop')
     $('jump').lastElementChild.textContent = actions.jump
-    $('stunt').querySelector('use').setAttribute('href', key === 'flight' ? '#barrelRoll' : '#handGrab')
+    $('grind').lastChild.textContent = actions.grind || 'Grind'
+    $('grind').querySelector('use').setAttribute('href', key === 'bike' ? '#discBrake' : '#railSlide')
+    $('stunt').querySelector('use').setAttribute('href', key === 'bike' ? '#mtbIcon' : key === 'flight' ? '#barrelRoll' : '#handGrab')
     $('stunt').lastElementChild.textContent = actions.stunt || ''
     $('dive').lastChild.textContent = actions.dive || ''
     $('ride').classList.add('bindings')
     $('ride').textContent = key === 'walk' ? 'Strap in' : 'Walk'
-    $('swap').lastElementChild.textContent = key === 'ski' ? 'Snowboard' : 'Skis'
-    $('swap').querySelector('use').setAttribute('href', key === 'ski' ? '#snowboard' : '#ski')
+    $('swap').lastElementChild.textContent = key === 'bike' ? 'Auto' : key === 'ski' ? 'Snowboard' : 'Skis'
+    $('swap').querySelector('use').setAttribute('href', key === 'bike' ? '#mtbIcon' : key === 'ski' ? '#snowboard' : '#ski')
     for (const id of targets) {
       $(id).hidden = !labels[id]
       if (labels[id]) $(id).setAttribute('aria-label', labels[id])

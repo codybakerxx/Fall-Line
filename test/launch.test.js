@@ -18,9 +18,12 @@ test('every ordinary start belongs to one playable activity, with no walking sta
   assert.ok(launches('foot').every(l => l.kind === 'foot'))
 })
 
-test('home offers three activities, a direct start and honest coming-soon labels', () => {
+test('home offers four activities, a direct start and honest coming-soon labels', () => {
   const html = menu('activity')
-  assert.equal(html.match(/data-activity=/g).length, 3)
+  assert.equal(html.match(/data-activity=/g).length, 4)
+  assert.match(html, /data-activity="bike"/)
+  assert.equal(previousStep('starts', 'bike'), 'activity')
+  assert.equal(launches('bike').length, 3)
   assert.match(html, /id="enter"/)
   assert.doesNotMatch(html, /data-mode=/)
   for (const name of ['Nordic ski jumping', 'Mountain biking', 'Ski paragliding']) assert.ok(html.includes(name))

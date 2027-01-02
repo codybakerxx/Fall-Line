@@ -1,0 +1,31 @@
+/* Keep long pedal instructions and landing scores under the bike telemetry,
+   clear of the map and the action buttons beside it. */
+@media (min-width: 530px), (min-width: 480px) and (max-height: 520px) {
+  #stage.cycling.touchDevice #hud #hint:not(:empty) {
+    left: var(--side);
+    top: calc(var(--top) + 76px);
+    bottom: auto;
+    transform: none;
+    max-width: min(320px, 100% - 2 * var(--side) - 260px);
+    padding: 6px 9px;
+    font-size: .78rem;
+    line-height: 1.25;
+    text-wrap: balance;
+    border-radius: 15px;
+  }
+}
+
+/* With the browser bars open the stick reaches the readouts. Use the
+   space between the thumbs instead, below the Auto / Manual switch. */
+@media (min-width: 480px) and (max-height: 339px) {
+  #stage.cycling.touchDevice #hud #hint:not(:empty) {
+    left: var(--pad-end);
+    right: var(--action-end);
+    top: auto;
+    bottom: calc(env(safe-area-inset-bottom) + 6px);
+    max-width: none;
+    width: fit-content;
+    margin-inline: auto;
+    font-size: .75rem;
+  }
+}

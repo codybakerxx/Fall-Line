@@ -4,7 +4,7 @@ import { MTB } from '../src/mtb.js'
 import { Run } from '../src/run.js'
 import { bikeContact } from '../src/bike-contact.js'
 import { LiftContact, pose } from '../src/lift-contact.js'
-import { planRiders } from '../src/bikes.js'
+import { axle, planRiders, radius } from '../src/bikes.js'
 
 const dt = 1 / 120
 const flat = { height: () => 10 }
@@ -55,6 +55,11 @@ test('separate brakes, balance and weight transfer change grip and suspension in
   ride(steep, 60, { forward: 1 })
   ride(steep, 360, { brake: 1, forward: 1 })
   assert.equal(steep.speed, 0)
+  const stopped = steep.z
+  ride(steep, 120)
+  assert.equal(steep.z, stopped)
+  ride(steep, 12, { forward: .6 })
+  assert.ok(steep.z > stopped)
 })
 
 test('a bank supports a faster turn, and holding a turn releases the trail', () => {
@@ -157,6 +162,90 @@ test('swept obstacles block a fast wheel crossing, shallow stops and water follo
   }
 })
 
+test('the front tyre catches a low post before the frame, and can turn away after a stop', () => {
+  const post = 3
+  const blocked = (x, y, z) => Math.abs(x) < 0.15 && y < 10.5 && Math.abs(z - post) < 0.08
+  for (const speed of [3, 24]) for (const safe of [false, true]) {
+    const b = bike(flat, { blocked })
+    Object.assign(b, { started: true, speed, safe })
+    ride(b, 100)
+    assert.ok(b.z > 1.7 && b.z + axle + radius <= post - 0.08)
+    assert.equal(b.crash, safe || speed < 5 ? '' : 'Hit an obstacle')
+    if (!b.crash) {
+      assert.equal(b.speed, 0)
+      ride(b, 90, { turn: 1, forward: 1 })
+      assert.ok(b.x < -0.6 && b.speed > 2)
+    }
+  }
+})
+
+test('a fast bike cannot ride up the back of a jump, but rolls up small steps and hops onto the deck', () => {
+  for (const height of [0.18, 1.5]) {
+    const trail = (x, z) => z >= 9 ? 10 + height : -Infinity
+    const b = bike(flat, { trail })
+    Object.assign(b, { started: true, speed: 21 })
+    ride(b, 80)
+    if (height < radius) assert.ok(b.z > 10 && !b.crash)
+    else {
+      assert.equal(b.crash, 'Hit an obstacle')
+      assert.ok(b.z + axle < 9 && b.y < 10.01)
+      const hop = bike(flat, { trail })
+      Object.assign(hop, { started: true, speed: 18 })
+      hop.step(dt, { preload: 1 })
+      ride(hop, 160)
+      assert.ok(!hop.crash && !hop.air && hop.y >= 11.5)
+    }
+  }
+})
+
+test('ice reduces braking and turning grip, shallow streams drag the wheels, bridges stay dry', () => {
+  function coast(b, input) {
+    Object.assign(b, { started: true, speed: 12 })
+    return ride(b, 36, input)
+  }
+  const brake = { brake: 1, turn: 1 }
+  const dry = coast(bike(), brake)
+  const ice = coast(bike(flat, { surface: () => 'ice' }), brake)
+  assert.ok(ice.speed > dry.speed && Math.abs(ice.heading) < Math.abs(dry.heading))
+  const creek = depth => ({ ...flat, water: () => 0, wadeLevel: () => 10 + depth })
+  const shallow = coast(bike(creek(0.15)))
+  assert.ok(!shallow.crash && shallow.surface === 'water' && shallow.speed < coast(bike()).speed)
+  assert.equal(coast(bike(creek(1))).crash, 'Into the water')
+  const bridge = coast(bike(creek(1), { trail: () => 11.5 }))
+  assert.ok(!bridge.crash && bridge.surface === 'dirt')
+})
+
+test('No falls lets a rider come down after hitting a post in midair', () => {
+  const b = bike(flat, { blocked: (x, y, z) => z >= 4 })
+  Object.assign(b, { started: true, speed: 12, safe: true })
+  b.step(dt, { preload: 1 })
+  ride(b, 180)
+  assert.ok(b.z > 2 && b.z < 4 && !b.crash && !b.air)
+  assert.ok(b.lastAirtime > 1 && b.y === b.bed)
+  ride(b, 160, { forward: 1, turn: 1 })
+  assert.ok(b.x < -1 && b.speed > 2)
+})
+
+test('No falls stops at deep water and returns a missed jump to the last dry position', () => {
+  const b = bike({ ...flat, water: (x, z) => z > 3 ? 11 : 0 })
+  Object.assign(b, { started: true, speed: 12, safe: true })
+  ride(b, 50)
+  assert.ok(b.z > 2.8 && b.z <= 3 && b.speed === 0)
+  b.mount(0, 10, 1, Math.PI)
+  const shore = b.z
+  Object.assign(b, { started: true, speed: 12 })
+  b.step(dt, { preload: 1, trick: 'Barspin' })
+  ride(b, 75)
+  assert.ok(b.air && b.z > 8)
+  for (let i = 0; i < 100 && !b.relocated; i++) b.step(dt)
+  assert.ok(b.relocated && !b.crash && !b.air && !b.trick)
+  assert.equal(b.z, shore)
+  assert.equal(b.score, 0)
+  assert.equal(b.speed, 0)
+  ride(b, 160, { forward: 1, turn: 1 })
+  assert.ok(!b.relocated && b.z < shore && b.speed > 1)
+})
+
 test('bike collision probes follow an inversion and a lift strike preserves position at impact', () => {
   const r = new Run(flat)
   r.moveTo({ x: 0, z: 0, yaw: Math.PI })
@@ -196,4 +285,11 @@ test('a player crossing a slower rider collides, and No falls preserves the bike
     assert.equal(r.z, b.z)
     assert.equal(r.y, b.y + 0.96)
   }
+})
+
+test('mounting a bike on a shaped snow jump keeps the rider on the visible surface', () => {
+  const b = bike(flat, { snow: () => 6.64 })
+  assert.ok(Math.abs(b.y - 16.64) < 0.01)
+  ride(b, 60, { forward: 1 })
+  assert.ok(Math.abs(b.y - 16.64) < 0.01 && !b.crash)
 })

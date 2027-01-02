@@ -1,6 +1,6 @@
 // Use the same downhill clock for physics, drawing and reverse replay.
 import { Euler, Quaternion, Vector3 } from 'three'
-import { axle, radius } from './bikes.js'
+import { axle, passingLane, radius } from './bikes.js'
 import { pose as pilotPose } from './lift-contact.js'
 import { launch } from './flight.js'
 import { clamp, mix, smooth } from './world.js'
@@ -33,13 +33,13 @@ function cyclist(route) {
     // Leave the centre for faster riders. Shift the entire line, including
     // the two ends of a jump, so the moving bike and collider agree.
     if (passing) {
-      const old = route.ground(o.x, o.z)
+      const old = o.air ? 0 : route.ground(o.x, o.z)
       // A high whip can put the rider's shoulder half a metre closer
       // than their tyres. Leave room to pass through to the landing.
-      const lane = 1.26 + 0.32 * sin(Math.PI * o.air) ** 2
+      const lane = passingLane + 0.32 * sin(Math.PI * o.air) ** 2
       o.x += lane * cos(o.yaw)
       o.z -= lane * sin(o.yaw)
-      o.y += route.ground(o.x, o.z) - old
+      o.y += o.air ? o.laneY : route.ground(o.x, o.z) - old
     }
     if (q && time < q.until + release) {
       const brake = smooth(0, q.rise, time - q.at) * smooth(release, 0, time - q.until)

@@ -323,6 +323,7 @@ function limitJoint(p) {
 export class Impact {
   static prepare = preparePatch
   constructor(pilot, run, scenery = [], strike = null, kit = null, ropeway = null) {
+    this.rapier = R
     this.world = new R.World({ x: 0, y: -9.81, z: 0 })
     const w = this.world
     w.timestep = dt

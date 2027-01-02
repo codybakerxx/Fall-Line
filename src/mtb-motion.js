@@ -1,11 +1,19 @@
 // Driving line in plan view. Keep the distance along the actual survey,
 // including its uneven spacing, independent of the surface under the tyres.
 import { clamp, mix, smooth } from './world.js'
+import { deckOffset } from './mtb-park.js'
 
 const { abs, atan2, cos, hypot, max, min, sin, sqrt } = Math
 export const angle = a => atan2(sin(a), cos(a))
 const cell = x => Math.floor(x / 16)
 const key = (i, j) => i * 65536 + j
+
+// Blend out from the main line before the boards, follow the centre of
+// each plank, then carry the runout back to dirt.
+function offset(spec, d) {
+  const { from, to } = spec
+  return deckOffset(spec, clamp(d, from, to)) * smooth(from - 21, from, d) * smooth(to + 17, to, d)
+}
 
 export class TrailGuide {
   constructor(trails, height) {
@@ -51,6 +59,12 @@ export class TrailGuide {
         const limit = mix(19.5, 7, smooth(0.65, 1.3, p.grade))
         p.target = next = p.distance >= finish ? 2.2 : min(limit, p.launch?.target ?? Infinity, sqrt(5.8 / max(bend, 0.01)), sqrt(next * next + 6 * p.length))
       }
+      for (const spec of wood) {
+        if (!spec.side) continue
+        const start = line[spec.i].distance + spec.from
+        for (let i = spec.i; i >= 0 && line[i].distance + line[i].length > start - 54; i--)
+          line[i].branch = spec
+      }
       return { line, distance: finish }
     })
   }
@@ -75,11 +89,25 @@ export class TrailGuide {
     }
     b.offTrail = segment ? sqrt(best) : Infinity
     b.segment = segment
-    if (!segment) return
-    const { distance } = this.lines[segment.route]
+    b.option = null
+    if (!segment) {
+      b.line = null
+      return
+    }
+    const { distance, line } = this.lines[segment.route]
     b.s = segment.distance + along
     if (b.route >= 0 && b.s >= distance && b.offTrail < 2.7) b.finished = true
     b.progress = b.finished ? 1 : min(b.s / distance, 0.999)
+    if (b.line) {
+      const d = b.s - line[b.line.i].distance
+      const across = (b.x - segment.x) * segment.dz - (b.z - segment.z) * segment.dx
+      if (d > b.line.to + 17 || d < b.line.from - 55 || abs(across - offset(b.line, d)) > 4.5 || b.escape > 0.8) b.line = null
+    }
+    const spec = segment.branch
+    if (!b.line && spec && b.route >= 0 && b.offTrail < 2 && abs(angle(b.heading - segment.yaw)) < 0.65) {
+      const ahead = line[spec.i].distance + spec.from - b.s
+      if (ahead <= 54 && ahead >= 22) b.option = { type: spec.type, side: spec.side, distance: ahead }
+    }
   }
 
   // The rider can also pop on an unmarked bend. Aim the takeoff at the
@@ -114,7 +142,7 @@ export class TrailGuide {
     const { line } = this.lines[p.route]
     let q = p
     while (q.index + 1 < line.length && aim > q.distance + q.length) q = line[q.index + 1]
-    const side = b.auto ? 0.95 * turn : 0
+    const side = b.line ? -offset(b.line, aim - line[b.line.i].distance) : b.auto ? 0.95 * turn : 0
     const x = q.x + (aim - q.distance) * q.dx - q.dz * side - b.x
     const z = q.z + (aim - q.distance) * q.dz + q.dx * side - b.z
     b.look = hypot(x, z)

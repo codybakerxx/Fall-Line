@@ -60,16 +60,23 @@ function lower([x, y, z], drop) {
   return [x, y - drop, z]
 }
 
+// Physics steers for the same lateral offset as the boards.
+export function deckOffset({ side, type, from, to }, d) {
+  const t = (d - from) / (to - from)
+  return side * (type === 'drop'
+    ? 2.75 + 1.25 * smooth(0, 0.75, t) - 0.4 * t
+    : 2.44 + 0.76 * smooth(0, 0.36, min(t, 1 - t)))
+}
+
 // Each section is ordered from the rider's right to left. The outer wall
 // curls up progressively so that a low line and high line run side by side.
 function section(at, land, spec, d) {
-  const { type, i, side, bank, from, to, h } = spec
+  const { type, i, bank, from, to, h } = spec
   const { x, z, nx, nz, yaw } = at(i, d)
   const t = (d - from) / (to - from)
   const ease = smooth(0, 0.36, min(t, 1 - t))
-  const offset = side * (type === 'drop'
-    ? 1.6 + 2.4 * smooth(0, 0.75, t) - 0.4 * t
-    : 1.45 + 1.75 * ease)
+  // Leave the passing lane on dirt all the way past each fork.
+  const offset = deckOffset(spec, d)
   const X = x + nx * offset, Z = z + nz * offset
   const bed = land(X, Z)
   let y = bed, half
@@ -370,7 +377,7 @@ export function* mountainPark({ route, course, trail, fresh, land, solids, low }
     if (spec.side) {
       const { side } = spec
       const { x, z, nx, nz, yaw } = at(i, from - 1.8)
-      const X = x + 3.15 * side * nx, Z = z + 3.15 * side * nz
+      const X = x + 4.6 * side * nx, Z = z + 4.6 * side * nz
       b.frame(X, land(X, Z), Z, yaw)
       b.box(0, -0.32, 0, 0.105, 2.16, 0.105, wood[2], BOARDS)
       const label = type === 'drop' ? 'DROP' : 'SKINNY'

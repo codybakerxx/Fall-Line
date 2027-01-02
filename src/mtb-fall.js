@@ -1,6 +1,5 @@
 // The fallen bike keeps its last steering angle and suspension pose. Its
 // contact shapes are taken directly from the same frames the GPU draws.
-import R from '@dimforge/rapier3d-compat'
 import { Matrix4, Quaternion } from 'three'
 import { vec, rotation } from './figures.js'
 import { radius } from './bikes.js'
@@ -58,7 +57,8 @@ export function releaseBike(data, origin, b, ground, pilot) {
   let body, start, supports, age = 0
 
   function attach(impact) {
-    const world = impact.world
+    // Keep Rapier in the asynchronous impact chunk, off the launch path.
+    const { world, rapier: R } = impact
     start = impact.origin.clone()
     at.subVectors(source, start)
     body = world.createRigidBody(R.RigidBodyDesc.dynamic()

@@ -17,7 +17,7 @@ const screens = [
   [480, 640], [512, 720], [768, 1024, 0, 24, 20], [1024, 768, 0, 24, 20],
 ]
 const server = await createServer({
-  server: { host: '127.0.0.1', port: 0, hmr: false }, logLevel: 'error',
+  server: { host: '127.0.0.1', port: 5289, strictPort: true, hmr: false }, logLevel: 'error',
   plugins: [{
     name: 'hud-only', enforce: 'pre',
     transform(code, id) {
@@ -29,6 +29,24 @@ const server = await createServer({
         run = { mode: 'air' }
         controls()
         screen('play')
+        // Use the live bike HUD with a camera for projection but no renderer.
+        camera = new T.PerspectiveCamera()
+        ice = { shade: () => 0 }
+        corner = { draw() {}, reset() {} }
+        window.bikeHud = (gate, firstPerson) => {
+          head = firstPerson
+          const bike = {
+            route: gate ? 0 : 2, canAuto: true, auto: firstPerson, started: !gate,
+            startY: 2145, y: 0, progress: gate ? 0 : .8, score: gate ? 0 : 100000,
+            time: gate ? 0 : 647.4, air: !gate && !firstPerson ? .8 : 0,
+            trick: !gate && !firstPerson ? 'No-hander' : '',
+            landTime: firstPerson ? .5 : Infinity, lastTrick: 'Superman + Tailwhip',
+            landing: 'Clean', trickPoints: 735, queued: 'Barspin'
+          }
+          const start = levels('bike')[bike.route].start
+          run = { mode: 'bike', onFoot: false, bike, start, x: start.x, y: bike.y, z: start.z, speed: gate ? 0 : 30 }
+          hud(0)
+        }
       `
     },
   }],
@@ -63,11 +81,20 @@ function check({ side, top, bottom }) {
   $('swap').lastElementChild.textContent = 'Snowboard'
   const cx = r => r.left + r.width / 2
   const cy = r => r.top + r.height / 2
-  for (const mode of ['flying', 'left tilt setting', 'boarding', 'ski stop', 'on foot', 'Walk', 'Strap in']) {
-    const left = mode === 'left tilt setting', stopped = mode === 'ski stop' || mode === 'Walk', snow = stopped || mode === 'boarding'
-    const walk = mode === 'on foot' || mode === 'Strap in', flight = !snow && !walk
+  const modes = ['flying', 'left tilt setting', 'boarding', 'ski stop', 'on foot', 'Walk', 'Strap in',
+    'bike gate', 'bike trick', 'bike landing']
+  for (const mode of modes) {
+    const bike = mode.startsWith('bike'), gate = mode === 'bike gate', firstPerson = mode === 'bike landing'
+    const fail = msg => errors.add(mode + ' · ' + msg)
+    const left = mode === 'left tilt setting', stopped = mode === 'ski stop' || mode === 'Walk'
+    const snow = stopped || mode === 'boarding', riding = snow || bike
+    const walk = mode === 'on foot' || mode === 'Strap in', flight = !riding && !walk
     $('swap').hidden = $('ride').hidden = !stopped && !walk
     const bindings = mode === 'Strap in' || mode === 'Walk'
+    stage.classList.remove('cycling')
+    $('status').classList.remove('carving')
+    $('hint').classList.remove('clear')
+    $('grind').lastChild.textContent = 'Grind'
     $('ride').classList.toggle('bindings', bindings)
     $('ride').textContent = bindings ? mode : 'Ride the lift'
     $('thread').hidden = !flight
@@ -90,32 +117,47 @@ function check({ side, top, bottom }) {
     $('jump').lastElementChild.textContent = flight ? 'Deploy' : 'Jump'
     $('stunt').lastElementChild.textContent = snow ? 'Grab' : 'Stunt'
     $('hint').textContent = snow ? 'Melon' : 'Tap Deploy to open your parachute'
-    const actions = walk ? ['dive', 'jump'] : snow ? ['grind', 'stunt', 'jump'] : ['jump', 'tiltPad', 'stunt']
+    if (bike) {
+      window.bikeHud(gate, firstPerson)
+      if (!stage.classList.contains('cycling') || !stage.classList.contains('boarding')) fail('Missing bike layout')
+      if ($('ride').hidden !== !gate || (gate && ($('ride').textContent !== 'Walk' || !$('ride').classList.contains('bindings'))))
+        fail('Unexpected Walk button')
+      if ($('swap').hidden !== !(gate || firstPerson) || (!$('swap').hidden && $('swap').innerText !== (gate ? 'Auto' : 'Manual')))
+        fail('Unexpected auto ride switch')
+      if ($('grind').innerText !== 'Brake' || $('stunt').innerText !== 'Tricks' || $('jump').innerText !== 'Jump')
+        fail('Incorrect bike actions')
+      if (gate && !/pedal.*auto/i.test($('hint').textContent)) fail('Missing pedal and auto ride prompt')
+      if (firstPerson && !$('hint').textContent.includes('Superman + Tailwhip')) fail('Missing trick feedback')
+      if ($('runName').textContent !== (gate ? 'Ridge Runner' : 'Black Timber') ||
+          $('status').textContent !== (gate ? '0:00.0' : firstPerson ? '10:47.4' : 'No-hander') ||
+          $('ratio').textContent !== (gate ? '0' : '100,000')) fail('Incorrect bike readout')
+    }
+    const actions = walk ? ['dive', 'jump'] : riding ? ['grind', 'stunt', 'jump'] : ['jump', 'tiltPad', 'stunt']
     const ids = [...tools, ...actions, 'corner', 'stick', 'hint', 'stats']
     if (!$('tally').hidden) ids.push('tally')
-    if (snow) {
+    if (riding) {
       ids.push('runName', 'status', 'pace')
-      for (const label of ['Mute', 'Snowboarding']) {
+      for (const label of bike ? [$('status').textContent] : ['Mute', 'Snowboarding']) {
         $('status').textContent = label
-        for (const id of ['runName', 'status']) {
+        for (const id of bike ? ['runName', 'status', 'ratio', 'hint'] : ['runName', 'status']) {
           if ($(id).scrollWidth > $(id).clientWidth + 1) errors.add('Clipped ' + id + ' during ' + label)
         }
       }
     }
     if (walk) $('hint').textContent = 'Hold the eye to look back'
-    if (stopped || walk) ids.push('swap', 'ride')
+    const contextual = ['ride', 'swap'].filter(id => !$(id).hidden)
+    ids.push(...contextual)
     if (flight) ids.push('thread')
-    const fail = msg => errors.add(mode + ' · ' + msg)
     for (const map of ['small', 'hidden', 'full']) {
       if ($('corner').dataset.hud !== map) fail('Map did not cycle to ' + map)
       const boxes = Object.fromEntries(ids.map(id => [id, $(id).getBoundingClientRect()]))
       if ($('roll') || $('stick').textContent.trim()) fail('Obsolete touch controls')
-      if (snow || walk) for (const id of actions) {
+      if (riding || walk) for (const id of actions) {
         if (boxes[id].width !== boxes.jump.width || boxes[id].height !== boxes.jump.height)
           fail(id + ' must be as large as Jump')
       }
       if (boxes.jump.width !== boxes.jump.height) fail('Jump or Deploy is not round')
-      for (const id of [...actions, ...(bindings ? ['ride'] : []), 'stick', 'cornerMode', ...(map === 'hidden' ? [] : ['cornerOpen'])]) {
+      for (const id of [...actions, ...contextual, 'stick', 'cornerMode', ...(map === 'hidden' ? [] : ['cornerOpen'])]) {
         const a = $(id).getBoundingClientRect()
         if (Math.min(a.width, a.height) < 44) fail(id + ' too small')
         if (!$(id).contains(document.elementFromPoint(cx(a), a.top + a.height / 2))) fail(id + ' blocked')
@@ -127,10 +169,10 @@ function check({ side, top, bottom }) {
         for (const other of ids.slice(i + 1)) {
           const b = boxes[other]
           if (a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top)
-            fail(id + ' overlaps ' + other)
+            fail(id + ' overlaps ' + other + ' (' + map + ' map)')
         }
       }
-      if (bindings && (Math.abs(cx(boxes.ride) - cx(boxes.jump)) > 1 || boxes.ride.top < boxes.jump.bottom + 15))
+      if ((bindings || gate) && (Math.abs(cx(boxes.ride) - cx(boxes.jump)) > 1 || boxes.ride.top < boxes.jump.bottom + 15))
         fail('Binding switch must sit directly below Jump')
       if (flight) {
         const pad = $('tiltPad'), box = boxes.tiltPad, glass = pad.firstElementChild.getBoundingClientRect()
@@ -166,7 +208,7 @@ function check({ side, top, bottom }) {
           if (a.top - prev.bottom < (innerHeight > 520 ? 20 : 16)) fail(id + ' too close to ' + actions[i - 1])
         }
       }
-      if (snow && Math.max(...gaps) - Math.min(...gaps) > 1) fail('Uneven spacing')
+      if (riding && Math.max(...gaps) - Math.min(...gaps) > 1) fail('Uneven spacing')
       $('cornerMode').click()
     }
   }
@@ -232,7 +274,7 @@ try {
     errors.push(...await page.evaluate(check, { side, top, bottom }))
   }
   assert.ok(!errors.length, errors.join('\n'))
-  console.log('HUD geometry passed across ' + screens.length + ' touch screens, 7 action layouts and 3 map sizes.')
+  console.log('HUD geometry passed across ' + screens.length + ' touch screens, 10 action layouts and 3 map sizes.')
 } finally {
   await browser?.close()
   await server.close()

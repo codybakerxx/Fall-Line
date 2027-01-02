@@ -6,11 +6,11 @@ import { clock, icon, segments } from './menus.js'
 const sports = [
   ['flight', 'Wingsuit BASE jumping', 'wings', 'last-cliff'],
   ['board', 'Snowboarding & skiing', 'snowboard', 'the-bowl'],
+  ['bike', 'Mountain biking', 'mtbIcon', 'bike-black-timber'],
   ['foot', 'Explore on foot', 'boot', 'blue-fork'],
 ]
 const coming = [
   ['Nordic ski jumping', '<circle cx="18" cy="5" r="1.8"/><path d="m4 16 6-6 6-3-3 5-4 2m-7 6 19-8 1-2"/>'],
-  ['Mountain biking', '<circle cx="5" cy="17" r="4"/><circle cx="19" cy="17" r="4"/><circle cx="15" cy="3" r="1.6"/><path d="m12 6 3 4h3m-6-4-5 5 5 2-1 5m4-8 4 7M5 17l3-5"/>'],
   ['Ski paragliding', '<path d="M1 10C3 0 21 0 23 10c-6-3-16-3-22 0Zm0 0 8 5m14-5-8 5m-6 0 3 2 3-2m-3 2v3m-5 2 11-2 1-1"/><circle cx="12" cy="13" r="1.4"/>'],
 ]
 export const objectives = {
@@ -24,7 +24,7 @@ export const launches = mode => levels(mode).filter(l =>
 
 export function previousStep(step, mode) {
   if (step === 'ready') return 'starts'
-  if (step === 'starts' && mode !== 'board') return 'maps'
+  if (step === 'starts' && mode !== 'board' && mode !== 'bike') return 'maps'
   if (step === 'maps' && objectives[mode]) return 'mode'
   return 'activity'
 }
@@ -40,6 +40,7 @@ const guide = {
   target: 'Test your parachute skills',
 }
 function launchFact(l, height) {
+  if (l.fact) return l.fact
   if (l.course) return l.course.gates.length + ' rings'
   if (l.kind === 'foot' || l.kind === 'board') return height(l)
   const type = l.kind === 'cliff' ? 'Cliff' : l.start.deck ? 'Balloon' : 'Plane'
@@ -57,6 +58,7 @@ export function launchMenu({ step, mode, area, shown, height, best, profile, equ
     const info = {
       flight: Object.keys(objectives).length + ' modes · ' + areas.length + ' maps',
       board: launches('board').length + ' runs · ' + lines.length + ' park lines',
+      bike: launches('bike').length + ' trails · Freeride',
       foot: launches('foot').length + ' starting points',
     }
     body = '<h1>Choose an activity</h1><div class="sports">' +
@@ -84,7 +86,7 @@ export function launchMenu({ step, mode, area, shown, height, best, profile, equ
     const ride = mode === 'board'
     const list = launches(mode).filter(l => l.area === area)
     body = title(ride ? region.name + ' · ' + list.length + ' runs' : modeName(mode) + ' · ' + region.name,
-      ride ? 'Choose a run' : mode === 'foot' ? 'Choose a start' : mode === 'clock' || mode === 'rings' ? 'Choose a course' : 'Choose a launch') +
+      ride ? 'Choose a run' : mode === 'bike' ? 'Choose a trail' : mode === 'foot' ? 'Choose a start' : mode === 'clock' || mode === 'rings' ? 'Choose a course' : 'Choose a launch') +
       (ride ? gear(equipment) : '') + '<div class="choices starts">' +
       list.map((l, i) => {
         const fact = launchFact(l, height)

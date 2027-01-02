@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { readFile } from 'node:fs/promises'
-import { Matrix4, Vector3 } from 'three'
+import { InstancedBufferAttribute, InstancedBufferGeometry, Matrix4, Mesh, Scene, ShaderMaterial, Vector3 } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { axle, radius } from '../src/bikes.js'
 import { createPilot } from '../src/pilot.js'
 import { Impact, preparePhysics } from '../src/impact.js'
 import { bones, hip, bar, downhillModel } from '../src/mtb-model.js'
-import { bikePose } from '../src/mtb-rig.js'
+import { bikePose, createBikeRig } from '../src/mtb-rig.js'
 import { releaseBike } from '../src/mtb-fall.js'
 
 const bike = { x: 0, y: 10, z: 0, speed: 14, yaw: 0, wheel: 3, crank: 0, pitch: 0, lean: 0 }
@@ -49,6 +49,34 @@ test('axles track the ground while the sliders, rear linkage, hands and feet art
       }
     }
   }
+})
+
+test('a locked rear tyre stops independently, and switching camera preserves the shadow', () => {
+  // Observe the data texture sent to the GPU without opening a GL context.
+  let mesh, matrices
+  const skins = {
+    flex(vertexShader, uniforms) {
+      matrices = uniforms.visitorPoses.value.image.data
+      return { color: new ShaderMaterial({ uniforms, vertexShader }) }
+    },
+    fleet(model, count, { motion }) {
+      mesh = new Mesh(new InstancedBufferGeometry(), motion.color)
+      mesh.geometry.instanceCount = count
+      return { mesh, spot: new InstancedBufferAttribute(new Float32Array(4), 4) }
+    },
+  }
+  const rig = createBikeRig(new Scene(), skins, { low: true, height: () => bike.y })
+  const b = { ...bike, wheel: 0, skid: 1 }
+  rig.update(b, 0, 0)
+  const initial = matrices.slice(16, 48)
+  b.wheel = 0.7
+  rig.update(b, 1 / 60, 1 / 60, true)
+  assert.deepEqual(matrices.slice(16, 32), initial.slice(0, 16))
+  assert.notDeepEqual(matrices.slice(32, 48), initial.slice(16))
+  assert.equal(mesh.material.uniforms.helmetView.value, true)
+  assert.equal(rig.silhouette.children[0].material.uniforms.helmetView, undefined)
+  rig.reset()
+  assert.equal(mesh.visible, false)
 })
 
 test('tricks move the correct contacts, with continuous catch and normal limb lengths', () => {

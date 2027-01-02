@@ -70,6 +70,8 @@
       <symbol id="hideMap" viewBox="0 0 24 24"><path d="M3 3l18 18M9.8 5.3A11 11 0 0 1 12 5q6 0 10 7a19 19 0 0 1-3.1 4.1M6 6.9A19 19 0 0 0 2 12q4 7 10 7a11 11 0 0 0 5-1.2M10 10a3 3 0 0 0 4 4"/></symbol>
       <symbol id="showMap" viewBox="0 0 24 24"><path d="M2 12q4-7 10-7t10 7q-4 7-10 7T2 12"/><circle cx="12" cy="12" r="3"/></symbol>
       <symbol id="pin" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M12 23.5S4.2 14.4 4.2 8.6a7.8 7.8 0 0 1 15.6 0C19.8 14.4 12 23.5 12 23.5zM12 11.6a3 3 0 1 0 0-6 3 3 0 0 0 0 6z" /></symbol>
+      <symbol id="mtbIcon" viewBox="0 0 24 24"><circle cx="5" cy="17" r="4"/><circle cx="19" cy="17" r="4"/><circle cx="15" cy="3" r="1.6"/><path d="m12 6 3 4h3m-6-4-5 5 5 2-1 5m4-8 4 7M5 17l3-5"/></symbol>
+      <symbol id="discBrake" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M4 4Q-1 12 4 20M20 4Q25 12 20 20M12 4v3m8 5h-3m-5 8v-3m-8-5h3"/></symbol>
       <symbol id="boot" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M7 3h7v8.4c0 1.6 6.5 1.7 6.5 5.1V18H7zM7 19.4h13.5V21H7z" /></symbol>
       <symbol id="hop" viewBox="0 0 24 24"><path stroke-width="2.4" d="M12 15V3.5M6.5 9 12 3.5 17.5 9M4 20.5h16" /></symbol>
       <symbol id="stopwatch" viewBox="0 0 24 24">
@@ -125,6 +127,7 @@
           <div>
             <button type="button" value="flight" aria-pressed="false">Wingsuit</button>
             <button type="button" value="board" aria-pressed="false">Snow sports</button>
+            <button type="button" value="bike" aria-pressed="false">Bike</button>
             <button type="button" value="foot" aria-pressed="false">Explore</button>
           </div>
         </section>
@@ -215,6 +218,7 @@
         </div>
         <button id="swap" hidden class="glass"><svg><use href="#ski" /></svg><span></span></button>
         <div id="hint"></div>
+        <div id="trickWheel" hidden aria-hidden="true"></div>
         <div id="thread"><strong></strong><small></small></div>
         <div id="award" hidden><strong></strong><span></span><small></small></div>
         <div id="course"><i></i><span>Landing field</span></div>

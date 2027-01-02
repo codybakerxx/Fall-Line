@@ -7,6 +7,9 @@ export const activities = {
   walk: { name: 'On foot', photo: 'storegg', actions: {
     jump: 'Jump', dive: 'Dive', ride: 'Strap in / lift', swap: 'Change gear',
   } },
+  bike: { name: 'Mountain biking', photo: 'bike-black-timber', actions: {
+    jump: 'Jump', stunt: 'Tricks', grind: 'Brake', ride: 'Walk', swap: 'Auto ride',
+  } },
   board: { name: 'Snowboarding', photo: 'terrain-park', actions: {
     jump: 'Jump', stunt: 'Grab', grind: 'Grind', dive: 'Wings', ride: 'Walk / lift', swap: 'Change gear',
   } },
@@ -18,7 +21,7 @@ export const activities = {
 const shared = { stick: 'Joystick', restart: 'Restart', lookBack: 'Look back', menu: 'Pause', corner: 'Map' }
 export const controlsFor = key => ({ ...activities[key].actions, ...shared })
 export const activityOf = run => run.mode === 'board' ? (run.gear === 'ski' ? 'ski' : 'board')
-  : run.mode === 'air' ? 'flight' : 'walk'
+  : run.mode === 'bike' ? 'bike' : run.mode === 'air' ? 'flight' : 'walk'
 
 const storageKey = 'fall-line.hud.v1'
 const clamp = (n, min, max) => Math.max(min, Math.min(max, n))

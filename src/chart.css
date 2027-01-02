@@ -817,3 +817,45 @@ h4 + .found {
 @media (orientation: landscape) and (max-height: 520px) {
   #findMe { font-size: 12px; padding: 0 8px; }
 }
+
+#stage.cycling #swap { min-width: 92px; width:auto }
+#trickWheel {
+  position: absolute;
+  pointer-events: none;
+  width: min(235px, 68vw);
+  height: 148px;
+  left: 50%;
+  top: 33%;
+  transform: translate(-50%,-50%);
+  font-size: .75rem;
+  font-weight: 800;
+  animation: trickReveal .09s .11s both;
+  background: radial-gradient(ellipse, #0b223291 5%, #16374d66 50%, transparent 72%);
+}
+#trickWheel > * {
+  position:absolute;
+  transform:translate(-50%,-50%);
+}
+#trickWheel svg {
+  width:30px;
+  height:30px;
+  left:50%;
+  top:50%;
+}
+#trickWheel span {
+  padding: 4px 7px;
+  background:#0c2034cc;
+  border:1px solid #d7edff73;
+  box-shadow: 0 2px 7px #03223544;
+  border-radius:16px;
+  white-space:nowrap;
+}
+#trickWheel span.selected { color:#09233a; background:var(--accent-light); text-shadow:none }
+@keyframes trickReveal { from { opacity:0 } to { opacity:1 } }
+@media (orientation: landscape) {
+  #trickWheel { top:44%; left:24% }
+}
+@media (max-height: 480px) {
+  #trickWheel { height:118px; width:211px; top:46%; font-size:.69rem }
+  #trickWheel span { padding:3px 5px }
+}

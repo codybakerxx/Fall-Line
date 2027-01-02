@@ -3,7 +3,8 @@
 import { clamp, mix, smooth } from './world.js'
 
 const { abs, sin, cos, atan, atan2, hypot, max, min, sqrt, PI } = Math
-export const axle = 0.615,
+export const passingLane = 1.26,
+  axle = 0.615,
   radius = 0.365
 const angle = a => atan2(sin(a), cos(a))
 const curve = (a, b, m, n, u) => mix(a, b, u * u * (3 - 2 * u)) + u * (1 - u) * (m * (1 - u) - n * u)
@@ -72,6 +73,11 @@ function survey({ points, features }, ground) {
             const rise = h + 0.028 + f * sin(pitch) - mix(from.y, to.y, u)
             if (rise > 0) duration = max(duration, sqrt((2 * rise) / (9.81 * u * (1 - u))))
           }
+      }
+      // The passing rider also follows a ballistic arc. Its two contact
+      // elevations differ, but nothing between them should move that arc.
+      for (const p of [from, to]) {
+        p.laneY = ground(p.x + passingLane * cos(p.yaw), p.z - passingLane * sin(p.yaw)) - ground(p.x, p.z)
       }
       const gap = { start, end, from, to, index: gaps.length, limit: (end - start) / duration }
       gaps.push(gap)
@@ -190,6 +196,7 @@ function descent(line, ground, id) {
     const land = smooth(-0.045, 0.102, down) * smooth(0.48, 0.102, down)
     const flying = off > 0 && down < 0
     o.air = flying ? off / (off - down) : 0
+    o.laneY = flying ? mix(gap.from.laneY, gap.to.laneY, o.air) : 0
     const tuck = sin(PI * o.air) ** 2
     let bump = 0
     if (flying) {

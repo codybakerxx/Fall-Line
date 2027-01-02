@@ -256,5 +256,12 @@ export function createBikeRig(scene, skins, world) {
     if (gap < 8) center.lerp(frameCenter, 0.5)
     show(false)
   }
-  return { update, hide, reset, crash, attach: impact => wreck?.attach(impact), fallen, head, center, silhouette, get zoom() { return zoom } }
+  function attach(impact) {
+    if (!wreck) return
+    wreck.attach(impact)
+    // Impact.sync makes the source rig visible during construction. Apply
+    // its contact correction at once, before the first crash frame.
+    fallen(0, rider, impact)
+  }
+  return { update, hide, reset, crash, attach, fallen, head, center, silhouette, get zoom() { return zoom } }
 }

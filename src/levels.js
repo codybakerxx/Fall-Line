@@ -15,6 +15,7 @@ export const modes = [
   { id: 'clock', icon: 'clockIcon', name: 'Time trial', note: 'Race the clock to the target' },
   { id: 'board', icon: 'snowboard', name: 'Ski or board', note: 'Runs, glades, powder, terrain park' },
   { id: 'target', icon: 'bull', name: 'Target landing', note: 'Put it down on the bullseye' },
+  { id: 'bike', icon: 'mtbIcon', name: 'Mountain biking', note: 'Downhill trails and freeride' },
   { id: 'foot', icon: 'boot', name: 'On foot', note: 'Villages, canyons, ice halls' },
 ]
 export const modeOf = (id) => modes.find((m) => m.id === id) ?? modes[0]
@@ -28,6 +29,7 @@ export const kinds = {
   cliff: { name: 'Cliffs', icon: 'wings' },
   sky: { name: 'From the sky', icon: 'chute' },
   board: { name: 'Ski or board', icon: 'snowboard' },
+  bike: { name: 'Bike park', icon: 'mtbIcon' },
   foot: { name: 'On foot', icon: 'boot' },
 }
 export const kindOf = (s) => (s.board ? 'board' : s.air || s.deck ? 'sky' : s.foot ? 'foot' : 'cliff')
@@ -47,8 +49,20 @@ const named = (name) => starts.find((s) => s.name === name)
 const place = (start) => ({ name: start.name, note: start.route.replace(/^(On foot|Ski or board) · /, '').replace(/^./, (c) => c.toUpperCase()).replace(/ · /g, ', '), kind: kindOf(start), start, picture: slug(start.name), area: areaOf(start) })
 const course = (def) => ({ name: def.name, note: def.note, kind: 'cliff', course: def, start: starts[def.start], picture: 'run-' + slug(def.name), area: areaOf(starts[def.start]) })
 
+// Route indices match places.trails. Keep the starts independent of the
+// numbered exits used by old saved links, records and checkpoint courses.
+const descents = [
+  ['Ridge Runner', -380, -1260, .84855, '2.3 km · Steep', 'Drop over the ridge and pump the rollers. Let go of Jump at the lip for more air.'],
+  ['Fjord Flow', -180, -2725, .88157, '3.0 km · Endurance', 'Follow the longest line to the fjord. Scrub speed before the corners and let the bike run on the straights.'],
+  ['Black Timber', -420, -1270, -.84090, '1.9 km · Technical', 'Link timber takeoffs, narrow bridges and dirt landings. Swipe Tricks in the air and line up both wheels before touchdown.'],
+].map(([name, x, z, yaw, fact, note], bike) => ({
+  name, note, fact, area: 'fjord', kind: 'bike', main: !bike, picture: 'bike-' + slug(name),
+  start: { name, x, z, yaw, foot: true, bike, route: note },
+}))
+
 // Everything a way to play has to offer, the main place of each side first.
 export function levels(mode) {
+  if (mode === 'bike') return descents
   const all =
     mode === 'rings' || mode === 'clock'
       ? courses.map(course)

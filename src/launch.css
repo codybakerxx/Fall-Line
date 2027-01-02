@@ -162,7 +162,7 @@
 .soon { margin:4px 0 }
 #launch .soon small { display:flex; gap:12px; align-items:center }
 .soon small::after { content:''; height:1px; flex:1; background:var(--line) }
-.soon ul { padding:0; margin:12px 0 0; display:grid; grid-template-columns:repeat(3,1fr); gap:10px }
+.soon ul { padding:0; margin:12px 0 0; display:grid; grid-template-columns:repeat(2,1fr); gap:10px }
 .soon li {
   color:#e1eaf1;
   display:flex;
@@ -398,4 +398,11 @@
   #launch .stepTitle, #launch .objective, #launch .regions, #launch .choices, #launch .sports {
     animation:launchIn .2s ease-out;
   }
+}
+
+/* Keep the four activities and the quick start in reach in short Safari
+   viewports. Taller cards on the region screen keep room for the photos. */
+.sports button { height: min(var(--row), clamp(62px, 10.3dvh, 126px)) }
+@media (max-height:520px) and (min-width:480px) {
+  .sports button { height:clamp(44px, 13.8dvh, 68px) }
 }

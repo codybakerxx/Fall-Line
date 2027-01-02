@@ -1,5 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { bikeContact } from '../src/bike-contact.js'
+import { planRiders } from '../src/bikes.js'
 import { Builder } from '../src/build.js'
 import { buildNow } from '../src/build-steps.js'
 import { mountainPark } from '../src/mtb-park.js'
@@ -67,5 +69,24 @@ test('every preset rides the same decks, including the banked bridge over the ro
   assert.ok(count(low) < count(park))
   for (const { p, n, s } of park.chunks) {
     assert.ok(p.every(Number.isFinite) && n.every(Number.isFinite) && s.every(Number.isFinite))
+  }
+})
+
+test('a passing rider clears the rails and follows one uninterrupted arc off the timber', () => {
+  const { routes, trail, built } = park
+  const cycling = bikeContact(planRiders({ trails: routes }, trail, world), routes)
+  cycling.lane(true)
+  for (const r of cycling.riders.filter(r => r.id % 5 === 0)) {
+    const dt = 1 / 60
+    let prev = null
+    for (let t = 0; t < r.period; t += dt) {
+      const { x, y, z, air, yaw } = r.at(t)
+      if (prev && air && prev.air) assert.ok(abs(y - prev.y) < 0.5)
+      for (const e of [-0.42, 0.42]) {
+        const u = x + e * cos(yaw), v = z - e * sin(yaw)
+        if (trail.feature(u, v)?.type === 'start') assert.ok(!built.hit(u, y + 0.78, v))
+      }
+      prev = { y, air }
+    }
   }
 })
