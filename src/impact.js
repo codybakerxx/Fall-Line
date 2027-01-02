@@ -3,6 +3,7 @@ import R from '@dimforge/rapier3d-compat'
 import { clamp, smooth } from './world.js'
 import { stepFlight } from './flight.js'
 import { crashGear } from './crash-gear.js'
+import { LiftBodies, liftImpulse } from './lift-bodies.js'
 
 const V = T.Vector3,
   Q = T.Quaternion
@@ -295,7 +296,7 @@ function limitJoint(p) {
 
 export class Impact {
   static prepare = preparePatch
-  constructor(pilot, run, scenery = [], strike = null, kit = null) {
+  constructor(pilot, run, scenery = [], strike = null, kit = null, ropeway = null) {
     this.world = new R.World({ x: 0, y: -9.81, z: 0 })
     const w = this.world
     w.timestep = dt
@@ -327,6 +328,10 @@ export class Impact {
     spin.add(new V(run.pitchRate || 0, 0, 0).applyAxisAngle(new V(0, 1, 0), -f.yaw))
     spin.y -= run.turnRate || 0
     const rewind = strike ? balloonHit(strike, velocity, spin, f.yaw) : new V()
+    const liftHit = ropeway?.hit
+    const face = liftHit && liftImpulse(liftHit, origin, velocity, spin)
+    if (face && Math.abs(face.y) < .64) this.wallNormal = face
+    if (ropeway) this.ropes = new LiftBodies(w, ropeway.lift, origin, ropeway.time)
     if (strike?.kind === 'fabric') {
       // The cloth first yields beneath him. Spread the normal impulse
       // across the dimple's first compression and release, keeping the
@@ -337,7 +342,7 @@ export class Impact {
       velocity.sub(this.spring)
       rewind.multiplyScalar(0.65)
     }
-    if (strike) this.speed = velocity.length()
+    if (strike || liftHit) this.speed = velocity.length()
     const staged = !strike && !run.b && run.contactY != null && samePatch(run.impactPatch, origin, run.y)
     const land = this.land = staged ? run.impactPatch.land : impactLand(run, run)
     this.groundX = this.groundZ = 0
@@ -410,7 +415,10 @@ export class Impact {
     this.bodies = this.gear ? this.parts.concat(this.gear.parts) : this.parts
     if (!strike) {
       const obstacle = run.b ? run.b.hitSolid : run.contactY == null
-      if (obstacle && velocity.lengthSq() > 0 && this.proxies.length) {
+      if (liftHit && !liftHit.fabric) {
+        const obstacle = this.ropes.members.get(liftHit.id)?.collider
+        if (obstacle && sweepPose([obstacle], this.bodies, face, 1.8)) w.propagateModifiedBodyPositionsToColliders()
+      } else if (obstacle && velocity.lengthSq() > 0 && this.proxies.length) {
         const nearby = this.proxies.filter(c => {
           const point = c.projectPoint(zero, true)?.point
           return point && v.copy(point).lengthSq() < 12
@@ -499,6 +507,7 @@ export class Impact {
   step() {
     const w = this.world
     const p = this.pelvis.translation()
+    this.ropes?.refresh(this.time, p)
     const x = this.origin.x + p.x, z = this.origin.z + p.z
     this.sea = this.seaAt(x, z)
     const height = this.origin.y + p.y - Math.max(this.sea, this.land.height(x, z))
@@ -543,9 +552,12 @@ export class Impact {
     // A single hard CCD sweep can stop the first hand or foot while the rest
     // of the rig travels a full frame. Advance all joints together with soft
     // predictive contacts and shorter solver steps during fast impacts.
-    const substeps = this.ground ? clamp(Math.ceil((this.speed * dt) / 0.085), 1, 6) : 1
+    const byLift = this.ropes?.members.size > 0
+    const substeps = byLift ? clamp(Math.ceil(((this.speed + 10) * dt) / .062), 1, 10) :
+      this.ground ? clamp(Math.ceil((this.speed * dt) / 0.085), 1, 6) : 1
     w.timestep = dt / substeps
     for (let n = 0; n < substeps; n++) {
+      if (byLift) this.ropes.move(this.time + (n + 1) * dt / substeps)
       w.step()
       // A glancing impulse into a light glove can spin the forearm more
       // than a full turn before the next joint-limit update.

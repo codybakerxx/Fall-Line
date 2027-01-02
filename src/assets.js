@@ -5,6 +5,7 @@ import { CELLS, ROWS, gunzip } from './world.js'
 import { unpackGroom } from './groom.js'
 import { bedProbe } from './footing.js'
 import { mapProbe } from './map-probe.js'
+import { canopyProbe, trailProbe } from './soil.js'
 import { putAway, thrift } from './thrift.js'
 import { worldURL as at } from './world-url.js'
 
@@ -160,6 +161,7 @@ async function waysAndRuns(g, url, layout, baked) {
   const [image, places, planes] = await Promise.all([loader.loadAsync(url), layout, baked])
   const t = new T.DataTexture(strips(g, image), CELLS, ROWS)
   t.groom = unpackGroom(places, t.image.data, planes)
+  t.probe = trailProbe(t.image, thrift.on)
   return filter(t)
 }
 
@@ -250,5 +252,6 @@ export async function loadMaps(quality, give = (t) => t, renderer) {
 const probed = (channel) => (t) => {
   t.probe = mapProbe(t.image, channel, thrift.on)
   if (channel === 3) t.probe.bed = bedProbe(t.image)
+  if (channel === 0 && thrift.on) t.canopy = canopyProbe(t.image)
   return t
 }

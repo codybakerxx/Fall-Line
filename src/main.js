@@ -51,6 +51,7 @@ import { addWalls } from './walls.js'
 import { addIce } from './ice.js'
 import { addSlopes } from './slopes.js'
 import { addResort } from './resort.js'
+import { LiftContact } from './lift-contact.js'
 import { createSplash } from './splash.js'
 import { addStream, waterside } from './stream.js'
 import { addRivers } from './river.js'
@@ -261,7 +262,7 @@ let atlas,
   course = null,
   lights = null
 let hearWater
-let footWake
+let footWake, liftContact
 // Direction follows the camera's right vector, even when looking back.
 // Sample at the rider's ears, never at the chase camera behind a wall.
 function earYaw() {
@@ -473,6 +474,7 @@ function screen(name) {
 }
 function place(start = run.start, home = false, quiet = false) {
   footWake?.clear()
+  liftContact?.clear()
   resetPacing()
   if (home) course = null
   course?.reset()
@@ -2871,8 +2873,11 @@ function tick(dt) {
     const airborne = !!b?.air
     const now = elapsed - acc + 1 / 120
     rail.tick(now)
+    liftContact.begin(run, now, 1 / 120)
     run.step(1 / 120, { turn: steer, forward, analog, run: modifier || sprint, stunt: stunt || !!swipe, reach: swipe || grabDirection,
       load: load || holding, preload: sprint ? 0 : jumpStroke.power, tilt: tilting() })
+    const brush = liftContact.end(run, now, 1 / 120)
+    if (brush && !liftContact.crash) sound.event('impact', Math.min(.45, .08 + brush.speed * .04))
     if (before === 'walk' || run.mode === 'walk') footWake.step(run, now)
     if (firstMotion && (turn || forward || load)) {
       milestone('first steering or jump')
@@ -2880,7 +2885,7 @@ function tick(dt) {
     }
     if (b && airborne !== !!b.air) touchCircle.reset()
     if (before === 'board' && run.mode === 'board') slopes.bump?.(from, run, now, sound)
-    if (before === 'air' && (run.mode === 'air' || run.mode === 'crashed')) {
+    if (!liftContact.crash && before === 'air' && (run.mode === 'air' || run.mode === 'crashed')) {
       // Sweep the flight segment. A thin basket wall or an entire panel
       // near the top of the envelope can lie between consecutive positions.
       strike = aloft.strike(from, run, now)
@@ -2907,6 +2912,11 @@ function tick(dt) {
     if (run.mode === 'walk' && run.speed > 0.3 && resort.stop(run.x, run.z)) {
       const car = resort.cabins.entered(run.x, run.y, run.z)
       if (car) boardCabin(car)
+    }
+    if (liftContact.crash) {
+      // The cable and cabin in the hand-off frame must be at contact time.
+      elapsed = liftContact.crash.time
+      if (before !== 'air') tape.reset(elapsed)
     }
     if (run.f && !run.b) tape.record(run, run.mode !== 'air')
     if (course) {
@@ -2964,8 +2974,10 @@ function tick(dt) {
     look.reset()
     settled = 2.6
     roomy = [0, 1]
-    impact = new Impact(pilot, run, sights.filter((s) => s.getColliders), strike, kit)
+    impact = new Impact(pilot, run, sights.filter((s) => s.getColliders), strike, kit,
+      { lift: resort.lift, hit: liftContact.crash, time: elapsed })
     if (run.b) tape.reset(elapsed)
+    if (liftContact.crash) tape.start = elapsed - tape.duration
     tape.capture(impact, true)
     screen('play')
     if (strike) sound.balloonHit(strike)
@@ -4396,7 +4408,7 @@ async function start() {
   world.river = river.surface
   hearWater = waterside(brooks)
   world.wadeLevel = (x, z) => Math.max(world.river(x, z, true), hearWater.surface(x, z))
-  sights.push(addTurf(scene, world, maps, shadows))
+  sights.push(addTurf(scene, world, maps, shadows, () => economy))
   sights.push(addDesert(scene, world, maps, shadows, red.flat()))
   reportLoad(76)
   await next()
@@ -4428,6 +4440,7 @@ async function start() {
   blocked.sweep = resort.sweep
   arches = rocks.arches.length
   run = new Run(world, blocked, rocks.thread)
+  liftContact = new LiftContact(resort.lift)
   floor.ceiling = world.cameraCeiling
   run.gear = preference('gear', 'board') === 'ski' ? 'ski' : 'board'
   run.deck = (x, z, feet) => resort.level(x, z, feet)

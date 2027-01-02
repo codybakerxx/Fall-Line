@@ -2,6 +2,7 @@ import { Builder, BOARDS, RUBBLE, PLAIN, GLASS, STEEL, PAINT, LAMP, SIGN, NUMBER
 import { cells } from './signs.js'
 import { person, skinTones } from './people.js'
 import { Site } from './solids.js'
+import { Ropeway, parts, HALF_DOOR } from './ropeway.js'
 
 // The gondola: one rope loop from the valley over the middle station to the
 // top and back. Cabins let go of the rope inside a station, creep past the
@@ -27,8 +28,9 @@ const concrete = hex(0x8f8d88),
   red = hex(0xb02a22)
 export const stationNames = ['Top station', 'Middle station', 'Valley station']
 
-export class Lift {
+export class Lift extends Ropeway {
   constructor(spans) {
+    super()
     const up = []
     spans.forEach((line, k) =>
       line.forEach((t, i) => {
@@ -72,6 +74,7 @@ export class Lift {
       t.end = !before ? -1 : !after ? 1 : 0
     })
     this.timetable()
+    this.line(GAUGE, cabinSolids())
   }
   // A point on one rope, `s` metres down from the top.
   at(s, side, out) {
@@ -90,6 +93,17 @@ export class Lift {
     out.y = p.a.y + (p.b.y - p.a.y) * t - p.sag * 4 * t * (1 - t)
     out.yaw = Math.atan2(p.dx, p.dz)
     out.grade = (p.b.y - p.a.y) / p.d - (p.sag * 4 * (1 - 2 * t)) / p.d
+    if (p.rail) {
+      // Ease the offset tracks around the bend through the middle hall.
+      // Changing the offset at one point used to jump a car by 70 cm.
+      const mid = this.stations[1], distance = s - mid.s
+      if (abs(distance) < 6) {
+        const a = this.pieces[distance < 0 ? lo : lo - 1], b = this.pieces[distance < 0 ? lo + 1 : lo]
+        const u = (distance + 6) / 12, v = u * u * (3 - 2 * u)
+        out.x = mid.x + (a.dx * distance - a.dz * side) * (1 - v) + (b.dx * distance - b.dz * side) * v
+        out.z = mid.z + (a.dz * distance + a.dx * side) * (1 - v) + (b.dz * distance + b.dx * side) * v
+      }
+    }
     return out
   }
   // Once round: up, about the top wheel, down, about the valley wheel.
@@ -172,6 +186,7 @@ export class Lift {
   cabin(i, time, out) {
     const l = this.progress(i, time)
     this.around(l, out)
+    out.clock = time
     out.i = i
     out.l = l
     out.speed = this.speedAt(l)
@@ -184,6 +199,20 @@ export class Lift {
       out.door = max(0, min(1, (m - a - 0.5) / 0.9, (b - 0.8 - m) / 0.9))
       // Seconds until it leaves the platform.
       out.leaves = (b - m) / CREEP
+    }
+    if (out.stop >= 0) {
+      // Steer by the chord around a bullwheel. Doors open level with the
+      // platform. All poses are evaluated here, even off camera.
+      const q = this.chord ??= {}
+      this.around(out.l - 1.1, q)
+      const x = q.x, z = q.z
+      this.around(out.l + 1.1, q)
+      out.yaw = Math.atan2(q.x - x, q.z - z)
+      out.pitch = out.sway = 0
+    } else {
+      out.sway = 0.018 * sin(time * 1.1 + i * 2.3) + 0.01 * sin(time * 0.63 + i)
+      out.pitch = 0.014 * sin(time * 0.9 + i * 1.7)
+      this.swing(out, time)
     }
     out.floor = out.y - HANG
     return out
@@ -221,22 +250,63 @@ const shellRows = [
   [2.17, 0.62, null],
 ]
 const colours = { under: graphite, skirt: graphite, panel: red, sill: dark, cap: dark, roof: shell, lid: shell }
-// Ring points 4..7 run along the door side (-x). See `rounded`.
-const doorCell = (i, n) => {
-  const [a, b] = [i, (i + 1) % n]
-  return (a === 5 && b === 6) || (a === 6 && b === 5)
+const hanger = [[0, F + 2.2, 0], [0, F + 2.36, 0], [0.34, F + 2.62, 0], [0.42, F + 2.95, 0], [0.42, F + 3.42, 0], [0.24, F + 3.68, 0], [0, -0.06, 0]]
+const rings = shellRows.map(([y, inset]) => rounded(WIDE, LONG, 0.3, F + y, inset))
+const door = rings[2].findIndex(([x, , z], i, row) => x < -0.9 && Math.abs(z - row[(i + 1) % row.length][2]) > 0.6)
+const D = HALF_DOOR
+
+// A hollow shell with a real opening. Narrow corner panels follow the
+// chamfer, the windows lean in, and the two doors move independently.
+function cabinSolids() {
+  const model = []
+  let kind = 'cabin', leaf = 0
+  const hull = parts(o => model.push({ ...o, kind, leaf }))
+  function wall(part, row, column, width, slide = 0) {
+    const middle = (index) => {
+      const ring = rings[index]
+      const [x, y, z] = ring[column], [u, , w] = ring[(column + 1) % ring.length]
+      return { x: (x + u) / 2, y, z: (z + w) / 2, angle: Math.atan2(z - w, u - x), size: hypot(u - x, w - z) }
+    }
+    const a = middle(row), b = middle(row === 2 ? 4 : row + 1)
+    const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z
+    const h = hypot(dx, dy, dz)
+    const pitch = Math.atan2(dx * sin(a.angle) + dz * cos(a.angle), dy)
+    hull.box(part, (a.x + b.x) / 2 - (leaf ? 0.014 : 0), (a.y + b.y - h) / 2,
+      (a.z + b.z) / 2 + slide, width ?? max(a.size, b.size), h, 0.028, pitch, 0, a.angle)
+  }
+  for (const row of [2, 4]) {
+    const part = row === 4 ? 'window' : 'body'
+    for (let i = 0; i < rings[row].length; i++) {
+      if (i !== door) wall(part, row, i)
+      else for (const sign of [-1, 1]) {
+        wall(part, row, i, 0.2, sign * (D + 0.1))
+        leaf = sign
+        wall(row === 4 ? 'window' : 'door', row, i, D, sign * D / 2)
+        leaf = 0
+      }
+    }
+  }
+  hull.box('underside', 0, F - 0.16, 0, 1.65, 0.2, 1.96)
+  hull.box('skirt', 0, F - 0.07, 0, 1.85, 0.13, 2.12)
+  hull.box('step', -WIDE / 2 - 0.05, F - 0.03, 0, 0.16, 0.05, 1.3)
+  hull.box('roof', 0, F + 1.93, 0, 1.66, 0.1, 1.99)
+  hull.box('roof', 0, F + 2.03, 0, 1.32, 0.1, 1.64)
+  hull.box('roof', 0, F + 2.12, 0, 0.8, 0.05, 1.12)
+  hull.box('frame', 0, F + 2.14, 0, 0.5, 0.07, 1.3)
+  for (const sign of [-1, 1]) {
+    hull.box('frame', -(WIDE / 2 + 0.05), F + 0.2, sign * 0.86, 0.09, 0.5, 0.26)
+    hull.box('frame', -(WIDE / 2 - 0.04), F + 0.05, sign * (D + 0.03), 0.06, 1.85, 0.06)
+  }
+  kind = 'hanger'
+  hull.pipe('arm', hanger, 0.055)
+  for (const e of [-1, 1]) hull.pipe('brace', [[e * 0.1, F + 2.22, -0.32], [e * 0.1, F + 2.5, -0.1]], 0.03)
+  kind = 'grip'
+  hull.box('clamp', 0.02, -0.13, 0, 0.16, 0.2, 0.62)
+  hull.box('jaw', 0, 0.05, 0, 0.1, 0.09, 0.34)
+  for (const e of [-1, 1]) hull.pipe('roller', [[-0.12, 0.06, e * 0.2], [0.12, 0.06, e * 0.2]], 0.085)
+  return model
 }
 export function cabinParts() {
-  const rings = shellRows.map(([y, inset]) => rounded(WIDE, LONG, 0.3, F + y, inset)),
-    n = rings[0].length
-  // Which cell of a ring is the long straight on the door side?
-  const straight = (i) => {
-    const p = rings[2][i],
-      q = rings[2][(i + 1) % n]
-    return { x: (p[0] + q[0]) / 2, z: (p[2] + q[2]) / 2, flat: hypot(p[0] - q[0], p[2] - q[2]) > 0.6 }
-  }
-  const door = [...Array(n).keys()].find((i) => straight(i).flat && straight(i).x < -0.5)
-  const D = 0.62
   const body = new Builder(),
     glass = new Builder(),
     far = new Builder()
@@ -266,9 +336,9 @@ export function cabinParts() {
   // Inside: lining, floor, benches, poles.
   const lining = hex(0xc9c6bd),
     inner = rings.slice(1, 7).map((ring) => ring.map(([x, y, z]) => [x * 0.965, y, z * 0.965]).reverse())
-  const lineDoor = [...Array(n).keys()].find((i) => {
+  const lineDoor = [...Array(rings[0].length).keys()].find((i) => {
     const p = inner[2][i],
-      q = inner[2][(i + 1) % n]
+      q = inner[2][(i + 1) % rings[0].length]
     return hypot(p[0] - q[0], p[2] - q[2]) > 0.6 && p[0] < -0.5 && q[0] < -0.5
   })
   body.loft(inner, (r, i) => (r === 3 || (i === lineDoor && r <= 3) ? null : [r < 3 ? lining : shell, MATTE]), { crease: 0.5 })
@@ -297,13 +367,18 @@ export function cabinParts() {
   // Roof frame, sprung hanger arm and the grip that bites the rope.
   for (const x of [body, far]) {
     x.box(0, F + 2.14, 0, 0.5, 0.07, 1.3, graphite, PAINT)
-    x.pipe([[0, F + 2.2, 0], [0, F + 2.36, 0], [0.34, F + 2.62, 0], [0.42, F + 2.95, 0], [0.42, F + 3.42, 0], [0.24, F + 3.68, 0], [0, F + 3.74, 0]], 0.055, steel, STEEL, x === far ? 5 : 9)
-    x.box(0.02, -0.13, 0, 0.16, 0.2, 0.62, graphite, PAINT)
-    x.box(0.0, 0.05, 0, 0.1, 0.09, 0.34, steel, STEEL)
+    x.pipe(hanger, 0.055, steel, STEEL, x === far ? 5 : 9)
+    x.face(rings[0], graphite, PAINT)
+    x.face([...rings.at(-1)].reverse(), shell, PAINT)
   }
+  // The grip and its rollers travel at rope grade above the pivot.
+  const grip = new Builder()
+  grip.box(0.02, -0.13, 0, 0.16, 0.2, 0.62, graphite, PAINT)
+  grip.box(0, 0.05, 0, 0.1, 0.09, 0.34, steel, STEEL)
+  grip.tube([-0.115, -0.065, 0], [0.115, -0.065, 0], 0.065, 0.065, steel, STEEL, 10)
   for (const e of [-1, 1]) {
-    body.tube([-0.17, 0.06, e * 0.2], [-0.09, 0.06, e * 0.2], 0.085, 0.085, dark, PLAIN, 12)
-    body.tube([0.09, 0.06, e * 0.2], [0.17, 0.06, e * 0.2], 0.085, 0.085, dark, PLAIN, 12)
+    grip.tube([-0.17, 0.06, e * 0.2], [-0.09, 0.06, e * 0.2], 0.085, 0.085, dark, PLAIN, 12)
+    grip.tube([0.09, 0.06, e * 0.2], [0.17, 0.06, e * 0.2], 0.085, 0.085, dark, PLAIN, 12)
     body.tube([e * 0.1, F + 2.22, -0.32], [e * 0.1, F + 2.5, -0.1], 0.03, 0.03, dark, STEEL, 8)
   }
   // Its number: nose, tail, window side, and the panels beside the doors.
@@ -333,7 +408,7 @@ export function cabinParts() {
   }
   for (const z of [0.025, D - 0.025]) leaf.tube([lx + 0.02, F, z], [lx + 0.09, F + 1.87, z], 0.022, 0.022, dark, PAINT, 6)
   leaf.box(lx - 0.012, F + 0.95, 0.07, 0.02, 0.36, 0.03, steel, STEEL)
-  return { body, glass, far, leaf, leafGlass, D }
+  return { body, glass, far, grip, leaf, leafGlass, D }
 }
 // The leaf at -z is the one at +z mirrored, so it needs its own copy.
 export function mirrored(b) {
@@ -347,8 +422,10 @@ export function mirrored(b) {
 }
 
 // --- Towers
-export function tower(b, t, number, yaw, towers) {
-  const h = t.h
+export function tower(b, t, number, lift, towers) {
+  const i = lift.up.indexOf(t), p = lift.pieces[i], q = lift.pieces[i - 1]
+  const yaw = Math.atan2(p.dx + q.dx, p.dz + q.dz)
+  const h = t.h, frame = lift.fixed('tower', t, yaw)
   b.frame(t.x, t.ground, t.z, yaw)
   b.tube([0, -9, 0], [0, 0.55, 0], 1.5, 1.35, concrete, MATTE, 16, 2)
   b.tube([0, 0.55, 0], [0, 0.56, 0], 1.35, 0.03, concrete, MATTE, 16, 2)
@@ -362,6 +439,10 @@ export function tower(b, t, number, yaw, towers) {
   b.tube([0, 0.66, 0], [0, h * 0.55, 0], r0, r0 * 0.88, steel, PAINT, 18)
   b.tube([0, h * 0.55, 0], [0, h + 0.7, 0], r0 * 0.88, r0 * 0.72, steel, PAINT, 18)
   b.tube([0, h * 0.55 - 0.08, 0], [0, h * 0.55 + 0.08, 0], r0 * 1.12, r0 * 1.12, steel, STEEL, 18)
+  // Short overlapping sections follow the change in diameter up the pole.
+  frame.pipe('foot', [[0, -8, 0], [0, -0.76, 0]], 1.39)
+  frame.pipe('mast', [[0, 0.43, 0], [0, h * 0.55, 0]], r0 * 0.96)
+  frame.pipe('mast', [[0, h * 0.55, 0], [0, h + 0.66 - r0 * 0.8, 0]], r0 * 0.8)
   // Crossarm, tapered towards the ropes, with a lifting frame on top.
   for (const s of [-1, 1]) {
     const ring = (x, w, y0, y1) => [[s * x, y0, -w], [s * x, y1, -w], [s * x, y1, w], [s * x, y0, w]]
@@ -372,26 +453,48 @@ export function tower(b, t, number, yaw, towers) {
       b.face(s > 0 ? q : [...q].reverse(), steel, PAINT)
     }
     b.face(s > 0 ? [...c] : [...c].reverse(), steel, PAINT)
-    b.pipe([[s * 1.2, h + 0.7, 0], [s * 1.2, h + 1.8, 0], [s * (GAUGE + 0.5), h + 1.8, 0], [s * (GAUGE + 0.5), h + 0.7, 0]], 0.045, steel, STEEL, 6)
-    // Eight rollers in pairs on two rocking beams.
+    const arch = [[s * 1.2, h + 0.7, 0], [s * 1.2, h + 1.8, 0], [s * (GAUGE + 0.5), h + 1.8, 0], [s * (GAUGE + 0.5), h + 0.7, 0]]
+    b.pipe(arch, 0.045, steel, STEEL, 6)
+    frame.pipe('lifting frame', arch, 0.045)
+    frame.box('crossarm', s * 1.73, h + 0.33, 0, 3.45, 0.48, 0.54)
+    // Pitch each bank of four sheaves to the tangent on its side of
+    // the tower. Their rims touch the underside of the 52 mm rope.
     const x = s * GAUGE
-    b.box(x + s * 0.17, h + 0.12, 0, 0.09, 0.32, 1.9, graphite, PAINT)
     for (const e of [-1, 1]) {
-      b.box(x + s * 0.13, h - 0.04, e * 1.02, 0.07, 0.2, 1.75, caution, PAINT)
+      const span = e < 0 ? q : p
+      const slope = Math.atan((span.b.y - span.a.y - e * 4 * span.sag) / span.d)
+      const rail = (x, y, z) => [x, h + y * cos(slope) + z * sin(slope), z * cos(slope) - y * sin(slope)]
+      const beam = (u, y, z, w, height, length, color) => {
+        const ring = f => [rail(u - w / 2, y, f), rail(u + w / 2, y, f), rail(u + w / 2, y + height, f), rail(u - w / 2, y + height, f)]
+        const ends = [ring(z - length / 2), ring(z + length / 2)]
+        b.loft(ends, () => [color, PAINT])
+        b.face(ends[0].reverse(), color, PAINT)
+        b.face(ends[1], color, PAINT)
+        const [cx, cy, cz] = rail(u, y + height / 2, z)
+        frame.box('sheave beam', cx, cy - height / 2, cz, w, height, length, -slope)
+      }
+      beam(x + s * 0.17, 0.12, e * 0.475, 0.09, 0.32, 0.95, graphite)
+      beam(x + s * 0.13, -0.04, e * 1.02, 0.07, 0.2, 1.75, caution)
       for (const k of [-0.62, -0.21, 0.21, 0.62]) {
         const z = e * 1.02 + k
-        b.tube([x - 0.07, h - 0.02 - 0.17, z], [x + 0.07, h - 0.02 - 0.17, z], 0.165, 0.165, dark, PLAIN, 14)
-        for (const q of [-1, 1]) b.tube([x + q * 0.071, h - 0.19, z], [x + q * 0.074, h - 0.19, z], 0.12, 0.02, steel, STEEL, 12)
+        const roller = u => rail(x + u, -0.191, z)
+        b.tube(roller(-0.07), roller(0.07), 0.165, 0.165, dark, PLAIN, 14)
+        for (const u of [-1, 1]) b.tube(roller(u * 0.071), roller(u * 0.074), 0.12, 0.02, steel, STEEL, 12)
+        const [, cy, cz] = roller(0)
+        frame.box('sheave', x, cy - 0.165, cz, 0.145, 0.33, 0.33, -slope)
       }
     }
     // Catwalk with a handrail outside the rollers.
     const cx = s * (GAUGE + 0.72)
     b.box(cx, h + 0.0, 0, 0.62, 0.05, 4.2, steel, STEEL, 0.4)
+    frame.box('catwalk', cx, h, 0, 0.62, 0.05, 4.2)
+    for (const y of [0.55, 1.05]) frame.pipe('railing', [[cx + s * 0.29, h + y, -2.05], [cx + s * 0.29, h + y, 2.05]], 0.02)
     for (const z of [-2.05, -0.7, 0.7, 2.05]) b.tube([cx + s * 0.29, h, z], [cx + s * 0.29, h + 1.05, z], 0.02, 0.02, caution, PAINT, 6)
     for (const y of [0.55, 1.05]) b.tube([cx + s * 0.29, h + y, -2.05], [cx + s * 0.29, h + y, 2.05], 0.02, 0.02, caution, PAINT, 6)
   }
   // Ladder inside safety hoops.
   const lz = r0 + 0.3
+  frame.box('ladder', 0, 1, lz, 0.44, h + 0.1, 0.044)
   for (const x of [-0.2, 0.2]) b.tube([x, 1, lz], [x, h + 1.1, lz], 0.022, 0.022, steel, STEEL, 6)
   for (let y = 1.2; y < h + 1; y += 0.3) b.tube([-0.2, y, lz], [0.2, y, lz], 0.014, 0.014, steel, STEEL, 5)
   for (let y = 2.6; y < h + 0.9; y += 1.1) {
@@ -494,6 +597,13 @@ function hut(b, site, x, y, z) {
 // --- A whole station
 export function station(b, glass, solids, lift, t, k, land, halls = []) {
   const site = new Site(solids, t.x, t.ground, t.z, t.yaw)
+  const frame = lift.fixed('station', t, t.yaw)
+  // Keep the walking and camera solids. The flight sweep and ragdoll share
+  // the more detailed station frame, without a second set of contact walls.
+  const wall = (name, ...dims) => {
+    site.box(...dims, { lift: true })
+    frame.box(name, ...dims)
+  }
   b.frame(t.x, t.ground, t.z, t.yaw)
   glass.frame(t.x, t.ground, t.z, t.yaw)
   const end = t.end, // -1: line leaves towards +z only, +1: towards -z only
@@ -538,11 +648,13 @@ export function station(b, glass, solids, lift, t, k, land, halls = []) {
     for (const s of [-1, 1]) {
       b.box(s * (W + 0.1), DECK, z, 0.34, 0.5, 0.34, graphite, PAINT)
       b.box(s * (W + 0.1), DECK + 0.5, z, 0.3, eave - DECK - 0.5, 0.42, wood[4], BOARDS, 1.6)
-      site.box(s * (W + 0.1), 0, z, 0.8, 6, 0.9)
+      wall('support', s * (W + 0.1), DECK, z, 0.34, eave - DECK, 0.42)
     }
     for (let q = 0; q < 12; q++) {
       const [x0, y0] = arch(-1 + q / 6),
         [x1, y1] = arch(-1 + (q + 1) / 6)
+      const slope = Math.atan2(y1 - y0, x1 - x0), depth = 0.55 * cos(slope)
+      frame.box('arch', (x0 + x1) / 2, (y0 + y1 - 0.55 - depth) / 2, z, hypot(x1 - x0, y1 - y0), depth, 0.26, 0, slope)
       for (const f of [-1, 1]) {
         const p = [[x0, y0 - 0.55, z + f * 0.13], [x1, y1 - 0.55, z + f * 0.13], [x1, y1, z + f * 0.13], [x0, y0, z + f * 0.13]]
         b.face(f > 0 ? p : p.reverse(), wood[4], BOARDS, 1.6)
@@ -560,6 +672,8 @@ export function station(b, glass, solids, lift, t, k, land, halls = []) {
     }
     const [x0, y0] = edge(-1.12 + (2.24 * q) / R),
       [x1, y1] = edge(-1.12 + (2.24 * (q + 1)) / R)
+    const slope = Math.atan2(y1 - y0, x1 - x0), depth = 0.3 * cos(slope)
+    frame.box('roof', (x0 + x1) / 2, (y0 + y1 + 0.3 - depth) / 2, mid, hypot(x1 - x0, y1 - y0) + 0.1, depth, z1 - z0, 0, slope)
     b.face([[x0, y0 + 0.3, z1], [x1, y1 + 0.3, z1], [x1, y1 + 0.3, z0], [x0, y0 + 0.3, z0]], hex(0x6f7679), STEEL, 1.2)
     b.face([[x1, y1, z1], [x0, y0, z1], [x0, y0, z0], [x1, y1, z0]], wood[4], BOARDS, 1.8)
     for (const [z, f] of [[z1, 1], [z0, -1]]) {
@@ -567,7 +681,7 @@ export function station(b, glass, solids, lift, t, k, land, halls = []) {
       b.face(f > 0 ? p : p.reverse(), graphite, PAINT)
     }
   }
-  site.box(0, crown - 1.4, mid, 2 * W, 1.6, L)
+  site.box(0, crown - 1.4, mid, 2 * W, 1.6, L, { lift: true })
   for (let i = 0; i < bays; i++) for (const s of [-1, 1]) b.box(s * 6.8, 6.35, lo + 0.5 + ((L - 1) * (i + 0.5)) / bays, 0.24, 0.06, 1.5, [1, 0.93, 0.8], LAMP)
   // Sides: boarded to the waist, glass above, open where people come and go.
   const doors = end ? [] : [[1, 3.5], [-1, -3.5]]
@@ -582,13 +696,14 @@ export function station(b, glass, solids, lift, t, k, land, halls = []) {
       b.box(s * (W + 0.1), 4.4, zm, 0.14, 0.1, zb - za, dark, PAINT)
       for (const u of [1 / 3, 2 / 3]) b.box(s * (W + 0.1), DECK + 1, za + (zb - za) * u, 0.07, 4.4 - DECK - 1, 0.07, dark, PAINT)
       glass.face([[s * (W + 0.1), DECK + 1, za], [s * (W + 0.1), DECK + 1, zb], [s * (W + 0.1), 4.42, zb], [s * (W + 0.1), 4.42, za]], [1, 1, 1], CLEAR)
-      site.box(s * (W + 0.1), 0, zm, 0.7, 4.6, zb - za + 0.4)
+      wall('wall', s * (W + 0.1), DECK, zm, 0.16, 4.5 - DECK, zb - za)
     }
   // The machinery: a housing over the rails, carried on two legs.
   const h0 = end === -1 ? -GAUGE - 1 : -OUT,
     h1 = end === 1 ? GAUGE + 1 : OUT,
     hz = (h0 + h1) / 2,
     hl = h1 - h0
+  frame.box('housing', 0, 4.95, hz, 8.4, 1.3, hl)
   const profile = [[-4.15, 4.95], [-4.3, 5.25], [-4.2, 5.85], [-3.6, 6.25], [3.6, 6.25], [4.2, 5.85], [4.3, 5.25], [4.15, 4.95]]
   const ring = (z, r = 1) => profile.map(([x, y]) => [x * r, 5.6 + (y - 5.6) * r, z])
   b.loft([ring(h0, 0.86), ring(h0 + 0.5), ring(h1 - 0.5), ring(h1, 0.86)], (r, i) => [i === 1 || i === 5 ? red : shell, PAINT], { closed: false, crease: 0.8 })
@@ -600,6 +715,7 @@ export function station(b, glass, solids, lift, t, k, land, halls = []) {
     // Which way it goes and where he is, on the side of the housing.
     b.sign(s * 4.34, 5.36, hz, (s * PI) / 2, 0.44, [cells.top, cells.middle, cells.valley][k], null, 0)
     // Contour rail and the row of tyres that push the cabins along.
+    frame.box('rail', s * GAUGE - 0.2, RAIL + 0.18, hz, 0.58, 0.4, hl)
     b.box(s * GAUGE, RAIL + 0.24, hz, 0.16, 0.05, hl, steel, STEEL)
     b.box(s * GAUGE, RAIL + 0.29, hz, 0.035, 0.2, hl, steel, STEEL)
     b.box(s * GAUGE, RAIL + 0.49, hz, 0.16, 0.05, hl, steel, STEEL)
@@ -623,7 +739,11 @@ export function station(b, glass, solids, lift, t, k, land, halls = []) {
     const foot = (y, w, d) => [[-w, y, z + d], [w, y, z + d], [w, y, z - d], [-w, y, z - d]]
     b.loft([foot(PIT, 0.62, 0.5), foot(1.6, 0.44, 0.4), foot(4.2, 0.4, 0.4), foot(5.0, 1.5, 0.5)], () => [steel, PAINT], { crease: 0.9 })
     b.box(0, PIT, z, 1.7, 0.12, 1.5, graphite, PAINT)
-    site.box(0, 0, z, 1.7, 5, 1.5)
+    site.box(0, 0, z, 1.7, 5, 1.5, { lift: true })
+    frame.box('base', 0, PIT, z, 1.7, 0.12, 1.5)
+    frame.box('support', 0, PIT + 0.12, z, 1.08, 1.28, 0.92)
+    frame.box('support', 0, 1.6, z, 0.84, 2.6, 0.8)
+    frame.box('capital', 0, 4.2, z, 2.0, 0.8, 0.9)
   }
   if (end) machine(b, site, drive, e)
   // Public side. Going up starts at +x, coming down arrives at -x. At the top
@@ -640,7 +760,7 @@ export function station(b, glass, solids, lift, t, k, land, halls = []) {
       b.box(x, DECK + 0.95, back, w, 0.07, 0.2, dark, PAINT)
       glass.face([[xa, DECK + 1, back], [xb, DECK + 1, back], [xb, 4.42, back], [xa, 4.42, back]], [1, 1, 1], CLEAR)
       for (let u = xa; u <= xb + 0.01; u += w / max(1, Math.round(w / 1.6))) b.box(u, DECK + 1, back, 0.07, 3.45, 0.07, dark, PAINT)
-      site.box(x, 0, back, w + 0.2, 4.6, 0.6)
+      wall('wall', x, DECK, back, w, 4.45 - DECK, 0.16)
     }
     b.box(0, 4.4, back, 2 * W, 0.12, 0.16, dark, PAINT)
     for (const x of gap) {
