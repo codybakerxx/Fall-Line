@@ -22,6 +22,7 @@ export function cascades(renderer, scene, tier, pilotUniforms) {
   // Local sky occlusion remains visible under the trees and in blue ice.
   // Squared 3D distance to each boot lets a lifted foot lose its own shade.
   uniform vec3 bootLeft,bootRight;
+  uniform vec4 deckPlane;
   float bootShade(vec3 p){
     if(shadowStrength<=0.)return 1.;
     vec3 a=p-bootLeft,b=p-bootRight;
@@ -34,7 +35,8 @@ export function cascades(renderer, scene, tier, pilotUniforms) {
     // The ground may lie well behind the picture: from a canopy it is far down
     // to the end of a low sun's shadow.
     if(q.z<.02||q.z>4.||min(q.x,q.y)<0.||max(q.x,q.y)>1.)return 1.;
-    return 1.-shadowStrength*.9*texture2D(silhouette,q.xy).r;
+    float receiver=smoothstep(-.6,-.14,dot(vec4(p,1.),deckPlane));
+    return 1.-shadowStrength*.9*receiver*texture2D(silhouette,q.xy).r;
   }\n`
   const splits = sizes.map((size, i) => {
     const target = new T.WebGLRenderTarget(resolution, resolution, {

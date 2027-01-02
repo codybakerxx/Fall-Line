@@ -51,7 +51,9 @@ export function bikePose(data, b, time = 0, rearSpin = b.wheel) {
   const main = kick.clone().multiply(chassis)
   whipPoint(bracket)
   whipPoint(axleBack)
-  const handle = steer + 0.135 * shake + 0.46 * table + PI * cross +
+  // Roll the shoulders with the bike and leave room for the inside
+  // elbow as the high grip travels past the helmet.
+  const handle = steer + 0.135 * shake + 0.12 * table + PI * cross +
     (barspin ? 2 * PI * smooth(0.09, 0.91, p) : 0) + 0.22 * whip
   const steering = turn(axis, handle).multiply(chassis)
   const forkAxis = axis.clone().applyQuaternion(turnBike.clone().invert())
@@ -84,13 +86,13 @@ export function bikePose(data, b, time = 0, rearSpin = b.wheel) {
     -0.227 - 0.105 * grade - 0.045 * crouch - 0.074 * brake - 0.112 * wheelie + 0.131 * stoppie,
   )
   saddle.lerp(vec(0, 1.205, -0.642), fly)
-  saddle.y += 0.13 * whip + 0.11 * can + 0.052 * free - 0.067 * table - 0.095 * cross
-  saddle.z += 0.116 * cross
+  saddle.y += 0.13 * whip + 0.11 * can + 0.052 * free - 0.114 * table - 0.095 * cross
+  saddle.z += 0.12 * cross
   const pelvis = rotation(0.37 + 0.89 * fly + 0.19 * crouch + 0.15 * wheelie - 0.21 * stoppie,
     0.075 * look + 0.3 * can, -0.28 * lean + 0.55 * table)
   const spine = rotation(0.845 + 0.24 * crouch - 0.28 * grade + 0.27 * wheelie - 0.31 * stoppie +
-    0.13 * moving + 0.37 * fly - 0.58 * free + 0.21 * tuck + 0.088 * shake,
-    0.15 * look + 0.16 * can, -0.46 * lean + 0.19 * table - 0.15 * shake)
+    0.13 * moving + 0.37 * fly - 0.58 * free + 0.21 * tuck - 0.2 * cross + 0.088 * shake,
+    0.15 * look + 0.16 * can, -0.46 * lean + 0.84 * table - 0.15 * shake)
   const eyes = rotation(0.138 - 0.64 * grade + 0.48 * wheelie - 0.52 * stoppie + 0.13 * tuck + 0.25 * fly,
     0.49 * look + 0.46 * gesture * Math.sign(spin), -0.77 * lean - 0.14 * shake)
   const waist = place(saddle, pelvis, 0, 0.081, 0)
@@ -153,7 +155,7 @@ export function bikePose(data, b, time = 0, rearSpin = b.wheel) {
     const knee = vec(e * (0.22 + 0.23 * crouch) + 0.13 * look + 0.55 * table + 0.48 * can, -fly, 1)
     pair(n + 3, socket, ankle, 0.42, 0.406, knee, 1)
     frame(n + 5, foot, boot)
-    const shoulder = place(waist, spine, e * 0.176, 0.365, 0)
+    const shoulder = place(waist, spine, e * (0.176 - 0.05 * cross), 0.365, 0)
     const grip = place(stem, steering, e * bar, 0.061, 0.01)
     const glove = steering.clone()
     if (barspin) {
@@ -166,7 +168,11 @@ export function bikePose(data, b, time = 0, rearSpin = b.wheel) {
       glove.slerp(rotation(0, PI * 0.5 * e, 0.04 * e), free)
     }
     const wrist = place(grip, glove, 0, 0.012, -0.066)
-    pair(n, shoulder, wrist, 0.302, 0.267, vec(e * (1.02 - 0.46 * tuck), -0.48 + 0.91 * cross * e, -0.76), -1)
+    // Stagger the elbows and bring them forward as the grips cross.
+    // The upper body straightens to leave the handlebar room to turn.
+    const elbow = vec(e * (1.02 - 0.46 * tuck - 1.17 * cross), -0.48 + (left ? 0.18 : 0.34) * cross,
+      -0.76 + (left ? 0.9 : 1.47) * smooth(0.17, 1, cross))
+    pair(n, shoulder, wrist, 0.302, 0.267, elbow, -1)
     frame(n + 2, grip, glove)
   }
   return { origin, head: head.applyQuaternion(attitude).add(origin) }

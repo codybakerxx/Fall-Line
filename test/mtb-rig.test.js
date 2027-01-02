@@ -50,6 +50,8 @@ test('axles track the ground while the sliders, rear linkage, hands and feet art
           close(at(e > 0 ? 22 : 28), at(e > 0 ? 10 : 9))
         }
         close(at(3, 0, -0.015, 0.447), at(8))
+        close(at(7), at(3, 0, 0.258, 0.35))
+        close(at(7, 0, 0.27), at(0, 0, 0.748, 0.061))
         close(at(5, 0, at(4).distanceTo(at(5)), 0), at(4))
         if (front < 0 && rear < 0) extension = at(4).distanceTo(at(5))
         if (front === 1 && rear === 1) assert.ok(at(4).distanceTo(at(5)) < extension - 0.15)
@@ -92,6 +94,7 @@ test('tricks move the correct contacts, with continuous catch and normal limb le
     const start = data.slice()
     for (let i = 0; i <= 60; i++) {
       bikePose(data, { ...air, trick, trickPhase: i / 60 })
+      close(at(7, 0, 0.27), at(0, 0, 0.748, 0.061))
       assert.ok(data.every(Number.isFinite))
       for (const foot of [22,28])
         close(at(foot,0,.087,-.062), at(foot - 1,0,-.406,0))
@@ -109,6 +112,42 @@ test('tricks move the correct contacts, with continuous catch and normal limb le
     if (trick === 'Tabletop') assert.ok(at(1).x > 0.6)
     if (trick === 'Can-can') assert.ok(at(22).x > 0 && at(28).x > 0)
     if (trick === 'Tuck') assert.ok(at(16).y < start[16 * 16 + 13] - 0.1)
+  }
+})
+
+test('the high grip keeps clear of the shoulder and helmet through a tabletop at any crank angle', () => {
+  for (let k = 0; k < 24; k++) {
+    let elbow
+    for (let i = 0; i <= 60; i++) {
+      bikePose(data, { ...air, crank: k * Math.PI / 12, trick: 'Tabletop', trickPhase: i / 60 })
+      const next = at(18)
+      if (elbow) assert.ok(elbow.distanceTo(next) < .055, 'continuous elbow arc')
+      elbow = next
+      const wrist = at(19, 0, .012, -.066)
+      assert.ok(wrist.distanceTo(at(17)) > .12, 'grip stays clear of the shoulder')
+      assert.ok(at(19).distanceTo(at(16)) > .24, 'glove clears the helmet')
+      for (const id of [17, 18, 23, 24])
+        assert.ok(Math.abs(new Vector3().setFromMatrixColumn(matrix(id), 1).length() - 1) < .03)
+    }
+  }
+})
+
+test('crossed sleeves stay in front of the torso and below the chin guard in an X-up', () => {
+  for (const crank of [0, Math.PI / 2, Math.PI, -Math.PI / 2]) {
+    for (const pitch of [-.4, 0, .4]) {
+      for (let i = 0; i <= 60; i++) {
+        bikePose(data, { ...air, trick: 'X-up', crank, pitch, trickPhase: i / 60 })
+        for (const id of [17, 23]) {
+          assert.ok(at(id+1).distanceTo(at(16)) > .20)
+          assert.ok(at(id).distanceTo(at(id+2, 0, .012, -.066)) < .58)
+          if (i === 30) {
+            const shoulder = at(id).applyMatrix4(matrix(0).invert())
+            const elbow = at(id+1).applyMatrix4(matrix(0).invert())
+            assert.ok(elbow.z > shoulder.z)
+          }
+        }
+      }
+    }
   }
 })
 

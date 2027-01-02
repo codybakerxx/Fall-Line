@@ -32,7 +32,7 @@ const server = await createServer({
         // Use the live bike HUD with a camera for projection but no renderer.
         camera = new T.PerspectiveCamera()
         ice = { shade: () => 0 }
-        corner = { draw() {}, reset() {} }
+        corner = { trails: levels('bike').map(l => l.start.bike), draw() {}, reset() {} }
         window.bikeHud = (gate, firstPerson) => {
           head = firstPerson
           const bike = {
@@ -124,7 +124,7 @@ function check({ side, top, bottom }) {
         fail('Unexpected Walk button')
       if ($('swap').hidden !== !(gate || firstPerson) || (!$('swap').hidden && $('swap').innerText !== (gate ? 'Auto' : 'Manual')))
         fail('Unexpected auto ride switch')
-      if ($('grind').innerText !== 'Brake' || $('stunt').innerText !== 'Tricks' || $('jump').innerText !== 'Jump')
+      if ($('grind').innerText !== 'Brake' || $('stunt').innerText !== 'Tricks' || $('jump').innerText !== (mode === 'bike trick' ? 'Absorb' : 'Jump'))
         fail('Incorrect bike actions')
       if (gate && !/pedal.*auto/i.test($('hint').textContent)) fail('Missing pedal and auto ride prompt')
       if (firstPerson && !$('hint').textContent.includes('Superman + Tailwhip')) fail('Missing trick feedback')

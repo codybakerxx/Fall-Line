@@ -128,3 +128,18 @@ test('ambient contact follows both live boots and the mask restores visibility a
   assert.equal(r.getRenderTarget(), null)
   assert.equal(root.visible, false)
 })
+
+test('the rider shadow stops at the banked bridge instead of appearing again below it', () => {
+  const r = renderer(), root = new T.Group()
+  const mask = pilotShadow(r, {root}, {height: () => 0})
+  const bike = {center:new T.Vector3(2,3,5),silhouette: new T.Scene()}
+  const support = {surface:'wood', heading:0, grade:Math.atan(.2), cross:Math.atan(.1), x:2,z:5,bed:2}
+  mask.draw(bike, support)
+  const depth = (x,y,z) => mask.uniforms.deckPlane.value.dot(new T.Vector4(x,y,z,1))
+  assert.ok(Math.abs(depth(3,1.7,7)) < 1e-6)
+  assert.ok(depth(3,.2,7) < -.6)
+  mask.draw(bike,{...support,air:.2})
+  assert.equal(depth(3,.2,7),1)
+  mask.draw()
+  assert.equal(depth(3,.2,7),1)
+})

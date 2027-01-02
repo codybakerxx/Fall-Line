@@ -141,7 +141,7 @@ export default async function downhill(g) {
   await g.click('#mapFind')
   await page.fill('#mapSearch','Black Timber')
   await g.click('#mapFound button:has-text("Black Timber")')
-  await g.still('trail map')
+  await g.shot('trail map')
   await g.click('[data-go=start]')
   await page.waitForFunction(() => fallLineTest.state().screen==='play')
   assert.equal((await read()).bike.route,2)

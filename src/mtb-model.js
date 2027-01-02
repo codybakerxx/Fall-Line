@@ -47,6 +47,14 @@ export function downhillModel(low = false) {
     }
     tube([e * 0.021, 0.756, -0.291], [e * 0.021, 0.773, -0.345], 0.005, 10)
   }
+  // A pair of tabs welded to the top tube hold the shock eye. The pin
+  // coincides with the fixed end of the damper through the full stroke.
+  for (const e of sides) {
+    tube([e * 0.02, 0.818, 0.05], [e * 0.023, 0.748, 0.061], 0.025, 2, 0.015)
+    tube([e * 0.02, 0.748, 0.061], [e * 0.039, 0.748, 0.061], 0.018, 9, 0.019)
+    tube([e * 0.038, 0.748, 0.061], [e * 0.041, 0.748, 0.061], 0.011, 10, 0.01, STEEL, 6)
+  }
+  tube([-0.028, 0.748, 0.061], [0.028, 0.748, 0.061], 0.019, 4)
   // Blackwall tyres with staggered knobs, double-walled rims, crossed
   // spokes, freehub and floating rotors. The rim paint breaks up the spin.
   for (bone = 1; bone <= 2; bone++) {

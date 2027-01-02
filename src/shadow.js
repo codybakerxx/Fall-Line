@@ -23,6 +23,7 @@ export function pilotShadow(renderer, pilot, world) {
     silhouette: { value: mask.texture },
     sunMatrix: { value: projection },
     shadowStrength: { value: 0 },
+    deckPlane: { value: new T.Vector4(0, 0, 0, 1) },
   }
   const shade = new T.MeshBasicMaterial({ side: T.DoubleSide, depthTest: false, depthWrite: false })
   const casters = new T.Scene()
@@ -32,12 +33,23 @@ export function pilotShadow(renderer, pilot, world) {
   casters.children.push(pilot.root)
   const canopy = pilot.root.getObjectByName('Parachute')
   const center = new T.Vector3()
-  function draw(bike) {
+  function draw(bike, support) {
     const root = pilot.root,
       p = bike?.center ?? root.position
     const altitude = p.y - (world.surface ?? world.height)(p.x, p.z, p.y)
     uniforms.shadowStrength.value = 1 - smooth(14, 24, altitude)
     if (!uniforms.shadowStrength.value) return
+    // A mask projected along the sun can otherwise print a second
+    // rider on the dirt below a raised bridge. Clip its far side to
+    // the tangent at the tyres, with some room for the curved planks.
+    const receiver = uniforms.deckPlane.value
+    if (support?.surface === 'wood' && !support.air) {
+      const { x, z, bed, heading, grade, cross } = support
+      const f = Math.tan(grade), l = Math.tan(cross)
+      const dx = Math.sin(heading), dz = Math.cos(heading)
+      const u = f * dx - l * dz, v = f * dz + l * dx
+      receiver.set(u, 1, v, -(x * u + bed + z * v))
+    } else receiver.set(0, 0, 0, 1)
     if (!bike) pilot.flushCloth?.()
     // Frame the complete canopy and suspension lines when deployed.
     const wide = !bike && canopy?.visible

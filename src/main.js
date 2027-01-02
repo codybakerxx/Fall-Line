@@ -4152,7 +4152,7 @@ function drawWorld(point, time, speed = impact ? 0 : run.speed, finish = null) {
   if (statsVisible) stats.sample('scene', submitting - preparing)
   gpu?.begin()
   roost?.draw(time)
-  shadow.draw(run.bike ? bikeRig : null)
+  shadow.draw(run.bike ? bikeRig : null, run.mode === 'bike' ? run.bike : null)
   shadows.draw(point, time * 1000, economy)
   mirror.draw(camera, held, economy)
   if (finish) finish()
