@@ -84,6 +84,8 @@ export class Run {
       seat: null,
       // The snowboard under his feet, and the chair he sits in.
       b: null,
+      bike: null,
+      bikeStop: null,
       perch: null,
       // Extra height and reach of the body over the walking position, how far
       // he is curled up, how much of the jump is in his limbs, bent knees.
@@ -123,6 +125,66 @@ export class Run {
       b.vy = -(b.vx * b.nx + b.vz * b.nz) / b.ny
     }
   }
+  cycleOn(machine, route = -1) {
+    if (this.mode !== 'walk' || this.leap || this.car) return false
+    this.bike = machine.mount(this.x, this.y - .96, this.z, this.yaw, route)
+    const b = this.bike, stop = this.bikeStop
+    b.time = 0
+    b.startY = b.y
+    b.continuous = route >= 0
+    b.usedAuto = false
+    // A short hike, or getting up after a fall, keeps this run's score.
+    // The separate continuous-run record requires a full ride from the gate.
+    if (route === -1 && stop && Math.hypot(stop.x - b.x, stop.z - b.z) < 80) {
+      b.score = stop.score
+      b.jumps = stop.jumps
+      b.time = stop.time
+      b.startY = stop.startY
+      if (stop.route >= 0 && b.segment?.route === stop.route) b.route = stop.route
+    }
+    this.bikeStop = null
+    this.mode = 'bike'
+    this.ready = this.snowy = false
+    this.exploring = this.roaming = true
+    this.y = this.bike.y + .96
+    this.speed = this.walk = this.pace = this.lift = this.nudge = this.yawRate = 0
+    this.f = this.squash = null
+    this.rig = this.yaw
+    return true
+  }
+  cycleOff() {
+    if (this.mode !== 'bike' || this.bike.air || this.speed > 2.5) return false
+    this.standUp(this)
+    return true
+  }
+  pedal(dt, input) {
+    const b = this.bike
+    const racing = !b.finished
+    b.step(dt, input)
+    if (racing && (b.started || b.time > 0)) b.time += dt
+    if (b.auto) b.usedAuto = true
+    if (b.relocated || b.safe) b.continuous = false
+    this.x = b.x
+    this.y = b.y + .96
+    this.z = b.z
+    this.speed = b.speed
+    const previous = this.yaw
+    this.yaw += wrap(Math.PI - b.yaw - this.yaw)
+    this.yawRate = (this.yaw - previous) / dt
+    // Keep the chase camera aligned with travel through a rear wheel slide.
+    this.rig += wrap(Math.PI - b.heading - this.rig) * (1 - Math.exp(-dt * 9))
+    if (b.crash) this.bikeCrash(b.crash)
+  }
+  bikeCrash(reason) {
+    const b = this.bike
+    const speed = Math.hypot(b.vx, b.vz)
+    this.f = Object.assign(launch(speed), { yaw: speed ? Math.atan2(b.vx, -b.vz) : this.yaw, vy: b.vy, time: 5, flight: 0, spread: 0 })
+    this.turnRate = this.yawRate
+    this.pitchRate = b.flip ? Math.sign(b.flip) * 5 : 0
+    this.rollRate = 0
+    this.contactY = null
+    this.crash(reason)
+  }
   // Straight into the sky: he has just left a plane.
   fallIn(height) {
     this.y += height
@@ -146,8 +208,12 @@ export class Run {
   }
   // Up again after a crash, a little shaken, where there is room to stand.
   standUp({ x, z, y = Infinity }) {
+    if (this.bike && !this.bike.finished) {
+      const { route, x, z, score, jumps, time, startY } = this.bike
+      this.bikeStop = { route, x, z, score, jumps, time, startY }
+    }
     this.yaw = this.rig = this.b?.way ?? this.yaw
-    Object.assign(this, { x, z, b: null, sole: null, reason: '', flop: null, lift: 0, nudge: 0, curl: 0, spring: 0 })
+    Object.assign(this, { x, z, b: null, bike: null, sole: null, reason: '', flop: null, lift: 0, nudge: 0, curl: 0, spring: 0 })
     this.y = this.under(x, z, y) + 0.96
     this.mode = 'landed'
     this.afoot()

@@ -45,7 +45,7 @@ function record({ stereo = true } = {}) {
   })
   c.createBufferSource = c.createOscillator = () => ({
     ...node(),
-    playbackRate: {},
+    playbackRate: new Param(),
     start(time, offset) {
       this.startTime = time
       this.offset = offset
@@ -380,7 +380,7 @@ test('woodland near misses, snow, water and cloth use their own faders', () => {
   assert.equal(sources.length, after)
 })
 
-test('all 18 sliders can be heard from pause without waking the world or changing the rider', async () => {
+test('all mixer sliders can be heard from pause without waking the world or changing the rider', async () => {
   const { sound, c } = record()
   sound.update(21, 0, true, 1 / 60, { underwater: true, material: 'wood' })
   sound.update(0, 0, false, 0)
@@ -502,4 +502,116 @@ test('mute drains then suspends, and a quick reversal never leaves the audio thr
   resolve()
   await Promise.resolve()
   assert.equal(c.state, 'suspended')
+})
+
+test('bike tyres leave the ground, the freehub keeps ticking and timber rattles only on the deck', () => {
+  const { sound, sources } = record()
+  const bike = { speed: 12, crank: 3, skid: 0, surface: 'dirt', compress: 0, pedal: 0, brake: 0, air: 0, jumps: 0 }
+  const update = () => sound.update(12, 0, true, 1 / 60, { bike })
+  update()
+  const { tyre, hub, planks } = sound.wheels
+  assert.equal(tyre.src.to.to.to, sound.bus.bike)
+  assert.ok(tyre.gain.value > 0 && hub.gain.value > 0)
+  assert.equal(planks.gain.value, 0)
+  const before = sources.length
+  bike.surface = 'wood'
+  update()
+  assert.ok(planks.gain.value > 0)
+  assert.equal(sources.length, before)
+  bike.air = 0.12
+  update()
+  assert.equal(planks.gain.value, 0)
+  assert.equal(tyre.gain.value, 0)
+  assert.ok(hub.gain.value > 0)
+  bike.air = 0
+  bike.jumps++
+  update()
+  assert.equal(sound.groupOf.get(sources.at(-1)), 'bike')
+  sound.update(0, 0, true, 1 / 60)
+  assert.equal(sound.wheels, null)
+  assert.ok(hub.src.stopTime < 0.1)
+})
+
+function riding() {
+  const rig = record({ stereo: false })
+  const bike = { speed: 12, crank: 7, skid: 0, surface: 'dirt', compress: 0, pedal: 0, brake: 0, air: 0, jumps: 0 }
+  const update = changes => {
+    Object.assign(bike, changes)
+    rig.c.currentTime += 1 / 60
+    rig.sound.update(bike.speed, 0, true, 1 / 60, { bike })
+  }
+  update()
+  return { ...rig, update }
+}
+
+test('grass brushes, loose stones tick and brake chatter gives way to tyre scrub without new sources', () => {
+  const { sound, sources, update } = riding()
+  const { tyre, scrub, hub, planks, gravel, disc } = sound.wheels
+  const count = sources.length
+  const dirt = tyre.body.frequency.value, grit = gravel.gain.value
+  assert.ok(grit > 0)
+  assert.equal(scrub.gain.value + disc.gain.value, 0)
+  update({ surface: 'grass' })
+  assert.ok(tyre.body.frequency.value < dirt && scrub.gain.value > 0)
+  assert.equal(gravel.gain.value, 0)
+  update({ surface: 'gravel' })
+  const loose = gravel.gain.value
+  update({ surface: 'rock' })
+  assert.ok(tyre.body.frequency.value > dirt && gravel.gain.value > grit && gravel.gain.value < loose)
+  assert.equal(scrub.gain.value, 0)
+  update({ brake: 1 })
+  const chatter = disc.gain.value, rate = disc.src.playbackRate.value
+  assert.ok(chatter > 0)
+  update({ skid: 1 })
+  assert.ok(disc.gain.value < chatter && disc.src.playbackRate.value < rate)
+  assert.ok(scrub.gain.value > 0)
+  assert.equal(hub.gain.value, 0)
+  update({ surface: 'wood', speed: 0 })
+  assert.ok([tyre, scrub, hub, planks, gravel, disc].every(p => p.gain.value === 0))
+  assert.equal(sources.length, count)
+  update({ speed: 12, air: 0.4, surface: 'rock' })
+  assert.ok([tyre, scrub, planks, gravel, disc].every(p => p.gain.value === 0))
+})
+
+test('fork and rear shock movement change the hiss and impact, with a second knock on a rough landing', () => {
+  const { sound, update } = riding()
+  const notes = []
+  sound.burst = (...args) => notes.push(args)
+  update({ forkRate: 4 })
+  const fork = sound.wheels.scrub.gain.value
+  update({ shockRate: -4 })
+  assert.ok(fork > 0 && sound.wheels.scrub.gain.value > fork)
+  update({ forkRate: 0, shockRate: 0, jumps: 1, landing: 'Clean', surface: 'grass' })
+  const soft = notes.splice(0)
+  update({ forkRate: 12, shockRate: 12, jumps: 2, surface: 'rock' })
+  const hard = notes.splice(0)
+  assert.ok(hard[0][0] > soft[0][0] && hard[2][2] > soft[2][2])
+  update({ jumps: 3, landing: 'Sketchy' })
+  assert.ok(notes[0][0] > hard[0][0] && notes.at(-1)[4] > hard.at(-1)[4])
+  notes.length = 0
+  update({})
+  update({ jumps: 0 })
+  assert.equal(notes.length, 0)
+})
+
+test('pause, quick channel and master mutes and dismount retire every bike loop, even before onended', () => {
+  const { sound, c, update } = riding()
+  const buffer = sound.wheels.hub.src.buffer
+  for (const stop of [
+    () => sound.update(0, 0, false, 0),
+    () => { sound.setChannel('bike', false); sound.setChannel('bike', true) },
+    () => { sound.enabled = false; sound.enabled = true },
+    () => sound.update(0, 0, true, 1 / 60, { menu: true }),
+  ]) {
+    const loops = [...sound.hits]
+    assert.ok(loops.length && loops.every(s => s.loop && sound.groupOf.get(s) === 'bike'))
+    stop()
+    assert.ok(loops.every(s => s.stopTime <= c.currentTime + 0.09))
+    assert.equal(sound.hits.size, 0)
+    update({ pedal: 1 })
+    assert.equal(sound.wheels.hub.src.buffer, buffer)
+    assert.equal(sound.hits.size, loops.length)
+    for (const s of loops) s.onended()
+    assert.ok([...sound.hits].every(s => !s.stopTime))
+  }
 })

@@ -3,7 +3,8 @@
 import { clamp, mix, smooth } from './world.js'
 
 const { abs, sin, cos, atan, atan2, hypot, max, min, sqrt, PI } = Math
-export const axle = 0.615,
+export const passingLane = 1.26,
+  axle = 0.615,
   radius = 0.365
 const angle = a => atan2(sin(a), cos(a))
 const curve = (a, b, m, n, u) => mix(a, b, u * u * (3 - 2 * u)) + u * (1 - u) * (m * (1 - u) - n * u)
@@ -69,9 +70,14 @@ function survey({ points, features }, ground) {
           for (const f of [-axle, axle]) {
             const yaw = from.yaw + angle(to.yaw - from.yaw) * u + side * 0.21 * sin(PI * u) ** 2
             const h = ground(x + f * cos(pitch) * sin(yaw), z + f * cos(pitch) * cos(yaw))
-            const rise = h + 0.012 + f * sin(pitch) - mix(from.y, to.y, u)
+            const rise = h + 0.028 + f * sin(pitch) - mix(from.y, to.y, u)
             if (rise > 0) duration = max(duration, sqrt((2 * rise) / (9.81 * u * (1 - u))))
           }
+      }
+      // The passing rider also follows a ballistic arc. Its two contact
+      // elevations differ, but nothing between them should move that arc.
+      for (const p of [from, to]) {
+        p.laneY = ground(p.x + passingLane * cos(p.yaw), p.z - passingLane * sin(p.yaw)) - ground(p.x, p.z)
       }
       const gap = { start, end, from, to, index: gaps.length, limit: (end - start) / duration }
       gaps.push(gap)
@@ -157,8 +163,12 @@ function descent(line, ground, id) {
   const pace = 8.05 + ((id * 7) % 5) * 0.53
   const { time, speed } = timing(line, pace)
   const braking = speed.map((v, i) => (i && i + 1 < speed.length ? clamp((speed[i - 1] - speed[i + 1]) / (time[i + 1] - time[i - 1]) / 4.2) : 0))
-  const period = time.at(-1),
-    lag = (period * (id % 5)) / 5
+  const period = time.at(-1)
+  // A taller launch can change the route time enough to put a rider
+  // mid-whip at the start of a run. Stage the group on the ground.
+  let lag = (period * (id % 5)) / 5
+  let k = time.findIndex(t => t >= lag)
+  while (line[k]?.gap && k + 1 < line.length) lag = time[++k]
   const o = { id }
   const foot = id % 3 === 2 ? -1 : 1
   function at(clock, eye, range) {
@@ -186,6 +196,7 @@ function descent(line, ground, id) {
     const land = smooth(-0.045, 0.102, down) * smooth(0.48, 0.102, down)
     const flying = off > 0 && down < 0
     o.air = flying ? off / (off - down) : 0
+    o.laneY = flying ? mix(gap.from.laneY, gap.to.laneY, o.air) : 0
     const tuck = sin(PI * o.air) ** 2
     let bump = 0
     if (flying) {

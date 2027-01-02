@@ -1159,6 +1159,9 @@ h2 {
 #parkLines button:last-child { border-bottom:none }
 #parkLines button svg { color:var(--accent); flex:none }
 #parkLines button:hover { background:#ffffff0e }
+#tripLog .descent { height: 56px; margin: 8px 2px 17px }
+#tripLog .descent .way { fill: none; stroke: var(--accent); stroke-linejoin: round }
+#tripLog .descent .under { fill: #65c9ff29 }
 #snowRuns { display: grid; gap: 7px; padding: 2px }
 #snowRuns button {
   gap: 12px;

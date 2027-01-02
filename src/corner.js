@@ -119,6 +119,7 @@ export class CornerMap {
       xs = points.map((p) => p[0]),
       zs = points.map((p) => p[1])
     this.lines.push({ points, color, width, dash, box: [min(...xs), min(...zs), max(...xs), max(...zs)] })
+    return this.lines.at(-1)
   }
   dot(x, z, color, kind = 'house') {
     this.dots.push({ x, z, color, kind })
@@ -208,6 +209,10 @@ export class CornerMap {
       g.imageSmoothingQuality = 'high'
       g.drawImage(this.sheet, X(this.at.x) - s / 2, Y(this.at.z) - s / 2, s, s)
     }
+    if (this.activeTrail) {
+      g.fillStyle = '#1a354b33'
+      g.fillRect(0, 0, w, h)
+    }
     // Retain native paths at the settled zoom. Translation changes with
     // the rider, while line thickness, dashes and dash phase stay fixed.
     g.save()
@@ -229,6 +234,7 @@ export class CornerMap {
           else l.path.moveTo(u, v)
         }
       }
+      if (l === this.activeTrail) continue
       g.setLineDash(l.dash ?? [])
       if (l.width > 1.5) {
         g.strokeStyle = '#ffffffcc'
@@ -238,6 +244,15 @@ export class CornerMap {
       g.strokeStyle = l.color
       g.lineWidth = l.width
       g.stroke(l.path)
+    }
+    if (this.activeTrail?.scale === k) {
+      g.setLineDash([])
+      g.strokeStyle = '#112535'
+      g.lineWidth = 4.8
+      g.stroke(this.activeTrail.path)
+      g.strokeStyle = '#6ce0ff'
+      g.lineWidth = 2.4
+      g.stroke(this.activeTrail.path)
     }
     g.restore()
     g.setLineDash([])

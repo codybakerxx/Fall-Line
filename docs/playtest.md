@@ -1,5 +1,19 @@
 # Fall Line flight checks
 
+## Mountain biking
+
+```sh
+node --test test/mtb*.test.js
+npm run play -- --script tools/downhill.mjs --site 3 --size phone --detail low
+npm run play -- --script tools/bike-pictures.mjs --site 3 --size desktop --detail high
+```
+
+The phone route selects Black Timber, uses taps and swipes, captures three adjacent Superman frames and lands. Check the boot cuffs and the tyre shadows. Watch the weight transfer on a wheelie and stoppie, dismount, mount, preload a hop, reset, tailwhip and switch to helmet view. Take the right gate post and check separation, Get up and Results. Take the first optional balance beam on Ridge Runner, then check the elevation strip and return to Black Timber via map search.
+
+The picture script **replaces all three bike cards** from actual jumps. To limit a retake, set `ONLY=bike-black-timber`. Set `FULL=1` for 1920 × 1080 stills as well. Direct links use `?bike=0`, `?bike=1` and `?bike=2` in menu order.
+
+On a phone, try riding out of an assisted turn. Glide onto grass and check for the freehub when coasting. Scrub the rear tyre on dirt and rock, drag the front brake, and compare the hollow plank beat to the quiet at takeoff. In flight, hold Absorb for the last third. Try a late flip instead. Check that the bike, rider and camera separate at a crash. Check steering with the controls mirrored and on a controller.
+
 ## Activity selection and controls
 
 ```sh

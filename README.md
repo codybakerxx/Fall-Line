@@ -1,6 +1,6 @@
 # Fall Line
 
-**A single-player, open-world wingsuit game for the web.** One big mountain, Langeggen, falls 2,400 metres from a summit cliff to a fjord. Jump, dive down its long ridge, thread the rock arches and land under canopy by the village. Fly any line you like, or follow the light blue diamond to the landing field. Go straight to **Explore on foot** or keep walking after a safe landing. The gondola takes you back up.
+**A single-player, open-world wingsuit game for the web.** One big mountain, Langeggen, falls 2,400 metres from a summit cliff to a fjord. Try the bike park on the fjord side. In a wingsuit, dive down the long ridge, thread the rock arches and land under canopy by the village. Fly any line you like, or follow the light blue diamond to the landing field. Go straight to **Explore on foot** or keep walking after a safe landing. The gondola takes you back up.
 
 [Set up Cloudflare hosting](docs/cloudflare.md) · [Collaborate on the game](AGENTS.md)
 
@@ -8,7 +8,7 @@
 
 1. On Wi-Fi, open **Offline** on the title screen or **Offline play** while the mountain loads. For a direct link, add `?download=1` to the site address.
 2. For an iPhone Home Screen icon, first use **Share → Add to Home Screen** in Safari. Open the icon, then choose **Offline** there. The icon and Safari can have separate storage.
-3. Pick **Low only** (about 51.5 MB) or **All graphics** (about 73.6 MB). Both include all 56 starts. Tap **Download game** and keep the page open until it says **Ready offline**. You can pause, resume or add the other graphics settings later.
+3. Pick **Low only** (about 52 MB) or **All graphics** (about 74 MB). Both include the 56 original starts and all three bike trails. Tap **Download game** and keep the page open until it says **Ready offline**. You can pause, resume or add the other graphics settings later.
 4. Before a trip, close the game, turn off Wi-Fi and cellular data and reopen it from the same icon or the same address in the same browser. Try a run.
 
 A preview and the live site keep separate copies. Opening the game online checks your saved copy. Small updates (up to 8 MiB of changed files) can download in the background. Choose **Reload** on the title screen or reopen the game to use them. An older installation can still show its previous layout on the first connected launch.
@@ -35,16 +35,37 @@ Press **Quick start** or follow **Wingsuit BASE jumping → Free flight → Fjor
 | **Checkpoints** | Hit every ring on the way down, for points |
 | **Time trial** | The same eight runs against the clock, with medals and your best time. A missed ring costs 5 seconds, a missed target 10 |
 | **Snowboarding & skiing** | Resort summit, Terrain park, The Bowl, Fir Glades and Raven Glades |
+| **Mountain biking** | Ridge Runner, Fjord Flow and Black Timber, plus freeriding from the map or on foot |
 | **Target landing** | Out of a plane above a target, or off a short cliff near one |
 | **Explore on foot** | Villages, canyons, ice halls, Ski village and the ski lodge |
 
-Choose an activity first. Each wingsuit mode explains its objective before you pick a region and a starting point. Snow sports take you directly to North Icefall. Pick skis or a snowboard, then choose a run. **Terrain park** offers six lines including the Superpipe. Nordic ski jumping, mountain biking and ski paragliding are marked **Coming soon**.
+Choose an activity first. Each wingsuit mode explains its objective before you pick a region and a starting point. Snow sports take you directly to North Icefall. Pick skis or a snowboard, then choose a run. **Terrain park** offers six lines including the Superpipe. Nordic ski jumping and ski paragliding are marked **Coming soon**.
 
 Choose **Map** or **Diorama** at any step. Close the map to return to your selection. **Places** on the final screen lets you browse the other starts. **Back** or Escape returns you to the last choice and keeps it in view. Cliff, plane and balloon labels tell you how each flight starts.
 
 Open **Settings** from the activity screen or while paused. **Game** has graphics, camera and HUD controls. **World** has the time of day, snow, gear and No falls. **Sound** has your mixer.
 
 On the snow, tap **Pause → Choose run** for all five starts or **Pause → Park lines** for the six park lines. Use **Switch to skis** or **Switch to board** in Pause to change gear in place. At 20 mph (about 32 km/h), double-tap the rider to link carves automatically. You can still steer. Jump or push the stick up to stop.
+
+## First descent
+
+Choose **Mountain biking → Black Timber** for a string of jumps. Push up to pedal. The bike helps you line up a turn, but holding a hard turn takes you off trail. A brief nudge toward a fork arrow takes the optional drop or balance beam. Double-tap the rider on a marked line to follow the course automatically. You can still jump and do tricks. Brake or steer hard to take over.
+
+| Move | Touch | Keyboard | Controller |
+| --- | --- | --- | --- |
+| Pedal, steer, drag rear brake | Left stick up, sideways, down | W, A/D, S | Left stick |
+| Brake, steer to skid | Hold Brake | G | LT |
+| Wheelie or stoppie | Slide Brake down or up | Q or E | X and right stick down or up |
+| Jump | Hold Jump and release at the lip | Space | A |
+| Absorb a landing | Hold Absorb before touchdown | Hold Space in air | Hold A in air |
+| Trick | Swipe Tricks | Shift and arrows | LB and right stick |
+| Flip or spin | Flick stick in the air | W/S or A/D in air | Left stick in air |
+| Auto ride | Double-tap rider | Z | D-pad up |
+| Mount or walk | Bike or Walk when stopped | V | X to mount, B to walk |
+
+Swipe **← Barspin**, **→ Tailwhip**, **↑ Superman** or **↓ X-up**. The diagonals give **↖ No-hander**, **↗ Tabletop**, **↙ Can-can** and **↘ Tuck**. Your score counts on landing. A sketchy touchdown costs points and speed. A failed rotation can throw you over the bars.
+
+Stop and choose **Walk** to hike a section. On dry ground, use **Bike** or **Pause → Mountain bike** to remount. From the map, tap a dry spot and choose **Bike**. **Pause → Trail log** shows your combined elevation profile, distance on foot and by bike, ascent, descent and jump stats. Restarting clears the log. Fastest times require a continuous ride from the gate without Auto or No falls.
 
 ## Things to try
 
@@ -129,6 +150,8 @@ Brush a branch on skis, a board or in flight and the needles bend away. Listen f
 The game remembers your best landed distance for each launch in local browser storage. A full-screen button appears when the browser supports the Fullscreen API.
 
 ## Watch a replay
+
+Bike rides and bike crashes do not have replays yet.
 
 Choose **Watch replay** from the pause menu while airborne or from the results after a landing or crash. The current run stays in memory until you restart, leave the exit or start exploring on foot. No video is recorded or uploaded.
 

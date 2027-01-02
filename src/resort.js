@@ -9,6 +9,7 @@ import { bikeContact } from './bike-contact.js'
 import { pose as pilotPose } from './lift-contact.js'
 import { bikeFleet } from './bike-kit.js'
 import { trailSurface } from './trail.js'
+import { mountainPark } from './mtb-park.js'
 import { release } from './thrift.js'
 import { carTurn, leafOffset, ROPE_RADIUS } from './ropeway.js'
 import { contactShade } from './contact-shade.js'
@@ -230,9 +231,14 @@ function* resortSteps(places, world) {
         pz = z + (dx / L) * 2.6
       k.frame(px, land(px, pz), pz, Math.atan2(dx, dz))
       k.box(0, -0.4, 0, 0.09, 1.75, 0.09, wood[4], BOARDS, 1)
-      k.box(0, 1.0, 0.06, 0.34, 0.24, 0.03, route === places.trails[2] ? hex(0x1c1c1e) : hex(0x1f5fae), PLAIN, 1)
+      // Reflective bands face the rider coming down the trail.
+      const blaze = hex([0x23cbb0, 0x369ade, 0xfa6740][places.trails.indexOf(route)])
+      k.box(0, 1, -0.06, 0.34, 0.25, 0.03, blaze, PLAIN, 1)
+      k.box(0, 1.09, -0.079, 0.25, 0.07, 0.01, white, PLAIN, 1)
     }
   }
+  for (const [course, route] of places.trails.entries())
+    yield* mountainPark({ route, course, trail, fresh, land, solids, low: world.low })
   // Jetty, and rings on the landing field.
   k = fresh()
   const shore = (x) => {

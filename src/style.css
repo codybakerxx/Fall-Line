@@ -181,7 +181,7 @@ svg.brand {
   color: #dbe9f3;
 }
 #earlyMenu { width: min(100%,380px); text-align: left; margin-top: 10px }
-#earlyMenu div { display: grid; grid-template-columns: 1fr 1.25fr .94fr; gap: 6px }
+#earlyMenu div { display: grid; grid-template-columns: 1fr 1.35fr .65fr .94fr; gap: 6px }
 #earlyMenu button {
   transition: transform .12s ease;
   min-height: 46px;
