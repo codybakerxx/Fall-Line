@@ -22,6 +22,13 @@ test('player geometry fits one indexed draw with the shared trail-rider palette'
     const model = downhillModel(low).arrays()
     assert.ok(model.index instanceof Uint16Array)
     assert.ok(model.index.length < 15000 * 3)
+    for (const id of [22, 28]) {
+      const shoe = []
+      for (let i = 0; i < model.paint.length; i += 3)
+        if (model.paint[i] === id) shoe.push(model.position[i+1])
+      assert.equal(Math.min(...shoe), 0, 'sole touches the top of the pedal')
+      assert.ok(Math.max(...shoe) > .087 + .02, 'collar overlaps calf')
+    }
     const joints = new Set()
     for (let i = 0; i < model.paint.length; i += 3) {
       joints.add(model.paint[i])
@@ -86,6 +93,8 @@ test('tricks move the correct contacts, with continuous catch and normal limb le
     for (let i = 0; i <= 60; i++) {
       bikePose(data, { ...air, trick, trickPhase: i / 60 })
       assert.ok(data.every(Number.isFinite))
+      for (const foot of [22,28])
+        close(at(foot,0,.087,-.062), at(foot - 1,0,-.406,0))
       for (const id of [17, 18, 20, 21, 23, 24, 26, 27]) {
         assert.ok(Math.abs(new Vector3().setFromMatrixColumn(matrix(id), 1).length() - 1) < 0.03, trick)
       }

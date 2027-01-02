@@ -7,6 +7,8 @@ export class Trip {
     this.longest = this.air = this.top = this.points = this.jumps = 0
     this.support = null
     this.direction = 0
+    this.profile = []
+    this.spacing = 3
   }
   step(run, before, from, dt) {
     if (before !== run.mode || run.bike?.relocated || (before !== 'walk' && before !== 'bike')) {
@@ -34,6 +36,16 @@ export class Trip {
     if (air) return
     const y = b ? b.bed : run.y - .96
     this.high = Math.max(this.high, y)
+    // Keep the whole outing in the same small strip. When it fills,
+    // retain every other sample and double the distance between points.
+    if (this.hike + this.ride >= this.spacing * this.profile.length) {
+      if (this.profile.length === 192) {
+        for (let i = 1; i < 96; i++) this.profile[i] = this.profile[2 * i]
+        this.profile.length = 96
+        this.spacing *= 2
+      }
+      this.profile.push(y)
+    }
     this.support ??= from[1] - .96
     // Follow a sustained climb to its summit. Require 75 cm of relief
     // before reversing direction to avoid counting every rut twice.

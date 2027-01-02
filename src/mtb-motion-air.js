@@ -79,7 +79,9 @@ export function land(b, impact) {
   if (b.air > 0.19) {
     b.jumps++
     b.landTime = 0
-    const rough = unfinished || twist > 0.37 || impact > 8.7
+    // Let bent knees absorb a moderately hard touchdown, never a crash
+    // or an unfinished trick. A long fall still uses the full impact.
+    const rough = unfinished || twist > 0.37 || impact > 8.7 + 2.55 * (b.brace || 0)
     b.landing = rough ? 'Sketchy' : 'Clean'
     b.lastTrick = b.parts.join(' + ') || (b.air > 0.62 ? 'Straight air' : 'Hop')
     b.trickPoints = 5 * Math.round((b.value + max(0, b.air - 0.4) * 55) * (rough ? 0.45 : 1) / 5)

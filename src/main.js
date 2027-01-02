@@ -303,7 +303,7 @@ function surroundings({ x, y, z }) {
 // The ski resort: its lifts and people, the terrain park, his board.
 let slopes, park, kit, machine, bikeRig, roost
 const bikeControls = new BikeControls(), trip = new Trip()
-let descentAngle = 0
+let descentAngle = 0, bikeAside = 0
 function mountBike(route = -1) {
   machine ??= new MTB({ world, trails: resort.places.trails, trail: resort.trail, level: run.deck, snow: park.over,
     blocked: run.blocked, surface: (x, z) => groundMaterial({ x, z, y: machine.bed + .96, world }, resort) })
@@ -315,6 +315,7 @@ function mountBike(route = -1) {
   behind = 0
   machine.prevY = run.y
   descentAngle = machine.grade
+  bikeAside = 0
   eyeLevel = run.y
   currentHelp = ''
 }
@@ -576,7 +577,7 @@ function place(start = run.start, home = false, quiet = false) {
   // icon path creates neither a render target nor a vector index.
   if (!home && $('corner').dataset.hud !== 'hidden') {
     if (!corner) drawCorner()
-    corner.prepare(run.x, run.z, run.b ? 1150 : 760)
+    corner.prepare(run.x, run.z, run.bike ? 370 : run.b ? 1150 : 760)
     drawnAt = -9
   }
   if (!home) sound.start()
@@ -727,7 +728,7 @@ function settings() {
                 if (pending && lowOnly()) return draw()
                 save('tier', pending)
                 presetURL.searchParams.set('detail', pending)
-                if (run.start?.bike != null) presetURL.searchParams.set('bike', run.start.bike)
+                if (run.start?.bike >= 0) presetURL.searchParams.set('bike', run.start.bike)
                 else presetURL.searchParams.delete('bike')
                 presetURL.searchParams.set('site', Math.max(0, run.index))
                 location.replace(presetURL.href)
@@ -1191,7 +1192,7 @@ async function openMap(layer, target = null) {
   chart.you.style.setProperty('--turn', (run.b?.way ?? run.yaw) + 'rad')
   chart.move(chart.here, x, z)
   chart.here.off = chartFrom === 'home' || (chartFrom === 'select' && overlayOrigin === 'home')
-  if (typeof layer !== 'string') layer = cold || run.b || run.start?.foot ? 'trails' : 'base'
+  if (typeof layer !== 'string') layer = cold || run.b || run.bike || run.start?.foot ? 'trails' : 'base'
   chart.explored = false
   atlasLayer(layer, true, target)
 }
@@ -1293,6 +1294,11 @@ function drawChart() {
     b.onclick = () => chosen(s)
     chart.mark(b, s.x, s.z, s.air ? 4400 : s.board ? 3600 : 5700).layer = s.board || (s.foot && !s.air) ? 'trails' : 'base'
   })
+  for (const {start: s} of levels('bike')) {
+    const b = node('start bike', icon('mtbIcon') + '<b>' + s.name + '</b>', 'button')
+    b.onclick = () => chosen(s)
+    chart.mark(b, s.x, s.z, 3700).layer = 'trails'
+  }
   chart.you = node('you', '<i></i>')
   chart.here = chart.mark(chart.you, 0, 0)
   chart.pin = node('pin', icon('pin'))
@@ -1369,7 +1375,7 @@ function seekOnMap(open) {
   chosen(null)
   $('mapFind').hidden = true
   showMapStyle(false)
-  const list = [...chart.paths, ...book.runs, ...book.lifts, ...starts.map((s) => ({ kind: 'place', name: s.name, note: s.route, start: s }))]
+  const list = [...chart.paths, ...book.runs, ...book.lifts, ...levels('bike'), ...starts.map((s) => ({ kind: 'place', name: s.name, note: s.route, start: s }))]
   const show = () => {
     const words = $('mapSearch').value.trim().toLowerCase()
     $('mapFound').innerHTML = found(book, list, words, fmt)
@@ -1424,7 +1430,7 @@ function chosen(place_) {
   if (chart.screenOf(p.x, p.z)[1] > innerHeight * 0.6) chart.go(p.x, p.z, chart.span, 0.14)
   const ways = p.pin
     ? '<div class="ways">' +
-      (p.spot ? '<button class="hot" data-go="foot">Stand here</button>' : '') +
+      (p.spot ? '<button class="hot" data-go="foot">Stand here</button><button class="soft" data-go="bike">Bike</button>' : '') +
       '<button class="' + (p.spot ? 'soft' : 'hot') + '" data-go="air">Drop in</button></div><div class="heights"><span>from</span>' +
       [300, 800, 2000].map((h) => '<button data-height="' + h + '" class="' + (h === drop ? 'on' : '') + '">' + fmt(h) + ' m</button>').join('') +
       '</div>'
@@ -1438,7 +1444,14 @@ function chosen(place_) {
     }
   })
   card.querySelectorAll('[data-go]').forEach((b) => {
-    b.onclick = () => begin(b.dataset.go === 'start' ? p : b.dataset.go === 'foot' ? onFoot(world, p.spot, forest.clearView) : fromAbove(world, p.x, p.z, drop))
+    b.onclick = () => {
+      const way = b.dataset.go
+      if (way === 'start') return begin(p)
+      if (way === 'air') return begin(fromAbove(world, p.x, p.z, drop))
+      const start = onFoot(world, p.spot, forest.clearView)
+      if (way === 'bike') start.bike = -1
+      begin(start)
+    }
   })
 }
 // A run or a lift: how long, how steep, and on skis or on a board from the top.
@@ -1666,7 +1679,7 @@ function pauseMenu() {
 // From a place of his own choice it is the start on that side of the mountain.
 function home() {
   step = 'activity'
-  if (run.index >= 0 || run.start.bike != null) return place(run.start, true)
+  if (run.index >= 0 || run.start.bike >= 0) return place(run.start, true)
   picked.area = areaOf(run)
   place(offer().start, true)
 }
@@ -1692,7 +1705,8 @@ function pauseDetail(panel = null) {
     const log = document.createElement('div')
     log.id = 'tripLog'
     const distance = d => d >= 1000 ? (d / 1000).toFixed(2) + ' km' : fmt(d) + ' m'
-    log.innerHTML = tiles([
+    const profile = trip.profile.length < 3 ? '' : descent(trip.profile)
+    log.innerHTML = profile + tiles([
       ['On foot', distance(trip.hike)], ['By bike', distance(trip.ride)],
       ['Ascent', fmt(trip.climb) + ' m'], ['Descent', fmt(trip.down) + ' m'],
     ]) + '<div class="keys">' + rows([
@@ -3405,14 +3419,15 @@ function cornerMap(boarding, air) {
   drawnAt = elapsed
   if (!corner) drawCorner()
   const goal = course ? course.def.gates[course.i] && course.gates[course.i] : air ? goalOf(run.start) : null
-  corner.draw(run.x, run.z, boarding ? run.b.way : run.yaw, air ? 3600 : boarding ? 1150 : run.mode === 'chair' || run.mode === 'ride' ? 1500 : 760, goal && { x: goal.x, z: goal.z, color: course ? '#e0a520' : undefined }, cornerWidth, cornerHeight)
+  corner.activeTrail = run.bike && corner.trails[run.bike.route >= 0 ? run.bike.route : run.bike.segment?.route]
+  corner.draw(run.x, run.z, boarding ? run.b.way : run.yaw, run.bike ? 370 : air ? 3600 : boarding ? 1150 : run.mode === 'chair' || run.mode === 'ride' ? 1500 : 760, goal && { x: goal.x, z: goal.z, color: course ? '#e0a520' : undefined }, cornerWidth, cornerHeight)
 }
 function drawCorner() {
   corner = new CornerMap(renderer, atlas, ground.uniforms, $('cornerOpen').firstElementChild)
   const { roads, trails, stream, river, creeks, melt, buildings, cabins, lodge, high } = resort.places
   for (const w of [stream, river, ...creeks, ...melt]) corner.line(w, '#5aa9cb', 1.2)
   for (const w of roads) corner.line(w, '#b59c69', 1.4)
-  for (const t of trails) corner.line(t.points, '#d9812b', 1.3, [3, 3])
+  corner.trails = trails.map(t => corner.line(t.points, '#d9812b', 1.3, [3, 3]))
   corner.line(high.rail.filter((r) => !r[4]), '#3b2a20', 1.4)
   for (const r of book.runs) corner.line(r.points, colours[r.kind], r.kind === 'powder' ? 1.3 : r.kind === 'park' ? 3 : 2, r.kind === 'powder' ? [2, 3] : null, true)
   for (const l of book.lifts) corner.line(l.points, colours.lift, 1.7, null, true)
@@ -3595,7 +3610,7 @@ function hud(clearance) {
   setText($('dive').lastChild, exit ? 'Jump out' : sitting ? 'Jump off' : wings ? 'Wings' : 'Dive')
   // What the big button does next: jump, flip, dive, and later the canopy.
   const next = air ? 'Deploy' : !leap ? 'Jump' : leap.flips && (run.ready || run.clearance > 3) ? 'Dive' : 'Flip'
-  setText($('jump').lastElementChild, jumpStroke.sprinting ? 'Sprint' : next)
+  setText($('jump').lastElementChild, bike?.air >= .17 ? 'Absorb' : jumpStroke.sprinting ? 'Sprint' : next)
   const icon = { Deploy: '#chute', Jump: '#hop', Flip: '#spin', Dive: '#wings' }[next],
     glyph = $('jump').querySelector('use')
   if (glyph.getAttribute('href') !== icon) glyph.setAttribute('href', icon)
@@ -3788,6 +3803,11 @@ function follow(dt) {
     behind = clamp((behind + (run.bike.prevY ?? run.y) - run.y) * Math.exp(-dt * (b.air ? 8 : 18)), -.39, .4)
     b.prevY = run.y
     eyeLevel = run.y + behind - .075 * b.compress
+    // Let the wheels separate in silhouette during a trick. Ramp the
+    // angle in over the extension and settle back before the next corner.
+    const extension = b.trick ? smooth(0, .35, b.trickPhase) * smooth(.97, .58, b.trickPhase) : 0
+    const pose = Math.max(extension, b.wheelie, b.stoppie)
+    bikeAside = mix(bikeAside, pose, 1 - Math.exp(-dt * (pose > bikeAside ? 9 : 7)))
     // Read the runout instead of following the abrupt pitch of each lip.
     const reach = clamp(b.speed * .78, 6, 17)
     const ahead = world.height(b.x + reach * Math.sin(b.heading), b.z + reach * Math.cos(b.heading))
@@ -3900,10 +3920,12 @@ function render(dt, clearance = aboveLedges(run.x, run.y, run.z)) {
   const snowChase = boarding && !head && !home,
     lead = snowChase ? snowFollow.lead * (0.5 + 0.16 * narrow) : 0,
     steep = boarding ? snowFollow.pitch : 0
-  const offset = -lead * 0.23 + look.yaw + aside + 0.2 * (f?.tilt || 0) + introSwing - (home ? 0.18 * narrow : 0) - (sitting ? 0.62 : 0)
+  const showBike = bike && !home && !head ? -bikeAside * mix(.395, .175, narrow)
+    * (1 - rear.amount) * smooth(1.1, .2, Math.abs(look.yaw)) : 0
+  const offset = showBike - lead * 0.23 + look.yaw + aside + 0.2 * (f?.tilt || 0) + introSwing - (home ? 0.18 * narrow : 0) - (sitting ? 0.62 : 0)
   const yaw = run.rig + rear.yaw(offset), tilt = rear.tilt(look.pitch)
   const front = bike && !home
-    ? (head ? -.11 : -.296) - .83 * descentAngle
+    ? (head ? -.275 : -.296 + .05 * bikeAside) - .83 * descentAngle
     : home
     ? -0.378 - 0.078 * narrow + Math.sin(elapsed * 0.17) * 0.012
     : (head ? -0.16 : -0.39) +
@@ -3914,13 +3936,21 @@ function render(dt, clearance = aboveLedges(run.x, run.y, run.z)) {
   const back = (head ? -0.1 : -0.22) + (bike ? descentAngle * .8 : boarding ? -0.84 * steep : -0.76 * pitch)
   const dy = mix(front, back, rear.amount) + (home ? 0 : tilt)
   if (!home) pos.y = eyeLevel
-  camera.fov = bike && !home ? (head ? 81 : 56) + narrow * 13 + smooth(3, 25, run.speed) * 9 : snowChase ? 56 + 13 * narrow + 6 * snowFollow.speed + 2 * snowFollow.float : home ? 66 + 9 * narrow : (head ? 79 : tight ? 71 : 63) + zoom * 19 + 14 * narrow + 5 * hurry
+  camera.fov = bike && !home ? (head ? 91 : 56) + narrow * 13 + smooth(3, 25, run.speed) * 9 : snowChase ? 56 + 13 * narrow + 6 * snowFollow.speed + 2 * snowFollow.float : home ? 66 + 9 * narrow : (head ? 79 : tight ? 71 : 63) + zoom * 19 + 14 * narrow + 5 * hurry
   camera.updateProjectionMatrix()
   if (head && !home) {
     camera.position.copy(pos)
     // In a cabin he bends down to the windows.
     camera.position.y += (run.mode === 'ride' ? 0.44 : 0.71) * (1 - fly) + 0.18 * fly
-    if (bike) camera.position.copy(bikeRig.head)
+    if (bike) {
+      // Set the action camera just behind eye level so the stem, cables
+      // and fork stay visible at the bottom of the wide helmet view.
+      camera.position.copy(bikeRig.head)
+      const back = (.225 + .075 * narrow) * Math.cos(bike.pitch)
+      camera.position.x -= back * Math.sin(run.rig)
+      camera.position.z += back * Math.cos(run.rig)
+      camera.position.y += .24 * Math.sin(bike.pitch)
+    }
     camera.rotation.set(dy + (f?.loop || 0), -yaw, -bank * 0.65 - (f?.roll || 0) - 0.62 * (f?.tilt || 0), 'YXZ')
   } else {
     const dist = home
@@ -3947,7 +3977,8 @@ function render(dt, clearance = aboveLedges(run.x, run.y, run.z)) {
         const ahead = lead * (1 - rear.amount) * Math.min(1, look.range) * Math.max(0, Math.cos(look.pitch)) * Math.max(0, Math.cos(look.yaw))
         camera.rotateY(-Math.atan2(ahead, reach))
       } else {
-        const room = chase(camera, target, yaw, dy, reach, floor, afoot || bike ? enclosed : contact)
+        const room = chase(camera, target, yaw, dy, reach, bike && !burrow ? snowline : floor, afoot || bike ? enclosed : contact)
+        if (showBike) camera.rotateY(showBike * .26)
         // Close in at once when something is in the way, ease out again after.
         boom = dt && (afoot || bike || burrow) ? Math.min(room, mix(boom, room, 1 - Math.exp(-dt * 5))) : room
         if (boom < room) camera.position.lerp(target, 1 - boom / room)
@@ -4321,7 +4352,7 @@ function testControls() {
     wetDepth: run.wetDepth,
     body: impact ? { x: impact.center.x, y: impact.center.y, z: impact.center.z, speed: impact.speed, settled: impact.finished, water: impact.water,
       height: impact.center.y - Math.max(impact.sea, impact.land.height(impact.center.x, impact.center.z)) } : null,
-    bike: run.bike ? Object.fromEntries('auto canAuto speed route s air started progress offTrail pitch yaw lean skid brake front rear load wheelie stoppie trick trickPhase lastTrick landing jumps landTime score finished time surface'.split(' ').map(k => [k,run.bike[k]])) : null,
+    bike: run.bike ? Object.fromEntries('auto canAuto speed route s air started progress offTrail pitch yaw lean skid brake front rear load wheelie stoppie trick trickPhase lastTrick landing jumps landTime score finished time surface line option'.split(' ').map(k => [k,run.bike[k]])) : null,
     board: run.b ? { autoCarve: !!run.b.autoCarve, lean: run.b.lean, gear: run.b.gear, switch: run.b.switch, revert: run.b.revert?.t ?? 0, railSpin: run.b.railSpin ?? 0, railLeft: run.b.rail ? run.b.rail.long - run.b.s : 0, grind: run.b.grind, press: run.b.press, load: run.b.load, grab: run.b.grab, pressure: run.b.pressure, air: run.b.air, spin: run.b.spin, cork: run.b.cork, axisTilt: run.b.axisTilt, flip: run.b.flip, rail: run.b.rail?.name ?? '', edge: run.b.edge, deep: run.b.deep, scrape: run.b.scrape, sink: run.b.sink } : null,
     chair: run.perch ? { s: run.perch.at?.s, L: run.perch.lift.L } : null,
     combo: combo ? { names: combo.names, points: combo.points } : null,

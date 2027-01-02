@@ -88,7 +88,7 @@ export class BikeControls {
     const fork = b.line || b.option
     const takingLine = fork && -turn * fork.side > 0 && b.escape < .72
     const auto = b.auto && (b.air || !(brake || balance || forward < -.2 || (Math.abs(turn) > .72 && !takingLine)))
-    return { turn, forward, brake, balance, load: jumping && stroke.active && !stroke.trick, preload, trick, auto: !!auto }
+    return { turn, forward, brake, balance, absorb: jumping && stroke.active && stroke.trick, load: jumping && stroke.active && !stroke.trick, preload, trick, auto: !!auto }
   }
 }
 
@@ -100,7 +100,7 @@ export function bikeHelp(touch, pad) {
   return [
     ['Pedal / steer', stick], ['Choose a fork', 'Steer toward the arrow'], ['Leave trail', 'Hold a hard turn'], ['Skid', brake + ' + steer'],
     ['Wheelie / stoppie', balance + (pad || touch ? ' ↓ / ↑' : '')],
-    ['Jump', 'Hold ' + jump + ' then release'], ['Flip / spin', 'Steer in the air'],
+    ['Jump', 'Hold ' + jump + ' then release'], ['Soften landing', 'Hold ' + (touch ? 'Absorb' : jump) + ' before landing'], ['Flip / spin', 'Steer in the air'],
     [trick, '8 directions'], ['Barspin / tailwhip', '← / →'], ['Superman / X-up', '↑ / ↓'],
     ['No-hander / tabletop', '↖ / ↗'], ['Can-can / tuck', '↙ / ↘'],
     ['Auto ride', auto], ['Stop and walk', walk],

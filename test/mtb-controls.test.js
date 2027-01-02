@@ -145,3 +145,18 @@ test('an outing keeps both distances across gear changes and ignores air and rec
   t.clear()
   assert.equal(t.hike + t.ride + t.jumps + t.top + t.climb,0)
 })
+
+test('a long walk keeps a bounded elevation profile, including its starting height', () => {
+  const t = new Trip()
+  const run = { mode: 'walk', x: 0, y: 10.96, z: 0, speed: 3 }
+  for (let i = 1; i <= 24000; i++) {
+    const from = [0, run.y, run.z]
+    run.z = i
+    run.y += .05
+    t.step(run, 'walk', from, .25)
+  }
+  assert.ok(t.profile.length <= 192 && t.spacing > 3)
+  assert.ok(Math.abs(t.profile[0]-10.05)<1e-6)
+  assert.ok(t.profile.at(-1) > 1190)
+  assert.ok(t.climb > 1199)
+})

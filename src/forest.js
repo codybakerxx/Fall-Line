@@ -113,7 +113,7 @@ function* plantSteps(world, bytes, quality, trails = []) {
   const stands = [
     [9, -17, 26, 37, -46, -59, 67, 89, -109],
     [-9, 15, -28, -39, 53, -68, 75, 94, -106],
-    [5, 11, -16, 18, 25, 37, -43, 49, 60, -73, 79, -97, 104, 125, -128, 143, 154],
+    [5, 11, -16, 18, 21, 25, 31, 37, 39, -43, 49, 52, 60, 67, -73, 79, 91, -97, 104, 125, -128, 143, 154],
   ]
   for (const [course, { points }] of trails.entries()) {
     for (const anchor of stands[course] ?? []) {

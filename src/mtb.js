@@ -28,7 +28,7 @@ export class MTB {
       vx: 0, vy: 0, vz: 0, speed: 0, rate: 0, lean: 0, steer: 0, skid: 0, brake: 0, pedal: 0, transfer: 0.43,
       wheel: 0, crank: 0, wheelie: 0, stoppie: 0, front: 0, rear: 0,
       forkRate: 0, shockRate: 0, compress: 0, crouch: 0, load: 0, escape: 0,
-      air: 0, lastAirtime: 0, relocated: false, spin: 0, flip: 0, trick: '', trickPhase: 0, queued: '', buffer: 0,
+      air: 0, brace: 0, lastAirtime: 0, relocated: false, spin: 0, flip: 0, trick: '', trickPhase: 0, queued: '', buffer: 0,
       landing: '', landTime: Infinity, crash: '', score: 0, jumps: 0, lastTrick: '', trickPoints: 0,
     })
     this.guide.locate(this)
@@ -95,7 +95,8 @@ export class MTB {
     // brakes before a lip or hairpin. Light trail assistance can scrub
     // excess speed, but only auto ride can pedal for the player.
     const limit = this.segment?.target ?? Infinity
-    const target = this.line ? 8 : auto ? this.finished ? 0 : limit : max(11, limit + 1.65)
+    const normal = auto ? this.finished ? 0 : limit : max(11, limit + 1.65)
+    const target = this.line ? min(normal, this.guide.branchSpeed(this)) : normal
     const demand = (target - speed) * 2.2 - gravity + rolling
     const force = auto ? demand : help * min(0, demand)
     const effort = (auto ? clamp(force / 4) : clamp(forward) * smooth(16, 11, speed)) * (1 - max(brake, clamp(-balance)))
@@ -156,7 +157,7 @@ export class MTB {
     this.front = clamp(this.front + dt * this.forkRate, -0.45, 1)
     this.rear = clamp(this.rear + dt * this.shockRate, -0.45, 1)
     this.compress = (this.front + this.rear) / 2
-    this.crouch = this.load * 0.64 + 0.62 * this.compress + 0.29 * abs(this.lean) + (this.air ? 0.52 : 0)
+    this.crouch = this.load * 0.64 + this.brace * (this.air ? -0.12 : 0.29) + 0.62 * this.compress + 0.29 * abs(this.lean) + (this.air ? 0.52 : 0)
   }
 
   // Sweep the leading edge of the tyre as well as the frame and rider.
@@ -174,17 +175,22 @@ export class MTB {
       sweepBlocked(this.blocked, x, y + 1.32, z, this.x, nextY + 1.32, this.z) !== null
   }
 
-  step(dt, { turn = 0, forward = 0, brake = 0, balance = 0, load, preload = 0, trick, auto } = coast) {
+  step(dt, { turn = 0, forward = 0, brake = 0, balance = 0, load, absorb, preload = 0, trick, auto } = coast) {
     this.relocated = false
     if (this.crash) return
     if (auto != null) this.auto = auto && (this.auto || this.canAuto)
     if (!this.segment) this.auto = false
     // A nudge towards the signed fork commits the rider. A sustained
     // hard turn still releases assistance, even on a narrow deck.
-    this.choosing = this.option && -turn * this.option.side > 0.28 ? this.choosing + dt : 0
-    if (this.choosing >= 0.08) this.line = this.segment.branch
+    const fork = this.option || (this.choosing && this.line)
+    this.choosing = fork && -turn * fork.side > 0.28 ? this.choosing + dt : 0
+    if (this.option && this.choosing >= 0.08) this.line = this.segment.branch
+    // Some arrows appear over a jump. Consume just that nudge until
+    // release so a keyboard tap can't also start an accidental spin.
+    const spin = this.choosing ? 0 : turn
     const { x, y, z, yaw, pitch, grade, bed, frontBed } = this
     this.landTime += dt
+    this.brace = approach(this.brace, this.air && absorb ? 1 : 0, 13, dt)
     this.load = load && !this.air ? min(1, this.load + dt / 1.1) : 0
     if ((this.buffer -= dt) < 0) this.queued = ''
     if (trick) queueMove(this, trick)
@@ -201,7 +207,7 @@ export class MTB {
         this.started = true
         this.vy += 2.15 + 4.36 * preload
         if (this.auto) this.guide.jump(this, turn)
-        takeOff(this, turn, forward)
+        takeOff(this, spin, forward)
       }
     }
     this.x += this.vx * dt
@@ -248,7 +254,7 @@ export class MTB {
     if (!this.air && this.speed > 3 && bump > 0.038 && this.landTime > 0.22) {
       const t = 0.12
       const fall = bed + this.vy * t - G * t * t / 2 - this.floor(x + this.vx * t, z + this.vz * t)
-      if (fall > 0.14) takeOff(this, turn, forward)
+      if (fall > 0.14) takeOff(this, spin, forward)
     }
     let impact = 0
     if (this.air) {
@@ -262,8 +268,15 @@ export class MTB {
       this.lean = approach(this.lean, 0, 6, dt)
       this.steer = approach(this.steer, 0, 6, dt)
       this.wheelie = this.stoppie = 0
-      aerial(this, dt, turn, forward)
+      aerial(this, dt, spin, forward)
       const normal = -this.vy * cos(this.grade) - flat * sin(this.grade)
+      // Spot the landing with both wheels. Do not drive the bike nose
+      // into the dirt at the flight-path angle, then snap flat in one tick.
+      if (normal > 0 && this.air > .09) {
+        const left = (this.y - this.bed) / Math.max(normal, 2)
+        const align = smooth(.09, .25, this.air) * smooth(.26, .025, left)
+        this.pitch = mix(this.pitch, this.grade, align)
+      }
       if (this.y <= this.bed && normal > 0) {
         impact = normal
         this.lastAirtime = this.air

@@ -7,12 +7,13 @@ const { abs, atan2, cos, hypot, max, min, sin, sqrt } = Math
 export const angle = a => atan2(sin(a), cos(a))
 const cell = x => Math.floor(x / 16)
 const key = (i, j) => i * 65536 + j
+const notice = 54, approach = 21, exit = 17
 
 // Blend out from the main line before the boards, follow the centre of
 // each plank, then carry the runout back to dirt.
 function offset(spec, d) {
   const { from, to } = spec
-  return deckOffset(spec, clamp(d, from, to)) * smooth(from - 21, from, d) * smooth(to + 17, to, d)
+  return deckOffset(spec, clamp(d, from, to)) * smooth(from - approach, from, d) * smooth(to + exit, to, d)
 }
 
 export class TrailGuide {
@@ -62,7 +63,7 @@ export class TrailGuide {
       for (const spec of wood) {
         if (!spec.side) continue
         const start = line[spec.i].distance + spec.from
-        for (let i = spec.i; i >= 0 && line[i].distance + line[i].length > start - 54; i--)
+        for (let i = spec.i; i >= 0 && line[i].distance + line[i].length > start - notice; i--)
           line[i].branch = spec
       }
       return { line, distance: finish }
@@ -89,9 +90,8 @@ export class TrailGuide {
     }
     b.offTrail = segment ? sqrt(best) : Infinity
     b.segment = segment
-    b.option = null
     if (!segment) {
-      b.line = null
+      b.line = b.option = null
       return
     }
     const { distance, line } = this.lines[segment.route]
@@ -101,13 +101,27 @@ export class TrailGuide {
     if (b.line) {
       const d = b.s - line[b.line.i].distance
       const across = (b.x - segment.x) * segment.dz - (b.z - segment.z) * segment.dx
-      if (d > b.line.to + 17 || d < b.line.from - 55 || abs(across - offset(b.line, d)) > 4.5 || b.escape > 0.8) b.line = null
+      if (d > b.line.to + exit || d < b.line.from - notice ||
+        abs(across - offset(b.line, d)) > 4.5 || b.escape > 0.8) b.line = null
     }
     const spec = segment.branch
-    if (!b.line && spec && b.route >= 0 && b.offTrail < 2 && abs(angle(b.heading - segment.yaw)) < 0.65) {
+    if (!b.line && spec && b.route >= 0 && b.offTrail < 2 && b.escape < 0.8 && abs(angle(b.heading - segment.yaw)) < 0.65) {
       const ahead = line[spec.i].distance + spec.from - b.s
-      if (ahead <= 54 && ahead >= 22) b.option = { type: spec.type, side: spec.side, distance: ahead }
+      if (ahead <= notice && ahead >= approach) {
+        b.option ??= { type: spec.type, side: spec.side }
+        b.option.distance = ahead
+        return
+      }
     }
+    b.option = null
+  }
+
+  // Scrub speed before changing lanes. Plan for 8 m/s entering the
+  // narrow section, then ease back onto the pedals past the last plank.
+  branchSpeed(b) {
+    const { i, from, to } = b.line
+    const d = b.s - this.lines[b.route].line[i].distance
+    return sqrt(8 * 8 + 8 * max(0, from - approach - d, d - to))
   }
 
   // The rider can also pop on an unmarked bend. Aim the takeoff at the

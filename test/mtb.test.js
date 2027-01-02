@@ -293,3 +293,23 @@ test('mounting a bike on a shaped snow jump keeps the rider on the visible surfa
   ride(b, 60, { forward: 1 })
   assert.ok(Math.abs(b.y - 16.64) < 0.01 && !b.crash)
 })
+
+test('spot the landing and absorb a medium drop, while long falls still crash', () => {
+  const drop = (height, absorb) => {
+    const b = bike()
+    b.speed = 12
+    b.started = true
+    b.step(dt, { preload: .1 })
+    b.y += height
+    let previous
+    for (let i = 0; i < 470 && b.air && !b.crash; i++) {
+      previous = b.pitch
+      b.step(dt, { absorb: absorb && b.vy < -4 })
+    }
+    if (!b.crash) assert.ok(Math.abs(previous - b.pitch) < .04)
+    return b
+  }
+  assert.equal(drop(5, false).landing, 'Sketchy')
+  assert.equal(drop(5, true).landing, 'Clean')
+  assert.equal(drop(14, true).crash, 'Hard landing')
+})

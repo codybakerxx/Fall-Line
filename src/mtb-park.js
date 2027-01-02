@@ -2,7 +2,7 @@
 // but all construction dimensions and offsets from there are in metres.
 // Positive lateral offsets are on the rider's left (the bike faces +Z).
 import { BOARDS, CLOTH, PLAIN, dark, hex, white, wood } from './build.js'
-import { plaque } from './signs.js'
+import { notice, plaque } from './signs.js'
 import { clamp, mix, smooth } from './world.js'
 
 const { abs, atan2, cos, hypot, max, min, sin, PI } = Math
@@ -299,7 +299,7 @@ function gate(b, solids, land, at, i, d, y, color, text, finish) {
     }
   }
   b.box(0, h + 0.88, 0, 2 * w + 0.55, 0.09, 0.34, color, PLAIN)
-  b.sign(0, h + 0.04, -0.15, PI, 0.8, plaque('bike ' + text, text, '#202734', '#fff9eb'), ink, 0)
+  b.sign(0, h + 0.04, -0.15, PI, 0.8, notice('bike ' + text, text, '#202734', '#fff9eb'), ink, 0)
   solid(solids, x, y + h, z, yaw, 2 * w + 0.45, 0.96, 0.29)
   if (finish) {
     for (const e of [-1, 1]) for (let j = 0; j < 11; j++) for (let k = 0; k < 4; k++) {

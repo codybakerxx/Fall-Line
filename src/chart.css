@@ -759,6 +759,9 @@ h4 + .found {
 #map.model :is(#marks, #lean, #mapLook, #mapFind, #ruler, #mapCard, #mapList, #mapStyle) { display: none; }
 .mark.flight > span { background: #063959; }
 .run.flight i { background: #09bbd8; border-radius: 50%; }
+#map .mark.start.bike > span { background: #126d70 }
+#map .run.bike i { background: #126d70 }
+#mapCard .ways:has([data-go="bike"]) button { min-width: 0; padding: 0 3px; font-size:.89rem }
 #map .mark.start.snow > span { background: #195c8a; }
 @media(max-height:520px) {
   #map .mapHead h2 { display: none; }

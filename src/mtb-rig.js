@@ -187,7 +187,7 @@ function bikeMask(mesh) {
   // Keep the helmet in both shadow passes while looking through it.
   mesh.material.uniforms = { ...uniforms, helmetView: { value: false } }
   mesh.material.vertexShader = 'uniform bool helmetView;\n' + vertexShader.replace('P=v;N=n;',
-    'if (helmetView && paint.x == ' + (hip + 2) + '.) v=spot.xyz; P=v;N=n;')
+    'if (helmetView && paint.x >= ' + hip + '. && paint.x <= ' + (hip + 2) + '.) v=spot.xyz; P=v;N=n;')
   return silhouette
 }
 
