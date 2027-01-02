@@ -4471,6 +4471,7 @@ async function start() {
   const rocks = sights[0]
   const travel = (x, y, z) => sights.some(s => s === resort ? s.offLift(x, y, z) : s.collide?.(x, y, z))
   travel.sweep = resort.sweep
+  travel.flyby = resort.flyby
   arches = rocks.arches.length
   run = new Run(world, travel, rocks.thread)
   liftContact = new LiftContact(resort.lift)

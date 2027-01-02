@@ -34,20 +34,21 @@ function enter(a, d, lo, hi) {
 
 // A short lintel or a glancing corner can fit between two point probes.
 // Clip the step against the three slabs of the box in its own frame.
-function entry(o, x, y, z, dx, dy, dz, below, above, side = 0) {
+function entry(o, x, y, z, dx, dy, dz, below, above, side = 0, radius = 0) {
   const u = x * o.cos - z * o.sin, du = dx * o.cos - dz * o.sin
   const v = x * o.sin + z * o.cos, dv = dx * o.sin + dz * o.cos
   // Leave shoulder room on foot, without enlarging flight or camera hits.
-  const margin = above ? o.margin ?? 0 : 0, d = o.d + margin
+  const margin = radius || (above ? o.margin ?? 0 : 0), d = o.d + margin
   const lo = side > 0 ? 0 : -o.w - margin, hi = side < 0 ? 0 : o.w + margin
-  let start = Math.max(0, enter(u, du, lo, hi), enter(v, dv, -d, d), enter(y, dy, o.y - above, o.top + below))
-  let end = Math.min(1, -enter(u, -du, lo, hi), -enter(v, -dv, -d, d), -enter(y, -dy, o.y - above, o.top + below))
+  let start = Math.max(0, enter(u, du, lo, hi), enter(v, dv, -d, d), enter(y, dy, o.y - above - radius, o.top + below + radius))
+  let end = Math.min(1, -enter(u, -du, lo, hi), -enter(v, -dv, -d, d), -enter(y, -dy, o.y - above - radius, o.top + below + radius))
   if (side && start <= end) {
     const { hw, rise, filled, thickness = 0.5 } = o.ridge, slope = side * rise / hw
     const h = y - o.top + slope * u, dh = dy + slope * du
-    const underside = filled ? -Infinity : -thickness - above
-    start = Math.max(start, enter(h, dh, underside, below))
-    end = Math.min(end, -enter(h, -dh, underside, below))
+    const pad = radius && radius * Math.hypot(1, slope)
+    const underside = filled ? -Infinity : -thickness - above - pad
+    start = Math.max(start, enter(h, dh, underside, below + pad))
+    end = Math.min(end, -enter(h, -dh, underside, below + pad))
   } else if (o.pyramid && start <= end) {
     // Clip against all four rising planes. A single box misses the tip
     // and catches flyers in clear air around the spire.
@@ -55,8 +56,9 @@ function entry(o, x, y, z, dx, dy, dz, below, above, side = 0) {
       const sx = k * (o.top - o.y) / o.w, sz = k * (o.top - o.y) / o.d
       const a = y - o.top + sx * u, b = y - o.top + sz * v
       const da = dy + sx * du, db = dy + sz * dv
-      start = Math.max(start, enter(a, da, -Infinity, below), enter(b, db, -Infinity, below))
-      end = Math.min(end, -enter(a, -da, -Infinity, below), -enter(b, -db, -Infinity, below))
+      const px = below + radius * Math.hypot(1, sx), pz = below + radius * Math.hypot(1, sz)
+      start = Math.max(start, enter(a, da, -Infinity, px), enter(b, db, -Infinity, pz))
+      end = Math.min(end, -enter(a, -da, -Infinity, px), -enter(b, -db, -Infinity, pz))
     }
   }
   // A point already touching the box can move away from it.
@@ -109,12 +111,23 @@ export class Solids {
     }
     return null
   }
+  // Check the local grid before posing any limbs for a flyby.
+  nearBuilding(x, y, z, r) {
+    const right = Math.floor((x + r) / CELL), front = Math.floor((z + r) / CELL)
+    for (let i = Math.floor((x - r) / CELL); i <= right; i++)
+      for (let j = Math.floor((z - r) / CELL); j <= front; j++) {
+        const near = this.boxes.get(key(i, j))
+        if (!near) continue
+        for (const o of near) if (!o.open && !o.lift && !o.soft && o.y <= y + r && o.top >= y - r) return true
+      }
+    return false
+  }
   // Usually one empty cell. Reusing the point-query grid also covers the
   // two side cells when the step cuts diagonally across a grid corner.
-  sweep(x, y, z, x1, y1, z1, skipLift = false, below = 0, above = 0) {
-    const left = Math.floor(Math.min(x, x1) / CELL), right = Math.floor(Math.max(x, x1) / CELL)
-    const back = Math.floor(Math.min(z, z1) / CELL), front = Math.floor(Math.max(z, z1) / CELL)
-    const low = Math.min(y, y1) - below, high = Math.max(y, y1) + above
+  sweep(x, y, z, x1, y1, z1, skipLift = false, below = 0, above = 0, radius = 0) {
+    const left = Math.floor((Math.min(x, x1) - radius) / CELL), right = Math.floor((Math.max(x, x1) + radius) / CELL)
+    const back = Math.floor((Math.min(z, z1) - radius) / CELL), front = Math.floor((Math.max(z, z1) + radius) / CELL)
+    const low = Math.min(y, y1) - below - radius, high = Math.max(y, y1) + above + radius
     const dx = x1 - x, dy = y1 - y, dz = z1 - z
     let first = Infinity
     for (let i = left; i <= right; i++) for (let j = back; j <= front; j++) {
@@ -125,9 +138,12 @@ export class Solids {
         const a = x - o.x, b = z - o.z
         // Furniture already has extra width for the body. The open space
         // over a chair seat still has to be usable in a narrow room.
-        if (o.soft) first = Math.min(first, entry(o, a, y, b, dx, dy, dz, 0, 0))
-        else if (o.ridge) first = Math.min(first, entry(o, a, y, b, dx, dy, dz, below, above, -1), entry(o, a, y, b, dx, dy, dz, below, above, 1))
-        else first = Math.min(first, entry(o, a, y, b, dx, dy, dz, below, above))
+        if (o.soft) {
+          if (!radius) first = Math.min(first, entry(o, a, y, b, dx, dy, dz, 0, 0))
+        } else if (o.ridge) {
+          first = Math.min(first, entry(o, a, y, b, dx, dy, dz, below, above, -1, radius),
+            entry(o, a, y, b, dx, dy, dz, below, above, 1, radius))
+        } else first = Math.min(first, entry(o, a, y, b, dx, dy, dz, below, above, 0, radius))
       }
     }
     return first === Infinity ? null : first

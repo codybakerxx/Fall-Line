@@ -6,6 +6,7 @@ import { makeSkins, meshOf } from './skins.js'
 import { closedGable, Solids } from './solids.js'
 import { planRiders } from './bikes.js'
 import { bikeContact } from './bike-contact.js'
+import { pose as pilotPose } from './lift-contact.js'
 import { bikeFleet } from './bike-kit.js'
 import { trailSurface } from './trail.js'
 import { release } from './thrift.js'
@@ -582,6 +583,19 @@ function addCabins(scene, lift, { fleet, flex }) {
 }
 // What a pilot can hit: walls, masts, cabins and the ropes themselves.
 export function touch({ built, lift, trail }, cabins = null) {
+  const before = [], after = []
+  // Reuse the lift's posed body, without its fabric. A gliding forearm
+  // can cut a roof even when the pilot's centre never enters its bounds.
+  function finishFlyby(run) {
+    const count = pilotPose(after, run, 'air', 0, false)
+    let first = Infinity
+    for (let i = 0; i < count; i++) {
+      const a = before[i], b = after[i]
+      const hit = built.sweep(a.x, a.y, a.z, b.x, b.y, b.z, true, 0, 0, b.radius)
+      if (hit !== null) first = Math.min(first, hit)
+    }
+    return first
+  }
   function collide(x, y, z, eye = false) {
     if (built.hit(x, y, z, eye, true)) return true
     if (!lift.nearLine?.(x, y, z, 0)) return false
@@ -593,6 +607,11 @@ export function touch({ built, lift, trail }, cabins = null) {
     // LiftContact owns the complete motion interval. A point test against
     // the previous render pose must not stop a sweep short of the real car.
     offLift: (x, y, z) => !!built.hit(x, y, z, false, true),
+    flyby(run, dt) {
+      if (run.f.flight < 0.6 || !built.nearBuilding(run.x, run.y, run.z, 1.5 + (run.speed + 12) * dt)) return
+      pilotPose(before, run, 'air', 0, false)
+      return finishFlyby
+    },
     sweep: (x, y, z, u, h, w, below, above) => built.sweep(x, y, z, u, h, w, true, below, above),
     solid: (x, y, z) => !!built.hit(x, y, z, true),
     floor: (x, y, z) => built.under(x, y, z),

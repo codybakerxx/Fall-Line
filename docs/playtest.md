@@ -81,7 +81,7 @@ npm run play -- --site 30 --size landscape --script tools/visitors.mjs
 npm run play -- --site 0 --size landscape gondola foot house crash
 ```
 
-The ground check waits for a fall on dry grass, taps Get up without opening Pause and measures the gap between Reset and Pause. It then checks the jump near the arch, the shelf at Utsikten and two charged jumps at the barn. The longer run-up must land on the slates. The shorter jump should stop at the eave and drop outside. Inspect the consecutive frames at both contacts.
+The ground check waits for a fall on dry grass, taps Get up without opening Pause and measures the gap between Reset and Pause. It then checks the jump near the arch, the shelf at Utsikten and two charged jumps at the barn. The longer run-up must land on the slates. The shorter jump should stop at the eave and drop outside. Inspect the consecutive frames at both contacts. The last three approaches pass the church spire at 120 m/s. Expect a clear pass at 1.5 m to the side, an arm strike at 0.5 m and a direct impact on centre.
 
 The motion check follows an occupied cabin, a jump, the landing, a skier and patrol. A walker blocks a rider's line and a fast wingsuit crossing tests an impact. Set `VIEWS` to a comma-separated subset of `gondola,passengers,jump,landing,carve,patrol,crossing` to isolate scenes. `FULL_HD=1` captures one 1920 × 1080 frame per camera on High. The default includes adjacent frames.
 

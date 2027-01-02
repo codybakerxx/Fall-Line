@@ -565,6 +565,7 @@ export class Run {
       this.pack(dt, Math.min(1, Math.hypot(turn, forward)))
     } else if (this.mode === 'air') {
       const f = this.f
+      const flyby = this.blocked.flyby?.(this, dt)
       const yaw = f.yaw,
         pitch = bodyPitch(f),
         roll = bodyRoll(f)
@@ -592,9 +593,10 @@ export class Run {
       // tick. Hand the impact solver the first contact along this path.
       const feet = 0.96 - 0.58 * f.flight
       const dirt = this.trail?.sweep?.(from[0], from[1] - feet, from[2], this.x, this.y - feet, this.z) ?? Infinity
-      const wall = sweepBlocked(this.blocked, from[0], from[1], from[2], this.x, this.y, this.z)
-      const obstacle = wall !== null && wall <= dirt
-      const first = obstacle ? wall : dirt
+      const wall = sweepBlocked(this.blocked, from[0], from[1], from[2], this.x, this.y, this.z) ?? Infinity
+      const obstacleTime = flyby ? Math.min(wall, flyby(this)) : wall
+      const obstacle = obstacleTime <= 1 && obstacleTime <= dirt
+      const first = Math.min(obstacleTime, dirt)
       if (first < 1) {
         this.x = mix(from[0], this.x, first)
         this.y = mix(from[1], this.y, first)

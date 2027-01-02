@@ -14,7 +14,7 @@ import { places, world } from './mountain.js'
 
 const plan = planResort(places, world)
 const built = touch(plan)
-const travel = Object.assign(built.offLift, { sweep: built.sweep })
+const travel = Object.assign(built.offLift, { sweep: built.sweep, flyby: built.flyby })
 const { trail } = built
 const dt = 1 / 120,
   sprint = { forward: 1, run: true }
@@ -132,6 +132,24 @@ test('the spire catches a fast crossing on each face and leaves the air beside i
   const spire = built.getColliders(o.x, o.top, o.z, 1).find(c => c.vertices?.length === 15)
   assert.deepEqual([...spire.vertices.slice(0, 3)], [0, 0, 0])
   assert.equal(spire.indices.length, 18)
+})
+
+test('a spread arm clips the steeple while a wider pass clears on either side', () => {
+  const o = plan.solids.find(o => o.pyramid)
+  for (const side of [-1.5, -0.5, 0, 0.5, 1.5]) {
+    const r = start(o.x + side, o.z + 10, 0)
+    r.fallIn(0)
+    Object.assign(r, { y: o.top - 0.64, speed: 120 })
+    Object.assign(r.f, { yaw: 0, speed: 120, vy: 0, time: 3, flight: 1, spread: 1, pitch: 0 })
+    for (let i = 0; i < 25 && r.mode === 'air'; i++) r.step(dt, {})
+    if (Math.abs(side) < 1) {
+      assert.equal(r.mode, 'crashed')
+      assert.ok(r.z > o.z && r.z < o.z + 1.6)
+    } else {
+      assert.equal(r.mode, 'air')
+      assert.ok(r.z < o.z - 10)
+    }
+  }
 })
 
 test('the barn has solid gables, a pitched roof and space under the overhang', () => {

@@ -74,4 +74,19 @@ export default async function ground(g) {
     if (clears) assert.ok(landed.y > 1467.6 && landed.y < 1468)
     else assert.ok(landed.z > -1252 && landed.y < 1464)
   }
+  // At 120 m/s a whole metre passes between physics updates. The middle
+  // approach clears the spire with the torso but cuts it with the left arm.
+  const church = await page.evaluate(() => fallLineTest.height(-150, -4655))
+  for (const [side, label] of [[1.5, 'clear'], [0.5, 'wing'], [0, 'direct']]) {
+    await page.evaluate(() => fallLineTest.go(3))
+    await page.evaluate(s => fallLineTest.approach(s), {
+      x: -150 + 9.4 * Math.sin(0.3) + side, y: church + 23.86,
+      z: -4655 + 9.4 * Math.cos(0.3) + 10, yaw: 0, speed: 120,
+    })
+    await g.run(1 / 30)
+    await g.shot('spire ' + label)
+    const stop = await g.run(0.18, s => s.phase === 'crashed')
+    assert.equal(stop.phase, side > 1 ? 'air' : 'crashed')
+    await g.shot('spire ' + label + ' after')
+  }
 }
