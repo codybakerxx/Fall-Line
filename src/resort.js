@@ -5,11 +5,13 @@ import { uniforms as air, glsl as airGLSL } from './air.js'
 import { makeSkins, meshOf } from './skins.js'
 import { closedGable, Solids } from './solids.js'
 import { planRiders } from './bikes.js'
+import { bikeContact } from './bike-contact.js'
 import { bikeFleet } from './bike-kit.js'
 import { trailSurface } from './trail.js'
 import { release } from './thrift.js'
 import { carTurn, leafOffset, ROPE_RADIUS } from './ropeway.js'
-import { guestMotion, passengers } from './guests.js'
+import { contactShade } from './contact-shade.js'
+import { guestMotion, passengers, seatShadows } from './guests.js'
 import { GAUGE, Lift, bullwheel, cabinParts, mirrored, station, tower } from './gondola.js'
 import { Builder, BOARDS, LOGS, SLATE, RUBBLE, DIRT, PLAIN, GLASS, STEEL, hex, wood, painted, dark, stoneTone, slate, dirt, white } from './build.js'
 import { addHomes, homeSteps } from './homes.js'
@@ -169,24 +171,24 @@ function* resortSteps(places, world) {
       k.frame(x, 0, z, yaw)
       const first = k.i.length
       if (kind === 'jump') {
-        // Kicker, tabletop and landing, sampled along the slope.
+        // Work downhill to uphill to keep the same diagonals under the tyres.
+        // Let the toe of the loose fill wander, with both ends buried even
+        // where the hillside falls away across the trail.
         const H = v,
+          wash = rng(Math.round(x * 251 + z * 719)),
           rows = []
-        for (let t = 0; t <= 16; t++) {
+        for (let t = 16; t >= 0; t--) {
           const w = -5.5 + (t / 16) * 15,
             rise = w < 0 ? H * Math.pow(Math.max(0, 1 + w / 5.5), 1.8) : w < 4.2 ? H * (1 - w * 0.03) : H * 0.87 * Math.max(0, 1 - (w - 4.2) / 5.3)
-          const half = 1.35 + rise * 0.1
-          rows.push([w, h(0, w) + rise - (t === 0 || t === 16 ? 0.25 : 0), h(-2.4, w) - 0.9, h(2.4, w) - 0.9, half])
+          const half = 1.35 + rise * 0.1,
+            left = -half - .96 - .58 * wash(),
+            right = half + .96 + .58 * wash(),
+            y = t === 0 || t === 16 ? Math.min(h(0, w), h(-half, w), h(half, w)) - .25 : h(0, w) + rise
+          rows.push([[left, h(left, w) - .38, w], [-half, y, w], [half, y, w], [right, h(right, w) - .38, w]])
         }
-        for (let t = 0; t < 16; t++) {
-          const [w0, y0, l0, r0, e0] = rows[t],
-            [w1, y1, l1, r1, e1] = rows[t + 1]
-          k.face([[-e0, y0, w0], [e0, y0, w0], [e1, y1, w1], [-e1, y1, w1]].reverse(), dirt, DIRT, 2.2)
-          k.face([[e0, y0, w0], [2.4, r0, w0], [2.4, r1, w1], [e1, y1, w1]].reverse(), hex(0x5f5138), DIRT, 2.2)
-          k.face([[-2.4, l0, w0], [-e0, y0, w0], [-e1, y1, w1], [-2.4, l1, w1]].reverse(), hex(0x5f5138), DIRT, 2.2)
-        }
-        // Timber lip.
-        k.face([[-1.5, h(0, 0) + H - 0.24, 0.03], [1.5, h(0, 0) + H - 0.24, 0.03], [1.5, h(0, 0) + H + 0.03, 0.03], [-1.5, h(0, 0) + H + 0.03, 0.03]], wood[2], BOARDS, 1.4)
+        // Share the lighting normals across the rounded shoulders. The exact
+        // tread, both banks and their runouts still form one contact surface.
+        k.loft(rows, () => [dirt, DIRT], { closed: false, crease: -1 })
       } else {
         // A berm follows the outside of the bend.
         k.frame(0, 0, 0, 0)
@@ -388,9 +390,10 @@ export async function addResort(scene, world, maps, shadows, progress) {
   parts.push(...panes)
   // The meshes have it all now.
   plan.chunks.length = plan.clear.length = 0
-  const cabins = addCabins(lift, skins),
+  const cabins = addCabins(scene, lift, skins),
     homes = addHomes(scene, plan.village, skins, plan.built)
-  const riders = planRiders(places, plan.trail, world),
+  const cycling = bikeContact(planRiders(places, plan.trail, world), places.trails),
+    riders = cycling.riders,
     bikes = bikeFleet(scene, skins, riders, world.low)
   // Sheep stand where the grass is good, all along the way down.
   for (const kind of [0, 1]) {
@@ -431,6 +434,7 @@ export async function addResort(scene, world, maps, shadows, progress) {
   return {
     ...touch(plan, cabins),
     places,
+    cycling,
     bikers: t => riders.map(r => ({ ...r.at(t) })),
     skins,
     lift,
@@ -463,11 +467,13 @@ export async function addResort(scene, world, maps, shadows, progress) {
 }
 // The cabins on the rope: simple ones everywhere, and close to the camera the
 // real thing with doors that slide, glass to look through and people inside.
-function addCabins(lift, { fleet, flex }) {
+function addCabins(scene, lift, { fleet, flex }) {
   const { body, glass, far, grip, leaf, leafGlass } = cabinParts(),
     near = 9,
     n = lift.count,
     all = Array.from({ length: n }, (_, i) => ({ i }))
+  const shade = contactShade(near * 9)
+  scene.add(shade.mesh)
   const travelTime = { value: 0 }, motion = flex(guestMotion, { travelTime })
   const crowd = [0, 1, 2].map((k) => fleet(passengers(k), near, { motion })),
     distant = fleet(far, n),
@@ -507,6 +513,7 @@ function addCabins(lift, { fleet, flex }) {
     let k = 0
     for (const c of all) if (!detailed.has(c)) put(distant, k++, c)
     distant.mesh.geometry.instanceCount = k
+    shade.mesh.count = 0
     const seats = [0, 0, 0]
     by.forEach((c, j) => {
       put(close.body, j, c)
@@ -518,8 +525,12 @@ function addCabins(lift, { fleet, flex }) {
         put(pane, j, c, x, y, z)
       }
       // Keep the same party aboard when the player enters or leaves.
-      if (c.party >= 0) put(crowd[c.party], seats[c.party]++, c)
+      if (c.party >= 0) {
+        put(crowd[c.party], seats[c.party]++, c)
+        if (c.away < 22) seatShadows(shade, c, turn)
+      }
     })
+    shade.flush()
     crowd.forEach((f, i) => (f.mesh.geometry.instanceCount = seats[i]))
     for (const f of [close.body, close.glass, ...leaves.flatMap((l) => [l.solid, l.pane])]) f.mesh.geometry.instanceCount = by.length
     for (const f of [distant, close.body, close.glass, ...crowd, ...leaves.flatMap((l) => [l.solid, l.pane])]) {

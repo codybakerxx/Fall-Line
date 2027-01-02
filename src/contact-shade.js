@@ -28,7 +28,10 @@ export function contactShade(limit) {
         float base=(1.-smoothstep(.01,.21-.075*mark.x,foot))*(1.-smoothstep(.36,.87,p.y));
         float body=1.-smoothstep(.0,1.,length(at*mix(vec2(1.62,1.24),vec2(1.9,.85),mark.y)));
         float shade=mark.z*((.33+.25*mark.y)*body+.36*base*(1.-mark.y));
-        if(mark.y<-.5) {
+        if(mark.y< -2.5){
+          float d=length(at*vec2(1.36,1.));
+          shade=mark.z*(.45*(1.-smoothstep(.21,1.,d))+.31*(1.-smoothstep(.02,.54,d)));
+        }else if(mark.y<-.5) {
           vec2 size=mark.y<-1.5?vec2(.21,.11):vec2(.11,.63);
           shade=mark.z*.34*(1.-smoothstep(.0,.15,length(max(vec2(0.),p-size))));
         }
@@ -41,13 +44,25 @@ export function contactShade(limit) {
     tilt = new T.Euler(),
     tint = new T.Color()
   const boots = new T.Vector3(1, 1, 0.42),
-    tyre = new T.Vector3(0.37, 1, 0.31)
+    tyre = new T.Vector3(0.5, 1, 0.39)
+  const spot = new T.Vector3(),
+    cushion = new T.Vector3(0.37, 1, 0.205),
+    shoe = new T.Vector3(0.18, 1, 0.25)
   mesh.setColorAt(0, tint)
   mesh.count = 0
   mesh.renderOrder = 3
   mesh.frustumCulled = false
   return {
     mesh,
+    cabin(car, turn, x, y, z, sitting) {
+      spot
+        .set(x, y + 0.003, z)
+        .applyQuaternion(turn)
+        .add(car)
+      matrix.compose(spot, turn, sitting ? cushion : shoe)
+      mesh.setMatrixAt(mesh.count, matrix)
+      mesh.setColorAt(mesh.count++, tint.setRGB(0, -3, clamp((22 - car.away) / 9)))
+    },
     wheel(o, ground, along, far) {
       const s = sin(o.yaw),
         c = cos(o.yaw),
@@ -63,7 +78,7 @@ export function contactShade(limit) {
       matrix.makeRotationFromEuler(tilt.set(slope, o.yaw, bank, 'YXZ'))
       matrix.scale(tyre).setPosition(x, y + 0.013, z)
       mesh.setMatrixAt(mesh.count, matrix)
-      mesh.setColorAt(mesh.count++, tint.setRGB(0, 0, alpha))
+      mesh.setColorAt(mesh.count++, tint.setRGB(0, 0, 1.27 * alpha))
     },
     audience(p, far) {
       matrix.makeRotationFromEuler(tilt.set(p.slope, PI - p.yaw, p.bank, 'YXZ'))

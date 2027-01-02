@@ -135,19 +135,22 @@ export function candle(b, x, y, z, h = 0.12) {
 }
 export function pot(b, x, y, z, seed, size = 1, tone = null) {
   // Consecutive seeds give nearly identical first draws. Mix the seed before choosing a species.
-  const r = rng(Math.imul(seed, 0x9e3779b1)),
-    kind = floor(r() * 4),
+  const mixed = Math.imul(seed ^ (seed >>> 16), 0x7feb352d),
+    r = rng(mixed ^ (mixed >>> 16)),
+    kind = size > 1.6 ? 1 : floor(r() * 4),
     c = tone ?? H(0xa85a38, 0xd9d2c0, 0x3f5a66, 0x8a8f86)[floor(r() * 4)]
   const s = size
   b.lathe(x, y, z, [[0.09 * s, 0], [0.13 * s, 0.17 * s], [0.145 * s, 0.17 * s], [0.145 * s, 0.21 * s], [0.12 * s, 0.21 * s], [0.12 * s, 0.18 * s], [0, 0.18 * s]], (row) => (row === 5 ? [hex(0x2c2016), PLAIN] : [c, MATTE]), 14)
   const green = leafy[floor(r() * 4)],
-    y0 = y + 0.18 * s
+    y0 = y + 0.18 * s,
+    turn = r() * 2 * PI,
+    vigor = 0.8 + 0.32 * r()
   const blade = (a, len, up, wide) => {
-    const dx = cos(a),
-      dz = sin(a),
+    const dx = cos(a + turn),
+      dz = sin(a + turn),
       px = -dz,
       pz = dx
-    const p = (t, w) => [x + dx * len * t + px * w, y0 + up * sin(t * 1.9) , z + dz * len * t + pz * w]
+    const p = (t, w) => [x + dx * len * t + px * w, y0 + up * vigor * sin(t * 1.9), z + dz * len * t + pz * w]
     for (let i = 0; i < 3; i++) {
       const t0 = i / 3,
         t1 = (i + 1) / 3,
@@ -164,7 +167,7 @@ export function pot(b, x, y, z, seed, size = 1, tone = null) {
     // stem even on the big floor plants seen at eye level.
     b.tube([x, y0, z], [x, y0 + 0.62 * s, z], 0.014 * s, 0.006 * s, wood[2], BOARDS, 6)
     for (let j = 0; j < 7; j++) {
-      const a = j * 2.4, reach = j === 6 ? 0 : (0.11 + 0.05 * r()) * s
+      const a = j * 2.4 + turn, reach = j === 6 ? 0 : (0.11 + 0.05 * r()) * s
       const cx = x + reach * cos(a), cz = z + reach * sin(a), cy = y0 + (0.29 + 0.055 * j) * s
       if (reach) b.tube([x, cy - 0.16 * s, z], [cx, cy, cz], 0.007 * s, 0.004 * s, wood[2], BOARDS, 4)
       for (let i = 0; i < 5; i++) {
@@ -183,10 +186,18 @@ export function pot(b, x, y, z, seed, size = 1, tone = null) {
     const bloom = H(0xd8332a, 0xf3c33a, 0xf2efe8, 0xd86aa0)[floor(r() * 4)]
     for (let i = 0; i < 10; i++) blade(i * 2.4, 0.17 * s, 0.13 * s, 0.03 * s)
     for (let i = 0; i < 6; i++) {
-      const a = i * 1.05,
-        q = [x + 0.08 * s * cos(a), y0 + (0.26 + 0.1 * r()) * s, z + 0.08 * s * sin(a)]
+      const a = i * 1.05 + turn,
+        q = [x + 0.105 * s * cos(a), y0 + (0.22 + 0.16 * r()) * s * vigor, z + 0.105 * s * sin(a)]
       b.tube([x, y0, z], q, 0.005 * s, 0.004 * s, green, PLAIN, 5)
-      b.ball(q[0], q[1], q[2], 0.036 * s, 0.03 * s, 0.036 * s, bloom, CLOTH, 7)
+      // A yellow disc and cupped petals tilted outward from the pot.
+      const point = (u, d) => [q[0] + s*d*cos(u), q[1] + s*d*(0.32 - 0.68*cos(u-a)), q[2] + s*d*sin(u)]
+      for (let k = 0; k < 6; k++) {
+        const angle = a + k * PI / 3
+        const petal = [q, point(angle+0.52,0.027), point(angle+0.22,0.046), point(angle-0.22,0.046), point(angle-0.52,0.027)]
+        b.face(petal, bloom, CLOTH, 0.4)
+        b.face(petal.reverse(), bloom, CLOTH, 0.4)
+      }
+      b.ball(q[0], q[1]+0.005*s, q[2], 0.013*s, 0.014*s, 0.013*s, hex(0xf0a234), MATTE, 5)
     }
   }
 }
@@ -668,7 +679,11 @@ export const passions = {
           y = 0.24 + i * 0.3
         b.box(0, y, z, 1.4, 0.03, 0.24, wood[4], BOARDS, 1)
         for (const x of [-0.66, 0.66]) b.box(x, 0, z, 0.04, y, 0.04, wood[4], BOARDS, 1)
-        for (let k = 0; k < 5; k++) pot(b, -0.55 + k * 0.275, y + 0.03, z, seed + i * 9 + k, 0.7)
+        const r = rng(seed + 827 * i)
+        for (let k = 0; k < 5; k++) {
+          const x = -0.55 + k * 0.275 + (r() - 0.5) * 0.051
+          pot(b, x, y + 0.03, z + r()*0.042 - 0.021, seed + i * 9 + k, 0.47 + r()*0.24)
+        }
       }
       pot(b, 0.95, 0, 0.1, seed + 50, 1.9)
       b.lathe(-0.9, 0, 0.12, [[0.09, 0], [0.11, 0.02], [0.1, 0.2], [0.07, 0.22]], hex(0x3f7a5c), PAINT, 14)

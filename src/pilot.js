@@ -146,13 +146,14 @@ function wingGrid(sign, detail) {
     if (tail) p.x -= side.sign * 0.023
   }
 
-  function deform({ time, spread, chute, sides, collapse, gravity, pressureRatio, airflow, tuck }) {
+  function deform({ time, spread, chute, sides, collapse, gravity, pressureRatio, airflow, tuck, onFoot }) {
     const side = sides[sign === 1 ? 1 : 0]
     const full = spread * spread * (3 - 2 * spread)
     const deploy = max(0, 1 - chute * 2)
     // As the suit loses pressure, gather the hem up the thigh. If an arm
     // swings overhead, take up more cloth before it can stretch taut.
     const stowed = (1 - full) * (1 - collapse)
+    const bundled = stowed * onFoot
     let gather = 0
     if (!tail) {
       // On foot the arm wing is taken up to the hip, out of the way.
@@ -177,8 +178,9 @@ function wingGrid(sign, detail) {
       const v = j / rows
       const round = sin(PI * v)
       if (tail) {
-        legEdge(inner, sides[0], v * (0.24 + 0.76 * full))
-        legEdge(outer, sides[1], v * (0.24 + 0.76 * full))
+        const hem = v * (0.24 + 0.76 * full - 0.133 * bundled)
+        legEdge(inner, sides[0], hem)
+        legEdge(outer, sides[1], hem)
       } else {
         // Ease through the hip junction. A sharp corner here produces a
         // visible kink in every seam, even far away from the hip.
@@ -190,7 +192,10 @@ function wingGrid(sign, detail) {
         const cut = open * 0.135 * round * (1.38 - 0.81 * v)
         outer.x += sign * (v * 0.028 * (1 - collapse) - cut)
         outer.y += 0.035 * v * (1 - collapse)
-        outer.lerp(inner, 1 - deploy)
+        // In a running stride the loose arm panel is zipped along the
+        // sleeve. Keep the leading seam anchored at shoulder, elbow and
+        // cuff while pulling the free edge against the side of the suit.
+        outer.lerp(inner, 1 - deploy + deploy * bundled * 0.82 * min(1, v * 4.3))
       }
       const bend = tail ? 0 : (1 - v) ** 4 * deploy
       const span = inner.distanceTo(outer)
@@ -215,7 +220,7 @@ function wingGrid(sign, detail) {
         // Between the boots, the hem hangs under the harness and lifts
         // into a shallow arc once the leg wing catches air.
         const bow = tail
-          ? v * (0.025 * open - slack * (0.047 + 0.011 * pleat[n]))
+          ? v * (0.025 * open - slack * (0.047 + 0.011 * pleat[n]) * (1 - 0.89 * bundled))
           : -0.021 * (1 - full)
         let y = mix(inner.y, outer.y, u) + elbow.y * pin + mid * bow
         const edge = tail ? v * v * v * mid : u * u * u * round
@@ -226,7 +231,7 @@ function wingGrid(sign, detail) {
         if (tail) y += twist
         else x += sign * twist
         const ripple = gust * (0.012 * wave + 0.007 * flutter)
-        const gathered = (1 - open) * (0.014 * pleat[n] + 0.0045 * crinkle[n])
+        const gathered = (1 - open) * (1 - 0.7 * bundled) * (0.014 * pleat[n] + 0.0045 * crinkle[n])
         let z =
           mix(inner.z, outer.z, u) +
           elbow.z * pin +
@@ -418,7 +423,7 @@ export async function createPilot(tier = 0) {
     change()
   }
 
-  function bindCloth(time, spread, chute, collapse = 0, airspeed = 44, tuck = 0) {
+  function bindCloth(time, spread, chute, collapse = 0, airspeed = 44, tuck = 0, onFoot = 0) {
     for (const side of sides) {
       anchor(side.shoulder, side.upper, pelvis)
       anchor(side.elbow, side.fore, pelvis)
@@ -428,6 +433,7 @@ export async function createPilot(tier = 0) {
       anchor(side.ankle, side.boot, pelvis)
     }
     cloth.time = time
+    cloth.onFoot = onFoot
     cloth.spread = spread
     cloth.chute = chute
     cloth.collapse = collapse
@@ -658,7 +664,7 @@ export async function createPilot(tier = 0) {
       walking.vz = trail.z
       scarf.update(time, walking, root, true)
     }
-    bindCloth(time, spread, left, 0, airspeed, dive)
+    bindCloth(time, spread, left, 0, airspeed, dive, flop ? 0 : feet * walk)
     canopy.update(crashed ? 0 : chute, bank, time, sides, trim, airspeed, stuntRate, loop, touch, footing)
   }
   update()

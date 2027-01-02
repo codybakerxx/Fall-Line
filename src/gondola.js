@@ -372,6 +372,7 @@ export function cabinParts() {
   // Inside: lining, floor, benches, poles.
   const lining = hex(0xc9c6bd),
     inner = rings.slice(1, 7).map((ring) => ring.map(([x, y, z]) => [x * 0.965, y, z * 0.965]).reverse())
+  inner.push(rounded(WIDE, LONG, 0.3, F + 2.03, 0.2).reverse())
   const lineDoor = [...Array(rings[0].length).keys()].find((i) => {
     const p = inner[2][i],
       q = inner[2][(i + 1) % rings[0].length]
@@ -419,7 +420,7 @@ export function cabinParts() {
   body.box(0.964, F + 0.154, 0, 0.014, 0.014, 1.65, shell, PAINT)
   body.tube([0.806, F + 0.03, 0], [0.806, F + 2.03, 0], 0.018, 0.018, steel, STEEL, 8)
   body.tube([0.806, F + 1.82, -0.865], [0.806, F + 1.82, 0.865], 0.016, 0.016, steel, STEEL, 8)
-  body.box(0, F + 1.981, 0, 0.5, 0.023, 0.16, [1, 0.95, 0.82], LAMP)
+  body.box(0, F + 2.009, 0, 0.5, 0.023, 0.16, [1, 0.95, 0.82], LAMP)
   body.sign(0.86, F + 0.52, 0, -PI / 2, 0.09, cells.eight, null, 0.012)
   // Rubber buffer, step and ski racks.
   body.box(-(WIDE / 2 + 0.05), F - 0.03, 0, 0.16, 0.05, 1.3, steel, STEEL)
@@ -472,7 +473,10 @@ export function cabinParts() {
   for (const z of [0.025, D - 0.025]) leaf.tube([lx + 0.02, F, z], [lx + 0.083, F + 1.923, z], 0.022, 0.022, dark, PAINT, 6)
   leaf.box(lx + .084, F + 1.898, D / 2, .052, .054, D - .006, dark, PAINT)
   leaf.box(lx - 0.004, F + 0.707, D / 2, 0.016, 0.027, D - 0.04, steel, STEEL)
-  leaf.box(lx - 0.012, F + 0.95, 0.07, 0.02, 0.36, 0.03, steel, STEEL)
+  for (const y of [0.955, 1.285]) {
+    leaf.box(lx + 0.018, F + y, 0.048, 0.08, 0.027, 0.067, graphite, PAINT)
+  }
+  leaf.tube([lx - 0.016, F + 0.95, 0.07], [lx - 0.016, F + 1.31, 0.07], 0.013, 0.013, steel, STEEL, 8)
   return { body, glass, far, grip, leaf, leafGlass, D }
 }
 // The leaf at -z is the one at +z mirrored, so it needs its own copy.

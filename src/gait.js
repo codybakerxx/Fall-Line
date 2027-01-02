@@ -24,14 +24,15 @@ const stance = curve([
   [0.4, 0.68], [1.4, 0.62], [2.2, 0.49], [3.4, 0.338], [5, 0.268], [7.6, 0.201], [12, 0.15], [18, 0.112],
 ])
 const REACH = 0.88
-export const contact = (v, length = strideLength(v)) => min(stance(v), REACH / length)
+const support = (v, length) => min(stance(v), REACH / length)
 const running = (v) => smooth(1.7, 3.2, v)
 const sprinting = (v) => smooth(3.6, 7.6, v)
+export const contact = (v, length = strideLength(v)) => support(v, length) - 0.032 * sprinting(v) / length
 
 // Roll the rigid shoe about the heel, pass over a flat sole and push
 // through the toe. The foot is already sweeping back as it touches down.
 function planted(out, z, s, { run, sprint, calm, climb }, toe) {
-  const land = mix(mix(0.31, 0.14, run), -0.025, sprint)
+  const land = mix(mix(0.31, 0.14, run), -0.051, sprint)
   const leave = mix(0.75, 1.04, run) + 0.07 * sprint
   const roll = smooth(mix(0.52, 0.4, run), 1.14, s) ** 1.35
   const pitch = calm * (land * (1 - smooth(0, mix(0.2, 0.13, run), s)) -
@@ -53,7 +54,7 @@ const free = [
   [[0.508, 0.332, -1.16], [0.492, 0.478, -1.19], [0.336, 0.548, -1.02], [0.116, 0.461, -0.73],
     [-0.103, 0.357, -0.44], [-0.282, 0.258, -0.05], [-0.356, 0.183, 0.2]],
   [[0.58, 0.378, -1.35], [0.553, 0.593, -1.52], [0.308, 0.655, -1.21], [0.051, 0.566, -0.86],
-    [-0.168, 0.483, -0.52], [-0.357, 0.356, -0.16], [-0.435, 0.22, 0.04]],
+    [-0.168, 0.483, -0.52], [-0.357, 0.356, -0.16], [-0.398, 0.212, 0.014]],
 ]
 const points = Array.from({ length: 11 }, () => [0, 0, 0])
 function spline(out, t) {
@@ -75,11 +76,13 @@ function stride(v, grade, crouch = 0) {
     sprint = sprinting(v),
     calm = smooth(0, 1.2, v),
     length = strideLength(v),
-    travel = contact(v, length) * length,
+    travel = support(v, length) * length,
     lead = travel * (mix(0.4, 0.345, run) - 0.05 * sprint),
     // On a climb release the trailing toe sooner. On a descent bring
     // the strike in under the hips to avoid reaching down the hill.
-    front = lead * (1 + min(0, grade) * 0.68),
+    // A sprint lands on the forefoot closer to the hip. Shorten the
+    // support interval too, so the toe still leaves at the same reach.
+    front = (lead - 0.032 * sprint) * (1 + min(0, grade) * 0.68),
     rear = (travel - lead) * (1 - max(0, grade) * 0.68 - max(0, -grade) * 0.3),
     climb = min(0.67, max(0, grade) + 1.6 * crouch),
     on = (front + rear) / length

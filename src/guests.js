@@ -29,6 +29,34 @@ function shape(b, x, z, rows, color, layer, n = 10) {
   )
 }
 
+// Bench side, seat position, outfit and resting glance in the car frame.
+export const parties = [
+  [
+    [-0.304, 1, 0, -0.48, 0.048],
+    [0.355, 1, 4, 0.68, -0.006],
+  ],
+  [
+    [-0.304, 1, 2, -0.93, 0.036],
+    [0.32, -1, 0, 0.4, 0.05],
+  ],
+  [
+    [-0.304, 1, 3, -0.32, 0.073],
+    [0.355, 1, 1, 0.89, -0.006],
+    [-0.12, -1, 4, 0.91, 0.027],
+  ],
+]
+const toeAt = (style, e) => 0.298 + e * (style % 2 ? 0.022 : -0.024) - (style === 3 && e > 0 ? 0.068 : 0)
+const kneeAt = (style, e) => e * (style === 1 ? 0.113 : style === 4 ? 0.164 : 0.138)
+
+export function seatShadows(shade, car, turn) {
+  for (const [x, side, style] of parties[car.party]) {
+    shade.cabin(car, turn, x, CABIN_FLOOR + 0.43, side * 0.815, true)
+    for (const e of [-1, 1]) {
+      shade.cabin(car, turn, x - side * kneeAt(style, e), CABIN_FLOOR + 0.03, side * (0.759 - toeAt(style, e)), false)
+    }
+  }
+}
+
 function guest(b, pivot, floor, x, side, style, glance, lean) {
   const [coat, yoke, pants, helmet, lens] = outfits[style]
   const tone = skinTones[style % 4],
@@ -39,8 +67,8 @@ function guest(b, pivot, floor, x, side, style, glance, lean) {
   const link = (p, q, a, d, dye, layer = CLOTH) => b.tube(p, q, a, d, dye, layer, 8)
   const pad = (p, a, d, h, dye, layer = CLOTH) => b.ball(...p, a, d, h, dye, layer, 7)
   for (const e of [-1, 1]) {
-    const k = e * 0.138,
-      toe = 0.3 + e * (style % 2 ? 0.019 : -0.024)
+    const k = kneeAt(style, e),
+      toe = toeAt(style, e)
     const knee = [k, 0.525, 0.397],
       shin = [k, 0.23, toe + 0.04]
     link([e * 0.09, 0.515, 0], knee, 0.101, 0.079, pants)
@@ -67,15 +95,37 @@ function guest(b, pivot, floor, x, side, style, glance, lean) {
     // resting hands and a tucked thumb over the top of each knee.
     const shoulder = [0.185 * e, 0.965, lean],
       elbow = [0.23 * e, 0.742, 0.048 + lean]
-    const wrist = [e * (style % 2 ? 0.099 : 0.151), 0.642, 0.295]
+    // One hand braces on the seat while looking out. The other rider
+    // adjusts a glove, and the forward-leaning rider rests on the thighs.
+    const brace = (style === 1 && e === -1) || (style === 4 && e === 1)
+    if (brace) {
+      elbow[0] = e * 0.259
+      elbow[1] = 0.722
+      elbow[2] = -0.047
+    }
+    const check = style === 3 || style === 2
+    const wrist = brace
+      ? [e * 0.283, 0.498, 0.087]
+      : check
+        ? [e * 0.079, 0.719 + e * 0.022, 0.297]
+        : [e * (style % 2 ? 0.099 : 0.151), 0.642, 0.295]
     pad(shoulder, 0.084, 0.078, 0.087, yoke)
     link(shoulder, elbow, 0.084, 0.062, coat)
     link(shoulder, [0.2 * e, 0.891, 0.02 + lean], 0.086, 0.082, yoke)
     pad(elbow, 0.064, 0.063, 0.072, coat)
     link(elbow, wrist, 0.066, 0.05, coat)
-    link([wrist[0] * 0.82 + 0.041 * e, 0.658, 0.255], wrist, 0.054, 0.051, ink)
-    pad([wrist[0] * 0.9, 0.642, 0.349], 0.051, 0.045, 0.082, carbon)
-    pad([wrist[0] * 0.9 - e * 0.041, 0.658, 0.364], 0.021, 0.023, 0.044, ink)
+    link(
+      wrist.map((v, i) => v * 0.83 + elbow[i] * 0.17),
+      wrist,
+      0.054,
+      0.051,
+      ink,
+    )
+    const hand = brace ? [wrist[0], 0.478, 0.134] : check ? [e * 0.04, wrist[1] + 0.018, 0.338] : [wrist[0] * 0.9, 0.642, 0.349]
+    pad(hand, 0.051, 0.045, brace ? 0.067 : 0.078, carbon)
+    pad([hand[0] - e * 0.041, hand[1] + 0.016, hand[2] + 0.016], 0.021, 0.023, 0.044, ink)
+    // Woven band and a storm flap above the elbow.
+    link([0.198 * e, 0.89, 0.016 + lean], [0.202 * e, 0.875, 0.018 + lean], 0.082, 0.082, style === 1 ? trim : yoke)
   }
   shape(
     b,
@@ -196,9 +246,7 @@ function guest(b, pivot, floor, x, side, style, glance, lean) {
 export function passengers(k, floor = CABIN_FLOOR) {
   const b = new Builder(),
     pivot = []
-  guest(b, pivot, floor, -0.304, 1, [0, 2, 3][k], k === 1 ? -0.93 : -0.48, 0.048)
-  if (k !== 1) guest(b, pivot, floor, 0.355, 1, k === 2 ? 1 : 4, 0.68, -0.006)
-  if (k) guest(b, pivot, floor, k === 2 ? -0.12 : 0.32, -1, k === 2 ? 4 : 0, 0.59, 0.027)
+  for (const seat of parties[k]) guest(b, pivot, floor, ...seat)
   return { ...b.arrays(), seatPivot: new Float32Array(pivot) }
 }
 
@@ -209,7 +257,7 @@ export const guestMotion = `
   attribute vec3 seatPivot;
   uniform float travelTime;
   void flex(inout vec3 v,inout vec3 n,inout vec3 tint,vec3 pose){
-    float u = travelTime + pose.z*3.71 + dot(seatPivot.xy,vec2(5.14,1.81));
+    float u = travelTime * (1. + seatPivot.x*.23) + pose.z*3.71 + dot(seatPivot.xy,vec2(5.14,1.81));
     float t = smoothstep(-.82,.82,sin(u*.74)+.34*sin(u*1.43));
     float a = (t-.5)*.55*seatPivot.z;
     mat2 m = mat2(cos(a),-sin(a),sin(a),cos(a));

@@ -670,6 +670,10 @@ kbd {
 }
 .fallen #restart span { display: inline }
 #after button { min-height: 44px }
+#after #stand {
+  --hud-rim: #a1e4ffde;
+  font-weight: 800;
+}
 #after #stand svg { width: 20px; height: 20px }
 #results {
   padding: 12px 20px;

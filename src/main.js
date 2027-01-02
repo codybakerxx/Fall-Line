@@ -35,7 +35,7 @@ import { addDesert } from './desert.js'
 import { lakesOf, thinAir, waterLevels } from './highland.js'
 import { CornerMap } from './corner.js'
 import { colours, rampCSS, runBook, steepColour } from './runs.js'
-import { describe, downhill, fromAbove, onFoot, standing } from './spots.js'
+import { describe, downhill, fromAbove, onFoot, recoverySpot, standing } from './spots.js'
 import { openWorld, starts, fields, goalOf, highland, redland, frostland, clamp, mix, smooth, DEEP, SPAN, X0, Z0 } from './world.js'
 import { warmWinter, clearWinter } from './advance.js'
 import { read, loadMaps, sceneryReader } from './assets.js'
@@ -477,6 +477,7 @@ function place(start = run.start, home = false, quiet = false) {
   footWake?.clear()
   debris?.clear()
   liftContact?.clear()
+  resort?.cycling.clear()
   snag?.clear()
   resetPacing()
   if (home) course = null
@@ -2915,6 +2916,8 @@ function tick(dt) {
         run.crash(strike.kind === 'fabric' ? 'Hit the balloon' : 'Hit the basket')
       }
     }
+    const bikeHit = run.mode === before && resort.cycling.bump(from, run, now, sound)
+    if (bikeHit && run.mode === 'crashed' && before !== 'air') tape.reset(now)
     if (run.mode === before && (before === 'board' || before === 'air'))
       forest.brush.pass(from, run, now, sound)
     readings.step(run, from[1])
