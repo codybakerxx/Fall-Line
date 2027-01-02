@@ -78,7 +78,7 @@ function check({ side, top, bottom }) {
     stage.classList.toggle('boarding', snow)
     stage.classList.toggle('tiltOnLeft', left)
     $('tally').hidden = snow || mode === 'Strap in'
-    $('tiltLeft').hidden = $('tiltRight').hidden = !flight
+    $('tiltPad').hidden = !flight
     $('pace').hidden = $('runName').hidden = $('grind').hidden = !snow
     $('status').textContent = walk ? 'Storegg' : snow ? 'Snowboarding' : 'Wingsuit'
     $('heightUnit').textContent = walk ? 'm above sea' : snow ? 'm down' : 'm to ground'
@@ -87,7 +87,7 @@ function check({ side, top, bottom }) {
     $('jump').lastElementChild.textContent = flight ? 'Deploy' : 'Jump'
     $('stunt').lastElementChild.textContent = snow ? 'Grab' : 'Stunt'
     $('hint').textContent = snow ? 'Melon' : 'Tap Deploy to open your parachute'
-    const actions = walk ? ['dive', 'jump'] : snow ? ['grind', 'stunt', 'jump'] : ['jump', 'tiltRight', 'tiltLeft', 'stunt']
+    const actions = walk ? ['dive', 'jump'] : snow ? ['grind', 'stunt', 'jump'] : ['jump', 'tiltPad', 'stunt']
     const ids = [...tools, ...actions, 'corner', 'stick', 'hint', 'stats']
     if (!$('tally').hidden) ids.push('tally')
     if (snow) {
@@ -129,10 +129,23 @@ function check({ side, top, bottom }) {
       }
       if (bindings && (Math.abs(cx(boxes.ride) - cx(boxes.jump)) > 1 || boxes.ride.top < boxes.jump.bottom + 15))
         fail('Binding switch must sit directly below Jump')
+      if (flight) {
+        const pad = $('tiltPad'), box = boxes.tiltPad, glass = pad.firstElementChild.getBoundingClientRect()
+        for (const edge of ['top', 'right', 'bottom', 'left']) {
+          if (Math.abs(glass[edge] - box[edge]) > 1) fail('Glass and tilt target differ at ' + edge)
+        }
+        for (const x of [box.left + 2, box.right - 2]) for (const y of [box.top + 2, box.bottom - 2]) {
+          if (!pad.contains(document.elementFromPoint(x, y))) fail('Tilt corner cannot start a drag')
+        }
+      }
       if (flight && !left && innerWidth === 430 && innerHeight === 725) {
-        const targets = [288, 416, 494, 593]
+        const pad = boxes.tiltPad
+        if (Math.abs(pad.width - 89) > 1 || Math.abs(pad.height - 146) > 1 ||
+            Math.abs(cx(pad) - 359) > 1 || Math.abs(cy(pad) - 456) > 1)
+          fail('Tilt target must fill the marked rectangle')
+        const targets = [288, 456, 593]
         actions.forEach((id, i) => {
-          if (Math.abs(cy(boxes[id]) - targets[i]) > 3) fail(id + ' outside the marked circle')
+          if (Math.abs(cy(boxes[id]) - targets[i]) > 3) fail(id + ' outside its marked position')
         })
       }
       const gaps = []
@@ -143,7 +156,7 @@ function check({ side, top, bottom }) {
           fail(id + ' touches the extended stick')
         if (left && id.startsWith('tilt') ? a.right > innerWidth / 2 : a.left < innerWidth / 2)
           fail(id + ' on wrong side')
-        if (i && !(left && (id === 'tiltRight' || id === 'stunt'))) {
+        if (i && !(left && (id === 'tiltPad' || id === 'stunt'))) {
           const prev = boxes[actions[i - 1]]
           if (Math.abs(cx(a) - cx(prev)) > 1) fail(id + ' off center')
           gaps.push(a.top - prev.bottom)
@@ -157,6 +170,29 @@ function check({ side, top, bottom }) {
   return [...errors].map(e => innerWidth + '×' + innerHeight + ' · ' + e)
 }
 
+// Home and play load different toolbar rules. Check the final paint, including
+// the map toggle's small face inside its larger target and the moving handle.
+function checkGlass() {
+  const stage = document.getElementById('stage')
+  const pad = getComputedStyle(document.querySelector('#tiltPad span'))
+  const errors = []
+  const contrast = matchMedia('(prefers-contrast: more)').matches
+  if (contrast !== (pad.backdropFilter === 'none')) errors.push('Glass filter did not follow contrast preference')
+  const controls = document.querySelectorAll('.tools button, .touch button, button.glass, #cornerMode, #stick, #stick i')
+  for (const screen of ['home', 'play']) {
+    stage.dataset.screen = screen
+    for (const el of controls) {
+      const style = getComputedStyle(el, el.id === 'cornerMode' ? '::before' : null)
+      if (style.backgroundColor !== pad.backgroundColor || style.backgroundImage !== pad.backgroundImage)
+        errors.push(screen + ' · different glass on ' + (el.id || 'stick handle'))
+      // The handle moves over the filtered base. Never blur the terrain twice.
+      if (style.backdropFilter !== (el.matches('#stick i') ? 'none' : pad.backdropFilter))
+        errors.push(screen + ' · unexpected backdrop on ' + (el.id || 'stick handle'))
+    }
+  }
+  return errors
+}
+
 let browser
 try {
   await server.listen()
@@ -167,6 +203,10 @@ try {
   page.on('pageerror', e => errors.push(e.message))
   await page.goto(server.resolvedUrls.local[0])
   await page.waitForSelector('#stage[data-screen=play]')
+  errors.push(...await page.evaluate(checkGlass))
+  await page.emulateMedia({ contrast: 'more', reducedMotion: 'reduce' })
+  errors.push(...await page.evaluate(checkGlass))
+  await page.emulateMedia({ contrast: 'no-preference', reducedMotion: 'no-preference' })
   const storedMap = () => page.evaluate(() => localStorage.getItem('fall-line.corner'))
   const reloadMap = async expected => {
     await page.reload()

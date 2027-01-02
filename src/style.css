@@ -290,7 +290,6 @@ svg.brand {
   }
 }
 .blur,
-.tools button,
 .soft {
   border: 1px solid #ffffff40;
   background: #12222e57;
@@ -312,9 +311,7 @@ svg.brand {
 }
 @media (hover: hover) {
   .blur:hover,
-  .tools button:hover,
-  .soft:hover,
-  #back:hover {
+  .soft:hover {
     background: #ffffff38;
   }
 }
@@ -331,7 +328,6 @@ svg.brand {
   position: absolute;
   top: 15px;
   right: 15px;
-  background: #ffffff12;
 }
 .label {
   font-size: 0.76rem;
@@ -523,9 +519,6 @@ kbd {
   left: calc(var(--side) + var(--in));
   width: var(--stick);
   height: var(--stick);
-  background: #17263845;
-  border: 1px solid #ffffff91;
-  box-shadow: inset 0 0 0 14px #ffffff0f;
   touch-action: none;
 }
 #stick i {
@@ -533,14 +526,7 @@ kbd {
   will-change: transform;
   width: max(44px, 40%);
   height: max(44px, 40%);
-  background: #f5faffda;
-  border: 1px solid white;
-  box-shadow: 0 1px 12px #0012273d;
   border-radius: 50%;
-}
-#stick:active i {
-  background: white;
-  box-shadow: 0 0 0 4px #ffffff45, 0 2px 12px #00122755;
 }
 #jump {
   right: var(--edge);
@@ -678,18 +664,13 @@ kbd {
   padding: 0 21px;
   gap: 8px;
   border-radius: 24px;
-  color: var(--accent-ink);
-  background: linear-gradient(var(--accent-light), var(--accent));
-  box-shadow: inset 0 1px #ffffff82, 0 3px 14px #08233555;
   font-weight: 800;
 }
 .fallen #restart span { display: inline }
-#restart:active { filter: brightness(.88) }
 #results {
   padding: 12px 20px;
   border-radius: 24px;
   font-size: 0.9rem;
-  background: #0e1c28af;
 }
 
 /* Replays keep the centre of the screen clear for orbiting. */
@@ -882,55 +863,65 @@ kbd {
     touch-action: pan-y;
   }
 }
-/* Glass on moving terrain. Two narrow reflected edges and a clear middle
-   let the ground colour through. The shadow stays close to the lettering. */
-.touch button, .touchDevice #swap {
+/* One surface for the controls over the mountain. Keep the contrast on the
+   glyphs so snow and rock stay visible through the centre of each control. */
+#stage {
+  --hud-glass: linear-gradient(160deg, #f3fcff1f, transparent 40%, #bbebff0b) #0b294010;
+  --hud-filter: blur(1px) saturate(110%);
+  --hud-rim: #effbff59;
+  --hud-pressed: #12335724;
+}
+.touch button, .tools button, button.glass, #tiltPad span, #stick, #stick i,
+#cornerMode::before, #corner b {
+  border: 1px solid var(--hud-rim);
+  background: var(--hud-glass);
+  box-shadow: inset 0 1px 1px #ffffff75, inset 0 -1px 2px #ddf6ff57,
+    inset 0 -4px 9px #0b223517, 0 1px 4px #001b303d;
+  -webkit-backdrop-filter: var(--hud-filter);
+  backdrop-filter: var(--hud-filter);
+}
+.touch button, .tools button, button.glass, #corner b {
   -webkit-appearance: none;
   appearance: none;
   color: white;
-  border: 1px solid #ffffff69;
-  background:
-    radial-gradient(ellipse 82% 52% at 27% -3%, #fff9, #effbff21 43%, transparent 77%),
-    radial-gradient(ellipse 82% 53% at 74% 112%, #ccf4ffa8, #caf4ff23 56%, transparent 78%),
-    linear-gradient(147deg,#f3feff22,#06192921 55%,#def7ff0c) #091e344f;
-  box-shadow: inset 0 1px 1px #ffffffb8, inset 1px 0 3px #ffffff47,
-    inset 0 -2px 4px #d6f2ff43, inset 0 -6px 12px #0d29404a,
-    0 1px 2px #00142d47, 0 4px 12px #00192e26;
-  -webkit-backdrop-filter: blur(5px) saturate(136%);
-  backdrop-filter: blur(5px) saturate(136%);
   text-shadow: 0 1px 2px #001124, 0 0 6px #001932cc;
-  transition: background-color .1s, box-shadow .1s;
+  transition: background-color .1s, border-color .1s;
 }
-/* The rim never increases the hit area. The snow direction dot takes its
-   place during a drag. */
-.touch button:not(.held)::after {
-  content: '';
-  position: absolute;
-  inset: -1px;
-  padding: 1.5px;
-  border-radius: inherit;
-  background: linear-gradient(143deg,#fff 6%,#ffffff17 31%,#ffffff00 58%,#d2f4ffed 88%);
-  -webkit-mask: linear-gradient(black 0 0) content-box, linear-gradient(black 0 0);
-  -webkit-mask-composite: xor;
-  mask-composite: exclude;
-}
-.touch button:is(:active, .held, .loading), .touchDevice #swap:active {
-  transform: none;
-  border-color: white;
-  background-color: #11639591;
-  box-shadow: inset 0 0 0 1px white, inset 0 0 16px #a5edff72,
-    0 0 0 5px #ffffff4d, 0 2px 15px #002e5370;
+:is(.touch button, .tools button, button.glass, #cornerMode) svg {
+  filter: drop-shadow(0 1px 1.5px #00152ae0);
 }
 .touch button > *, .touch button::before, .touch button::after { pointer-events: none }
-.touch button svg, .touchDevice #swap svg { filter: drop-shadow(0 1px 2px #00152ad9) }
-@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
-  .touch button, .touchDevice #swap { background: #132d43ee; border-color: white }
+.touch button:active, #swap:active { transform: none }
+:is(.touch button, .tools button, button.glass):is(:active, .held, .loading, [aria-pressed=true]),
+#cornerMode:active::before, #tiltPad.held span, #stick:active i {
+  border-color: #e6faffbb;
+  background-color: var(--hud-pressed);
 }
-@supports not ((backdrop-filter: blur(2px)) or (-webkit-backdrop-filter: blur(2px))) {
-  .touch button, .touchDevice #swap { background-color: #152c419c }
+/* Only the base samples the terrain. The moving handle is a clear ring. */
+#stick i {
+  --hud-filter: none;
+  border-color: #f1fbffab;
+  box-shadow: inset 0 1px 2px #fff9, inset 0 -2px 5px #16334c35, 0 1px 4px #001b305c;
+}
+#stick:active i {
+  border-color: white;
+  box-shadow: inset 0 1px 3px #fff9, 0 0 0 3px #ffffff38, 0 1px 6px #001b3066;
+}
+@media (hover: hover) {
+  :is(.touch button, .tools button, button.glass):hover, #cornerMode:hover::before {
+    border-color: white;
+  }
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  #stage {
+    --hud-glass: #132d43ee;
+    --hud-pressed: #075384;
+    --hud-rim: white;
+    --hud-filter: none;
+  }
 }
 @media (prefers-reduced-motion: reduce) {
-  .touch button { transition: none }
+  .touch button, .tools button, button.glass { transition: none }
 }
 
 /* Keep these slots fixed as the canopy opens. Coordinates are measured
@@ -941,28 +932,28 @@ kbd {
 }
 .flying .touch {
   --edge: calc(var(--side) + max(4px, (66px - var(--primary)) / 2));
-  --tilt-height: var(--secondary);
-  --stunt-gap: var(--gap);
-  --tilt-gap: var(--gap);
-  --deploy-gap: var(--gap);
-  --pair: calc(2 * var(--tilt-height) + var(--tilt-gap));
-  --tilts: calc(var(--base) + var(--secondary) + var(--stunt-gap));
-  --stack: calc(var(--secondary) + var(--stunt-gap) + var(--pair) + var(--deploy-gap) + var(--primary));
+  --stack: calc(3 * var(--secondary) + 3 * var(--gap) + var(--primary));
+  --tilt-room: calc(var(--stack) - var(--primary) - var(--secondary));
+  --tilt-width: min(89px, var(--primary) + 8px);
+  --tilt-height: min(146px, 2 * var(--secondary) + var(--gap));
+  --tilt-clearance: calc((var(--tilt-room) - var(--tilt-height)) / 2);
 }
-/* At 430 × 725 the centres from the top are 288, 416, 494 and 593.
-   Reserve the extra gap above the tilt pair for the parachute. */
+/* The marked area spans both former buttons and the gap between them.
+   At 430 × 725 it measures 89 × 146, centred at (359, 456). On shorter
+   screens shrink the pad before encroaching on Deploy or Stunt. */
 @media (min-height: 521px), (max-width: 479px) {
   .flying .touch {
     --edge: calc(var(--side) + 10px);
-    --tilt-height: clamp(44px, 8dvh, 58px);
-    --stunt-gap: clamp(20px, 13.6dvh - (var(--tilt-height) + var(--secondary)) / 2, 44px);
-    --tilt-gap: clamp(20px, 10.75dvh - var(--tilt-height), 30px);
-    --deploy-gap: clamp(20px, 17.7dvh - (var(--tilt-height) + var(--primary)) / 2, 68px);
+    --stack: clamp(var(--secondary) + var(--primary) + 128px,
+      42dvh + (var(--secondary) + var(--primary)) / 2, 402px);
+    --tilt-width: 89px;
+    --tilt-height: min(146px, var(--tilt-room) - 40px);
+    --tilt-clearance: max(20px, var(--tilt-room) * .452 - var(--tilt-height) / 2);
     --base: min(18.25dvh - var(--secondary) / 2, 124px, 100dvh - var(--top) - 157px - var(--stack));
   }
 }
 #jump { bottom: var(--base) }
-#stunt, #grind, #dive, #ride, .tilt {
+#stunt, #grind, #dive, #ride {
   position: absolute;
   bottom: var(--base);
   right: var(--inner);
@@ -971,7 +962,7 @@ kbd {
   height: var(--secondary);
   font-size: .87rem;
 }
-#dive, .tilt, #stunt, #grind {
+#dive, #stunt, #grind {
   flex-direction: column;
   gap: 2px;
   font-size: .79rem;
@@ -989,16 +980,59 @@ kbd {
 }
 .flying #jump { bottom: calc(var(--base) + var(--stack) - var(--primary)) }
 .flying #stunt { right: var(--center) }
-.flying #tiltLeft { bottom: var(--tilts) }
-.flying #tiltRight { bottom: calc(var(--tilts) + var(--tilt-height) + var(--tilt-gap)) }
-.flying .tilt {
+/* Round the glass only. The entire rectangle accepts a first contact,
+   even at the corners. Only the pilot moves during a drag. */
+#tiltPad {
+  --lean: 0;
+  position: absolute;
+  right: calc(var(--edge) + (var(--primary) - var(--tilt-width)) / 2);
+  bottom: calc(var(--base) + var(--secondary) + var(--tilt-clearance));
+  width: var(--tilt-width);
   height: var(--tilt-height);
-  width: max(66px, var(--secondary) + 12px);
-  right: calc(var(--edge) + (var(--primary) - max(66px, var(--secondary) + 12px)) / 2);
-  border-radius: 100px;
-  white-space: nowrap;
+  pointer-events: auto;
+  cursor: ew-resize;
 }
-.tilt svg, #stunt svg, #grind svg { width: 24px; height: 24px }
+#tiltPad span {
+  pointer-events: none;
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: 100%;
+  border-radius: 14px;
+}
+#tiltPad span::before, #tiltPad span::after {
+  content: '';
+  position: absolute;
+  width: 7px;
+  height: 7px;
+  border-top: 1.8px solid currentColor;
+  border-right: 1.8px solid currentColor;
+  opacity: .8;
+  filter: drop-shadow(0 1px 1.5px #00152acc);
+}
+#tiltPad span::before { left: 14%; transform: rotate(-135deg) }
+#tiltPad span::after { right: 14%; transform: rotate(45deg) }
+#tiltPad svg {
+  width: 100%;
+  height: clamp(21px, 3.7dvh, 26px);
+  filter: drop-shadow(0 1px 2px #00152ac9);
+  transform: translateX(calc(var(--lean) * 23%)) rotate(calc(var(--lean) * 56deg));
+  transition: transform .22s ease-out;
+}
+#tiltPad.held svg { transition: none }
+#tiltPad.held span::before, #tiltPad.held span::after {
+  /* Retire both arrows together before the pilot reaches either tip. */
+  opacity: clamp(0, 1.35 - 1.7 * max(var(--lean), -1 * var(--lean)), .72);
+}
+.tiltOnLeft #tiltPad {
+  left: var(--edge);
+  right: auto;
+  bottom: calc(var(--stick-bottom) + var(--stick-reach) + 24px);
+}
+@media (prefers-reduced-motion: reduce) {
+  #tiltPad svg { transition: none }
+}
+#stunt svg, #grind svg { width: 24px; height: 24px }
 #stunt, #grind { font-size: .82rem; gap: 3px }
 .boarding :is(#grind,#stunt) { font-size: .89rem }
 .boarding :is(#grind,#stunt) svg { width: 25px; height: 25px }
@@ -1006,11 +1040,6 @@ kbd {
   #stunt, #grind { gap: 1px }
   .touch #stunt svg, .touch #grind svg { height: 18px; width: 18px }
 }
-#tiltRight svg { transform: scaleX(-1) }
-.tiltOnLeft .touch {
-  --tilts: calc(var(--stick-bottom) + var(--stick-reach) + 24px);
-}
-.tiltOnLeft .tilt { left: var(--edge); right: auto }
 #ride, .boarding #dive {
   width: auto;
   height: 50px;
@@ -1074,7 +1103,7 @@ kbd {
   .touchDevice.flying.tiltOnLeft #hint {
     left: 50%;
     transform: translateX(-50%);
-    max-width: min(310px, 100% - 2 * var(--side) - 192px);
+    max-width: min(310px, 100% - 2 * var(--side) - clamp(200px, 44vw + 64px, 244px));
     padding: 6px 9px;
   }
 }
@@ -1087,7 +1116,7 @@ kbd {
   }
 }
 @media (max-height: 520px) and (min-width: 480px) {
-  /* Reserve a strip beside the toolbar and map. Keep all four actions
+  /* Reserve a strip beside the toolbar and map. Keep flight actions
      on one axis even on a 320px-high phone with Safari's bars open. */
   .touch {
     --base: calc(var(--bottom) + clamp(10px, 5dvh, 24px));
@@ -1100,8 +1129,11 @@ kbd {
     --pad-end: calc(var(--side) + var(--in) + var(--stick-reach) + 16px);
     --action-end: calc(var(--side) + 104px);
   }
-  .tiltOnLeft .touch { --tilts: var(--base) }
-  .tiltOnLeft .tilt { left: var(--pad-end) }
+  .tiltOnLeft #tiltPad {
+    bottom: var(--base);
+    left: var(--pad-end);
+    width: min(var(--tilt-width), 50vw - var(--pad-end));
+  }
   .touchDevice:is(.onFoot, .flying) #hint {
     bottom: calc(var(--bottom) + 10px);
     left: var(--pad-end);
@@ -1113,7 +1145,7 @@ kbd {
     border-radius: 16px;
     text-wrap: balance;
   }
-  .touchDevice.flying.tiltOnLeft #hint { left: calc(var(--pad-end) + 86px) }
+  .touchDevice.flying.tiltOnLeft #hint { left: calc(var(--pad-end) + 100px) }
   #ride { padding: 0 10px; max-width: 146px; font-size: .8rem; line-height: 1.12 }
 }
 @media (max-height: 279px) and (min-width: 480px) {
@@ -1174,8 +1206,6 @@ kbd {
 }
 @media (max-height: 650px) {
   .boarding #grind, .boarding #stunt, .flying #stunt { font-size: .78rem }
-  .tilt { font-size: clamp(.64rem, .2rem + 2dvh, .73rem); gap: 1px }
-  .tilt svg { width: 20px; height: 20px }
   #jump { font-size: .82rem }
 }
 #stage:not([data-screen='play']) #counter {
@@ -1718,8 +1748,6 @@ button:focus-visible {
 }
 
 /* Isolate the compositor cost in the harness without moving hit targets. */
-.testLightGlass .touch button, .testLightGlass.touchDevice #swap {
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-  background-color: #09203784;
+#stage.testLightGlass {
+  --hud-filter: none;
 }

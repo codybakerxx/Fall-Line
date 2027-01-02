@@ -2,11 +2,6 @@
    the upper left clear for the readouts even when Safari shows both bars. */
 #lookBack { -webkit-touch-callout: none }
 #lookBack svg { width: 25px; height: 25px }
-#lookBack[aria-pressed='true'] {
-  color: #10202c;
-  background: #f0faffda;
-  border-color: white;
-}
 #stage[data-screen='play'] .tools { gap: 7px }
 #stage[data-screen='play'] #hud .hudHead {
   max-width: calc(100% - 2 * var(--side) - 156px);

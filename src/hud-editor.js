@@ -95,7 +95,7 @@ export function editHud(stage, safe, initial, draft, finish) {
   function highlight() {
     const box = $(selected).getBoundingClientRect()
     const ring = $('layoutRing')
-    const rect = selected === 'swap' || (selected === 'corner' && map.dataset.hud !== 'hidden')
+    const rect = selected === 'tiltPad' || selected === 'swap' || (selected === 'corner' && map.dataset.hud !== 'hidden')
     Object.assign(ring.style, {
       left: box.left - 6 + 'px', top: box.top - 6 + 'px',
       width: box.width + 12 + 'px', height: box.height + 12 + 'px',

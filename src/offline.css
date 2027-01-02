@@ -8,7 +8,7 @@
   gap: 7px;
 }
 #offline svg, #loadOffline svg { width: 18px; height: 18px }
-#offline.update { background: var(--accent); color: var(--accent-ink); border-color: #ffffff9c }
+#offline.update { color: var(--accent-light); border-color: var(--accent-light) }
 #loadOffline { margin-top: 16px; padding: 12px 18px; border-radius: 40px; font-size: .9rem }
 #downloads {
   position: absolute;

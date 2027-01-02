@@ -11,6 +11,7 @@ import { lowOnly, saved, supported } from './download.js'
 import { launchMenu, launches, previousStep } from './launch.js'
 import { keepScale } from './scale.js'
 import { carveSpeed, toggleCarve, carveInput } from './autocarve.js'
+import { TiltDrag } from './tilt-pad.js'
 import { StickCircle } from './revert.js'
 import { JumpStroke, GrabSwipe, bufferTurn, readTurn, snowStick } from './snowtouch.js'
 import { SnowFollow, GrabControl } from './snowview.js'
@@ -317,8 +318,7 @@ let grindTouch = null, grindStick = false
 let stuntTouch = null,
   // The finger that bends his knees on the board.
   jumpTouch = null
-// The fingers on the two buttons that lay him over on one side.
-const tiltTouch = { left: null, right: null }
+const tiltPad = $('tiltPad'), tiltDrag = new TiltDrag()
 let mode = 'loading',
   elapsed = 0,
   head = false,
@@ -397,9 +397,11 @@ function centerStick() {
     run.b.tapSide = 0
   }
 }
-function releaseTilts() {
-  tiltTouch.left = tiltTouch.right = null
-  for (const id of ['tiltLeft', 'tiltRight']) $(id).classList.remove('held')
+function resetTilt(release) {
+  if (release) tiltDrag.release(release)
+  else tiltDrag.clear()
+  tiltPad.classList.remove('held')
+  tiltPad.style.removeProperty('--lean')
 }
 function clear() {
   rearPointer = rearKey = null
@@ -425,7 +427,7 @@ function clear() {
   keys.clear()
   stuntTouch = jumpTouch = null
   $('stunt').classList.remove('held')
-  releaseTilts()
+  resetTilt()
   mouse = pinch = riderTap = carveNotice = null
 }
 function screen(name) {
@@ -637,7 +639,7 @@ function settings() {
         '</p>' +
         lever('battery', 'Battery saver', saver, 'Limit play to 30 fps and refresh distant effects less often') +
         '<h4>Default camera</h4>' + segments('view', [['chase', 'Chase'], ['eyes', 'Helmet']], preference('view', 'chase')) +
-        (touch ? lever('tiltSide', 'Tilt buttons on left', stage.classList.contains('tiltOnLeft')) : '') +
+        (touch ? lever('tiltSide', 'Tilt pad on left', stage.classList.contains('tiltOnLeft')) : '') +
         lever('cornerMap', 'Map in the corner', $('corner').dataset.hud !== 'hidden') +
         (document.fullscreenEnabled ? lever('full', 'Full screen', document.fullscreenElement) : '') +
         lever('perf', 'Show frame rate', statsVisible) +
@@ -1532,7 +1534,7 @@ function pauseMenu() {
               ['Flip', 'Tap Jump again in the air'],
               ['Dive', 'Tap Dive'],
               ['Open parachute', 'Tap Deploy'],
-              ['Tilt, straight ahead', 'Hold Left tilt or Right tilt'],
+              ['Tilt, straight ahead', 'Drag the tilt pad sideways. Drag farther to lean more.'],
               ...tricks('Stunt', canopy),
             ]
           : [
@@ -1838,7 +1840,7 @@ function dive() {
     tape.reset(elapsed)
     tape.record(run, true)
   }
-  if (run.f.opening) releaseTilts()
+  if (run.f.opening) resetTilt()
   sound.event(run.f.opening ? 'deploy' : 'jump')
 }
 function roll() {
@@ -2469,6 +2471,7 @@ function controls() {
   function checkTouches(e) {
     const touches = Array.from(e.touches)
     if (stick?.touch && !touches.some(t => pad.contains(t.target))) centerStick()
+    if (tiltDrag.touch && !touches.some(t => tiltPad.contains(t.target))) resetTilt()
     if (rearPointer?.touch && !touches.some(t => glance.contains(t.target))) rearPointer = null
     if (typeof jumpStroke.id === 'number' && !touches.some(t => pop.contains(t.target)))
       releaseJump(jumpStroke.id, true)
@@ -2549,27 +2552,27 @@ function controls() {
     button.onlostpointercapture = end
     for (const type of ['pointerup', 'pointercancel']) addEventListener(type, end, true)
   }
-  // Each side releases only with the finger that pressed it.
-  for (const [id, side] of [
-    ['tiltLeft', 'left'],
-    ['tiltRight', 'right'],
-  ]) {
-    const b = $(id)
-    b.onpointerdown = (e) => {
-      if (e.button || tiltTouch[side] !== null) return
-      e.preventDefault()
-      tiltTouch[side] = e.pointerId
-      b.setPointerCapture(e.pointerId)
-      b.classList.add('held')
-    }
-    const release = e => {
-      if (e.pointerId !== tiltTouch[side]) return
-      tiltTouch[side] = null
-      b.classList.remove('held')
-    }
-    b.onlostpointercapture = release
-    for (const type of ['pointerup', 'pointercancel']) addEventListener(type, release, true)
+  tiltPad.onpointerdown = e => {
+    if (tiltDrag.id !== null && tiltPad.hasPointerCapture(tiltDrag.id)) return
+    if (!captureHudPointer(e)) return
+    e.preventDefault()
+    tiltDrag.start(e, tiltPad.getBoundingClientRect().width, innerWidth)
+    tiltPad.style.removeProperty('--lean')
+    tiltPad.classList.add('held')
   }
+  tiltPad.onpointermove = e => {
+    if (e.pointerId !== tiltDrag.id) return
+    if (e.pointerType === 'mouse' && !e.buttons) return resetTilt()
+    const before = tiltDrag.value
+    tiltDrag.move(e)
+    if (before !== tiltDrag.value) tiltPad.style.setProperty('--lean', tiltDrag.value)
+  }
+  const endTilt = e => {
+    if (e.pointerId !== tiltDrag.id) return
+    resetTilt(e.type === 'pointerup' ? e : null)
+  }
+  tiltPad.onlostpointercapture = endTilt
+  for (const type of ['pointerup', 'pointercancel']) addEventListener(type, endTilt, true)
   let lastTap = 0,
     pressed = 0,
     downX,
@@ -2734,8 +2737,8 @@ function banner(title, note) {
   el.classList.add('show')
 }
 const press = (...codes) => (codes.some((k) => keys.has(k)) ? 1 : 0)
-// On which side he should lie: a finger, a key or a trigger. Both at once is level.
-const tilting = () => clamp((tiltTouch.right !== null) - (tiltTouch.left !== null) + press('KeyE') - press('KeyQ') + padState.tilt, -1, 1)
+// Combine sideways thumb travel with the keys and analog triggers once per physics tick.
+const tilting = () => clamp(tiltDrag.sample(1 / 120) + press('KeyE') - press('KeyQ') + padState.tilt, -1, 1)
 const pushing = (split = false) => split ? [
   clamp(sx + padState.x + press('KeyD') - press('KeyA'), -1, 1),
   clamp(sy + padState.y + press('KeyW') - press('KeyS'), -1, 1),
@@ -3286,7 +3289,8 @@ function hud(clearance) {
   hint.classList.toggle('clear', !stuntsAvailable && !use && !run.onFoot)
   $('grind').hidden = !boarding
   $('stunt').hidden = !stuntsAvailable && !boarding
-  $('tiltLeft').hidden = $('tiltRight').hidden = !stuntsAvailable
+  if (!stuntsAvailable && !tiltPad.hidden) resetTilt()
+  tiltPad.hidden = !stuntsAvailable
   const stuntButton = $('stunt')
   const labelText = boarding ? 'Grab' : 'Stunt'
   if (stuntButton.lastElementChild.textContent !== labelText) {
@@ -4133,8 +4137,8 @@ function testControls() {
       jumpTouch = on ? -1 : null
     },
     tilt(way) {
-      tiltTouch.left = way < 0 ? -1 : null
-      tiltTouch.right = way > 0 ? -1 : null
+      tiltDrag.clear()
+      tiltDrag.value = clamp(way, -1, 1)
     },
     grab(on) {
       stuntTouch = on ? -1 : null

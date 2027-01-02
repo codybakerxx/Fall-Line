@@ -18,7 +18,7 @@ export default async function trialInterface(g) {
     const { left, top, width, height } = el.getBoundingClientRect()
     const x = left + width / 2, y = top + height / 2
     if (!el.contains(document.elementFromPoint(x, y))) throw Error(id + ' blocked or hidden')
-    return { label: el.textContent.trim(), x, y, width, height }
+    return { label: el.textContent.trim() || el.ariaLabel, x, y, width, height }
   }), ids)
   const checkPositions = (controls, targets) => {
     for (const [i, b] of controls.entries()) {
@@ -88,9 +88,9 @@ export default async function trialInterface(g) {
   await settleMap()
   await g.shot('Ridge line time trial')
   assert.ok(await g.cornerPainted(), 'Map did not finish painting the contours')
-  const flight = ['jump', 'tiltRight', 'tiltLeft', 'stunt']
+  const flight = ['jump', 'tiltPad', 'stunt']
   const actions = await buttons(flight)
-  checkPositions(actions, [['Deploy', 288], ['Right tilt', 416], ['Left tilt', 494], ['Stunt', 593]])
+  checkPositions(actions, [['Deploy', 288], ['Tilt pad', 455], ['Stunt', 593]])
   const a = await controls()
   assert.ok(a.clear, 'Clock covers the map')
   assert.ok(a.statsBottom <= 75, 'Flight readouts extend to y=' + a.statsBottom)

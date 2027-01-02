@@ -50,7 +50,7 @@ He runs that off whether or not he hit the target. On the target he first throws
 
 ## Tilt
 
-Hold either tilt button on the right to lean about 72° in the wingsuit or 26° under the open canopy. Both use a critically damped response. Heading, speed, sink, steering and flare stay independent. A stunt or canopy deployment brings the pilot back to level. Release a held trigger or key and press again after inflation. Touch controls reappear once the canopy is ready.
+The glass tilt pad measures horizontal movement from the initial touch. It ignores 3 CSS pixels of movement at the centre, then maps travel linearly to full tilt at 36% of the pad width, normally bounded to 28–52 pixels. A start near the screen edge shortens the outward stroke to fit. Quick sideways swipes can finish between frames, so a brief impulse fades over at most 160 ms. Full deflection gives about 72° in the wingsuit or 26° under the open canopy. Both use a critically damped response. Heading, speed, sink, steering and flare stay independent. A stunt or canopy deployment brings the pilot back to level. Release a held trigger or key and press again after inflation. Touch controls reappear once the canopy is ready.
 
 `bodyRoll` combines bank and lean for the pilot, collision checks, helmet camera and replay. Most of the bank fades at full wingsuit tilt to keep a turn from putting the pilot on his back. `test/tilt.test.js` checks both directions, canopy contact and playback.
 

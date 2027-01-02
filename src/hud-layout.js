@@ -2,7 +2,7 @@
 // layout, and a player changing just its opacity never pins its position.
 export const activities = {
   flight: { name: 'Wingsuit', photo: 'run-ridge-line', actions: {
-    jump: 'Deploy', stunt: 'Stunt', tiltLeft: 'Left tilt', tiltRight: 'Right tilt',
+    jump: 'Deploy', stunt: 'Stunt', tiltPad: 'Tilt pad',
   } },
   walk: { name: 'On foot', photo: 'storegg', actions: {
     jump: 'Jump', dive: 'Dive', ride: 'Strap in / lift', swap: 'Change gear',
@@ -24,6 +24,25 @@ const storageKey = 'fall-line.hud.v1'
 const clamp = (n, min, max) => Math.max(min, Math.min(max, n))
 export const limits = { size: [60, 165], opacity: [15, 100] }
 
+// Preserve custom thumb placement from the original pair. If the controls
+// were on opposite sides, choose one anchor instead of covering the pilot.
+function oldTiltPad({ tiltLeft: left, tiltRight: right } = {}) {
+  if (!left || !right) return left || right
+  const pad = {}
+  for (const prop of ['size', 'opacity']) {
+    const a = left[prop], b = right[prop]
+    pad[prop] = Number.isFinite(a) && Number.isFinite(b) ? (a + b) / 2 : a ?? b
+  }
+  const placed = [right, left].filter(p => Number.isFinite(p.x) && Number.isFinite(p.y))
+  if (placed.length) {
+    const [a, b] = placed
+    const other = b && (a.x < .5) === (b.x < .5) ? b : a
+    pad.x = (a.x + other.x) / 2
+    pad.y = (a.y + other.y) / 2
+  }
+  return pad
+}
+
 export function readLayouts() {
   let data
   try { data = JSON.parse(localStorage.getItem(storageKey)) } catch { /* Private storage or damaged save */ }
@@ -31,7 +50,7 @@ export function readLayouts() {
   for (const key of Object.keys(activities)) {
     saved[key] = {}
     for (const id of Object.keys(controlsFor(key))) {
-      const entry = data?.[key]?.[id]
+      const entry = data?.[key]?.[id] ?? (id === 'tiltPad' ? oldTiltPad(data?.flight) : null)
       if (!entry) continue
       const button = {}
       if (Number.isFinite(entry.x) && Number.isFinite(entry.y)) {
