@@ -31,6 +31,21 @@ export function standing(world, blocked, level, x, z, far = 40) {
     }
   return null
 }
+// A roof is a valid place to recover. Look just below the body, never
+// snap him up through a ceiling or down a cliff to the valley floor.
+export function recoverySpot(world, blocked, level, x, y, z) {
+  const deck = level(x, z, y + 0.1)
+  if (y - deck < 1.2 && deck >= world.height(x, z)) {
+    const room = [[0, 0], [0.26, 0], [-0.26, 0], [0, 0.26], [0, -0.26]].every(([u, v]) => {
+      const h = level(x + u, z + v, deck + 0.26)
+      if (Math.abs(h - deck) > 0.26) return false
+      for (const up of [0.29, 0.85, 1.3, 1.84]) if (blocked(x + u, deck + up, z + v)) return false
+      return true
+    })
+    if (room) return { x, z, y: deck + 0.02 }
+  }
+  return y - world.height(x, z) > 6 ? null : standing(world, blocked, level, x, z, 60)
+}
 export function onFoot(world, { x, z }, clearView) {
   const yaw = downhill(world, x, z)
   const start = { name: 'Drop point', x, z, yaw, foot: true }

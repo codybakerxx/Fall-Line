@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { Run, JOG, SPRINT } from '../src/run.js'
+import { Run, JOG, SPRINT, strideLength } from '../src/run.js'
 import { Orbit } from '../src/view.js'
 
 const flat = { height: () => 100 }
@@ -31,6 +31,32 @@ test('a stick strolls, jogs and sprints, and only its rim or Shift sprints', () 
   const run = go(start(), 1, { forward: 1, analog: true })
   assert.ok(go(run, 1, { forward: 0.9, analog: true }).sprinting)
   assert.ok(!go(run, 0.5, { forward: 0.7, analog: true }).sprinting)
+})
+
+test('footfalls follow distance through starts, corners, braking and a blocked step', () => {
+  const r = start()
+  let x = r.x, z = r.z, cycle = r.cycle
+  const check = () => {
+    const step = Math.hypot(r.x - x, r.z - z)
+    assert.ok(Math.abs((r.cycle - cycle) * strideLength(r.pace) - step) < 1e-10)
+    x = r.x
+    z = r.z
+    cycle = r.cycle
+  }
+  go(r, 1.25, { forward: 1, run: true }, check)
+  go(r, 0.5, { turn: 0.7, forward: 0.7, run: true }, check)
+  go(r, 1.25, {}, check)
+  assert.ok(cycle > 1 && r.walk < 0.01)
+  go(r, 1, { forward: 1 }, check)
+  // Keep pressing forward into a wall, then walk clear.
+  const last = cycle
+  r.blocked = () => true
+  go(r, 1, { forward: 1 }, check)
+  assert.equal(r.cycle, last)
+  assert.ok(r.walk < 0.01 && r.pace < 0.01)
+  r.blocked = () => false
+  go(r, 0.5, { forward: 1 }, check)
+  assert.ok(r.cycle > last && r.walk > 0.9)
 })
 
 test('steering turns the body smoothly and the camera rig follows it', () => {

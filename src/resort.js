@@ -1,16 +1,25 @@
 import { buildNow, buildInSlices } from './build-steps.js'
 import * as T from 'three'
-import { rng, clamp } from './world.js'
+import { rng } from './world.js'
 import { uniforms as air, glsl as airGLSL } from './air.js'
 import { makeSkins, meshOf } from './skins.js'
-import { Solids } from './solids.js'
+import { closedGable, Solids } from './solids.js'
+import { planRiders } from './bikes.js'
+import { bikeContact } from './bike-contact.js'
+import { pose as pilotPose } from './lift-contact.js'
+import { bikeFleet } from './bike-kit.js'
+import { trailSurface } from './trail.js'
 import { release } from './thrift.js'
 import { carTurn, leafOffset, ROPE_RADIUS } from './ropeway.js'
-import { GAUGE, Lift, bullwheel, cabinParts, mirrored, passengers, station, tower } from './gondola.js'
-import { Builder, BOARDS, LOGS, SLATE, RUBBLE, DIRT, PLAIN, GLASS, STEEL, hex, wood, painted, steel, dark, stoneTone, slate, dirt, white } from './build.js'
+import { contactShade } from './contact-shade.js'
+import { guestMotion, passengers, seatShadows } from './guests.js'
+import { GAUGE, Lift, bullwheel, cabinParts, mirrored, station, tower } from './gondola.js'
+import { Builder, BOARDS, LOGS, SLATE, RUBBLE, DIRT, PLAIN, GLASS, STEEL, hex, wood, painted, dark, stoneTone, slate, dirt, white } from './build.js'
 import { addHomes, homeSteps } from './homes.js'
 import { nameRuns } from './piste.js'
 import { addYards, bigBarn, boathouse, car, COATS, sheep } from './village.js'
+
+export { planRiders }
 
 // Timber village, mountain hut, gondola lift and bike trails. Everything is
 // modelled here and wears scanned boards, slate and rubble.
@@ -38,7 +47,7 @@ function barn(b, x, y, z, yaw, seed, land, solids) {
     b.face(s > 0 ? [u[1], u[0], u[3], u[2]] : u, tone, BOARDS, 2)
   }
   b.box(0, 0.35, hd + 0.03, 1.9, 2.1, 0.08, hex(0x3a2e25), BOARDS, 1.4)
-  solids.push({ x, z, y: low - 1, top: top + e + rise * 0.5, w: hw + 0.3, d: hd + 0.3, cos: Math.cos(yaw), sin: Math.sin(yaw) })
+  closedGable(solids, x, low - 1, z, yaw, hw, hd, top + e, rise, 0.7, 0.8, 0.16)
 }
 function church(b, x, y, z, yaw, solids) {
   b.frame(x, y, z, yaw)
@@ -60,8 +69,13 @@ function church(b, x, y, z, yaw, solids) {
   for (const f of [1, -1]) b.face([[-0.55 * f, 11.2, 9.4 + 2.12 * f], [0.55 * f, 11.2, 9.4 + 2.12 * f], [0.55 * f, 13.4, 9.4 + 2.12 * f], [-0.55 * f, 13.4, 9.4 + 2.12 * f]], dark, GLASS)
   const c = Math.cos(yaw),
     s = Math.sin(yaw)
-  solids.push({ x, z, y: y - 3, top: y + 9, w: 4.4, d: 7.7, cos: c, sin: s })
-  solids.push({ x: x + 9.4 * s, z: z + 9.4 * c, y: y - 3, top: y + 20, w: 2.3, d: 2.3, cos: c, sin: s })
+  const rise = 5.85 * 4.2 / 4.9
+  closedGable(solids, x, y - 8, z, yaw, 4.2, 7.5, y + 6, rise, 0.7, 0.5, 5.25 - rise)
+  const tower = { x: x + 9.4 * s, z: z + 9.4 * c, cos: c, sin: s }
+  solids.push(
+    { ...tower, y: y - 9, top: y + 15, w: 2.1, d: 2.1, margin: 0.2 },
+    { ...tower, y: y + 15, top: y + t, w: a, d: a, pyramid: true },
+  )
 }
 
 export function planResort(places, world) {
@@ -144,13 +158,13 @@ function* resortSteps(places, world) {
     tower(k, t, ++mast, lift, towers)
   })
   // Trail features: packed-dirt jumps and leaning berms.
-  const jumps = []
-  for (const trail of places.trails) {
+  const trail = trailSurface()
+  for (const route of places.trails) {
     yield .9
     k = fresh()
-    const p = trail.points
+    const p = route.points
     let made = 0
-    for (const [kind, i, v] of trail.features) {
+    for (const [kind, i, v] of route.features) {
       if (++made % 12 === 0) k = fresh()
       const [x, z] = p[i],
         a = p[Math.min(p.length - 1, i + 2)],
@@ -160,26 +174,26 @@ function* resortSteps(places, world) {
         q = Math.cos(yaw)
       const h = (u, w) => land(x + q * u + s * w, z - s * u + q * w)
       k.frame(x, 0, z, yaw)
+      const first = k.i.length
       if (kind === 'jump') {
-        // Kicker, tabletop and landing, sampled along the slope.
+        // Work downhill to uphill to keep the same diagonals under the tyres.
+        // Let the toe of the loose fill wander, with both ends buried even
+        // where the hillside falls away across the trail.
         const H = v,
+          wash = rng(Math.round(x * 251 + z * 719)),
           rows = []
-        for (let t = 0; t <= 16; t++) {
+        for (let t = 16; t >= 0; t--) {
           const w = -5.5 + (t / 16) * 15,
             rise = w < 0 ? H * Math.pow(Math.max(0, 1 + w / 5.5), 1.8) : w < 4.2 ? H * (1 - w * 0.03) : H * 0.87 * Math.max(0, 1 - (w - 4.2) / 5.3)
-          const half = 1.35 + rise * 0.1
-          rows.push([w, h(0, w) + rise - (t === 0 || t === 16 ? 0.25 : 0), h(-2.4, w) - 0.9, h(2.4, w) - 0.9, half])
+          const half = 1.35 + rise * 0.1,
+            left = -half - .96 - .58 * wash(),
+            right = half + .96 + .58 * wash(),
+            y = t === 0 || t === 16 ? Math.min(h(0, w), h(-half, w), h(half, w)) - .25 : h(0, w) + rise
+          rows.push([[left, h(left, w) - .38, w], [-half, y, w], [half, y, w], [right, h(right, w) - .38, w]])
         }
-        for (let t = 0; t < 16; t++) {
-          const [w0, y0, l0, r0, e0] = rows[t],
-            [w1, y1, l1, r1, e1] = rows[t + 1]
-          k.face([[-e0, y0, w0], [e0, y0, w0], [e1, y1, w1], [-e1, y1, w1]].reverse(), dirt, DIRT, 2.2)
-          k.face([[e0, y0, w0], [2.4, r0, w0], [2.4, r1, w1], [e1, y1, w1]].reverse(), hex(0x5f5138), DIRT, 2.2)
-          k.face([[-2.4, l0, w0], [-e0, y0, w0], [-e1, y1, w1], [-2.4, l1, w1]].reverse(), hex(0x5f5138), DIRT, 2.2)
-        }
-        // Timber lip.
-        k.face([[-1.5, h(0, 0) + H - 0.24, 0.03], [1.5, h(0, 0) + H - 0.24, 0.03], [1.5, h(0, 0) + H + 0.03, 0.03], [-1.5, h(0, 0) + H + 0.03, 0.03]], wood[2], BOARDS, 1.4)
-        jumps.push({ x, z, r: 4.5, top: h(0, 0) + H })
+        // Share the lighting normals across the rounded shoulders. The exact
+        // tread, both banks and their runouts still form one contact surface.
+        k.loft(rows, () => [dirt, DIRT], { closed: false, crease: -1 })
       } else {
         // A berm follows the outside of the bend.
         k.frame(0, 0, 0, 0)
@@ -204,6 +218,7 @@ function* resortSteps(places, world) {
             k.face(up < 0 ? f.reverse() : f, m ? hex(0x5b5632) : dirt, DIRT, 2.2)
           }
       }
+      trail.add(k, first)
     }
     // Marker posts every hundred metres.
     for (let i = 20; i < p.length - 5; i += 34) {
@@ -215,7 +230,7 @@ function* resortSteps(places, world) {
         pz = z + (dx / L) * 2.6
       k.frame(px, land(px, pz), pz, Math.atan2(dx, dz))
       k.box(0, -0.4, 0, 0.09, 1.75, 0.09, wood[4], BOARDS, 1)
-      k.box(0, 1.0, 0.06, 0.34, 0.24, 0.03, trail === places.trails[2] ? hex(0x1c1c1e) : hex(0x1f5fae), PLAIN, 1)
+      k.box(0, 1.0, 0.06, 0.34, 0.24, 0.03, route === places.trails[2] ? hex(0x1c1c1e) : hex(0x1f5fae), PLAIN, 1)
     }
   }
   // Jetty, and rings on the landing field.
@@ -264,97 +279,9 @@ function* resortSteps(places, world) {
     hull(x + 34 + i * 9, z - 62 - i * 22, 1 + i * 1.7, 6.5, 2.3, paint[(i + 1) % 4], 1)
   })
   for (const o of solids) built.add(o)
-  return { chunks, halls, clear, solids, built, towers, lift, jumps, parked, village }
+  return { chunks, halls, clear, solids, built, towers, lift, trail, parked, village }
 }
 
-// A mountain biker, standing on the pedals. Facing +Z, tyres at y = 0.
-function rider(shirt) {
-  const b = new Builder(),
-    skin = hex(0xc99a78),
-    kit = hex(0x23262b)
-  const ring = (z) => {
-    for (let i = 0; i < 14; i++) {
-      const a = (i / 14) * 6.2832,
-        c = ((i + 1) / 14) * 6.2832
-      b.tube([0, 0.35 + 0.33 * Math.sin(a), z + 0.33 * Math.cos(a)], [0, 0.35 + 0.33 * Math.sin(c), z + 0.33 * Math.cos(c)], 0.035, 0.035, kit, PLAIN, 6)
-    }
-    b.tube([-0.05, 0.35, z], [0.05, 0.35, z], 0.05, 0.05, steel, STEEL, 8)
-  }
-  ring(0.6)
-  ring(-0.55)
-  const bar = (p, q, r, c, l = STEEL) => b.tube(p, q, r, r, c, l, 7)
-  bar([0, 0.35, 0.6], [0, 0.98, 0.42], 0.028, steel)
-  bar([0, 0.36, -0.55], [0, 0.42, 0], 0.024, shirt)
-  bar([0, 0.42, 0], [0, 0.86, 0.45], 0.034, shirt)
-  bar([0, 0.36, -0.55], [0, 0.78, -0.12], 0.02, shirt)
-  bar([0, 0.42, 0], [0, 0.9, -0.17], 0.026, shirt)
-  bar([-0.38, 1.0, 0.4], [0.38, 1.0, 0.4], 0.018, kit)
-  b.box(0, 0.88, -0.2, 0.13, 0.05, 0.26, kit, PLAIN, 1)
-  for (const s of [-1, 1]) {
-    const y = s > 0 ? 0.3 : 0.5
-    b.tube([s * 0.12, 1.06, -0.24], [s * 0.15, 0.82, 0.1], 0.085, 0.062, kit, PLAIN, 8)
-    b.tube([s * 0.15, 0.82, 0.1], [s * 0.13, y + 0.06, -0.02 * s], 0.058, 0.042, skin, PLAIN, 8)
-    b.box(s * 0.13, y, 0.04, 0.09, 0.08, 0.26, kit, PLAIN, 1)
-    b.tube([s * 0.19, 1.44, 0.14], [s * 0.33, 1.2, 0.2], 0.055, 0.045, shirt, PLAIN, 8)
-    b.tube([s * 0.33, 1.2, 0.2], [s * 0.33, 1.02, 0.4], 0.04, 0.034, skin, PLAIN, 8)
-  }
-  b.tube([0, 1.04, -0.24], [0, 1.48, 0.14], 0.14, 0.175, shirt, PLAIN, 10)
-  b.tube([0, 1.46, 0.13], [0, 1.6, 0.22], 0.07, 0.07, skin, PLAIN, 8)
-  for (const [y0, y1, r0, r1, c] of [[1.55, 1.65, 0.075, 0.11, skin], [1.63, 1.74, 0.135, 0.125, shirt], [1.74, 1.81, 0.125, 0.05, shirt]]) b.tube([0, y0, 0.22], [0, y1, 0.2], r0, r1, c, PLAIN, 12)
-  return b
-}
-// Riders set off down each trail in turn and take the jumps for real.
-export function planRiders(places, jumps, world) {
-  const out = []
-  places.trails.forEach((trail, t) => {
-    const p = trail.points,
-      n = p.length,
-      step = 3,
-      air = trail.features.filter((f) => f[0] === 'jump').map(([, i, h]) => ({ s: i * step, h }))
-    const y = p.map(([x, z]) => world.height(x, z)),
-      length = (n - 1) * step
-    const count = 5
-    for (let k = 0; k < count; k++) {
-      const pace = 7.6 + ((k * 7 + t * 3) % 5) * 0.55,
-        lag = (k + 0.37 * t) * (length / pace / count)
-      const o = {}
-      out.push({
-        at(time) {
-          const s = ((time + lag) * pace) % length,
-            i = Math.min(n - 2, Math.floor(s / step)),
-            u = s / step - i
-          const a = p[i],
-            b = p[i + 1]
-          o.x = a[0] + (b[0] - a[0]) * u
-          o.z = a[1] + (b[1] - a[1]) * u
-          o.y = world.height(o.x, o.z) + 0.03
-          const c = p[Math.min(n - 1, i + 3)],
-            e = p[Math.max(0, i - 2)]
-          const yaw = (q, r) => Math.atan2(r[0] - q[0], r[1] - q[1])
-          const now = yaw(e, b),
-            next = yaw(a, c),
-            turn = Math.atan2(Math.sin(next - now), Math.cos(next - now))
-          o.yaw = now + turn * (0.35 + 0.3 * u)
-          o.lean = -clamp(turn * 1.1, -0.55, 0.55)
-          o.pitch = Math.atan2(y[Math.max(0, i - 1)] - y[i + 1], 2 * step)
-          // Up the ramp, then a ballistic hop onto the landing.
-          for (const j of air) {
-            const d = s - j.s
-            if (d < -5.5 || d > 10.5) continue
-            if (d < 0) o.y += j.h * Math.pow(1 + d / 5.5, 1.8)
-            else {
-              const w = d / 10.5
-              o.y += Math.max(0, j.h * (1 - w) + 4.6 * w * (1 - w) * (0.55 + j.h * 0.35))
-            }
-            o.pitch += d < 0 ? -0.28 * (1 + d / 5.5) : -0.28 + 0.5 * (d / 10.5)
-          }
-          return o
-        },
-      })
-    }
-  })
-  return out
-}
 // Ropes are drawn at least a pixel wide and lose opacity instead of width, so
 // they neither vanish nor crawl. `strands` is a list of short straight pieces.
 export function ropeMesh(strands, size) {
@@ -468,14 +395,11 @@ export async function addResort(scene, world, maps, shadows, progress) {
   parts.push(...panes)
   // The meshes have it all now.
   plan.chunks.length = plan.clear.length = 0
-  const cabins = addCabins(lift, fleet),
+  const cabins = addCabins(scene, lift, skins),
     homes = addHomes(scene, plan.village, skins, plan.built)
-  const riders = planRiders(places, plan.jumps, world),
-    shirts = [hex(0xd8432a), hex(0x2c6fb5), hex(0xe0b021), hex(0x2f8f5a)]
-  const bikes = shirts.map((c, k) => {
-    const mine = riders.filter((_, i) => i % shirts.length === k)
-    return { mine, ...fleet(rider(c), mine.length) }
-  })
+  const cycling = bikeContact(planRiders(places, plan.trail, world), places.trails),
+    riders = cycling.riders,
+    bikes = bikeFleet(scene, skins, riders, world.low)
   // Sheep stand where the grass is good, all along the way down.
   for (const kind of [0, 1]) {
     const flock = (places.sheep ?? []).filter((_, i) => i % 4 === 0 === !!kind),
@@ -508,14 +432,6 @@ export async function addResort(scene, world, maps, shadows, progress) {
     cabins.move(time)
     vibrate(time)
     homes.move(time)
-    for (const { mine, spot, tilt } of bikes) {
-      mine.forEach((r, i) => {
-        const p = r.at(time)
-        spot.setXYZW(i, p.x, p.y, p.z, p.yaw)
-        tilt.setXY(i, p.pitch, p.lean)
-      })
-      spot.needsUpdate = tilt.needsUpdate = true
-    }
   }
   move(0)
   // Where to board, for the marker on foot and the button.
@@ -523,6 +439,8 @@ export async function addResort(scene, world, maps, shadows, progress) {
   return {
     ...touch(plan, cabins),
     places,
+    cycling,
+    bikers: t => riders.map(r => ({ ...r.at(t) })),
     skins,
     lift,
     cabins,
@@ -545,6 +463,7 @@ export async function addResort(scene, world, maps, shadows, progress) {
       const c = scene.userData.size
       if (c) size.value.copy(c)
       move(time)
+      bikes(time, camera.position)
       cabins.look(camera)
       homes.update(camera, time, point, held)
       for (const m of parts) m.visible = m.geometry.boundingSphere.center.distanceTo(camera.position) < m.userData.range + m.geometry.boundingSphere.radius
@@ -553,12 +472,15 @@ export async function addResort(scene, world, maps, shadows, progress) {
 }
 // The cabins on the rope: simple ones everywhere, and close to the camera the
 // real thing with doors that slide, glass to look through and people inside.
-function addCabins(lift, fleet) {
+function addCabins(scene, lift, { fleet, flex }) {
   const { body, glass, far, grip, leaf, leafGlass } = cabinParts(),
     near = 9,
     n = lift.count,
     all = Array.from({ length: n }, (_, i) => ({ i }))
-  const crowd = [0, 1, 2].map((k) => fleet(passengers(k), near)),
+  const shade = contactShade(near * 9)
+  scene.add(shade.mesh)
+  const travelTime = { value: 0 }, motion = flex(guestMotion, { travelTime })
+  const crowd = [0, 1, 2].map((k) => fleet(passengers(k), near, { motion })),
     distant = fleet(far, n),
     clamps = fleet(grip, n),
     close = { body: fleet(body, near), glass: fleet(glass, near, { clear: true }) },
@@ -576,7 +498,7 @@ function addCabins(lift, fleet) {
     f.tilt.setXYZ(k, c.pitch ?? 0, c.sway ?? 0, c.i + 1)
   }
   function move(time) {
-    clock = time
+    clock = travelTime.value = time
     for (const c of all) {
       lift.cabin(c.i, time, c)
       clamps.spot.setXYZW(c.i, c.x, c.y, c.z, c.yaw)
@@ -596,6 +518,7 @@ function addCabins(lift, fleet) {
     let k = 0
     for (const c of all) if (!detailed.has(c)) put(distant, k++, c)
     distant.mesh.geometry.instanceCount = k
+    shade.mesh.count = 0
     const seats = [0, 0, 0]
     by.forEach((c, j) => {
       put(close.body, j, c)
@@ -606,10 +529,13 @@ function addCabins(lift, fleet) {
         put(solid, j, c, x, y, z)
         put(pane, j, c, x, y, z)
       }
-      // Two in five carry somebody, but never the one he rides in.
-      const kind = [0, -1, 1, -1, 2, -1, -1][c.i % 7]
-      if (kind >= 0 && c.i !== taken) put(crowd[kind], seats[kind]++, c)
+      // Keep the same party aboard when the player enters or leaves.
+      if (c.party >= 0) {
+        put(crowd[c.party], seats[c.party]++, c)
+        if (c.away < 22) seatShadows(shade, c, turn)
+      }
     })
+    shade.flush()
     crowd.forEach((f, i) => (f.mesh.geometry.instanceCount = seats[i]))
     for (const f of [close.body, close.glass, ...leaves.flatMap((l) => [l.solid, l.pane])]) f.mesh.geometry.instanceCount = by.length
     for (const f of [distant, close.body, close.glass, ...crowd, ...leaves.flatMap((l) => [l.solid, l.pane])]) {
@@ -656,7 +582,20 @@ function addCabins(lift, fleet) {
   }
 }
 // What a pilot can hit: walls, masts, cabins and the ropes themselves.
-export function touch({ built, lift }, cabins = null) {
+export function touch({ built, lift, trail }, cabins = null) {
+  const before = [], after = []
+  // Reuse the lift's posed body, without its fabric. A gliding forearm
+  // can cut a roof even when the pilot's centre never enters its bounds.
+  function finishFlyby(run) {
+    const count = pilotPose(after, run, 'air', 0, false)
+    let first = Infinity
+    for (let i = 0; i < count; i++) {
+      const a = before[i], b = after[i]
+      const hit = built.sweep(a.x, a.y, a.z, b.x, b.y, b.z, true, 0, 0, b.radius)
+      if (hit !== null) first = Math.min(first, hit)
+    }
+    return first
+  }
   function collide(x, y, z, eye = false) {
     if (built.hit(x, y, z, eye, true)) return true
     if (!lift.nearLine?.(x, y, z, 0)) return false
@@ -664,10 +603,16 @@ export function touch({ built, lift }, cabins = null) {
   }
   return {
     collide,
+    trail,
     // LiftContact owns the complete motion interval. A point test against
     // the previous render pose must not stop a sweep short of the real car.
     offLift: (x, y, z) => !!built.hit(x, y, z, false, true),
-    sweep: (x, y, z, u, h, w) => built.sweep(x, y, z, u, h, w, true),
+    flyby(run, dt) {
+      if (run.f.flight < 0.6 || !built.nearBuilding(run.x, run.y, run.z, 1.5 + (run.speed + 12) * dt)) return
+      pilotPose(before, run, 'air', 0, false)
+      return finishFlyby
+    },
+    sweep: (x, y, z, u, h, w, below, above) => built.sweep(x, y, z, u, h, w, true, below, above),
     solid: (x, y, z) => !!built.hit(x, y, z, true),
     floor: (x, y, z) => built.under(x, y, z),
     level(x, z, feet) {
@@ -686,14 +631,39 @@ export function touch({ built, lift }, cabins = null) {
       return [
         ...built.near(x, z, radius).filter((o) => !o.open && !o.lift).flatMap((o) => {
           const yaw = Math.atan2(o.sin, o.cos)
+          if (o.pyramid) {
+            const points = [o.x - x, o.top - y, o.z - z]
+            for (const [u, v] of [[-o.w, o.d], [o.w, o.d], [o.w, -o.d], [-o.w, -o.d]])
+              points.push(o.x - x + u * o.cos + v * o.sin, o.y - y, o.z - z - u * o.sin + v * o.cos)
+            return { shape: 'trimesh', vertices: new Float32Array(points),
+              indices: new Uint32Array([0, 1, 2, 0, 2, 3, 0, 3, 4, 0, 4, 1, 1, 3, 2, 1, 4, 3]) }
+          }
           if (!o.ridge) return { x: o.x, y: (o.y + o.top) / 2, z: o.z, hx: o.w, hy: (o.top - o.y) / 2, hz: o.d, yaw }
-          // Two slabs leaning on each other.
-          const { e, rise, hw } = o.ridge,
+          if (o.ridge.filled) return gableMesh(o, x, y, z)
+          // The mesh gives vertical thickness, the solver wants thickness
+          // perpendicular to the slates.
+          const { e, rise, hw, thickness = 0.5 } = o.ridge,
             lean = Math.atan(rise / hw),
             u = o.w / 2
-          return [-1, 1].map((s) => ({ x: o.x + s * u * o.cos, y: e + rise * (1 - u / hw) + 0.14, z: o.z - s * u * o.sin, hx: u / Math.cos(lean), hy: 0.13, hz: o.d, yaw, roll: -s * lean }))
+          return [-1, 1].map((s) => ({ x: o.x + s * u * o.cos, y: e + rise * (1 - u / hw) + thickness / 2, z: o.z - s * u * o.sin, hx: u / Math.cos(lean), hy: thickness * Math.cos(lean) / 2, hz: o.d, yaw, roll: -s * lean }))
         }),
       ]
     },
   }
+}
+
+// A flat crash box would leave the triangular gable open. Only nearby
+// buildings need this little solid, in the local frame of the impact.
+function gableMesh(o, x, y, z) {
+  const { w, d, cos, sin, ridge } = o
+  const vertices = []
+  for (const v of [d, -d])
+    for (const [u, h] of [[-w, o.y], [w, o.y], [w, ridge.e], [0, o.top], [-w, ridge.e]])
+      vertices.push(o.x - x + u * cos + v * sin, h - y, o.z - z - u * sin + v * cos)
+  const indices = [0, 1, 2, 0, 2, 4, 4, 2, 3, 5, 7, 6, 5, 9, 7, 9, 8, 7]
+  for (let i = 0; i < 5; i++) {
+    const j = (i + 1) % 5
+    indices.push(i, i + 5, j, j, i + 5, j + 5)
+  }
+  return { shape: 'trimesh', vertices: new Float32Array(vertices), indices: new Uint32Array(indices) }
 }

@@ -653,20 +653,28 @@ kbd {
   display: none;
 }
 #restart span { display: none }
-#stage.fallen .tools { right: var(--side); left: var(--side); justify-content: flex-end }
+#stage.fallen .tools {
+  right: var(--side);
+  left: auto;
+  align-items: center;
+  gap: 12px;
+}
 .fallen #restart {
-  position: absolute;
   transition: none;
-  left: 50%;
-  translate: -50% 0;
   width: auto;
-  height: 46px;
-  padding: 0 21px;
+  height: 44px;
+  padding: 0 16px;
   gap: 8px;
   border-radius: 24px;
   font-weight: 800;
 }
 .fallen #restart span { display: inline }
+#after button { min-height: 44px }
+#after #stand {
+  --hud-rim: #a1e4ffde;
+  font-weight: 800;
+}
+#after #stand svg { width: 20px; height: 20px }
 #results {
   padding: 12px 20px;
   border-radius: 24px;

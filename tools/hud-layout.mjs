@@ -51,6 +51,9 @@ function check({ side, top, bottom }) {
   const tools = [...document.querySelectorAll('.tools button')].filter(b => b.offsetWidth).map(b => b.id)
   for (const b of ['mute', 'cam', 'chart']) if (tools.includes(b)) errors.add('Unexpected HUD button ' + b)
   for (const b of ['restart', 'lookBack', 'menu']) if (!tools.includes(b)) errors.add('Missing HUD button ' + b)
+  const reset = $('restart').getBoundingClientRect(), pause = $('menu').getBoundingClientRect()
+  if (pause.left < reset.right || pause.left - reset.right > 18 || Math.abs(pause.top - reset.top) > 1)
+    errors.add('Reset should be next to Pause')
   $('corner').hidden = false
   $('spd').textContent = '200'
   $('alt').textContent = '2,145'

@@ -6,7 +6,7 @@ import { glades, thinGlades } from './glades.js'
 import kinds from './trees.json' with { type: 'json' }
 import { CELLS, DEEP, NEAR_STEP, ROWS, SPAN, X0, Z0, gunzip, clamp, highland } from './world.js'
 import { uniforms as air, glsl as airGLSL } from './air.js'
-import { surfaceGLSL } from './ground.js'
+import { surfaceGLSL, terrainGrid } from './ground.js'
 import { MIRRORED } from './mirror.js'
 import { ICE } from './hollows.js'
 
@@ -39,19 +39,16 @@ export function readPlants(bytes) {
   return { n, x, z, s, kind: bytes.subarray(6 * n, 7 * n), light: bytes.subarray(7 * n, 8 * n) }
 }
 
-// How far the land drawn from a kilometre or two off, on a net of 40 m, runs
-// below the survey here. It cuts the point off every sharp crest, and a tree up
-// there would hang in the sky. The net can lie one way or another over the
-// land: the most it cuts off, and what it does on the average.
+// A coarser grid cuts the point off a sharp crest. Sample four offsets
+// at this scale and reuse the scratch pair for the deepest and mean cut.
 const cut = [0, 0]
-function cutOff(near, x, z, y) {
-  const N = 8,
-    u = ((x - X0) / SPAN) * CELLS - 0.5,
+function cutOff(near, x, z, y, N) {
+  const u = ((x - X0) / SPAN) * CELLS - 0.5,
     v = ((z - Z0) / DEEP) * ROWS - 0.5
   let low = Infinity,
     all = 0
-  for (const p of [0, N / 2])
-    for (const q of [0, N / 2]) {
+  for (let p = 0; p < N; p += N / 2)
+    for (let q = 0; q < N; q += N / 2) {
       const i = clamp(Math.floor((u - p) / N) * N + p, 0, CELLS - 1 - N),
         j = clamp(Math.floor((v - q) / N) * N + q, 0, ROWS - 1 - N),
         a = (u - i) / N,
@@ -132,15 +129,20 @@ function* plantSteps(world, bytes, quality) {
       // The willows of the high creeks have no trunk to show: thickets, round and low.
       const low = tip ? tip.low : p.kind[i] === 3 && size < 4.5 && highland(x, z) > 0.5 ? 0.3 * size : 0,
         y = world.height(x, z) - 0.012 * size - 0.1 - low,
-        [most, over] = world.near ? cutOff(world.near, x, z, y) : cut
+        [most, over] = world.near ? cutOff(world.near, x, z, y, 8) : [0, 0]
       if (most > 7 && highland(x, z) > 0.5) continue
       data[o] = x
       data[o + 1] = y
       data[o + 2] = z
       data[o + 3] = size
       data[o + 4] = hash(i * 3 + 1) * 6.2831853
-      // Its kind, and in steps of 16 how many half metres it sinks far away.
-      data[o + 5] = v[Math.floor(hash(i * 5 + 2) * v.length)] + 16 * Math.min(15, Math.round(over * 2))
+      // A crest can already be cut down on the 20 m grid. Store both
+      // drops in the existing attribute, keeping the species in bits 0–3.
+      // Only inspect a second grid where there is relief to hide.
+      const mid = most > 0.5 ? cutOff(world.near, x, z, y, 4)[0] : 0
+      const slope = Math.min(32, Math.ceil(mid * 4))
+      const far = Math.min(32, Math.round((over + 0.32 * (most - over)) * 4))
+      data[o + 5] = v[Math.floor(hash(i * 5 + 2) * v.length)] + 16 * slope + 1024 * far
       data[o + 6] = tip ? 0.8 + hash(-i) * 0.18 : p.light[i] / 255
       // The fractional part is a stable threshold for each tree. There
       // is no need to sort an entire block to assign it a random rank.
@@ -386,6 +388,11 @@ export async function addForest(scene, world, maps, shadows, read, bounds, progr
     [340, 90, 255],
   ][quality]
   const reach = [9000, 12000, 14000, 16000][quality]
+  const [leaf, grid, range] = terrainGrid[quality]
+  // Metres of camera distance per metre of vertex spacing. Terrain
+  // starts merging pairs at 60% of the previous grid's range.
+  const metres = grid * range / leaf
+  const midReach = Math.max(near + 130, metres * 8.5).toFixed(2)
   const modelRange = new Float32Array(kinds.length).fill(near)
   const rangesGLSL = `uniform float modelRange[${kinds.length}];`
   // A null mask means the WebP pair shares one texture. Reuse that first
@@ -437,14 +444,18 @@ export async function addForest(scene, world, maps, shadows, read, bounds, progr
     }
     void main(){
       float size=root.w,rank=fract(trait.w);
-      float kind=mod(trait.y,16.),sink=floor(trait.y/16.)*.5*smoothstep(260.,1900.,distance(cameraPosition,root.xyz));
+      float kind=mod(trait.y,16.),away=distance(cameraPosition,root.xyz);
+      float mid=mod(floor(trait.y/16.),64.)*.25,far=floor(trait.y/1024.)*.25;
+      float cover=min(.55,.075*size)*smoothstep(.3,1.8,mid);
+      float sink=(mid+cover)*smoothstep(nearLimit,${midReach},away);
+      sink=mix(sink,max(mid,far)+cover,smoothstep(${midReach},${(metres * 18).toFixed(2)},away));
       vec3 center=root.xyz+vec3(0.,size*.5-sink,0.),view=cameraPosition-center;float L=length(view);
       // Use planting rank only for subpixel trees. Every photograph should
       // match its full-size branches when the pilot flies into the grove.
       float footprint=size*projectionMatrix[1][1]*halfHeight/max(L,1.);
       float grow=mix(1.,smoothstep(.08,.54,footprint-rank*.15),smoothstep(2400.,3600.,L));
       float limit=min(nearLimit,modelRange[int(kind)]);
-      fade=smoothstep(limit*.74,limit*.88,distance(cameraPosition,root.xyz));
+      fade=smoothstep(limit*.74,limit*.88,away);
       grow*=(1.-smoothstep(reach*.86,reach,L))*step(clearing.z,distance(root.xz,clearing.xy));
       if(fade<=0.||grow<=0.){gl_Position=vec4(2.,2.,2.,1.);return;}
       vec3 z=view/L,x=normalize(vec3(z.z,0.,-z.x)+vec3(1e-5,0.,0.)),y=cross(z,x);

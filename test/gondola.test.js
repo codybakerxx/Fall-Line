@@ -1,5 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { Quaternion, Vector3 } from 'three'
+import { passengers } from '../src/guests.js'
+import { CABIN_FLOOR, carTurn } from '../src/ropeway.js'
 import { Run } from '../src/run.js'
 import { GAUGE, cabinParts, mirrored } from '../src/gondola.js'
 import { places, scenery, world } from './mountain.js'
@@ -70,7 +73,11 @@ test('he can walk up the ramp, along the platform and through an open door', () 
     for (let t = 40; t < 40 + 60; t += 0.1) {
       lift.cabin(car.i, t, car)
       r.step(0.1, {})
-      assert.ok(Math.hypot(r.x - car.x, r.z - car.z) < 0.8 && Math.abs(r.y - car.floor - 0.99) < 1e-9)
+      // Invert the rendered transform. The floor swings with the car.
+      const foot = new Vector3(r.x - car.x, r.y - 0.96 - car.y, r.z - car.z)
+        .applyQuaternion(carTurn(car, new Quaternion()).invert())
+      assert.ok(Math.abs(foot.y - CABIN_FLOOR - 0.03) < 1e-9)
+      assert.ok(Math.hypot(foot.x - r.seat.u, foot.z - r.seat.v) < 1e-9)
     }
     assert.ok(car.stop < 0 && r.speed > 5, 'under way')
     // Out of the door a long way up.
@@ -115,4 +122,31 @@ test('the cabin has a door side, glass and matching leaves', () => {
   assert.ok(span(leaf, 2)[1] < D + 0.03 && span(leaf, 0)[1] < -0.8)
   assert.ok(GAUGE > 2.5)
   for (const b of [body, glass, far, leaf]) assert.ok(b.p.every(Number.isFinite) && b.n.every(Number.isFinite))
+})
+
+test('the guests keep their feet on the mat and leave an aisle for boarding and turning', () => {
+  for (const [i, count] of [[0, 2], [2, 2], [4, 3]]) {
+    const car = lift.cabin(i, 0, {})
+    const { position, index, seatPivot } = passengers(car.party)
+    assert.equal(position.length, seatPivot.length)
+    assert.ok(index.length / 3 < 2400 * count)
+    assert.ok(position.every(Number.isFinite) && seatPivot.every(Number.isFinite))
+    const heads = new Set()
+    let feet = Infinity, aisle = Infinity
+    for (let j = 0; j < position.length; j += 3) {
+      if (seatPivot[j + 2]) heads.add(seatPivot[j])
+      feet = Math.min(feet, position[j + 1])
+      aisle = Math.min(aisle, Math.abs(position[j + 2]))
+      assert.ok(Math.abs(position[j]) < 0.85 && Math.abs(position[j + 2]) < 1.04)
+    }
+    assert.equal(heads.size, count)
+    assert.ok(Math.abs(feet - CABIN_FLOOR - 0.03) < 1e-6)
+    const r = new Run(world, built.collide)
+    r.board(car)
+    for (const dir of [-1, 1]) {
+      r.rig = -car.yaw
+      r.carried(0.5, 0, dir)
+      if (car.party !== 0 || r.seat.v > 0) assert.ok(Math.abs(r.seat.v) + 0.16 < aisle)
+    }
+  }
 })

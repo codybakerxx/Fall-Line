@@ -59,9 +59,10 @@ function impactLand(run, at) {
   const layer = at.y
   return {
     water: world.water,
-    cell: near ? 0.36 : 1.6,
+    cell: near || run.trail?.near?.(at.x, at.z, 26) ? 0.36 : 1.6,
     height(x, z) {
-      const h = survey(x, z, layer)
+      const bed = survey(x, z, layer)
+      const h = run.trail ? Math.max(bed, run.trail(x, z)) : bed
       if (!park) return h
       const sheet = park.drawn?.(x, z)
       if (Number.isFinite(sheet)) return Math.max(h, sheet)

@@ -35,7 +35,7 @@ import { addDesert } from './desert.js'
 import { lakesOf, thinAir, waterLevels } from './highland.js'
 import { CornerMap } from './corner.js'
 import { colours, rampCSS, runBook, steepColour } from './runs.js'
-import { describe, downhill, fromAbove, onFoot, standing } from './spots.js'
+import { describe, downhill, fromAbove, onFoot, recoverySpot, standing } from './spots.js'
 import { openWorld, starts, fields, goalOf, highland, redland, frostland, clamp, mix, smooth, DEEP, SPAN, X0, Z0 } from './world.js'
 import { warmWinter, clearWinter } from './advance.js'
 import { read, loadMaps, sceneryReader } from './assets.js'
@@ -458,11 +458,9 @@ function screen(name) {
   // Size the pad before the first touch, even if the HUD has yet to draw.
   if (name === 'play') stage.classList.toggle('boarding', run.mode === 'board')
   $('hud').hidden = name !== 'play' || !!impact
-  $('after').hidden = name !== 'play' || !impact || !!run.b
-  $('results').hidden = !impact?.finished
+  recoveryControls()
   $('overlay').hidden = !['pause', 'result', 'settings'].includes(name)
   $('levels').hidden = name !== 'select'
-  $('stand').hidden = !impact?.finished || !!run.b || !restingPlace()
   if (name !== 'play') $('award').hidden = true
   document.querySelector('.tools').hidden = name !== 'home' && name !== 'play'
   $('map').hidden = name !== 'map'
@@ -479,6 +477,7 @@ function place(start = run.start, home = false, quiet = false) {
   footWake?.clear()
   debris?.clear()
   liftContact?.clear()
+  resort?.cycling.clear()
   snag?.clear()
   resetPacing()
   if (home) course = null
@@ -1723,15 +1722,24 @@ function report(safe) {
     note: miss.toFixed(1) + ' m from the middle' + (ring ? '. ' + rings[ring - 1][1] + ' points inside ' + rings[ring - 1][0] + ' m' : ''),
   })
 }
+// A fall can end without changing screens. Update both actions at the
+// final physics tick as well as when returning from pause or replay.
+function recoveryControls() {
+  const show = mode === 'play' && impact?.finished && !run.b
+  $('after').hidden = !show
+  $('results').hidden = !show
+  $('stand').hidden = !show || !restingPlace()
+}
 // Where he could stand up after a crash, or null: next to where he lies, or
 // not at all in the water and on a wall.
 function restingPlace() {
   if (!impact || impact.water) return null
   const { x, y, z } = impact.center
   if (world.within(x, y, z)) return { x, z, y }
-  return y - impact.land.height(x, z) > 6 ? null : standing(impact.land, blocked, (a, b, h) => resort.level(a, b, h), x, z, 60)
+  return recoverySpot(impact.land, blocked, resort.level, x, y, z)
 }
 function standAgain() {
+  if (!impact?.finished || run.b) return
   const at = restingPlace()
   if (!at) return
   impact.dispose()
@@ -2833,8 +2841,9 @@ function tick(dt) {
     }
     if (look.x || look.y) settled = Infinity
     if (impact.finished) {
-      $('results').hidden = !!run.b
+      recoveryControls()
       if (run.b) settled = 0.5
+      else if (!$('stand').hidden) settled = Math.max(settled, 5)
     }
     // A rider can still be falling over a cliff when the recovery timer
     // expires. Wait for support instead of teleporting to the valley.
@@ -2907,6 +2916,8 @@ function tick(dt) {
         run.crash(strike.kind === 'fabric' ? 'Hit the balloon' : 'Hit the basket')
       }
     }
+    const bikeHit = run.mode === before && resort.cycling.bump(from, run, now, sound)
+    if (bikeHit && run.mode === 'crashed' && before !== 'air') tape.reset(now)
     if (run.mode === before && (before === 'board' || before === 'air'))
       forest.brush.pass(from, run, now, sound)
     readings.step(run, from[1])
@@ -3806,7 +3817,10 @@ function drawWorld(point, time, speed = impact ? 0 : run.speed, finish = null) {
   const eye = camera.position,
     hall = resort?.homes.inside(point.x, point.y, point.z),
     looking = resort?.homes.inside(eye.x, eye.y, eye.z),
-    near = clamp(Math.min(eye.distanceTo(point) * 0.22, (eye.y - floor(eye.x, eye.z, eye.y)) * 0.4, looking || hall || world.within(eye.x, eye.y, eye.z) ? 0.1 : 9), 0.1, 1.4)
+    // During a close pass the cabin can be right in front of the lens
+    // even with the pilot several metres away. Keep its near wall intact.
+    byLift = resort?.lift.nearLine(eye.x, eye.y, eye.z, 3),
+    near = clamp(Math.min(eye.distanceTo(point) * 0.22, (eye.y - floor(eye.x, eye.z, eye.y)) * 0.4, looking || hall || byLift || world.within(eye.x, eye.y, eye.z) ? 0.1 : 9), 0.1, 1.4)
   if (Math.abs(near - camera.near) > 0.02) {
     camera.near = near
     camera.updateProjectionMatrix()
@@ -4103,6 +4117,8 @@ function testControls() {
       return aloft.where()
     },
     traffic: (time = elapsed) => slopes.traffic?.(time),
+    bikers: (time = elapsed) => resort.bikers(time),
+    trail: (x, z) => resort.trail(x, z),
     walkers: () => wilds.walkers.map(({ x, y, z, yaw }) => ({ x, y, z, yaw })),
     cabins: () => resort.cabins.all.map(({ i, x, z, floor, door, stop, yaw }) => ({ i, x, z, floor, door, stop, yaw })),
     homes: () => resort.homes.homes.map(({ i, x, z, yaw, top, m, hw, hd, A, B, e, rise, doorZ, theme, side, name, roof }) => ({ i, x, z, yaw, top, m, hw, hd, A, B, e, rise, doorZ, theme, side, name, roof })),
@@ -4455,6 +4471,7 @@ async function start() {
   const rocks = sights[0]
   const travel = (x, y, z) => sights.some(s => s === resort ? s.offLift(x, y, z) : s.collide?.(x, y, z))
   travel.sweep = resort.sweep
+  travel.flyby = resort.flyby
   arches = rocks.arches.length
   run = new Run(world, travel, rocks.thread)
   liftContact = new LiftContact(resort.lift)
@@ -4462,6 +4479,7 @@ async function start() {
   floor.ceiling = world.cameraCeiling
   run.gear = preference('gear', 'board') === 'ski' ? 'ski' : 'board'
   run.deck = (x, z, feet) => resort.level(x, z, feet)
+  run.trail = resort.trail
   run.ride = new Ride({
     ground: (x, z) => Math.max(0, park.top(x, z)),
     ceiling: park.top.ceiling,

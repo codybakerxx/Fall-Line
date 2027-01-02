@@ -37,6 +37,7 @@ export async function makeSkins(scene, world, maps, shadows) {
     ...shadows.uniforms,
     detail: { value: maps.detail },
     relief: { value: maps.relief },
+    ways: { value: maps.ways },
     slopes: { value: null },
     sky: { value: maps.sky },
     signs: { value: signs },
@@ -52,8 +53,11 @@ export async function makeSkins(scene, world, maps, shadows) {
       vec3 v=position,n=normal,tint=paint;number=0.;
       #ifdef MOVING
       number=tilt.z;
+      #ifdef LOCAL_FLEX
+      flex(v,n,tint,tilt);
+      #endif
       float c=cos(tilt.y),s=sin(tilt.y);v.xy=vec2(c*v.x-s*v.y,s*v.x+c*v.y);n.xy=vec2(c*n.x-s*n.y,s*n.x+c*n.y);c=cos(tilt.x);s=sin(tilt.x);v.yz=vec2(c*v.y-s*v.z,s*v.y+c*v.z);n.yz=vec2(c*n.y-s*n.z,s*n.y+c*n.z);c=cos(spot.w);s=sin(spot.w);v=vec3(c*v.x+s*v.z,v.y,-s*v.x+c*v.z)+spot.xyz;n=vec3(c*n.x+s*n.z,n.y,-s*n.x+c*n.z);
-      #ifdef FLEX
+      #if defined(FLEX) && !defined(LOCAL_FLEX)
       flex(v,n,tint,spot.xyz);
       #endif
       #endif
@@ -63,6 +67,7 @@ export async function makeSkins(scene, world, maps, shadows) {
     varying vec3 P,N,C;varying vec3 S;varying float number;uniform sampler2D sky,signs;uniform vec3 live;
     ${airGLSL}${surfaceGLSL}${shadows.glsl}
     #if !defined(MOVING) && !defined(INDOOR) && !defined(CLEAR_GLASS)
+    uniform sampler2D ways;
     ${earthGLSL}
     #endif
     #ifdef INDOOR
@@ -103,6 +108,15 @@ export async function makeSkins(scene, world, maps, shadows) {
       #ifdef INDOOR
       g*=.35;
       #endif
+      #ifdef MOVING
+      // Numbered cabins use tinted panoramic glazing. Leave a clear view
+      // through the middle and build the sky reflection at grazing angles.
+      if(number>.5){
+        float fresnel=clamp(f+.13,.0,1.);
+        vec3 pane=vec3(.019,.058,.078)+g*vec3(.66,.86,1.)*fresnel;
+        gl_FragColor=vec4(haze(pane,P,cameraPosition),min(.88,.12+fresnel*.76));
+      }else
+      #endif
       gl_FragColor=vec4(haze(g*f+vec3(.010,.016,.015)*3.,P,cameraPosition),clamp(f+.10,0.,.95));
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
@@ -122,7 +136,11 @@ export async function makeSkins(scene, world, maps, shadows) {
           float value=floor(number+.5),count=value>99.?3.:value>9.?2.:1.,x=S.x*3.+(count-3.)*.5,k=floor(x);
           float on=step(0.,k)*step(k,count-.5),digit=mod(floor(value/pow(10.,count-1.-k)+.001),10.);
           vec2 q=vec2((digit+clamp(x-k,.02,.98))*${DIGIT.u.toFixed(6)},S.y*${DIGIT.v.toFixed(6)});
-          float a=texture2D(signs,q).r*on;if(a<.4)discard;
+          // Derivatives must stay continuous across digit boundaries or
+          // the atlas picks a neighbouring letter's mip at the seam.
+          vec2 span=S.xy*vec2(${(3*DIGIT.u).toFixed(6)},${DIGIT.v.toFixed(6)});
+          float a=textureGrad(signs,q,dFdx(span),dFdy(span)).r*on;
+          if(a<.4 || abs(x-k-.5)>.475)discard;
           c=shine(C,n,site,shadow,1.,.5);
         }else c=shine(texture2D(signs,S.xy).rgb,n,site,shadow,1.,.6);
       }else if(layer==43.)c=C*mix(1.1,5.,late.y);
@@ -240,15 +258,16 @@ export async function makeSkins(scene, world, maps, shadows) {
         c=shine(C*(.72+.56*wear),n,site,shadow,.62+.38*smoothstep(-.9,.2,n.y),.85);
       #if !defined(MOVING) && !defined(INDOOR) && !defined(CLEAR_GLASS)
       }else if(layer==${DIRT}.){
-        // Across a kicker the face coordinates restart every metre.
-        // Keep the same earth under a tyre from trail to lip to landing.
-        // The builder gives the loose banks a darker colour than the deck.
+        // Continue the surveyed tread across the ramp. Loose stone reaches
+        // onto the deck in patches, with no material split at the shoulder.
+        vec2 to=texture2D(ways,nearAt(P.xz)).rg*24.-12.05;
         vec4 clod=clods(P.xz);
         float dry=meadowAt(P.xz,P.y,site.z,0.).y;
-        float deck=smoothstep(.12,.16,C.r);
-        float rolled=deck*clamp(.94+.64*clod.g,0.,1.);
-        Earth bed=earthAt(P.xz,length(fwidth(P)),n,clod,dry,0.,0.,0.,1.,rolled,1.-deck);
-        vec3 color=bed.color*mix(vec3(.70,.74,.72),vec3(1.),deck);
+        float rim=trailEdge(length(to),grainAt(P.xz),0.,0.)+.18*clod.r+.09*clod.a;
+        float shoulder=smoothstep(-.60,.12,rim+.34*clod.b);
+        float path=1.-.56*smoothstep(-.26,.35,rim+.26*clod.g);
+        Earth bed=trailBed(P,dist,length(fwidth(P)),n,clod,dry,0.,0.,0.,path,rim,shoulder,to);
+        vec3 color=bed.color;
         // On a steep flank, project crushed stone into the bank as well.
         float flank=1.-smoothstep(.35,.72,n.y);
         if(flank>0.)color*=mix(vec3(1.),bankTone(4.,P/1.24,smoothstep(.2,.8,abs(n.x))),.77*flank);

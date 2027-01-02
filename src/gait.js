@@ -1,6 +1,7 @@
 // How the pilot moves on foot. The feet come first: during a stance the boot
 // is fixed to the ground and leaves the pelvis behind at exactly the speed of
 // travel, so it cannot slide. Hips, knees and ankles are solved from that.
+import { Euler, Quaternion, Vector3 } from 'three'
 import { clamp, mix, smooth } from './world.js'
 import { curve, strideLength } from './run.js'
 
@@ -8,92 +9,113 @@ const { sin, cos, PI, atan2, acos, hypot, max, min, sqrt } = Math
 export const THIGH = 0.42,
   SHIN = 0.406,
   HIP = [0.088, -0.026],
-  // Ankle above the sole; heel and ball of the foot from the ankle.
+  // Ankle above the sole. Roll on the solid parts of the boot.
   SOLE = 0.108,
-  HEEL = 0.052,
+  HEEL = 0.061,
   BALL = 0.118,
+  TOE = 0.185,
   STAND = 0.96
 const wave = (t) => cos(2 * PI * t)
 const frac = (t) => t - Math.floor(t)
 
-// Share of a stride that each foot spends on the ground.
-export const contact = curve([
-  [0.4, 0.68], [1.4, 0.62], [2.2, 0.5], [3.4, 0.36], [5, 0.29], [7.6, 0.235], [12, 0.18], [18, 0.13],
+// Share of a two-step stride spent in support on one foot. At a sprint
+// there are two distinct flights between the short contacts.
+const stance = curve([
+  [0.4, 0.68], [1.4, 0.62], [2.2, 0.49], [3.4, 0.338], [5, 0.268], [7.6, 0.201], [12, 0.15], [18, 0.112],
 ])
-const running = (v) => smooth(1.7, 3, v)
+const REACH = 0.88
+const support = (v, length) => min(stance(v), REACH / length)
+const running = (v) => smooth(1.7, 3.2, v)
+const sprinting = (v) => smooth(3.6, 7.6, v)
+export const contact = (v, length = strideLength(v)) => support(v, length) - 0.032 * sprinting(v) / length
 
-// Boot pitch while it is on the ground, toes up positive.
-function press(v, s) {
-  const run = running(v),
-    sprint = smooth(4.5, 7.4, v),
-    calm = smooth(0, 1.1, v)
-  const land = mix(mix(0.33, 0.1, run), -0.06, sprint) * calm
-  const leave = mix(mix(-0.72, -0.98, run), -1.08, sprint) * calm
-  const flat = mix(0.52, 0.42, run)
-  return land * (1 - smooth(0, mix(0.2, 0.13, run), s)) + leave * smooth(flat, 1.06, s) ** 1.25
-}
-// Ankle from a planted sole: roll over the heel, then over the ball.
-function planted(out, z, pitch) {
-  const pivot = pitch > 0 ? HEEL : -BALL
-  const y = SOLE,
-    back = -pivot
-  // Rotate the ankle about the contact point.
-  out[0] = z + pivot + back * cos(pitch) + y * sin(pitch)
-  out[1] = y * cos(pitch) - back * sin(pitch)
+// Roll the rigid shoe about the heel, pass over a flat sole and push
+// through the toe. The foot is already sweeping back as it touches down.
+function planted(out, z, s, { run, sprint, calm, climb }, toe) {
+  const land = mix(mix(0.31, 0.14, run), -0.051, sprint)
+  const leave = mix(0.75, 1.04, run) + 0.07 * sprint
+  const roll = smooth(mix(0.52, 0.4, run), 1.14, s) ** 1.35
+  const pitch = calm * (land * (1 - smooth(0, mix(0.2, 0.13, run), s)) -
+    mix(climb * (0.4 + 0.85 * smooth(0, 0.36, s)), leave, roll))
+  const pivot = pitch > 0 ? HEEL : -toe
+  out[0] = z + pivot * (1 - cos(pitch)) + SOLE * sin(pitch)
+  out[1] = SOLE * cos(pitch) + pivot * sin(pitch)
   out[2] = pitch
   return out
 }
-// The free foot: behind, up, through and out in front. Rows are strolling,
-// jogging and sprinting; each point is z (as a share of the reach behind or
-// ahead), height of the ankle, pitch.
+
+// Eighths of the free swing between toe-off and strike. Each row is
+// [rearward reach, ankle height, toe pitch] in metres and radians.
+// The heel folds under the seat early. The knee leads the lower leg
+// through, then the foot sweeps down and back before bearing weight.
 const free = [
-  [[1.02, 0.215, -0.86], [0.5, 0.205, -0.5], [-0.28, 0.135, 0.02], [-0.96, 0.135, 0.3]],
-  [[1.16, 0.4, -1.32], [0.6, 0.47, -1.2], [-0.28, 0.35, -0.42], [-1.14, 0.2, 0.12]],
-  [[1.2, 0.55, -1.62], [0.62, 0.66, -1.55], [-0.52, 0.57, -0.66], [-1.42, 0.3, 0.06]],
+  [[0.364, 0.219, -0.79], [0.28, 0.209, -0.67], [0.15, 0.17, -0.39], [0, 0.137, -0.07],
+    [-0.15, 0.131, 0.11], [-0.28, 0.146, 0.26], [-0.357, 0.144, 0.34]],
+  [[0.508, 0.332, -1.16], [0.492, 0.478, -1.19], [0.336, 0.548, -1.02], [0.116, 0.461, -0.73],
+    [-0.103, 0.357, -0.44], [-0.282, 0.258, -0.05], [-0.356, 0.183, 0.2]],
+  [[0.58, 0.378, -1.35], [0.553, 0.593, -1.52], [0.308, 0.655, -1.21], [0.051, 0.566, -0.86],
+    [-0.168, 0.483, -0.52], [-0.357, 0.356, -0.16], [-0.398, 0.212, 0.014]],
 ]
-const p = [0, 1, 2, 3, 4, 5, 6, 7].map(() => [0, 0, 0])
+const points = Array.from({ length: 11 }, () => [0, 0, 0])
 function spline(out, t) {
-  // p[1] .. p[6] are passed through; p[0] and p[7] continue into the stance.
-  const x = clamp(t, 0, 0.99999) * 5,
-    i = Math.floor(x),
+  const x = clamp(t) * 8,
+    i = min(7, Math.floor(x)),
     f = x - i
   for (let c = 0; c < 3; c++) {
-    const a = p[i][c],
-      b = p[i + 1][c],
-      d = p[i + 2][c],
-      e = p[i + 3][c]
+    const a = points[i][c],
+      b = points[i + 1][c],
+      d = points[i + 2][c],
+      e = points[i + 3][c]
     out[c] = b + 0.5 * f * (d - a + f * (2 * a - 5 * b + 4 * d - e + f * (3 * (b - d) + e - a)))
   }
   return out
 }
-// Where one ankle is: [z, height, pitch] at a phase of its own stride.
-export function ankle(out, phase, v) {
-  const on = contact(v),
+
+function stride(v, grade, crouch = 0) {
+  const run = running(v),
+    sprint = sprinting(v),
+    calm = smooth(0, 1.2, v),
     length = strideLength(v),
-    travel = on * length,
-    lead = travel * mix(0.4, 0.36, running(v))
-  const u = frac(phase)
-  const stance = (o, s) => planted(o, -lead + travel * s, press(v, clamp(s)))
-  if (u < on) return stance(out, u / on)
+    travel = support(v, length) * length,
+    lead = travel * (mix(0.4, 0.345, run) - 0.05 * sprint),
+    // On a climb release the trailing toe sooner. On a descent bring
+    // the strike in under the hips to avoid reaching down the hill.
+    // A sprint lands on the forefoot closer to the hip. Shorten the
+    // support interval too, so the toe still leaves at the same reach.
+    front = (lead - 0.032 * sprint) * (1 + min(0, grade) * 0.68),
+    rear = (travel - lead) * (1 - max(0, grade) * 0.68 - max(0, -grade) * 0.3),
+    climb = min(0.67, max(0, grade) + 1.6 * crouch),
+    on = (front + rear) / length
+  return { run, sprint, calm, length, front, rear, on, grade, travel, climb }
+}
+
+// Where one ankle is: [z, height, pitch] at a phase of its own stride.
+// Keep debris and water on the same clock as the rig.
+export function ankle(out, phase, v) {
+  return place(out, frac(phase), stride(v, 0), TOE)
+}
+function place(out, u, stride, toe) {
+  const { run, sprint, calm, length, front, rear, on, grade, travel } = stride
+  if (u < on) return planted(out, -front + length * u, u / on, stride, toe)
   const t = (u - on) / (1 - on)
-  // Ghost points a little way into either stance keep the velocity whole.
-  const ghost = clamp((0.2 * (1 - on)) / on, 0, 0.45) * 0.55
-  stance(p[0], 1 - ghost)
-  stance(p[1], 1)
-  stance(p[6], 0)
-  stance(p[7], ghost)
-  const pace = v < 3.4 ? smooth(1.5, 3.5, v) : 1 + smooth(3.4, 7.6, v),
-    row = min(1, Math.floor(pace)),
-    k = pace - row,
-    calm = smooth(0, 1.2, v)
-  for (let i = 0; i < 4; i++) {
-    const a = free[row][i],
-      b = free[row + 1][i],
-      q = p[i + 2],
-      z = mix(a[0], b[0], k)
-    q[0] = z > 0 ? z * (travel - lead) : -z * -lead
+  planted(points[1], rear, 1, stride, toe)
+  planted(points[9], -front, 0, stride, toe)
+  const row = run < 1 ? 0 : 1, k = run < 1 ? run : sprint
+  const scale = mix(travel / REACH, 1, run)
+  for (let i = 0; i < 7; i++) {
+    const a = free[row][i], b = free[row + 1][i], q = points[i + 2]
+    const z = mix(a[0], b[0], k) * scale
+    q[0] = z * (1 - (z < 0 ? max(0, -grade) * 0.8 : Math.abs(grade) * 0.62))
     q[1] = SOLE + (mix(a[1], b[1], k) - SOLE) * calm
     q[2] = mix(a[2], b[2], k) * calm
+  }
+  // Endpoint tangents follow the ground speed, softened by toe roll.
+  const step = (1 - on) * length / 4
+  points[0][0] = points[2][0] - step * mix(0.43, 0.64, run)
+  points[10][0] = points[8][0] + step
+  for (let c = 1; c < 3; c++) {
+    points[0][c] = points[1][c]
+    points[10][c] = points[9][c]
   }
   return spline(out, t)
 }
@@ -118,98 +140,131 @@ const make = () => ({
   upper: [[0, 0, 0], [0, 0, 0]], fore: [[0, 0, 0], [0, 0, 0]], hand: [[0, 0, 0], [0, 0, 0]],
 })
 export const blank = make
-const at = [0, 0, 0],
-  solved = {}
+const feet = [{}, {}], at = [0, 0, 0],
+  hip = new Vector3(), local = new Vector3(),
+  pelvis = new Quaternion(), inverse = new Quaternion(), shin = new Quaternion(), boot = new Quaternion(),
+  angles = new Euler(), solved = {}
 
-// `cycle` counts strides, `pace` is metres per second, `walk` fades the gait in
-// from standing, `lean` is the rate of turn.
-export function onFoot(pose, { cycle = 0, pace = 0, walk = 0, lean = 0, time = 0, ground = null, crouch = 0, loaded = false }) {
-  const v = pace,
-    run = running(v),
-    sprint = smooth(4.5, 7.4, v),
-    on = contact(v)
-  const middle = cycle - on / 2
+// `cycle` counts strides, `pace` is the smoothed speed in metres per second.
+// `walk` fades in from rest, `lean` is turn rate. Speed leads pace on a start
+// and trails it while braking. No frame history is needed to reconstruct a pose.
+export function onFoot(pose, { cycle = 0, pace = 0, speed = pace, walk = 0, lean = 0, time = 0, ground = null, crouch = 0, loaded = false }) {
+  const grade = ground ? clamp((ground(0.32, 0) - ground(-0.32, 0)) / 0.64, -0.8, 0.8) : 0,
+    step = stride(pace, grade, crouch), { run, sprint, on } = step,
+    climb = max(0, grade), descent = max(0, -grade),
+    drive = clamp(speed - pace, -1, 0.8) * walk,
+    brake = max(0, -drive)
+  const middle = cycle - on * 0.45
   const breath = sin(time * 2.1),
     shift = sin(time * 0.43) * (1 - walk)
-  const forward = (mix(mix(0.045, 0.13, run), 0.235, sprint) * walk + 0.012)
-  const bank = clamp(-0.6 * Math.atan((lean * v) / 9.81), -0.3, 0.3)
-  // A walk vaults over the standing leg, a run sinks onto it.
-  const bob = mix(0.017, mix(-0.036, -0.026, sprint), run) * walk
-  let drop = -(0.011 + mix(mix(0.022, 0.058, run), 0.062, sprint) * walk) + bob * wave(2 * middle) + 0.0025 * breath - crouch
-  pose.sway = -mix(0.02, 0.008, run) * walk * wave(middle) + 0.014 * shift
-  const turn = -mix(mix(0.09, 0.13, run), 0.19, sprint) * walk * wave(cycle - 0.02)
-  const list = -mix(0.045, 0.06, run) * walk * wave(middle)
-  pose.pelvis[0] = -forward * 0.55
+  const forward = 0.012 + (mix(0.05, 0.122, run) + 0.068 * sprint + 0.43 * climb - 0.28 * descent + (loaded ? 0.058 : 0)) * walk + 0.16 * drive
+  const bank = clamp(-0.6 * Math.atan((lean * pace) / 9.81), -0.3, 0.3)
+  // A walk vaults over the standing leg. At a run the hips load the
+  // spring just past foot strike, then rise through the flight phase.
+  const bob = mix(0.017, -0.035 + 0.006 * sprint, run) * walk
+  let drop = -0.011 - (mix(0.022, 0.048, run) - 0.009 * sprint) * walk + bob * wave(2 * middle) + 0.0025 * breath - crouch
+  drop -= 0.054 * brake + walk * (0.1 * climb + 0.136 * descent + 0.035 * Math.abs(bank))
+  pose.sway = -mix(0.021, 0.013, run) * walk * wave(middle) + 0.014 * shift
+  const turn = -mix(0.09, 0.135 + 0.039 * sprint, run) * walk * wave(cycle + 0.052 * run)
+  const list = -mix(0.045, 0.055, run) * walk * wave(middle)
+  pose.pelvis[0] = -forward * 0.48
   pose.pelvis[1] = turn
   pose.pelvis[2] = bank + list - 0.02 * shift
-  const heights = [0, 0]
-  if (ground) {
-    for (let i = 0; i < 2; i++) {
-      const s = i * 2 - 1
-      ankle(at, cycle + i * 0.5, v)
-      heights[i] = clamp(ground(-at[0] * walk, s * 0.09), -0.42, 0.42)
+  pelvis.setFromEuler(angles.set(...pose.pelvis, 'XYZ'))
+  inverse.copy(pelvis).invert()
+
+  const toe = loaded ? 0.216 : TOE
+  const width = mix(0.105, mix(0.075, 0.052, sprint) + 0.043 * Math.abs(bank) + 0.052 * descent, walk)
+  for (let i = 0; i < 2; i++) {
+    const s = i * 2 - 1, target = feet[i]
+    const phase = frac(cycle + i * 0.5), swing = max(0, (phase - on) / (1 - on))
+    const loose = smooth(0, 0.135, swing) * smooth(1, 0.885, swing)
+    place(at, phase, step, toe)
+    let z = mix(0.012 - 0.012 * s, at[0], walk),
+      y = mix(SOLE, at[1], walk),
+      pitch = at[2] * walk
+    const x = s * (width + 0.034 * loose * run * walk)
+    if (loaded) z *= 1 - loose * smooth(0, 0.34, z) * (0.15 + 0.17 * descent)
+    let floor = 0, gradeHere = 0
+    if (ground) {
+      const a = ground(-z + 0.09, x), b = ground(-z - 0.09, x)
+      // Swinging feet clear rising ground but don't chase a falling
+      // hillside. Blend out the local slope once the toe has lifted.
+      const lift = loose * smooth(0.196, 0.49, y)
+      gradeHere = clamp((a - b) / 0.18, -0.85, 0.85)
+      const slope = (1 - lift) * gradeHere
+      const tilt = Math.atan(slope), pivot = pitch > 0 ? HEEL : -toe
+      const dz = pivot * (cos(pitch) - 1 + cos(tilt) - cos(pitch + tilt)) +
+        SOLE * (sin(pitch + tilt) - sin(pitch) - sin(tilt))
+      floor = clamp((a + b) / 2, -0.42, 0.42) - dz * gradeHere
+      y = y / cos(tilt) + floor * (1 - lift)
+      z += dz
+      pitch += tilt
     }
-    drop += clamp(min(heights[0], heights[1]) * 0.75, -0.2, 0)
+    // During support lower the hips to keep the boot planted. In flight
+    // the recovering foot gives way instead, leaving the hip arc alone.
+    hip.set(s * HIP[0], HIP[1], 0).applyQuaternion(pelvis)
+    const flat = (x - pose.sway - hip.x) ** 2 + (z - hip.z) ** 2
+    const reach = sqrt(max(0, 0.82 ** 2 - flat))
+    const over = max(0, drop + hip.y + STAND - y - reach)
+    drop = min(drop, max(-0.26, drop - (1 - loose) * over))
+    // A recovering boot still has to clear the hillside under its tip.
+    const rise = sin(pitch) - gradeHere * cos(pitch)
+    target.floor = floor + SOLE * (cos(pitch) + gradeHere * sin(pitch)) + max(HEEL * rise, -toe * rise)
+    target.z = z
+    target.y = y + loose * over
+    target.pitch = pitch
+    target.x = x
+    target.loose = loose
   }
   pose.drop = drop
   for (let i = 0; i < 2; i++) {
     const s = i * 2 - 1
-    ankle(at, cycle + i * 0.5, v)
-    const z = mix(0.012 - 0.03 * s * 0.4, at[0], walk),
-      y = mix(SOLE, at[1], walk),
-      pitch = at[2] * walk
-    const x = s * mix(0.105, mix(0.072, 0.05, sprint), walk) - pose.sway * 0.0
-    const slope = ground ? clamp((ground(-z + 0.1, x) - ground(-z - 0.05, x)) / 0.15, -0.7, 0.7) : 0
-    // Into the pelvis frame: undo its offset, then list, tilt and turn.
-    let dx = x - pose.sway,
-      dy = y + heights[i] - STAND - drop,
-      dz = z
-    // A runner with the skis or board on the pack keeps the heels down
-    // on recovery. Do this before IK so the shins follow the ankles.
-    if (loaded) dy -= smooth(0.02, 0.23, z) * max(0, dy + 0.56)
-    const [px, py, pz] = pose.pelvis
-    // Pelvis is posed X, then Y, then Z.
-    let t = dy * cos(px) + dz * sin(px)
-    dz = dz * cos(px) - dy * sin(px)
-    dy = t
-    t = dx * cos(py) - dz * sin(py)
-    dz = dz * cos(py) + dx * sin(py)
-    dx = t
-    t = dx * cos(pz) + dy * sin(pz)
-    dy = dy * cos(pz) - dx * sin(pz)
-    dx = t
-    leg(solved, dx - s * HIP[0], dy - HIP[1], dz)
+    const { z, y, pitch, x, loose, floor } = feet[i]
+    let dy = min(-0.25, y - STAND - drop)
+    // Leave room for the skis or board on the pack during recovery.
+    if (loaded) dy -= loose * 0.65 * smooth(-0.06, 0.23, z) * max(0, dy + 0.5)
+    local.set(x - pose.sway, max(floor - STAND - drop, dy), z).applyQuaternion(inverse)
+    leg(solved, local.x - s * HIP[0], local.y - HIP[1], local.z)
     pose.thigh[i][0] = solved.swing
-    pose.thigh[i][1] = -s * 0.05
+    pose.thigh[i][1] = 0
     pose.thigh[i][2] = solved.spread
     pose.calf[i] = solved.knee
-    pose.boot[i][0] = clamp(pitch + Math.atan(slope) * (1 - smooth(0.12, 0.3, y)) - px - solved.swing - solved.knee, -1.15, 0.72)
-    pose.boot[i][1] = -s * mix(0.13, 0.05, walk) - turn * 0.8
-    pose.boot[i][2] = -solved.spread - pz
+    // Undo the entire shin orientation, including hip twist and bank,
+    // before pointing the sole down the track.
+    shin.setFromEuler(angles.set(solved.swing + solved.knee, 0, solved.spread, 'ZXY')).premultiply(pelvis)
+    boot.setFromEuler(angles.set(pitch, -s * mix(0.13, 0.053, walk), 0, 'XYZ'))
+    angles.setFromQuaternion(shin.invert().multiply(boot), 'XYZ')
+    pose.boot[i][0] = clamp(angles.x, -1.15, 0.76)
+    pose.boot[i][1] = angles.y
+    pose.boot[i][2] = angles.z
 
-    // Arms answer the opposite leg, a touch late, elbows folding with speed.
-    const swing = s * wave(cycle - 0.035)
-    const reach = mix(mix(0.4, 0.56, run), 1.0, sprint) * walk
-    const bend = mix(0.2, mix(mix(0.34, 1.32, run), 1.52, sprint), walk)
-    pose.upper[i][0] = reach * swing - mix(0.02, mix(0.02, 0.16, run), walk) + 0.05 * (1 - walk) + 0.012 * breath
-    // Keep the elbow out of the sling on the backswing.
+    // The upper arm reverses while both feet are in the air. The elbow
+    // closes as the glove rises and opens as it passes the hip.
+    const arm = cycle + mix(-0.01, 0.081 + 0.069 * sprint, run)
+    const swing = s * wave(arm)
+    const reach = mix(0.37, 0.51 + 0.36 * sprint, run) * walk
+    const bend = mix(0.2, mix(0.38, 1.61 + 0.025 * sprint, run), walk)
+    const balance = (0.34 * descent + 0.52 * Math.abs(bank) + 0.14 * brake) * walk
+    pose.upper[i][0] = reach * swing + mix(0.03, -0.02 - 0.105 * run, walk) + 0.012 * breath
     if (loaded) pose.upper[i][0] += 0.5 * smooth(0.5, 1.22, -pose.upper[i][0])
-    pose.upper[i][1] = s * mix(0.12, mix(0.1, 0.3, run), walk)
-    pose.upper[i][2] = s * (mix(0.2, mix(0.17, 0.2, run), walk) - 0.05 * max(0, swing) * run * walk + 0.008 * breath)
-    pose.fore[i][0] = bend + walk * swing * mix(0.16, mix(0.2, 0.36, sprint), run)
+    pose.upper[i][1] = s * mix(0.12, 0.13 + run * (0.12 + 0.09 * swing), walk)
+    pose.upper[i][2] = s * (mix(0.2, 0.17 + run * (0.11 - 0.066 * swing), walk) + balance + 0.008 * breath)
+    pose.fore[i][0] = bend + walk * s * wave(arm - 0.044 * run) * (0.16 + 0.13 * sprint)
     pose.fore[i][1] = s * 0.08
     pose.fore[i][2] = -s * 0.05
-    pose.hand[i][0] = mix(0.08, 0.02, run * walk)
+    pose.hand[i][0] = mix(0.08, -0.045, run * walk)
     pose.hand[i][1] = s * mix(0.18, 0.32, run * walk)
     pose.hand[i][2] = -s * 0.04
   }
-  // Shoulders turn against the hips; the head looks where he is going.
-  const counter = -turn * mix(1.7, 2.0, sprint)
-  pose.torso[0] = -forward * 0.5 + 0.007 * breath + 0.012 * walk * wave(2 * middle)
-  pose.torso[1] = counter
+  // Shoulders follow the drive arm opposite the advancing hip. The
+  // helmet steadies against that twist and looks into the turn.
+  const chest = mix(0.065, 0.13 + 0.055 * sprint, run) * walk * wave(cycle + run * (0.063 + 0.042 * sprint))
+  pose.torso[0] = -forward * 0.52 + 0.007 * breath - 0.016 * walk * wave(2 * middle - 0.07)
+  pose.torso[1] = chest - turn
   pose.torso[2] = -list * 1.1 - bank * 0.25 + 0.018 * shift
-  pose.head[0] = forward * 0.86 + 0.018 * breath * (1 - walk) - 0.01
-  pose.head[1] = -(turn + counter) * 0.92 + (1 - walk) * 0.09 * sin(0.6 * time) + clamp(lean * 0.11, -0.3, 0.3)
+  pose.head[0] = forward * 0.86 + 0.24 * grade * walk + 0.018 * breath * (1 - walk) - 0.01
+  pose.head[1] = -chest * 0.92 + (1 - walk) * 0.09 * sin(0.6 * time) - clamp(lean * 0.11, -0.3, 0.3)
   pose.head[2] = -bank * 0.6
   return pose
 }

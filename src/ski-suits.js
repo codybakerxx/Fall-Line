@@ -1,12 +1,12 @@
 // Articulated winter clothing. All the passing riders draw in two batches
 // (near and distant), including shadows. One row of the texture holds the
 // current joint frames and the fabric swatches of one particular visitor.
-import * as T from 'three'
+import { vec, rotation, place, joint, joints, figures, stride } from './figures.js'
 import { Builder, CLOTH, PAINT, PLAIN, STEEL, hex } from './build.js'
 import { clamp, mix, rng, smooth } from './world.js'
 
 const { sin, cos, PI, abs, sqrt } = Math
-const BONES = 16, STRIDE = 4 * BONES + 16
+const BONES = 16, STRIDE = stride(BONES)
 const cloth = [0x178da4, 0xed7534, 0x137868, 0xe7bb3e, 0x235eb8, 0xc14b64, 0xe5e0d6, 0xb52b32, 0x7a61ac, 0x94c2bc, 0xc37037, 0x36465c]
 const bibs = [0x384862, 0x3c4244, 0xab845a, 0x364f5c, 0x635c80, 0x4f4346, 0x654637, 0x31343c]
 const helmets = [0x19222d, 0x36597a, 0xdcded9, 0x36434d, 0xe59437, 0x25242c]
@@ -41,8 +41,8 @@ export function tailor(detail, fan = false) {
   }
   // Longer hem behind the waist, fitted side panels, yoke and high collar.
   if (detail) {
-    jacket(0, 0, [[-0.1, 0.09, 0.06], [-0.085, 0.199, 0.148], [-0.062, 0.2, 0.149], [0.03, 0.184, 0.137],
-      [0.052, 0.192, 0.143], [0.085, 0.179, 0.135], [0.245, 0.2, 0.151], [0.266, 0.201, 0.152],
+    jacket(0, 0, [[-.107, .164, .114, -.018], [-.095, .222, .175, -.018], [-.069, .216, .171, -.014], [.03, .208, .156, -.012],
+      [.052, .205, .154, -.009], [.085, .192, .151, -.007], [0.245, 0.2, 0.151], [0.266, 0.201, 0.152],
       [0.355, 0.218, 0.151], [0.414, 0.202, 0.132], [0.455, 0.114, 0.099]],
       [[4], [0, 0.54], [0], [0, 0.75], [0], [0], [12], [2], [2], [2]])
     b.pipe([[-0.002, -0.062, 0.146], [0, 0.06, 0.142], [0, 0.262, 0.154], [0, 0.36, 0.154], [0, 0.422, 0.135]], 0.006, c(4), CLOTH, 5)
@@ -156,42 +156,11 @@ export function tailor(detail, fan = false) {
   return b
 }
 
-const V = T.Vector3, vec = (x, y, z) => new V(x, y, z)
-const rotation = (pitch, yaw, bank) => new T.Quaternion().setFromEuler(new T.Euler(pitch, yaw, bank, 'YXZ'))
-const orientation = new T.Quaternion(), direction = new V(), mat = new T.Matrix4(), size = new V(), shift = new V()
-const axisX = new V(), axisZ = new V(), unit = new T.Quaternion()
-const place = (origin, q, x, y, z) => vec(x, y, z).applyQuaternion(q).add(origin)
-
-// The knee lies at the intersection of two spheres. Keep the soles at the
-// edges of the bindings when the hips cross over them during an edge change.
-function joint(a, b, length, reach, forward) {
-  const axis = b.clone().sub(a), d = Math.max(0.01, axis.length())
-  axis.divideScalar(d)
-  const along = (length * length - reach * reach + d * d) / (2 * d)
-  forward.addScaledVector(axis, -forward.dot(axis)).normalize()
-  return forward.multiplyScalar(sqrt(Math.max(0.0004, length * length - along * along))).addScaledVector(axis, along).add(a)
-}
-
 export function pose(buffer, index, p, s, edge, time, point) {
   const { colors, size: k, girth, stance, pack } = p.suit
   const base = STRIDE * 4 * index
   const ground = rotation(s.pitch, PI - s.yaw, edge)
-  const frame = (id, foot, q, sy = k, width = k) => {
-    orientation.copy(ground).multiply(q)
-    shift.copy(foot).applyQuaternion(ground)
-    size.set(width, sy, width)
-    mat.compose(shift, orientation, size).toArray(buffer, base + 16 * id)
-  }
-  const hide = id => buffer.fill(0, base + 16 * id, base + 16 * (id + 1))
-  const limb = (id, a, b, length, side) => {
-    direction.subVectors(b, a)
-    const dist = direction.length()
-    direction.normalize()
-    axisZ.crossVectors(side, direction).normalize()
-    axisX.crossVectors(direction, axisZ)
-    const q = unit.setFromRotationMatrix(mat.makeBasis(axisX, direction, axisZ))
-    frame(id, a, q, dist / length, k * girth)
-  }
+  const { frame, hide, limb } = joints(buffer, base, ground, k, girth)
   for (let i = 0; i < colors.length; i++) {
     const at = base + BONES * 16 + i * 4
     buffer.set(colors[i], at)
@@ -251,20 +220,32 @@ export function pose(buffer, index, p, s, edge, time, point) {
   const idle = s.brake, fall = patient ? 1 : s.drop
   const airborne = 1 - smooth(0, 0.25, s.deep)
   const turn = s.turn, speed = smooth(1, 18, s.speed)
-  const counter = (1 - airborne) * clamp(-0.72 * s.pitch, -0.54, 0.54)
-  const lean = (1 - airborne) * clamp(s.roll - edge * 1.38 + 0.19 * turn, -0.53, 0.53)
-  const pressured = Math.max(abs(lean), 0.55 * abs(turn), abs(s.stagger))
-  const lower = clamp(0.28 * speed + 0.48 * pressured + 0.75 * airborne + 0.035 * cos(phase) + 0.06 * stance)
-  const high = k * mix(medic ? 0.515 : 0.951 - lower * 0.223, patient ? 0.14 : 0.205, fall)
-  const open = skier || medic || patient ? 0 : 1.13 + 0.12 * stance
-  const hip = vec(-0.52 * lean - (open ? 0.091 : 0), high,
-    -0.031 - lower * 0.109 - (medic ? 0.12 : 0) - (patient ? 0 : 0.28 * fall))
-  const pelvis = rotation(0, (1 - fall) * (open * 1.27 - turn * 0.044), lean * 0.23)
-  const spine = (medic ? 0.61 + 0.04 * sin(phase) : 0.085 + 0.44 * lower) + counter
-  const torso = rotation(mix(spine, patient ? -1.39 : -1.23, fall), (open - 0.13 * turn) * (1 - fall), 0.28 * lean + 0.21 * s.stagger)
+  const grounded = 1 - airborne
+  const counter = grounded * clamp(-.68 * s.pitch, -.54, .54)
+  const carve = s.carve || 0
+  const lean = grounded * clamp(s.roll - edge - (skier ? .3 : .14) * edge + .085 * turn, -.81, .81)
+  const pressured = Math.max(abs(lean), .47 * abs(turn), abs(s.stagger))
+  // Extend between turns, absorb the lip and flex again on touchdown.
+  const flex = .26 * (s.prepare || 0) + .44 * (s.land || 0)
+  const lower = clamp(.26 * speed + .68 * pressured + .66 * airborne + flex + .025*cos(phase) + .065*stance)
+  const high = k * mix(medic ? .515 : .951 - lower * .258, patient ? .14 : .205, fall)
+  const open = skier || medic || patient ? 0 : 1.13 + .12 * stance
+  const hip = vec(-k * (skier ? .654 : .42) * sin(lean) - (open ? .091 : 0), high,
+    -.031 - lower * .116 - (medic ? .12 : 0) - (patient ? 0 : .28 * fall))
+  // With both poles down, stand against gravity rather than the slope.
+  const stand = medic || patient ? 0 : idle * (1 - fall)
+  if (stand) {
+    const height = k * (.906 + .008 * sin(phase))
+    hip.lerp(vec(height * sin(edge) * cos(s.pitch) + .018 * sin(phase),
+      height * cos(edge) * cos(s.pitch), -.041 - height * sin(s.pitch)), stand)
+  }
+  const pelvis = rotation(0, (1 - fall) * (open * 1.27 + .177*carve - turn * .044), mix(.245 * lean, -.7 * edge, stand))
+  const spine = (medic ? .61 + .04 * sin(phase) : .085 + .59 * lower) + counter
+  const bank = mix((skier ? .37 * lean - .63 * edge : -.45 * edge) * grounded, -edge, stand)
+  const torso = rotation(mix(spine, patient ? -1.39 : -1.23, fall), (open - .185 * turn) * (1 - fall), bank + .21 * s.stagger)
   const neck = place(hip, torso, 0, 0.408 * k, 0)
   const glance = idle * (0.28 * sin(phase * 0.55) + (lookout ? 0.78 : 0))
-  const facing = rotation(mix(medic ? 0.8 : 0.12 + counter, -0.85, fall), mix(0.27 * open - 0.34 * turn + glance, -0.19, fall), 0.07 * lean)
+  const facing = rotation(mix(medic ? 0.8 : 0.12 + counter, -0.85, fall), mix(0.27 * open - .23 * turn - .22 * (s.reach || 0) + glance, -.19, fall), .08 * lean - .83 * grounded * edge)
   const head = place(neck, facing, 0, 0.162 * k, 0.048 * k)
   frame(0, hip, torso, k, k * girth)
   frame(1, head, facing)
@@ -274,13 +255,13 @@ export function pose(buffer, index, p, s, edge, time, point) {
   const side = vec(1, 0, 0).applyQuaternion(torso)
   for (const e of [-1, 1]) {
     const id = e < 0 ? 4 : 10
-    const ankle = skier ? vec(e * 0.155, 0.168, 0) : vec(0, 0.166, -e * 0.27)
+    const ankle = skier ? vec(e * .155 - .168 * sin(carve), .168 * cos(carve), -e * (s.lead || 0)) : vec(0, 0.166, -e * 0.27)
     if (medic) ankle.set(0.22 * e, 0.167, e < 0 ? -0.57 : 0.19)
     if (patient) ankle.set(0.133 * e, 0.062, e < 0 ? 0.719 : 0.854)
     const socket = place(hip, pelvis, 0.094 * k * e, -0.009, 0)
     const knee = medic && e < 0 ? vec(e * 0.209, 0.081, -0.179)
       : joint(ankle, socket, k * 0.389, k * 0.427,
-        vec((1 - fall) * (skier ? e * 0.09 - lean * 0.66 : 1), fall, (1 - fall) * (skier ? 1 : -0.32 * e)))
+        vec((1 - fall) * (skier ? e * .09 - lean * .69 : 1), fall, (1 - fall) * (skier ? 1 : -0.32 * e)))
     const across = vec(1, 0, 0).applyQuaternion(pelvis)
     limb(id, ankle, knee, 0.37, across)
     limb(id + 1, knee, socket, 0.42, across)
@@ -288,11 +269,17 @@ export function pose(buffer, index, p, s, edge, time, point) {
     // Pole reaches alternate as the skier unweights. A snowboarder uses
     // both arms for counterbalance and draws them in on the way up.
     const beat = sin(phase * 1.6 + turn) * (1 - idle)
-    const reach = e * (beat * 0.056 + turn * 0.105)
+    const inside = -e * (s.reach || 0)
+    const plant = smooth(.14, .92, inside) * (1 - smooth(.1, .57, abs(carve))) * grounded
+    const reach = e * (beat * .034 + lean * .132) + .055 * plant
     const wrist = skier
-      ? vec(e * (0.35 + 0.081 * pressured), high + (0.109 + reach + 0.034 * sin(phase)) * k, 0.46 + reach - 0.121 * idle)
+      ? vec(e * (0.35 + 0.081 * pressured), high + (0.109 + reach + 0.034 * sin(phase)) * k, .416 + .076 * inside + .065 * plant - .113 * idle - .073 * airborne)
       : vec(0.26 + 0.077 * beat, high + (0.181 + reach + e * lean * 0.29 - idle * 0.165) * k, -e * (0.62 - 0.117 * airborne + 0.057 * stance))
-    wrist.x -= 0.56 * lean
+    wrist.x += hip.x - (skier ? .055 * lean : 0)
+    if (stand) {
+      wrist.y += hip.y - high
+      wrist.z += stand * hip.z
+    }
     if (medic) wrist.set(e * 0.165, 0.42 + 0.04 * sin(phase + e), 0.59)
     if (patient || fall) wrist.lerp(vec(0.338 * e, 0.073, 0.07), fall)
     const reachVec = wrist.sub(shoulder)
@@ -306,9 +293,10 @@ export function pose(buffer, index, p, s, edge, time, point) {
     if (skier && !medic && !patient) {
       // One hand leads downhill. Keep the baskets separated in profile
       // and close to the snow again when the skier comes to a stop.
-      const swing = e * (.73 * cos(phase * 1.6) - .54 * turn + .32 * beat)
-      const spread = .21 + .073 * swing * (1 - idle)
-      const rise = clamp(wrist.y - clamp(.19 + .206 * swing, .04, .46) * (1 - idle), .04, 1.01)
+      const swing = e * (.28 * cos(phase * 1.6) + .83 * lean + .22 * beat)
+      const spread = .21 + .066 * swing * (1 - idle)
+      const lift = clamp(.225 + .17*swing + .19*airborne, .07, .46)
+      const rise = clamp(wrist.y - lift * (1 - idle) * (1 - plant), .04, 1.02)
       const tip = wrist.clone().add(vec(e * spread, -rise, -sqrt(1.065 ** 2 - rise ** 2 - spread ** 2)))
       limb(id + 4, wrist, tip, 1.064, side)
     } else hide(id + 4)
@@ -317,38 +305,12 @@ export function pose(buffer, index, p, s, edge, time, point) {
   }
 }
 
-const suitGLSL = `
-  uniform highp sampler2D visitorPoses;
-  attribute float visitor;
-  void flex(inout vec3 v, inout vec3 n, inout vec3 tint, vec3 at) {
-    int y=int(visitor);
-    ivec2 j=ivec2(int(tint.x)*4,y);
-    mat3 m=mat3(texelFetch(visitorPoses,j,0).xyz,
-                texelFetch(visitorPoses,j+ivec2(1,0),0).xyz,
-                texelFetch(visitorPoses,j+ivec2(2,0),0).xyz);
-    vec4 cloth=texelFetch(visitorPoses,ivec2(${4 * BONES}+int(tint.y),y),0);
-    v=at+cloth.w*(m*position+texelFetch(visitorPoses,j+ivec2(3,0),0).xyz);
-    n=m*normal;
-    if(tint.y==6.) {
-      // The top arc of the curved lens catches the bright sky.
-      tint.z*=.45+1.5*smoothstep(-.012,.024,position.y);
-    }
-    tint=cloth.rgb*tint.z;
-  }`
-
 export function visitors(skins, people, fans = []) {
   const all = people.concat(fans)
-  const data = new Float32Array(all.length * STRIDE * 4)
-  const texture = new T.DataTexture(data, STRIDE, all.length, T.RGBAFormat, T.FloatType)
-  const motion = skins.flex(suitGLSL, { visitorPoses: { value: texture } })
-  const rows = (fans.length ? [false, true, false] : [false, true]).map((detail, k) => {
-    const count = k === 2 ? fans.length : people.length
-    const batch = skins.fleet(tailor(detail, k === 2), count, { motion })
-    const index = new T.InstancedBufferAttribute(new Float32Array(count), 1)
-    batch.mesh.geometry.setAttribute('visitor', index.setUsage(T.DynamicDrawUsage))
-    batch.mesh.name = k === 2 ? 'Spectators' : detail ? 'Skiers · close' : 'Skiers · distant'
-    return { ...batch, index }
-  })
+  const { rows, data, batch, begin, flush } = figures(skins, all.length, BONES)
+  batch(tailor(false), people.length, 'Skiers · distant')
+  batch(tailor(true), people.length, 'Skiers · close')
+  if (fans.length) batch(tailor(false, true), fans.length, 'Spectators')
   all.forEach((p, i) => {
     p.slot = i
     p.suit = outfit(p)
@@ -388,10 +350,7 @@ export function visitors(skins, people, fans = []) {
     for (let j = 0; j < bones; j++) data[at + j] = mix(saved.from[j], saved.to[j], f)
   }
   return {
-    rows,
-    begin() {
-      for (const row of rows) row.mesh.geometry.instanceCount = 0
-    },
+    rows, begin, flush,
     watch(time, eye, point, shade) {
       const row = rows[2]
       for (const stand of stands.values()) {
@@ -414,20 +373,6 @@ export function visitors(skins, people, fans = []) {
       animate(p, s, edge, time, far < 125 || s.deep < .25 || s.stagger || s.drop)
       f.spot.setXYZW(i, s.x, s.y, s.z, 0)
       f.index.setX(i, p.slot)
-    },
-    flush() {
-      let visible = false
-      for (const f of rows) {
-        const n = f.mesh.geometry.instanceCount
-        if (!n) continue
-        visible = true
-        for (const attribute of [f.spot, f.index]) {
-          attribute.clearUpdateRanges()
-          attribute.addUpdateRange(0, n * attribute.itemSize)
-          attribute.needsUpdate = true
-        }
-      }
-      if (visible) texture.needsUpdate = true
     },
   }
 }

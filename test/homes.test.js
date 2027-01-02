@@ -42,9 +42,9 @@ test('he can walk in, go upstairs and step out on the balcony of every house', (
   const bad = []
   for (const H of homes) {
     const { site, glow, ...bare } = H
-    for (const o of furnish(bare).blocks) plan.built.add(o)
+    for (const o of furnish(bare).blocks) plan.built.add({ ...o, soft: true })
     const [front, back] = doors.filter((d) => d.house === H),
-      r = new Run(world, built.collide)
+      r = new Run(world, Object.assign(built.offLift, { sweep: built.sweep }))
     r.deck = built.level
     const { m, A, B, hw, hd } = H,
       sx = -m * (A - STAIR.wide / 2)

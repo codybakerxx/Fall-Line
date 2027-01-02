@@ -10,7 +10,7 @@ const labels = {
   cable: 'Caught the gondola cable', cabin: 'Hit a gondola cabin', hanger: 'Hit the cabin hanger',
   grip: 'Hit a cable grip', station: 'Hit the lift station', tower: 'Hit a lift tower',
 }
-function pose(points, r, mode, time, sail) {
+export function pose(points, r, mode, time, sail) {
   const air = mode === 'air', f = air ? r.f : null, board = mode === 'board'
   const prone = f?.flight ?? (mode === 'flop' ? 1 : 0)
   const wide = f?.spread || 0

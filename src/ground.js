@@ -536,6 +536,37 @@ Earth earthAt(vec2 p,float px,vec3 bank,vec4 clod,float dry,float high,float woo
   #endif
   return Earth(dirt,grit,shade,.91-.23*damp-.10*scuff+.07*chips);
 }
+// A compact strip meanders along the bike trail. The survey locates the
+// nearest metre of its centre line. Keep only the cross-trail component
+// of that offset so the scuff doesn't break at each new survey point.
+void bikeWear(vec2 p,vec2 to,float px,float strength,vec4 clod,inout Earth bed){
+  vec2 uv=nearAt(p);
+  const vec2 hx=vec2(2.5/${SPAN}.,0.),hz=vec2(0.,2.5/${DEEP}.);
+  vec2 dx=textureLod(ways,uv-hx,0.).rg-textureLod(ways,uv+hx,0.).rg;
+  vec2 dz=textureLod(ways,uv-hz,0.).rg-textureLod(ways,uv+hz,0.).rg;
+  vec4 drift_=texture2D(drift,earthBank*(p+to)/21.37)-.5;
+  vec2 across=((to+drift_.rg*1.17)*mat2(dx,dz))*(24./5.);
+  float off=length(across),width=.092+.12*drift_.b;
+  float line=1.-smoothstep(.13,.63+.21*drift_.a,off);
+  float clear=strength*(1.-smoothstep(.035,.23,px))*smoothstep(-.24,.10,drift_.a+.57*clod.r);
+  float track=(1.-smoothstep(.015,width+.32*px,off))*clear;
+  float lip=(1.-smoothstep(.008,.065+.21*px,abs(off-width)))*clear;
+  // Fine dust swept up on either side of the shallow groove.
+  bed.color*=1.+vec3(.20,.16,.11)*line*strength+.09*lip-.34*track;
+  bed.roughness-=.09*line*strength;
+  bed.shade-=.13*track;
+  bed.relief.xy=bed.relief.xy*(1.-.32*line*strength)+across/max(.05,off)*(.16*track-.09*lip);
+}
+// The raised trail and the pasture beneath it follow the same survey,
+// right down to the small stones and the track in the compacted centre.
+Earth trailBed(vec3 p,float dist,float px,vec3 bank,vec4 clod,float dry,float high,float wood,
+               float road,float path,float rim,float shoulder,vec2 to){
+  float packed_=1.-smoothstep(mix(-.88,-.34,high),-.04,rim+.33*clod.g);
+  Earth bed=earthAt(p.xz,px,bank,clod,dry,high,wood,road,path,packed_,shoulder);
+  float bike=(1.-max(high,road))*(1.-smoothstep(25.,85.,dist))*smoothstep(.34,.82,-rim);
+  if(bike>0.)bikeWear(p.xz,to,px,bike,clod,bed);
+  return bed;
+}
 `
 
 const pastureGLSL = /* glsl */ `
@@ -558,27 +589,6 @@ float rootShade(vec2 p,float dist,float px){
     nearest=min(nearest,dot(d,d));
   }
   return visible*(1.-smoothstep(.00012,.0038,nearest));
-}
-// A compact strip meanders along the bike trail. The survey locates the
-// nearest metre of its centre line. Keep only the cross-trail component
-// of that offset so the scuff doesn't break at each new survey point.
-void bikeWear(vec2 p,vec2 to,float px,float strength,vec4 clod,inout Earth bed){
-  vec2 uv=nearAt(p);
-  const vec2 hx=vec2(2.5/${SPAN}.,0.),hz=vec2(0.,2.5/${DEEP}.);
-  vec2 dx=textureLod(ways,uv-hx,0.).rg-textureLod(ways,uv+hx,0.).rg;
-  vec2 dz=textureLod(ways,uv-hz,0.).rg-textureLod(ways,uv+hz,0.).rg;
-  vec4 drift_=texture2D(drift,earthBank*(p+to)/21.37)-.5;
-  vec2 across=((to+drift_.rg*1.17)*mat2(dx,dz))*(24./5.);
-  float off=length(across),width=.092+.12*drift_.b;
-  float line=1.-smoothstep(.13,.63+.21*drift_.a,off);
-  float clear=strength*(1.-smoothstep(.035,.23,px))*smoothstep(-.24,.10,drift_.a+.57*clod.r);
-  float track=(1.-smoothstep(.015,width+.32*px,off))*clear;
-  float lip=(1.-smoothstep(.008,.065+.21*px,abs(off-width)))*clear;
-  // Fine dust swept up on either side of the shallow groove.
-  bed.color*=1.+vec3(.20,.16,.11)*line*strength+.09*lip-.34*track;
-  bed.roughness-=.09*line*strength;
-  bed.shade-=.13*track;
-  bed.relief.xy=bed.relief.xy*(1.-.32*line*strength)+across/max(.05,off)*(.16*track-.09*lip);
 }
 // Use the same relief for colour, local slope and skylight. The turf edge
 // recedes first in the hollows. Clay cakes over the smallest stones in
@@ -612,11 +622,8 @@ vec3 pasture(vec3 p,float dist,float px,vec3 flatN,vec3 grass,vec3 field,float w
     pocket=mix(1.,.04+.93*gravel,fringe);
   }
   float path=1.-smoothstep(-width,width,rim);
-  float packed_=1.-smoothstep(mix(-.88,-.34,high),-.04,rim+.33*clod.g);
   float shoulder=pocket*(1.-smoothstep(.01,.34+width,abs(rim)));
-  Earth bed=earthAt(p.xz,px,flatN,clod,field.y,high,wood,road,path,packed_,shoulder);
-  float bike=(1.-max(high,road))*(1.-smoothstep(25.,85.,dist))*smoothstep(.34,.82,-rim);
-  if(bike>0.)bikeWear(p.xz,to,px,bike,clod,bed);
+  Earth bed=trailBed(p,dist,px,flatN,clod,field.y,high,wood,road,path,rim,shoulder,to);
   float contact=.77*field.x+.08+.67*(bed.relief.z-moss.z)+.73*clod.g;
   float exposed=max(smoothstep(.05,.90,contact),.68*wood*(1.-path));
   bare=max(path,exposed*(1.-.72*smoothstep(19.,112.,dist)));
