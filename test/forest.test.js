@@ -15,6 +15,21 @@ import { places, read, scenery, world } from './mountain.js'
 const { forest, blocked } = await scenery(3)
 const tree = (i) => forest.data.subarray(i * 8, i * 8 + 8)
 
+test('the two exposed trees above cabin 33 follow the middle grid without moving their colliders', () => {
+  for (const [x, z, depth] of [[-925.83, -2130.25, 2], [-947.67, -2206, 6]]) {
+    const found = forest.around(x, z, 1, o => {
+      const [a, y, b, size, , packed] = forest.data.subarray(o, o + 6)
+      if (Math.hypot(a - x, b - z) > 0.1) return
+      assert.ok(Math.abs(y - (world.height(a, b) - size * 0.012 - 0.1)) < 0.001)
+      const mid = ((packed >> 4) & 63) / 4, far = (packed >> 10) / 4
+      assert.ok(mid >= depth && mid < size)
+      assert.ok(far >= mid && far <= 8)
+      return true
+    })
+    assert.ok(found)
+  }
+})
+
 test('the forest is mixed: many sizes, every species, rooted in the ground', () => {
   assert.ok(forest.count > 250000)
   const sizes = [],
