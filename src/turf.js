@@ -7,12 +7,15 @@ import { targetGLSL } from './target.js'
 
 // Each pair of rows describes a strip of one leaf. The tip is a single
 // vertex. Nearby leaves get an extra joint for the droop and twist.
-function tuft(blades, close) {
+function tuft(blades, short, quality) {
   const p = [], index = []
-  for (let b = 0; b < blades; b++) {
+  // Split the same triangle allowance between tall leaves and a thicker
+  // understorey. A short blade needs only one joint above the root.
+  const joints = quality > 1 ? [.28, .54, .78] : [.36, .72]
+  for (let b = 0; b < blades + short; b++) {
     let k = p.length / 3
     p.push(-1, 0, b, 1, 0, b)
-    for (const h of close ? [.36, .72] : [.53]) {
+    for (const h of b < blades ? joints : [.53]) {
       p.push(-1, h, b, 1, h, b)
       index.push(k, k + 1, k + 2, k + 2, k + 1, k + 3)
       k += 2
@@ -56,13 +59,13 @@ export function barren(near, cover, x, z, side) {
   return rock || (hi + 0.282 * (hi - lo)) * NEAR_STEP - 512 + 1 < 0.8
 }
 
-// Spacing in metres, half-width in cells, leaves per bunch, width multiplier.
+// Spacing in metres, half-width in cells, tall leaves, low leaves, width.
 // A wide, sparse second sowing takes over from the individual fine leaves.
 const rings = [
-  [[tuftSpacing[0], 40, 8, 1.12], [.54, 40, 4, 2.18]],
-  [[tuftSpacing[1], 52, 9, 1.07], [.62, 56, 5, 2.12]],
-  [[tuftSpacing[2], 62, 11, 1.02], [.73, 92, 5, 2.08]],
-  [[tuftSpacing[3], 76, 13, 1], [.88, 100, 7, 2.04]],
+  [[tuftSpacing[0], 40, 5, 5, 1.12], [.54, 40, 0, 4, 2.18]],
+  [[tuftSpacing[1], 52, 6, 5, 1.07], [.62, 56, 0, 5, 2.12]],
+  [[tuftSpacing[2], 62, 8, 7, 1.02], [.73, 92, 0, 5, 2.08]],
+  [[tuftSpacing[3], 76, 10, 7, 1], [.88, 100, 0, 7, 2.04]],
 ]
 const radius = ([spacing, half]) => (half - PATCH / 2) * spacing
 
@@ -113,12 +116,31 @@ function contacts(world, drawn, across, spacing) {
   }
 }
 
-function patchList(g, world, maps, drawn, spacing, half, origin) {
+// A section through all sight lines to a distant patch. Only drop it if
+// every corner of every terrain triangle across that section stands above
+// the highest ray, and the occluder is inside the uncollapsed ground grid.
+function behindRidge(world, eye, box) {
+  const [leaf, grid, limit] = terrainGrid[world.quality], cell = leaf / grid
+  const t = .26, x = eye.x - X0, z = eye.z - Z0
+  const left = Math.floor((x + (box.min.x - eye.x) * t) / cell)
+  const right = Math.ceil((x + (box.max.x - eye.x) * t) / cell)
+  const top = Math.floor((z + (box.min.z - eye.z) * t) / cell)
+  const bottom = Math.ceil((z + (box.max.z - eye.z) * t) / cell)
+  const ray = eye.y + (box.max.y - eye.y) * t + .28
+  for (let j = top; j <= bottom; j++)
+    for (let i = left; i <= right; i++) {
+      const y = world.height(X0 + i * cell, Z0 + j * cell)
+      if (y <= ray || Math.abs(y - eye.y) > limit * .4) return false
+    }
+  return true
+}
+
+function patchList(g, world, maps, drawn, spacing, half, origin, far) {
   const n = half * 2, across = Math.ceil(n / PATCH), side = PATCH * spacing,
     offsets = new T.InstancedBufferAttribute(new Int16Array(across * across * 2), 2, false, COUNT),
     roots = new T.InstancedBufferAttribute(new Float32Array(across * across * COUNT * 4), 4),
     patch = contacts(world, drawn, across, spacing),
-    box = new T.Box3(), view = new T.Matrix4()
+    pad = far ? 1.9 : 1.25, box = new T.Box3(), view = new T.Matrix4()
   g.setAttribute('patchAt', offsets.setUsage(T.DynamicDrawUsage))
   g.setAttribute('root', roots.setUsage(T.DynamicDrawUsage))
   let lastReach, lastView
@@ -143,15 +165,23 @@ function patchList(g, world, maps, drawn, spacing, half, origin) {
           if (dx * dx + dz * dz > (reach / spacing) ** 2) continue
           // Allow for outward lean, wind, flower heads and boots. A broad
           // vertical range first, then the actual bound on visible roots.
-          box.min.set(x - 1, eye.y - 1.3 * reach - 1, z - 1)
-          box.max.set(x + side + 1, eye.y + 1.3 * reach + 1, z + side + 1)
+          box.min.set(x - pad, eye.y - 1.3 * reach - 1, z - pad)
+          box.max.set(x + side + pad, eye.y + 1.3 * reach + 1.5, z + side + pad)
           if (frustum && !frustum.intersectsBox(box)) continue
           if (barren(world.near, cover, x, z, side)) continue
           const tile = patch(i0 + i, j0 + j)
           if (tile.low > tile.high) continue
           box.min.y = tile.low - .3
-          box.max.y = tile.high + 1.4
-          if (frustum && !frustum.intersectsBox(box)) continue
+          box.max.y = tile.high + 1.5
+          if (frustum) {
+            if (!frustum.intersectsBox(box)) continue
+            // Tighten the window to the same sloping disc as the shader.
+            const u = Math.max(x - eye.x, eye.x - x - side, 0)
+            const v = Math.max(z - eye.z, eye.z - z - side, 0)
+            const rise = .82 * Math.max(tile.low - eye.y, eye.y - tile.high, 0)
+            if (u * u + v * v + rise * rise > reach * reach) continue
+            if (far && behindRidge(world, eye, box)) continue
+          }
           if (count * COUNT >= g.instanceCount || offsets.getX(count) !== i || offsets.getY(count) !== j) dirty = true
           if (dirty) {
             offsets.setXY(count, i, j)
@@ -245,30 +275,39 @@ void main(){
   vec4 leaf=noise4(seed+uint(b+1.)*27761u);
 
   // Different heights, folds and directions within the same crown.
-  float angle=6.2832*r.y+b*2.4+.92*(leaf.x-.5);
+  float angle=6.2832*r.y+b*2.4+1.62*(leaf.x-.5);
   vec2 d=vec2(cos(angle),sin(angle));
-  float lean=.19+.78*leaf.y;
+  vec2 sideway=vec2(-d.y,d.x);
+  float lean=.20+.77*leaf.y;
   float len=tall*(.56+.67*leaf.z);
   float width=(.0025+.0051*leaf.w)*WIDTH;
   float shape=.94-.32*h-.62*h*h;
   bool weed=e.y<.13*(1.-.65*dry)&&leaf.x>.34;
   if(weed){
     // Low rosettes of broad lanceolate leaves between the fine grasses.
-    width*=2.1;
-    len*=.64;
-    lean=.53+.55*leaf.y;
-    shape=.24+3.7*h*(1.-h);
+    width*=1.6+.92*leaf.x;
+    len*=.52+.25*leaf.w;
+    lean=.50+.66*leaf.y;
+    shape=.17+(3.25+leaf.z)*h*(1.-h)*(1.+(.46-leaf.x)*(.55-h));
   }
+  bool low=false,flower=false,petal=false;
   #ifndef CLOSE
-    len*=1.16;
-  #endif
-  bool flower=false,petal=false;
-  #ifdef CLOSE
+    len*=1.12;
+  #else
+    low=b>=TALL;
+    if(low){
+      // Older outer leaves curl out along the ground, bridging the gaps
+      // between crowns.
+      len*=.49+.29*leaf.x;
+      width*=1.63;
+      lean=.67+.48*leaf.y;
+    }
     flower=e.x<(.009+.034*vigor)*(1.-.72*dry)&&tall>.10&&b<6.5;
-    petal=flower&&b>.5&&b<5.5;
+    petal=flower&&b<4.5;
     if(flower){
       // Five cupped petals and the stem they share. All parts follow the
       // same wind and boot bend so the flower head never leaves its stalk.
+      low=false;
       len=max(.17,tall*1.14);
       lean=.085;
       d=vec2(cos(6.2832*r.y),sin(6.2832*r.y));
@@ -278,11 +317,28 @@ void main(){
   #endif
 
   float t=petal?1.:h;
-  float curl=t*(.19+.81*t);
+  // Estimate coverage at the actual drawing-buffer resolution, in either
+  // orientation. A side-on blade or a fading tip loses contrast and moves
+  // less before it becomes narrower than a pixel. Keep the whole flower
+  // on one motion curve so its head and stalk never separate.
+  float px=max(.0001,pixel*dist);
+  float face=min(1.,(abs(dot(d,delta.xz))+abs(delta.y))/max(.001,dist));
+  float coverage=face*width*show/px;
+  #if LEVEL==0
+    float thin=max(.81*smoothstep(.003,.012,px),1.-smoothstep(.21,1.27,coverage));
+  #else
+    float thin=1.-smoothstep(.09,.82,coverage);
+  #endif
+  if(!flower){
+    t*=1.-.13*thin*smoothstep(.66,1.,h);
+    shape*=1.+.42*thin*h;
+  }
+  float curl=t*(.29+.71*t);
   float gust=texture2D(drift,at/46.+airTime*vec2(.05,.032)).r-.42;
   float flutter=.026*sin(airTime*3.2+dot(at,vec2(2.1,1.6))+e.z*2.+(flower?0.:leaf.z));
   float wave=.063*sin(airTime*1.63+dot(at,vec2(.82,.55))+2.*gust);
-  vec2 bend=d*lean+vec2(.8,.6)*(.43*gust+wave+flutter);
+  vec2 bend=d*lean+vec2(.8,.6)*((.43*gust+wave)*(1.-.78*thin)+flutter*(1.-.94*thin));
+  if(!flower)bend+=vec2(e.x-.35,e.w-.5)*.28+sideway*(leaf.z-.5)*.30;
   float press=0.;
   #ifdef CLOSE
     if(shadowStrength>0.){
@@ -295,25 +351,29 @@ void main(){
       bend=bend*(1.-.58*press)+3.25*(a.xz*weight.x+c.xz*weight.y);
     }
   #endif
-  // Keep the root on the hillside. The end of a long leaf turns down
-  // while the twist takes its two edges through different amounts of sun.
-  vec2 spread=d*(flower?0.:.046*WIDTH*leaf.x);
-  float twist=flower?0.:(leaf.w-.5)*1.48*t;
+  // Stagger the roots across the slope independently of the final lean.
+  // Project each offset onto the ground so the outer leaves stay rooted.
+  float reach=low?.91:.63;
+  vec2 spread=(d*(leaf.w-.40)+sideway*(leaf.x-.5))*min(.26,SPACING*reach);
+  if(flower)spread=vec2(0.);
+  float twist=flower?0.:(leaf.w-.5)*(weed?2.18:1.48)*t;
   vec2 across=normalize(vec2(-d.y,d.x)+d*twist);
   if(flower&&b>5.5)across=d;
   float lift=1.-.54*press;
-  float footprint=min(width*2.15,max(width,.55*pixel*dist));
+  float footprint=min(width*2.15,max(width,(.55+.21*thin)*px));
   vec2 offset=spread+len*curl*bend;
   float up=len*t*(1.-.47*lean*t*t)*lift;
   vec3 v=vec3(offset.x,up+dot(spread,root.yz),offset.y);
   v.xz+=across*side*footprint*shape;
-  tip=t;
+  tip=t*(1.-.48*thin);
   float straw=smoothstep(.53,1.09,.66*dry+.25*e.y+.51*leaf.x);
   vec3 fresh_=mix(vec3(.064,.111,.045),vec3(.126,.141,.053),dry);
   vec3 green=mix(soil,fresh_,.69*open)*mix(.65,1.18,e.w)*mix(.77,1.21,leaf.w);
   vec3 tint=mix(green,vec3(.241,.186,.078)*(.68+.56*leaf.z),straw*open);
-  tint*=mix(vec3(.30,.33,.26),vec3(1.38,1.33,1.13),t);
-  tint*=1.+.18*side;
+  if(weed&&!flower)tint*=mix(vec3(.74,.93,1.24),vec3(1.13,1.05,.79),e.z);
+  tint*=mix(vec3(.55,.58,.45),vec3(1.32,1.28,1.08),t);
+  if(low)tint*=.86;
+  tint*=1.+.15*side*(1.-thin);
   #ifdef CLOSE
     if(petal){
       float a=6.2832*r.y+1.256637*b;
@@ -326,10 +386,12 @@ void main(){
     }
   #endif
   // Thin silhouettes tend back to the soil colour before they vanish.
-  C=mix(soil,tint,show*(.55+.45*width/footprint));
+  C=mix(soil,tint,show*(.60+.40*width/footprint)*(1.-(petal?.26:.65)*thin));
   C=mix(C,mark.rgb*.87,mark.a);
   vec3 bank=vec3(-root.y,1.,-root.z);
-  N=normalize(bank+vec3(d.x,0.,d.y)*(.49-.31*t)+vec3(across.x,0.,across.y)*(.19*side));
+  float fold=weed&&!flower?.49:.19;
+  vec2 blade=d*(.43-.27*t)+across*(fold*side);
+  N=normalize(bank+vec3(blade.x,0.,blade.y)*(1.-.74*thin));
   site=light.rgb;
   #if LEVEL==0
     site.x*=mix(1.,light.a,1.-.65*high*smoothstep(.3,.8,site.z));
@@ -350,7 +412,7 @@ void main(){
   float front=.10+.9*max(dot(n,sunDir),0.);
   float back=pow(max(dot(-v,sunDir),0.),3.)*tip;
   vec3 c=C*(sunColor*s*(front+back*vec3(.91,1.,.55))+
-    skyColor*(.35+.65*site.y)*(.52+.48*tip)+
+    skyColor*(.35+.65*site.y)*(.63+.37*tip)+
     sunColor*vec3(.19,.21,.12)*site.z*(1.-site.x));
   if(late.y>.02)c+=C*lampLight(P,n);
   gl_FragColor=vec4(haze(c*bootShade(P),P,cameraPosition),1.);
@@ -364,14 +426,14 @@ export function addTurf(scene, world, maps, shadows, economy = () => false) {
     frustum = new T.Frustum(), matrix = new T.Matrix4(),
     range = { value: 1 }, pixel = { value: .002 }, clearance = { value: 0 },
     settings = rings[quality]
-  const meshes = settings.map(([spacing, half, blades, width], ring) => {
-    const g = tuft(blades, !ring), reach = radius(settings[ring]), origin = new T.Vector2(),
-      select = patchList(g, world, maps, drawn, spacing, half, origin)
+  const meshes = settings.map(([spacing, half, blades, short, width], ring) => {
+    const g = tuft(blades, short, quality), reach = radius(settings[ring]), origin = new T.Vector2(),
+      select = patchList(g, world, maps, drawn, spacing, half, origin, !!ring)
     const mesh = new T.Mesh(g, new T.ShaderMaterial({
       side: T.DoubleSide,
       defines: {
         LEVEL: quality, SPACING: spacing.toFixed(3), WIDTH: width.toFixed(3), REACH: reach.toFixed(3),
-        ...(ring ? { INNER: radius(settings[0]).toFixed(3) } : { CLOSE: 1 }),
+        ...(ring ? { INNER: radius(settings[0]).toFixed(3) } : { CLOSE: 1, TALL: blades.toFixed(1) }),
       },
       uniforms: {
         ...air, ...shadows.uniforms, range, pixel, clearance,

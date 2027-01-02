@@ -93,6 +93,7 @@ export class Lift extends Ropeway {
     out.y = p.a.y + (p.b.y - p.a.y) * t - p.sag * 4 * t * (1 - t)
     out.yaw = Math.atan2(p.dx, p.dz)
     out.grade = (p.b.y - p.a.y) / p.d - (p.sag * 4 * (1 - 2 * t)) / p.d
+    out.joint = min(t, 1 - t) * p.d < 0.32
     if (p.rail) {
       // Ease the offset tracks around the bend through the middle hall.
       // Changing the offset at one point used to jump a car by 70 cm.
@@ -131,6 +132,7 @@ export class Lift extends Ropeway {
         hz = rz * way * sin(a) - p.dz * way * cos(a)
       out.yaw = Math.atan2(hx, hz)
       out.grade = 0
+      out.joint = false
       return out
     }
     l -= total
@@ -186,6 +188,15 @@ export class Lift extends Ropeway {
   cabin(i, time, out) {
     const l = this.progress(i, time)
     this.around(l, out)
+    // The clamp bridges a change in slope for its own 62 cm length.
+    // Following this chord avoids a pitch snap when passing a sheave.
+    if (out.joint) {
+      const q = this.chord ??= {}
+      this.around(l - 0.31, q)
+      const { x, y, z } = q
+      this.around(l + 0.31, q)
+      out.grade = (q.y - y) / hypot(q.x - x, q.z - z)
+    }
     out.clock = time
     out.i = i
     out.l = l
@@ -213,6 +224,13 @@ export class Lift extends Ropeway {
       out.sway = 0.018 * sin(time * 1.1 + i * 2.3) + 0.01 * sin(time * 0.63 + i)
       out.pitch = 0.014 * sin(time * 0.9 + i * 1.7)
       this.swing(out, time)
+      // The station guides steady the cabin as the tyres slow it down.
+      // Ease both the natural swing and any impact motion to rest before
+      // the platform, so the floor doesn't jump sideways on the last tick.
+      const u = (out.speed - CREEP) / (CRUISE - CREEP)
+      const free = u * u * (3 - 2 * u)
+      out.pitch *= free
+      out.sway *= free
     }
     out.floor = out.y - HANG
     return out
@@ -342,8 +360,8 @@ export function cabinParts() {
     return hypot(p[0] - q[0], p[2] - q[2]) > 0.6 && p[0] < -0.5 && q[0] < -0.5
   })
   body.loft(inner, (r, i) => (r === 3 || (i === lineDoor && r <= 3) ? null : [r < 3 ? lining : shell, MATTE]), { crease: 0.5 })
-  body.face(rounded(WIDE, LONG, 0.3, F + 0.03, 0.04).reverse(), hex(0x33373a), PLAIN, 0.6)
-  body.face(rounded(WIDE, LONG, 0.3, F + 2.03, 0.2), shell, MATTE, 0.6)
+  body.face(rounded(WIDE, LONG, 0.3, F + 0.03, 0.04), hex(0x33373a), PLAIN, 0.6)
+  body.face(rounded(WIDE, LONG, 0.3, F + 2.03, 0.2).reverse(), shell, MATTE, 0.6)
   for (const e of [-1, 1]) {
     const z = e * (LONG / 2 - 0.3)
     body.box(0.06, F + 0.36, z, 1.5, 0.07, 0.42, hex(0x9a4a34), CLOTH, 0.6)
@@ -368,8 +386,8 @@ export function cabinParts() {
   for (const x of [body, far]) {
     x.box(0, F + 2.14, 0, 0.5, 0.07, 1.3, graphite, PAINT)
     x.pipe(hanger, 0.055, steel, STEEL, x === far ? 5 : 9)
-    x.face(rings[0], graphite, PAINT)
-    x.face([...rings.at(-1)].reverse(), shell, PAINT)
+    x.face([...rings[0]].reverse(), graphite, PAINT)
+    x.face(rings.at(-1), shell, PAINT)
   }
   // The grip and its rollers travel at rope grade above the pivot.
   const grip = new Builder()
@@ -488,9 +506,16 @@ export function tower(b, t, number, lift, towers) {
     const cx = s * (GAUGE + 0.72)
     b.box(cx, h + 0.0, 0, 0.62, 0.05, 4.2, steel, STEEL, 0.4)
     frame.box('catwalk', cx, h, 0, 0.62, 0.05, 4.2)
-    for (const y of [0.55, 1.05]) frame.pipe('railing', [[cx + s * 0.29, h + y, -2.05], [cx + s * 0.29, h + y, 2.05]], 0.02)
-    for (const z of [-2.05, -0.7, 0.7, 2.05]) b.tube([cx + s * 0.29, h, z], [cx + s * 0.29, h + 1.05, z], 0.02, 0.02, caution, PAINT, 6)
-    for (const y of [0.55, 1.05]) b.tube([cx + s * 0.29, h + y, -2.05], [cx + s * 0.29, h + y, 2.05], 0.02, 0.02, caution, PAINT, 6)
+    for (const z of [-2.05, -0.7, 0.7, 2.05]) {
+      const post = [[cx + s * 0.29, h, z], [cx + s * 0.29, h + 1.05, z]]
+      b.pipe(post, 0.02, caution, PAINT, 6)
+      frame.pipe('railing', post, 0.02)
+    }
+    for (const y of [0.55, 1.05]) {
+      const rail = [[cx + s * 0.29, h + y, -2.05], [cx + s * 0.29, h + y, 2.05]]
+      b.pipe(rail, 0.02, caution, PAINT, 6)
+      frame.pipe('railing', rail, 0.02)
+    }
   }
   // Ladder inside safety hoops.
   const lz = r0 + 0.3
@@ -621,13 +646,16 @@ export function station(b, glass, solids, lift, t, k, land, halls = []) {
     halls.push({ x, z, w: W + 0.4, d: L / 2 + 0.1, cos: site.cos, sin: site.sin })
   }
   // Ground slab, platforms either side, and the hall behind the wheel.
-  b.box(0, -5, mid, 2 * W + 0.6, 5 + PIT, L, concrete, MATTE, 4)
-  site.box(0, -6, mid, 2 * W + 0.6, 6 + PIT - 0.25, L)
-  site.floor(0, PIT, mid, 2 * W + 0.6, L)
+  const slab = (name, x, bottom, z, w, top, d, color, scale) => {
+    b.box(x, bottom, z, w, top - bottom, d, color, MATTE, scale)
+    frame.box(name, x, bottom, z, w, top - bottom, d)
+    site.floor(x, top, z, w, d)
+  }
+  slab('pit', 0, -5, mid, 2 * W + 0.6, PIT, L, concrete, 4)
+  site.box(0, -6, mid, 2 * W + 0.6, 6 + PIT - 0.25, L, { lift: true })
   const pale = hex(0xa5a39c)
   for (const s of [-1, 1]) {
-    b.box(s * (W + 4.25) / 2, PIT, mid, W - 4.25, DECK - PIT, L, pale, MATTE, 3)
-    site.floor(s * (W + 4.25) / 2, DECK, mid, W - 4.25, L)
+    slab('platform', s * (W + 4.25) / 2, PIT, mid, W - 4.25, DECK, L, pale, 3)
     // The line to stay behind, and grip strips where people step across.
     b.box(s * 4.72, DECK, mid, 0.12, 0.006, L, caution, PAINT)
     for (let z = -6; z <= 6; z += 0.6) b.box(s * 4.42, DECK, z, 0.3, 0.008, 0.4, graphite, PLAIN)
@@ -635,8 +663,7 @@ export function station(b, glass, solids, lift, t, k, land, halls = []) {
   if (end) {
     const z0 = 4.45,
       z1 = end > 0 ? hi : -lo
-    b.box(0, PIT, (e * (z0 + z1)) / 2, 8.5, DECK - PIT, z1 - z0, pale, MATTE, 3)
-    site.floor(0, DECK, (e * (z0 + z1)) / 2, 8.5, z1 - z0)
+    slab('platform', 0, PIT, (e * (z0 + z1)) / 2, 8.5, DECK, z1 - z0, pale, 3)
   }
   // Glulam arches on steel feet, a boarded ceiling and a standing-seam roof.
   const eave = 5.3,
@@ -681,7 +708,6 @@ export function station(b, glass, solids, lift, t, k, land, halls = []) {
       b.face(f > 0 ? p : p.reverse(), graphite, PAINT)
     }
   }
-  site.box(0, crown - 1.4, mid, 2 * W, 1.6, L, { lift: true })
   for (let i = 0; i < bays; i++) for (const s of [-1, 1]) b.box(s * 6.8, 6.35, lo + 0.5 + ((L - 1) * (i + 0.5)) / bays, 0.24, 0.06, 1.5, [1, 0.93, 0.8], LAMP)
   // Sides: boarded to the waist, glass above, open where people come and go.
   const doors = end ? [] : [[1, 3.5], [-1, -3.5]]
@@ -732,7 +758,11 @@ export function station(b, glass, solids, lift, t, k, land, halls = []) {
       const a = (i / 16) * PI
       return [GAUGE * cos(a), e * GAUGE * sin(a)]
     })
-    for (const y of [RAIL + 0.265, RAIL + 0.515]) b.pipe(arcs.map(([x, z]) => [x, y, z]), 0.045, steel, STEEL, 6)
+    for (const y of [RAIL + 0.265, RAIL + 0.515]) {
+      const path = arcs.map(([x, z]) => [x, y, z])
+      b.pipe(path, 0.045, steel, STEEL, 6)
+      frame.pipe('rail', path, 0.045)
+    }
   }
   const legs = end ? [-e * 13, -e * 5.5] : [-9, 9]
   for (const z of legs) {
@@ -764,12 +794,16 @@ export function station(b, glass, solids, lift, t, k, land, halls = []) {
     }
     b.box(0, 4.4, back, 2 * W, 0.12, 0.16, dark, PAINT)
     for (const x of gap) {
-      for (const s of [-1, 1]) b.box(x + s * 1.5, DECK, back, 0.16, 3.9, 0.2, wood[3], BOARDS, 1.2)
+      frame.box('lintel', x, 4.4, back, 3, 0.12, 0.16)
+      for (const s of [-1, 1]) {
+        b.box(x + s * 1.5, DECK, back, 0.16, 3.9, 0.2, wood[3], BOARDS, 1.2)
+        frame.box('door frame', x + s * 1.5, DECK, back, 0.16, 3.9, 0.2)
+      }
       const way = x === gap[0] ? cells.in : cells.out,
         flip = e > 0 ? 0 : PI
       b.sign(x, 3.45, back + e * 0.14, flip, 0.5, way, graphite)
       b.sign(x, 3.45, back - e * 0.14, flip + PI, 0.5, x === gap[0] ? cells.doors : cells.out, graphite)
-      ramp(b, site, land, x, back, e, 3)
+      ramp(b, site, frame, land, x, back, e, 3)
     }
     b.sign(0, 4.75, back + e * 0.25, e > 0 ? 0 : PI, 0.95, cells.gondola, graphite, 0.08)
     // Three lanes back and forth, two turnstiles at the end of them.
@@ -794,7 +828,7 @@ export function station(b, glass, solids, lift, t, k, land, halls = []) {
     bench(b, site, -board * 8.2, Y, e * 0.8, 0)
   } else {
     for (const [s, dz] of doors) {
-      ramp(b, site, land, s * (W + 0.1), dz, s, 3, true)
+      ramp(b, site, frame, land, s * (W + 0.1), dz, s, 3, true)
       b.sign(s * (W + 0.45), 3.6, dz, (s * PI) / 2, 0.42, cells.in, graphite)
       b.sign(s * 6.6, 3.2, dz * 1.0, s > 0 ? -PI / 2 : PI / 2, 0.4, s > 0 ? cells.up : cells.down, graphite)
       b.tube([s * 6.6, 3.6, dz], [s * 6.6, 6.6, dz], 0.02, 0.02, dark, STEEL, 6)
@@ -811,7 +845,7 @@ export function station(b, glass, solids, lift, t, k, land, halls = []) {
   }
   return site
 }
-function ramp(b, site, land, x, z, out, w, sideways = false) {
+function ramp(b, site, frame, land, x, z, out, w, sideways = false) {
   // From the deck down to whatever the ground does outside.
   const run = 4.2
   const at = (u, v) => (sideways ? [x + out * v, z + u] : [x + u, z + out * v])
@@ -829,6 +863,13 @@ function ramp(b, site, land, x, z, out, w, sideways = false) {
     return (p1[2] - p0[2]) * (p2[0] - p0[0]) - (p1[0] - p0[0]) * (p2[2] - p0[2]) > 0 ? q : [...q].reverse()
   }
   b.face(up(top), concrete, MATTE, 3)
+  // Offset the centre along the normal, keeping both ends of the top
+  // face flush with the drawn ramp. The local +z axis runs downhill.
+  const turn = sideways ? (out * PI) / 2 : out > 0 ? 0 : PI
+  const pitch = Math.atan(-rise), half = cos(pitch)
+  const [cx, cz] = at(0, run / 2 - half * sin(pitch))
+  frame.box('ramp', cx, (DECK + low) / 2 - half * (1 + cos(pitch)), cz,
+    w, 2 * half, hypot(run, DECK - low), pitch, 0, turn)
   for (const [p, q] of [[top[1], top[2]], [top[0], top[3]]]) {
     const s = [p, q, [q[0], q[1] - 2, q[2]], [p[0], p[1] - 2, p[2]]]
     b.face(s, concrete, MATTE, 3)
@@ -840,14 +881,17 @@ function ramp(b, site, land, x, z, out, w, sideways = false) {
     for (const [t, y] of [[0, DECK + rise * 0.2], [0.5, DECK + rise * run * 0.5], [1, DECK + rise * (run - 0.2)]]) {
       const [px, pz] = [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]
       b.tube([px, y - 0.05, pz], [px, y + 1.0, pz], 0.025, 0.025, steel, STEEL, 8)
+      frame.pipe('railing', [[px, y - 0.05, pz], [px, y + 1.0, pz]], 0.025)
     }
-    b.tube([p[0], DECK + rise * 0.2 + 1, p[1]], [q[0], DECK + rise * (run - 0.2) + 1, q[1]], 0.028, 0.028, steel, STEEL, 8)
+    const bar = [[p[0], DECK + rise * 0.2 + 1, p[1]], [q[0], DECK + rise * (run - 0.2) + 1, q[1]]]
+    b.tube(...bar, 0.028, 0.028, steel, STEEL, 8)
+    frame.pipe('railing', bar, 0.028)
     const [mx, mz] = at(u, run / 2)
-    site.box(mx, low - 0.5, mz, sideways ? run : 0.3, DECK - low + 1.7, sideways ? 0.3 : run)
+    site.box(mx, low - 0.5, mz, sideways ? run : 0.3, DECK - low + 1.7, sideways ? 0.3 : run, { lift: true })
   }
   // A floor whose own z runs down the ramp.
   const [mx, mz] = at(0, run / 2 - 0.2)
-  site.floor(mx, DECK + rise * (run / 2 - 0.2), mz, w, run + 0.4, rise, sideways ? (out * PI) / 2 : out > 0 ? 0 : PI)
+  site.floor(mx, DECK + rise * (run / 2 - 0.2), mz, w, run + 0.4, rise, turn)
 }
 function bench(b, site, x, y, z) {
   for (let i = 0; i < 4; i++) b.box(x - 0.18 + i * 0.12, y + 0.42, z, 0.1, 0.05, 1.9, wood[4], BOARDS, 1)

@@ -1,10 +1,11 @@
-import { Euler, Quaternion, Vector3 } from 'three'
+import { Euler, Matrix4, Quaternion, Vector3 } from 'three'
 
 // All the lift's rigid parts are either boxes or lengths of round stock.
 // Rapier's capsule is along Y. A zero-width box with rounded edges gives
 // exactly the same shape, so one sphere cast handles both in flight.
 export const ROPE_RADIUS = 0.026
-const { min, max, floor, sin, cos, exp, hypot } = Math
+const { min, max, floor, sin, exp, hypot, abs } = Math
+const matrix = new Matrix4()
 const yAxis = new Vector3(0, 1, 0), angles = new Euler()
 const p = new Vector3(), q = new Quaternion(), r = new Quaternion()
 const v = new Vector3(), a = new Vector3(), b = new Vector3()
@@ -64,13 +65,37 @@ export function leafOffset(car, side, out) {
 // plane separates *all* of the rounded box from the swept-out interval.
 // A very fast step costs the same as a short one and can't skip a wire.
 const start = new Vector3(), travel = new Vector3(), n = new Vector3()
-function cast(o, radius, limit) {
+const tail = new Vector3(), delta = new Vector3(), axis = new Vector3()
+let along
+
+// The same distance test for a suspension line at time t. Distance to a
+// box along a segment is convex. Its derivative is the offset from the
+// closest face dotted with the segment. Twelve halvings bound the error
+// to 1.5 mm even on the longest line. No per-millimetre collision mesh.
+function segmentOffset(u, h, w, t, x, y, z) {
+  axis.copy(tail).addScaledVector(delta, t)
+  axis.x -= u
+  axis.y -= h
+  axis.z -= w
+  let lo = 0, hi = 1
+  for (let i = 0; i <= 12; i++) {
+    along = (lo + hi) * .5
+    const a = u + axis.x * along, b = h + axis.y * along, c = w + axis.z * along
+    n.set(a - max(-x, min(x, a)), b - max(-y, min(y, b)), c - max(-z, min(z, c)))
+    const slope = n.dot(axis)
+    if (slope === 0) break
+    if (slope > 0) hi = along
+    else lo = along
+  }
+}
+function cast(o, radius, limit, line) {
   const x = o.hx ?? 0, y = o.hy ?? o.half, z = o.hz ?? 0
   const size = radius + (o.r ?? 0)
   let t = 0
   for (let i = 0; i < 18; i++) {
     const u = start.x + t * travel.x, h = start.y + t * travel.y, w = start.z + t * travel.z
-    n.set(u - max(-x, min(x, u)), h - max(-y, min(y, h)), w - max(-z, min(z, w)))
+    if (line) segmentOffset(u, h, w, t, x, y, z)
+    else n.set(u - max(-x, min(x, u)), h - max(-y, min(y, h)), w - max(-z, min(z, w)))
     const d = n.length()
     if (d < 1e-9) {
       // A point probe beginning flush with a face can leave it freely.
@@ -79,7 +104,9 @@ function cast(o, radius, limit) {
       else if (dy < dz) n.set(0, h < 0 ? -1 : 1, 0)
       else n.set(0, 0, w < 0 ? -1 : 1)
     } else n.divideScalar(d)
-    const closing = -n.dot(travel)
+    // At either end the line may be closing faster than the closest
+    // point. Use the faster end so a turning line cannot step past contact.
+    const closing = line ? max(-n.dot(travel), -n.dot(delta)) : -n.dot(travel)
     if (closing <= 0) return Infinity
     if (d <= size + 1e-7) return t
     t += (d - size) / closing
@@ -92,6 +119,17 @@ function cast(o, radius, limit) {
 const cell = 24
 const key = (i, j) => 65536 * i + j
 const within = (o, x, y, z, radius) => (o.x - x) ** 2 + (o.y - y) ** 2 + (o.z - z) ** 2 <= radius * radius
+function nearPart(o, x, y, z, radius) {
+  return o.sx == null ? within(o, x, y, z, radius + o.bound) :
+    abs(o.x - x) <= radius + o.sx && abs(o.y - y) <= radius + o.sy && abs(o.z - z) <= radius + o.sz
+}
+function contains(o, x, y, z) {
+  if (!nearPart(o, x, y, z, 0)) return false
+  p.set(x - o.x, y - o.y, z - o.z).applyQuaternion(orientation(o, q).invert())
+  if (o.shape === 'box') return abs(p.x) <= o.hx && abs(p.y) <= o.hy && abs(p.z) <= o.hz
+  return p.x * p.x + p.z * p.z + max(0, abs(p.y) - o.half) ** 2 <= o.r * o.r
+}
+
 const from = new Vector3(), to = new Vector3(), old = new Vector3(), before = new Quaternion()
 const at = new Vector3(), surface = new Vector3(), velocity = new Vector3()
 
@@ -113,24 +151,37 @@ export class Ropeway {
     o.kind = kind
     // The moving car hangs four metres below the rope. At the stations
     // the fixed structures already cover the whole turn round the wheel.
+    if (o.shape === 'box') {
+      // In particular the roof panels are long but very thin, so a
+      // bounding sphere would visit almost all of them at platform level.
+      const m = matrix.makeRotationFromQuaternion(orientation(o, q)).elements
+      const extent = i => abs(m[i]) * o.hx + abs(m[i + 4]) * o.hy + abs(m[i + 8]) * o.hz
+      o.sx = extent(0)
+      o.sy = extent(1)
+      o.sz = extent(2)
+    }
     const margin = o.bound + (kind === 'cable' ? 4.6 : 0)
-    for (let i = floor((o.x - margin) / cell); i <= floor((o.x + margin) / cell); i++)
-      for (let j = floor((o.z - margin) / cell); j <= floor((o.z + margin) / cell); j++) {
+    this.cover(o, o.sx ?? margin, o.sy ?? margin, o.sz ?? margin, o)
+  }
+  cover(center, dx, dy, dz, part) {
+    for (let i = floor((center.x - dx) / cell); i <= floor((center.x + dx) / cell); i++)
+      for (let j = floor((center.z - dz) / cell); j <= floor((center.z + dz) / cell); j++) {
         const k = key(i, j)
         if (!this.cells.has(k)) this.cells.set(k, { low: Infinity, high: -Infinity, objects: [] })
         const bin = this.cells.get(k)
-        bin.low = min(bin.low, o.y - margin)
-        bin.high = max(bin.high, o.y + margin)
-        bin.objects.push(o)
+        bin.low = min(bin.low, center.y - dy)
+        bin.high = max(bin.high, center.y + dy)
+        if (part) bin.objects.push(part)
       }
   }
   line(gauge, model) {
     this.model = model
     this.cars = Array.from({ length: this.count }, (_, i) => ({ i }))
+    for (const t of this.stations) this.cover(t, 21, 5, 21)
     for (const side of [-gauge, gauge]) {
       for (const span of this.pieces) {
         if (span.rail) continue
-        // Even so there is a vertex at midspan. For a quadratic, the
+        // An even count puts a vertex at midspan. For a quadratic, the
         // largest chord error is sag/count², here at most two millimetres.
         const count = 2 * Math.ceil(Math.sqrt(span.sag / 0.002) / 2)
         const length = hypot(span.d, span.b.y - span.a.y)
@@ -164,15 +215,24 @@ export class Ropeway {
     return false
   }
   // The walk and camera queries use points, without a pilot-sized halo.
-  point(x, y, z) {
+  point(x, y, z, time) {
     const bin = this.cells.get(key(floor(x / cell), floor(z / cell)))
     if (!bin || y < bin.low || y > bin.high) return false
     for (const o of bin.objects) {
-      if (!within(o, x, y, z, o.bound)) continue
-      p.set(x - o.x, y - o.y, z - o.z).applyQuaternion(orientation(o, q).invert())
-      if (o.shape === 'box') {
-        if (Math.abs(p.x) <= o.hx && Math.abs(p.y) <= o.hy && Math.abs(p.z) <= o.hz) return true
-      } else if (p.x * p.x + p.z * p.z + max(0, Math.abs(p.y) - o.half) ** 2 <= o.r * o.r) return true
+      if (o.dynamic && time != null) this.pose(o, time)
+      if (contains(o, x, y, z)) return true
+    }
+    return false
+  }
+  onCar(c, x, y, z) {
+    for (const grip of [false, true]) {
+      a.set(x - c.x, y - c.y, z - c.z).applyQuaternion(carTurn(c, q, grip).invert())
+      for (const local of this.model) {
+        if ((local.kind === 'grip') !== grip) continue
+        b.copy(a)
+        if (local.leaf) b.sub(leafOffset(c, local.leaf, v))
+        if (contains(local, b.x, b.y, b.z)) return true
+      }
     }
     return false
   }
@@ -191,7 +251,7 @@ export class Ropeway {
         for (const o of bin.objects) {
           if (o.seen === stamp) continue
           o.seen = stamp
-          if (!within(o, x, y, z, radius + o.bound + 0.1)) continue
+          if (!nearPart(o, x, y, z, radius + 0.1)) continue
           if (o.dynamic) this.pose(o, time)
           found.push(o)
         }
@@ -223,38 +283,50 @@ export class Ropeway {
     if (local.leaf) p.add(leafOffset(c, local.leaf, v))
     return place(o, p.applyQuaternion(q).add(c), q.multiply(orientation(local, r)))
   }
-  strike(first, last, time, radius = 0.26, dt = 1 / 120, candidates) {
+  strike(first, last, time, radius = 0.26, dt = 1 / 120, candidates, tip0, tip1) {
     if (first.x == null) from.fromArray(first)
     else from.copy(first)
     if (last.x == null) to.fromArray(last)
     else to.copy(last)
-    const { x, y, z } = p.lerpVectors(from, to, 0.5)
-    const reach = from.distanceTo(to) / 2 + radius + 12 * dt
+    p.lerpVectors(from, to, .5)
+    if (tip0) p.lerp(v.lerpVectors(tip0, tip1, .5), .5)
+    const { x, y, z } = p
+    const reach = (tip0 ? Math.sqrt(max(p.distanceToSquared(from), p.distanceToSquared(to),
+      p.distanceToSquared(tip0), p.distanceToSquared(tip1))) : from.distanceTo(to) / 2) + radius + 12 * dt
     let hit = null, limit = 1
     for (const o of candidates ?? this.near(x, y, z, reach, time)) {
-      if (!within(o, x, y, z, reach + o.bound)) continue
+      if (!nearPart(o, x, y, z, reach)) continue
       // Many body and canopy probes share a single pair of poses.
       const prior = o.dynamic ? this.pose(o.prior ??= { ...o }, time - dt) : o
       old.copy(prior)
       orientation(prior, before)
       start.subVectors(from, old).applyQuaternion(q.copy(before).invert())
+      if (tip0) tail.subVectors(tip0, old).applyQuaternion(q)
       if (o.dynamic) this.pose(o, time)
       orientation(o, r)
       travel.subVectors(to, o).applyQuaternion(q.copy(r).invert()).sub(start)
-      const t = cast(o, radius, limit)
+      if (tip0) delta.subVectors(tip1, o).applyQuaternion(q).sub(tail)
+      const t = cast(o, radius, limit, tip0)
       if (t > limit) continue
       limit = t
       // Contact point velocity includes rocking and opening doors. Compute
       // it at the same material point in both frames, then add haul speed
       // along the rope (the span itself stays pinned between towers).
       at.lerpVectors(from, to, t)
-      surface.copy(start).addScaledVector(travel, t).addScaledVector(n, -radius)
+      surface.copy(start).addScaledVector(travel, t)
+      if (tip0) {
+        at.lerp(v.lerpVectors(tip0, tip1, t), along)
+        surface.addScaledVector(axis, along)
+      }
+      surface.addScaledVector(n, -radius)
       velocity.copy(surface).applyQuaternion(r).add(o)
         .sub(v.copy(surface).applyQuaternion(before).add(old)).divideScalar(dt)
       if (o.wire != null) velocity.addScaledVector(v.subVectors(o.w, o.u).normalize(), 8 * Math.sign(o.side))
       n.applyQuaternion(before.slerp(r, t))
       surface.copy(at).addScaledVector(n, -radius)
-      const speed = max(0, -v.subVectors(to, from).divideScalar(dt).sub(velocity).dot(n))
+      v.subVectors(to, from)
+      if (tip0) v.lerp(b.subVectors(tip1, tip0), along)
+      const speed = max(0, -v.divideScalar(dt).sub(velocity).dot(n))
       hit = { id: o.id, kind: o.kind, part: o.part, car: o.car, t, time: time - dt * (1 - t), speed,
         x: at.x, y: at.y, z: at.z, nx: n.x, ny: n.y, nz: n.z,
         px: surface.x, py: surface.y, pz: surface.z, vx: velocity.x, vy: velocity.y, vz: velocity.z }
@@ -280,14 +352,17 @@ export class Ropeway {
     if (hit.wire != null) {
       const wire = this.wires[hit.wire]
       this.waves.add(wire)
+      const wave = { ...hit, previous: wire[0].u.wave }
       for (const o of wire) {
         o.dynamic = true
-        o.u.wave = o.w.wave = hit
+        o.u.wave = o.w.wave = wave
         o.prior = o.time = null
       }
       return
     }
     if (hit.car == null) return
+    const car = this.cars[hit.car]
+    if (car.parts) for (const o of car.parts) o.prior = o.time = null
     const c = this.cabin(hit.car, hit.time, {})
     // Angular impulse about the grip. A vertical roof hit away from the
     // centreline also puts a moment on the hanger.
@@ -305,12 +380,16 @@ export class Ropeway {
       car.pitch += h.pitch * 0.15 * sin(2.24 * t) * exp(-0.63 * t)
     }
   }
+  waveAt(point, time) {
+    let hit = point.wave
+    while (hit && time < hit.time) hit = hit.previous
+    return hit && time - hit.time <= 2.6 ? hit : null
+  }
   ripple(point, time, out) {
     out.copy(point)
-    const hit = point.wave
+    const hit = this.waveAt(point, time)
     if (!hit) return out
     const t = time - hit.time
-    if (t < 0 || t > 2.6) return out
     const d = point.s - hit.s
     const gain = min(1, hit.speed / 48) * min(1, point.pin / 5)
     const offset = 0.067 * gain * sin(31 * t) * exp(-2.4 * t - d * d / 160)

@@ -1,10 +1,11 @@
 import { Quaternion, Vector3, Euler } from 'three'
-import { bodyPitch, bodyRoll, launch } from './flight.js'
+import { bodyPitch, bodyRoll, launch, MAX_BANK } from './flight.js'
+import { poise } from './kit.js'
 import { clamp, mix, smooth } from './world.js'
 
 // Keep old and new poses, not just the centre of the pilot. Rolling an arm
 // across a rope or inflating the sail into it can happen at zero ground speed.
-const q = new Quaternion(), wing = new Quaternion(), a = new Euler()
+const q = new Quaternion(), wing = new Quaternion(), root = new Vector3(), a = new Euler()
 const labels = {
   cable: 'Caught the gondola cable', cabin: 'Hit a gondola cabin', hanger: 'Hit the cabin hanger',
   grip: 'Hit a cable grip', station: 'Hit the lift station', tower: 'Hit a lift tower',
@@ -13,19 +14,22 @@ function pose(points, r, mode, time, sail) {
   const air = mode === 'air', f = air ? r.f : null, board = mode === 'board'
   const prone = f?.flight ?? (mode === 'flop' ? 1 : 0)
   const wide = f?.spread || 0
-  const y = r.contactY ?? r.y
   let n = 0
-  q.setFromEuler(a.set(f ? bodyPitch(f) : r.leap?.loop || 0, -r.yaw, f ? -bodyRoll(f) : -(r.leap?.roll || 0), 'YXZ'))
+  if (board) poise(r, q, root)
+  else {
+    const d = r.nudge || 0
+    root.set(r.x + d * Math.sin(r.yaw), (r.contactY ?? r.y) + (r.lift || 0), r.z - d * Math.cos(r.yaw))
+    q.setFromEuler(a.set(f ? bodyPitch(f) : r.leap?.loop ?? r.tumble?.loop ?? 0,
+      -r.yaw, f ? -bodyRoll(f) : -(r.leap?.roll || 0), 'YXZ'))
+  }
   function add(x, h, z, radius, fabric = false) {
     const p = points[n] ??= new Vector3()
     p.set(x, h, z)
     if (fabric) p.applyQuaternion(wing)
-    p.applyQuaternion(q)
-    p.x += r.x
-    p.y += y
-    p.z += r.z
+    p.applyQuaternion(q).add(root)
     p.radius = radius
     p.fabric = fabric
+    p.link = -1
     n++
   }
   const bent = board ? .19 : mode === 'tumble' || mode === 'flop' ? .49 : 0
@@ -40,9 +44,12 @@ function pose(points, r, mode, time, sail) {
     add(.225 * sign * wide, 0, .68 * prone, .132)
   }
   if (board) {
-    for (const sign of [-1, 1]) {
-      add(0, -.82, sign * .36, .141)
-      add(0, -.82, sign * .67, .141)
+    // Sweep the entire base including the noses. Skis have two tracks.
+    const ski = r.gear === 'ski', l = ski ? .9 : .77
+    for (const x of (ski ? [-.16, .16] : [0])) {
+      add(x, -.88, -l, ski ? .082 : .13)
+      add(x, -.88, l, ski ? .082 : .13)
+      points[n - 1].link = n - 2
     }
   }
   if (sail && f) {
@@ -50,9 +57,13 @@ function pose(points, r, mode, time, sail) {
     // phase. Span stations overlap along the swept arch and both hems.
     const taut = smooth(0, .56, f.chute), open = smooth(.24, 1, f.chute)
     const xScale = .028 + .972 * open, yScale = .15 + .85 * taut, zScale = .095 + .905 * open ** .67
-    const steer = clamp(f.bank / .78, -1, 1)
-    wing.setFromEuler(a.set(-.028 + .015 * Math.sin(time * 2.1) + open * (.105 * Math.max(0, f.trim) + .127 * Math.min(0, f.trim)),
+    const acro = clamp(f.stuntRate * .18, -1, 1) * smooth(.94, 1, f.chute)
+    const flip = smooth(0, .00005, 1 - Math.cos(f.loop))
+    const steer = clamp(f.bank / MAX_BANK / .78 + acro * (1 - flip), -1, 1)
+    const trim = clamp(f.trim + acro * flip, -1, 1)
+    wing.setFromEuler(a.set(-.028 + .015 * Math.sin(time * 2.1) + open * (.105 * Math.max(0, trim) + .127 * Math.min(0, trim)),
       open * steer * .095, open * (-steer * .093 + .013 * Math.sin(time * 1.74)), 'YXZ'))
+    const fabric = n
     for (let i = -8; i <= 8; i++) {
       const u = i / 8, w = u * u, x = u * (3.99 - .34 * w) * xScale
       for (let j = 0; j <= 6; j++) {
@@ -60,6 +71,20 @@ function pose(points, r, mode, time, sail) {
         const h = 5.66 - 1.06 * w - .29 * w ** 3 + .18 * Math.sin(t * Math.PI) ** .58 + .09 * t
         const z = ((t - .55) * (2.95 - .83 * w) + .21 * w) * zScale + (1 - taut) * .67
         add(x, h * yScale, z, .135 + .219 * open, true)
+      }
+    }
+    // From each shoulder to the front/rear attachment groups. Each line
+    // is one continuously swept segment, even if both ends miss the rope.
+    for (const sign of [-1, 1]) for (const row of [1, 4]) {
+      const riser = n
+      add(sign * .104, .46, row === 1 ? .008 : .05, .035)
+      for (const rib of [1, 3, 4, 6, 8]) {
+        const pin = points[fabric + (8 + rib * sign) * 7 + row]
+        const end = points[n++] ??= new Vector3()
+        end.copy(pin)
+        end.radius = .013
+        end.link = riser
+        end.fabric = true
       }
     }
   }
@@ -90,7 +115,7 @@ export class LiftContact {
     this.y = run.contactY ?? y
     this.z = z
     this.sail = mode === 'air' && run.f.chute > .008
-    this.parts = this.lift.near(x, y, z, (this.sail ? 8 : 1.35) + (run.speed + 12) * dt, time)
+    this.parts = this.lift.near(x, y, z, (this.sail ? 8 : mode === 'board' ? 2.2 : 1.65) + (run.speed + 12) * dt, time)
     if (!this.parts.length) {
       this.active = false
       return
@@ -107,12 +132,21 @@ export class LiftContact {
     for (let i = 0; i < count; i++) {
       const p = this.next[i], prev = this.old[i]
       if (prev.fabric !== p.fabric) continue
-      const h = this.lift.strike(prev, p, time, p.radius, dt, this.parts)
+      const h = p.link < 0 ? this.lift.strike(prev, p, time, p.radius, dt, this.parts)
+        : this.lift.strike(this.old[p.link], this.next[p.link], time, p.radius, dt, this.parts, prev, p)
       if (!h || h.speed <= .001 || (best && h.t >= best.t)) continue
       // The existing floor solver carries boots across ramps and thresholds.
+      if (mode === 'walk' && h.py < r.y - .46 && h.kind === 'station' &&
+        (h.part === 'pit' || h.part === 'platform' || h.part === 'ramp')) continue
       if (!air && h.ny > .72 && h.py < r.y - .49 && !r.b?.air && mode !== 'hop') continue
+      if (mode === 'walk') {
+        // Stair snapping changes height discontinuously at walking speed.
+        // Only real approach speed can knock someone off their feet.
+        h.speed = Math.min(h.speed, Math.hypot(r.x - this.x, r.z - this.z) / dt + Math.hypot(h.vx, h.vy, h.vz))
+      }
       best = h
       h.fabric = p.fabric
+      h.line = p.fabric && p.link >= 0
     }
     if (!best) return
     const h = best

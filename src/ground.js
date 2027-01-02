@@ -448,66 +448,34 @@ vec3 lit(vec3 albedo,vec3 n,vec3 p,vec3 site,float shadow,float occlusion,vec3 e
 }
 `
 
-// The boot-scale material uses the same survey, detail and relief arrays
-// as the distant ground. No extra samplers or geometry over the terrain.
-const pastureGLSL = /* glsl */ `
+// World-space clay and gravel continue across the built jumps and berms.
+// The scans live in the same two arrays as the rest of the mountain.
+export const earthGLSL = /* glsl */ `
 ${soilGLSL}
-// Four cells cover every root within half a spacing. Match the two
-// 12-bit offsets in turf.js, even for negative coordinates. These small
-// shadows disappear with the closest leaves, or sooner at grazing angles.
-float rootShade(vec2 p,float dist,float px){
-  float visible=(1.-smoothstep(3.,7.+float(LEVEL)*1.5,dist))*(1.-smoothstep(.009,.038,px));
-  if(visible<=0.)return 0.;
-  vec2 cell=p/TUFT_SPACING;
-  ivec2 origin=ivec2(floor(cell-.5));
-  float nearest=1.;
-  for(int i=0;i<4;i++){
-    ivec2 c=origin+ivec2(i&1,i>>1);
-    uint k=uint(c.x)*0x9e3779b1u^uint(c.y)*0x85ebca77u^0x45d9f3bu;
-    k=(k^(k>>16))*0x85ebca6bu;
-    k=(k^(k>>13))>>8;
-    vec2 d=(cell-vec2(c)-vec2(k&4095u,k>>12)/4096.)*TUFT_SPACING+.011*sunDir.xz;
-    nearest=min(nearest,dot(d,d));
-  }
-  return visible*(1.-smoothstep(.00012,.0038,nearest));
+const mat2 earthBank=mat2(.8,-.6,.6,.8),earthTurn=mat2(.28,.96,-.96,.28);
+vec4 clods(vec2 p){return texture2D(drift,earthTurn*p/1.73)-.5;}
+vec3 earthNormal(vec3 n,vec2 slope){
+  vec3 dp=vec3(slope.x,0.,slope.y);
+  return normalize(n+dp-n*dot(n,dp));
 }
+float hollowAt(float h){return 1.-smoothstep(.04,.72,h);}
 // Normal maps were measured with +V up. In the uploaded sheets the rows
 // run down. Undo that and turn the slope back into world space.
-vec3 earthRelief(float layer,vec2 uv,mat2 turn,float bias){
+vec3 earthRelief(float layer,vec2 uv,mat2 rotation,float bias){
   vec3 b=bump(layer,uv);
-  b.xy=((b.xy-bias)*vec2(1.,-1.))*turn;
+  b.xy=((b.xy-bias)*vec2(1.,-1.))*rotation;
   return b;
 }
-// Use the same relief for colour, local slope and skylight. The turf edge
-// recedes first in the hollows. Clay cakes over the smallest stones in
-// the middle of a path, leaving loose angular gravel at either side.
-vec3 pasture(vec3 p,float dist,float px,vec3 flatN,vec3 grass,vec3 field,float wood,
-             float edge,float road,float high,out vec3 normal,out float shade,out float roughness,out float bare){
-  const mat2 bank=mat2(.8,-.6,.6,.8),turn=mat2(.28,.96,-.96,.28);
-  vec4 clod=texture2D(drift,turn*p.xz/1.73)-.5;
-  vec2 q=p.xz+.071*clod.rg;
-  float width=min(.38,.045+px*.6);
-  float rim=edge+.18*clod.r+.09*clod.a;
-  float path=1.-smoothstep(-width,width,rim);
-  float packed_=1.-smoothstep(mix(-.88,-.34,high),-.04,rim+.33*clod.g);
-  float shoulder=1.-smoothstep(.01,.34+width,abs(rim));
-  float damp=clamp(1.-field.y+.66*clod.a-.13*packed_,0.,1.);
-  float loose=clamp(.09+.44*shoulder+.39*road+.22*high+.24*(1.-flatN.y)-.20*packed_+1.18*clod.b,0.,1.);
-  // Mat of last year's stems and moss. The mineral ground underneath
-  // uses different scales, angles and contours to break repeated shapes.
-  vec2 mossUV=bank*q/2.86;
-  vec3 moss=earthRelief(2.,mossUV,bank,.08);
-  vec3 green=grass*meadowTint(field)*mix(vec3(1.),tone(2.,mossUV),.79);
-  #if LEVEL>0
-    vec2 uv=turn*p.xz/7.13;
-    vec3 sod=earthRelief(3.,uv,turn,0.);
-    green*=clamp(.41+.59*tone(3.,uv).g,.67,1.51);
-    moss.xy+=sod.xy*.80;
-    moss.z=mix(moss.z,sod.z,.38);
-  #endif
-  vec2 gravelUV=turn*q/1.37+.21,clayUV=bank*q/2.27;
-  vec3 rock=earthRelief(4.,gravelUV,turn,.01);
-  vec3 mud=earthRelief(6.,clayUV,bank,-.06);
+
+struct Earth {vec3 color;vec3 relief;float shade;float roughness;};
+Earth earthAt(vec2 p,float px,float up,vec4 clod,float dry,float high,float wood,
+              float road,float path,float packed_,float shoulder){
+  vec2 q=p+.071*clod.rg;
+  float damp=clamp(1.-dry+.66*clod.a-.13*packed_,0.,1.);
+  float loose=clamp(.09+.44*shoulder+.39*road+.22*high+.24*(1.-up)-.20*packed_+1.18*clod.b,0.,1.);
+  vec2 gravelUV=earthTurn*q/1.37+.21,clayUV=earthBank*q/2.27;
+  vec3 rock=earthRelief(4.,gravelUV,earthTurn,.01);
+  vec3 mud=earthRelief(6.,clayUV,earthBank,-.06);
   // Blend with height so a chip has a lit face and a shaded foot even
   // at the transition from clay to stone.
   float chips=smoothstep(.26,.72,loose+.88*(rock.z-mud.z));
@@ -532,35 +500,116 @@ vec3 pasture(vec3 p,float dist,float px,vec3 flatN,vec3 grass,vec3 field,float w
     dirt=mix(dirt,loam*vec3(.96,1.03,.91)*tone(5.,needles),layer);
     grit=mix(grit,litter,layer);
   }
-  float contact=.77*field.x+.08+.67*(grit.z-moss.z)+.73*clod.g;
-  float exposed=max(smoothstep(.05,.90,contact),.68*duff);
-  bare=max(path,exposed*(1.-.72*smoothstep(19.,112.,dist)));
-  float hollow=1.-smoothstep(.04,.72,mix(moss.z,grit.z,bare));
-  float roots=rootShade(p.xz,dist,px)*(.72+.28*field.z)*(1.-bare)*smoothstep(.0,.21,rim);
-  shade=1.02-.38*hollow-.12*shoulder-.44*bare*(1.-bare)-.41*roots;
-  green*=.87+.13*moss.z-.32*roots;
-  roughness=mix(.98,.91-.23*damp-.10*scuff+.07*chips,bare);
-  vec2 slope=mix(moss.xy*.90,grit.xy*1.04,bare);
+  float shade=1.02-.12*shoulder;
   #if LEVEL>0
     // Fine grains on compact earth, and one sample uphill towards the
     // sun. Fade out before either feature shrinks below a pixel.
     float detail_=1.-smoothstep(.012,.065,px);
     if(detail_>0.){
-      vec2 fineUV=p.xz/.54+.41;
+      vec2 fineUV=p/.54+.41;
       vec3 fine=earthRelief(4.,fineUV,mat2(1.),.01);
-      float tooth=detail_*(.19+.42*bare);
-      slope+=fine.xy*tooth;
+      grit.xy+=fine.xy*(.60*detail_);
       dirt*=mix(1.,clamp(tone(4.,fineUV).g,.32,1.84),detail_*.56);
       #if LEVEL>1
-        float rise=texture(relief,vec3(clayUV+bank*sunDir.xz*.008,6.)).b-mud.z;
-        shade*=1.-.34*detail_*bare*(1.-chips)*smoothstep(.06,.46,rise);
+        float rise=texture(relief,vec3(clayUV+earthBank*sunDir.xz*.008,6.)).b-mud.z;
+        shade*=1.-.34*detail_*(1.-chips)*smoothstep(.06,.46,rise);
       #endif
     }
   #endif
-  vec3 dp=vec3(slope.x,0.,slope.y);
-  normal=normalize(flatN+dp-flatN*dot(flatN,dp));
+  return Earth(dirt,grit,shade,.91-.23*damp-.10*scuff+.07*chips);
+}
+`
+
+const pastureGLSL = /* glsl */ `
+${earthGLSL}
+// Four cells cover every root within half a spacing. Match the two
+// 12-bit offsets in turf.js, even for negative coordinates. These small
+// shadows disappear with the closest leaves, or sooner at grazing angles.
+float rootShade(vec2 p,float dist,float px){
+  float visible=(1.-smoothstep(3.,7.+float(LEVEL)*1.5,dist))*(1.-smoothstep(.009,.038,px));
+  if(visible<=0.)return 0.;
+  vec2 cell=p/TUFT_SPACING;
+  ivec2 origin=ivec2(floor(cell-.5));
+  float nearest=1.;
+  for(int i=0;i<4;i++){
+    ivec2 c=origin+ivec2(i&1,i>>1);
+    uint k=uint(c.x)*0x9e3779b1u^uint(c.y)*0x85ebca77u^0x45d9f3bu;
+    k=(k^(k>>16))*0x85ebca6bu;
+    k=(k^(k>>13))>>8;
+    vec2 d=(cell-vec2(c)-vec2(k&4095u,k>>12)/4096.)*TUFT_SPACING+.011*sunDir.xz;
+    nearest=min(nearest,dot(d,d));
+  }
+  return visible*(1.-smoothstep(.00012,.0038,nearest));
+}
+// A compact strip meanders along the bike trail. The survey locates the
+// nearest metre of its centre line. Keep only the cross-trail component
+// of that offset so the scuff doesn't break at each new survey point.
+void bikeWear(vec2 p,vec2 to,float px,float strength,vec4 clod,inout Earth bed){
+  vec2 uv=nearAt(p);
+  const vec2 hx=vec2(2.5/${SPAN}.,0.),hz=vec2(0.,2.5/${DEEP}.);
+  vec2 dx=textureLod(ways,uv-hx,0.).rg-textureLod(ways,uv+hx,0.).rg;
+  vec2 dz=textureLod(ways,uv-hz,0.).rg-textureLod(ways,uv+hz,0.).rg;
+  vec4 drift_=texture2D(drift,earthBank*(p+to)/21.37)-.5;
+  vec2 across=((to+drift_.rg*1.17)*mat2(dx,dz))*(24./5.);
+  float off=length(across),width=.092+.12*drift_.b;
+  float line=1.-smoothstep(.13,.63+.21*drift_.a,off);
+  float clear=strength*(1.-smoothstep(.035,.23,px))*smoothstep(-.24,.10,drift_.a+.57*clod.r);
+  float track=(1.-smoothstep(.015,width+.32*px,off))*clear;
+  float lip=(1.-smoothstep(.008,.065+.21*px,abs(off-width)))*clear;
+  // Fine dust swept up on either side of the shallow groove.
+  bed.color*=1.+vec3(.20,.16,.11)*line*strength+.09*lip-.34*track;
+  bed.roughness-=.09*line*strength;
+  bed.shade-=.13*track;
+  bed.relief.xy=bed.relief.xy*(1.-.32*line*strength)+across/max(.05,off)*(.16*track-.09*lip);
+}
+// Use the same relief for colour, local slope and skylight. The turf edge
+// recedes first in the hollows. Clay cakes over the smallest stones in
+// the middle of a path, leaving loose angular gravel at either side.
+vec3 pasture(vec3 p,float dist,float px,vec3 flatN,vec3 grass,vec3 field,float wood,
+             vec2 to,float edge,float road,float high,out vec3 normal,out float shade,out float roughness,out float bare){
+  vec4 clod=clods(p.xz);
+  vec2 q=p.xz+.071*clod.rg;
+  float width=min(.38,.045+px*.6);
+  float rim=edge+.18*clod.r+.09*clod.a;
+  // Mat of last year's stems and moss. The mineral ground underneath
+  // uses different scales, angles and contours to break repeated shapes.
+  vec2 mossUV=earthBank*q/2.86;
+  vec3 moss=earthRelief(2.,mossUV,earthBank,.08);
+  vec3 green=grass*meadowTint(field)*mix(vec3(1.),tone(2.,mossUV),.79);
+  #if LEVEL>0
+    vec2 uv=earthTurn*p.xz/7.13;
+    vec3 sod=earthRelief(3.,uv,earthTurn,0.);
+    green*=clamp(.41+.59*tone(3.,uv).g,.67,1.51);
+    moss.xy+=sod.xy*.80;
+    moss.z=mix(moss.z,sod.z,.38);
+  #endif
+  // A mat of roots reaches into the path here and there. Elsewhere
+  // gravel spills past the verge, collecting in short, irregular fans.
+  float fringe=(1.-road)*(1.-smoothstep(38.,115.,dist))*(1.-smoothstep(.35,.73,abs(rim)));
+  float pocket=1.;
+  if(fringe>0.){
+    vec4 wash=texture2D(drift,earthBank*p.xz/8.93)-.5;
+    float gravel=smoothstep(-.02,.19,wash.b+.62*clod.r-.15*field.z+.11*field.x);
+    rim+=fringe*(.10-.21*gravel+.28*wash.g+.24*(moss.z-.54));
+    pocket=mix(1.,.04+.93*gravel,fringe);
+  }
+  float path=1.-smoothstep(-width,width,rim);
+  float packed_=1.-smoothstep(mix(-.88,-.34,high),-.04,rim+.33*clod.g);
+  float shoulder=pocket*(1.-smoothstep(.01,.34+width,abs(rim)));
+  Earth bed=earthAt(p.xz,px,flatN.y,clod,field.y,high,wood,road,path,packed_,shoulder);
+  float bike=(1.-max(high,road))*(1.-smoothstep(25.,85.,dist))*smoothstep(.34,.82,-rim);
+  if(bike>0.)bikeWear(p.xz,to,px,bike,clod,bed);
+  float contact=.77*field.x+.08+.67*(bed.relief.z-moss.z)+.73*clod.g;
+  float exposed=max(smoothstep(.05,.90,contact),.68*wood*(1.-path));
+  bare=max(path,exposed*(1.-.72*smoothstep(19.,112.,dist)));
+  float hollow=hollowAt(mix(moss.z,bed.relief.z,bare));
+  float roots=rootShade(p.xz,dist,px)*(.72+.28*field.z)*(1.-bare)*smoothstep(.0,.21,rim);
+  shade=mix(1.02,bed.shade,bare)-.38*hollow-.44*bare*(1.-bare)-.41*roots;
+  green*=.87+.13*moss.z-.32*roots;
+  roughness=mix(.98,bed.roughness,bare);
+  normal=earthNormal(flatN,mix(moss.xy*.90,bed.relief.xy*1.04,bare));
   // Narrow occluded seam between the top of the turf and the trail.
-  return mix(green,dirt,bare)*(1.-.17*hollow-.54*bare*(1.-bare));
+  return mix(green,bed.color,bare)*(1.-.17*hollow-.54*bare*(1.-bare));
 }
 `
 
@@ -1033,7 +1082,7 @@ vec2 runAt(vec2 p){
           float road=step(.5,way.b);
           vec3 field=meadowAt(P.xz,P.y,site.z,high),normal;
           float shade,roughness,worn;
-          vec3 under=pasture(P,dist,span_,flatN,grass,field,wood,edge,road,high,normal,shade,roughness,worn);
+          vec3 under=pasture(P,dist,span_,flatN,grass,field,wood,to,edge,road,high,normal,shade,roughness,worn);
           base=mix(base*tint,under,meadow);tint=vec3(1.);
           n=normalize(mix(n,normal,meadow));ao=mix(ao,shade,meadow);rough=mix(rough,roughness,meadow);
           bare=mix(f,worn,meadow);

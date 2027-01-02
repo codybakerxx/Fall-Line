@@ -410,13 +410,9 @@ export function wireMotion(lift, geometry) {
   const a = new T.Vector3(), b = new T.Vector3()
   const moving = new Set()
   return time => {
-    for (const wire of lift.waves) {
-      const age = time - wire[0].u.wave.time
-      if (age >= 0 && age <= 2.6) moving.add(wire)
-    }
+    for (const wire of lift.waves) if (lift.waveAt(wire[0].u, time)) moving.add(wire)
     if (!moving.size) return
     for (const wire of moving) {
-      const hit = wire[0].u.wave
       for (const o of wire) {
         lift.ripple(o.u, time, a)
         lift.ripple(o.w, time, b)
@@ -426,7 +422,7 @@ export function wireMotion(lift, geometry) {
           other.setXYZ(4 * o.index + j, there.x, there.y, there.z)
         }
       }
-      if (!hit || time < hit.time || time - hit.time > 2.6) moving.delete(wire)
+      if (!lift.waveAt(wire[0].u, time)) moving.delete(wire)
     }
     position.needsUpdate = other.needsUpdate = true
   }
@@ -555,7 +551,8 @@ function addCabins(lift, fleet) {
     distant = fleet(far, n),
     clamps = fleet(grip, n),
     close = { body: fleet(body, near), glass: fleet(glass, near, { clear: true }) },
-    leaves = [1, -1].map((e) => ({
+    // fleet consumes each builder. Mirror before uploading the originals.
+    leaves = [-1, 1].map((e) => ({
       e,
       solid: fleet(e > 0 ? leaf : mirrored(leaf), near),
       pane: fleet(e > 0 ? leafGlass : mirrored(leafGlass), near, { clear: true }),
@@ -628,8 +625,7 @@ function addCabins(lift, fleet) {
     hit(x, y, z) {
       for (const c of all) {
         if (Math.abs(c.x - x) > 3 || Math.abs(c.z - z) > 3 || y < c.floor - 0.3 || y > c.y + 0.2 || c.i === taken) continue
-        const [u, v, h] = local(c, x, y, z)
-        if (h > 2.2 ? Math.abs(u) < 0.45 && Math.abs(v) < 0.4 : Math.abs(u) < 1.14 && Math.abs(v) < 1.3 && !(c.door > 0.7 && u < 0 && Math.abs(v) < 0.5)) return true
+        if (lift.onCar(c, x, y, z)) return true
       }
       return false
     },
@@ -651,16 +647,30 @@ function addCabins(lift, fleet) {
 // What a pilot can hit: walls, masts, cabins and the ropes themselves.
 export function touch({ built, lift }, cabins = null) {
   function collide(x, y, z, eye = false) {
-    if (built.hit(x, y, z, eye)) return true
+    if (built.hit(x, y, z, eye, true)) return true
     if (!lift.nearLine?.(x, y, z, 0)) return false
-    return lift.point(x, y, z) || !!cabins?.hit(x, y, z)
+    return lift.point(x, y, z, cabins?.now()) || !!cabins?.hit(x, y, z)
   }
   return {
     collide,
-    sweep: built.sweep.bind(built),
+    // LiftContact owns the complete motion interval. A point test against
+    // the previous render pose must not stop a sweep short of the real car.
+    offLift: (x, y, z) => !!built.hit(x, y, z, false, true),
+    sweep: (x, y, z, u, h, w) => built.sweep(x, y, z, u, h, w, true),
     solid: (x, y, z) => !!built.hit(x, y, z, true),
     floor: (x, y, z) => built.under(x, y, z),
-    level: (x, z, feet) => built.level(x, z, feet),
+    level(x, z, feet) {
+      const deck = built.level(x, z, feet)
+      // Bridge the narrow gap from the platform to the open step. A foot
+      // dropping to the service pit here would fake a high-speed impact.
+      if (!cabins || !Number.isFinite(deck) || feet < deck || !lift.nearLine(x, deck, z, 1)) return deck
+      for (const c of cabins.all) {
+        if (c.door < .7 || c.floor <= deck || c.floor > feet || Math.abs(c.x - x) > 2 || Math.abs(c.z - z) > 2) continue
+        const [u, v] = cabins.local(c, x, feet, z)
+        if (u > -1.55 && u < .6 && Math.abs(v) < .53) return c.floor
+      }
+      return deck
+    },
     getColliders(x, y, z, radius = 40) {
       return [
         ...built.near(x, z, radius).filter((o) => !o.open && !o.lift).flatMap((o) => {

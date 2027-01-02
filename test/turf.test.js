@@ -14,7 +14,7 @@ function field(quality, options = {}, economy) {
     camera.updateMatrixWorld()
     turf.update(camera, time)
   }
-  return { world, frame, camera, meshes: scene.children }
+  return { world, frame, camera, scene, meshes: scene.children }
 }
 
 // Reconstruct the same positions as the vertex shader from a batch of
@@ -96,4 +96,46 @@ test('battery saver gradually shortens both draws and restores the original patc
   for (let i = 31; i <= 60; i++) frame(0, 0, i / 30)
   assert.deepEqual(counts(), full)
   assert.equal(range.value, 1)
+})
+
+test('a complete ridge hides distant grass, but a gap or a higher view reveals it', () => {
+  function visible(up, gap) {
+    const { frame, meshes: [, far] } = field(1, {
+      height: (x, z) => z < -2 && z > -13 && Math.abs(x) >= gap ? 14 : 10,
+    })
+    frame(0, 0, 0, 0, up)
+    return [...roots(far).values()].some(({ x, z }) => z < -27 && Math.abs(x) < 1)
+  }
+  assert(!visible(1.5, 0))
+  assert(visible(1.5, 1))
+  assert(visible(6, 0))
+})
+
+test('the lower leaves fit the original triangle budget and filter at the drawn pixel size', () => {
+  for (const quality of [0, 1, 2, 3]) {
+    const { frame, camera, scene, meshes: [near, far] } = field(quality)
+    const { position } = near.geometry.attributes
+    const tips = new Set(), starts = new Map()
+    for (let i = 0; i < position.count; i++) {
+      const blade = position.getZ(i)
+      if (position.getY(i) === 0) starts.set(blade, (starts.get(blade) ?? 0) + 1)
+      if (position.getY(i) === 1) {
+        assert.equal(position.getX(i), 0)
+        tips.add(blade)
+      }
+    }
+    assert(tips.size >= 10 && tips.size > Number(near.material.defines.TALL))
+    for (const blade of tips) assert.equal(starts.get(blade), 2)
+    assert(near.geometry.index.count / 3 <= [40, 45, 77, 91][quality])
+    assert(far.geometry.index.count / 3 <= [12, 15, 15, 21][quality])
+    for (const [x, y, fov] of [[390, 844, 77], [960, 540, 63]]) {
+      scene.userData.size = { x, y }
+      camera.aspect = x / y
+      camera.fov = fov
+      camera.updateProjectionMatrix()
+      frame(0, 0)
+      const pixel = 2 * Math.tan(fov * Math.PI / 360) / y
+      for (const mesh of [near, far]) assert(Math.abs(mesh.material.uniforms.pixel.value - pixel) < 1e-9)
+    }
+  }
 })

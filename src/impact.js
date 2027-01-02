@@ -192,6 +192,31 @@ function sweepPose(colliders, parts, normal, margin) {
   return false
 }
 
+// A hand can hit the hanger just as a helmet overlaps its clamp, or a
+// binding can touch a platform below a wall. Correct only real contacts,
+// each along its own normal, preserving every joint and binding.
+function fitLift(ropes, parts) {
+  const near = []
+  for (const { collider } of ropes.members.values()) {
+    const point = collider.projectPoint(zero, true)?.point
+    if (point && v.copy(point).lengthSq() < 4) near.push(collider)
+  }
+  for (let pass = 0; pass < 4; pass++) {
+    let deepest
+    for (const { body } of parts) {
+      const limb = body.collider(0)
+      for (const surface of near) {
+        const hit = surface.contactCollider(limb, 0)
+        if (hit && hit.distance < (deepest?.distance ?? 0)) deepest = hit
+      }
+    }
+    if (!deepest) break
+    for (const { body } of parts)
+      body.setTranslation(v.copy(body.translation()).addScaledVector(deepest.normal1, .008 - deepest.distance), true)
+    ropes.world.propagateModifiedBodyPositionsToColliders()
+  }
+}
+
 // Integrate smoothstep analytically. At the same wall time, long and short
 // render frames now feed exactly the same number of fixed steps to the solver.
 function simulationTime(age) {
@@ -331,7 +356,7 @@ export class Impact {
     const liftHit = ropeway?.hit
     const face = liftHit && liftImpulse(liftHit, origin, velocity, spin)
     if (face && Math.abs(face.y) < .64) this.wallNormal = face
-    if (ropeway) this.ropes = new LiftBodies(w, ropeway.lift, origin, ropeway.time)
+    if (ropeway) this.ropes = new LiftBodies(w, ropeway.lift, origin, ropeway.time, liftHit)
     if (strike?.kind === 'fabric') {
       // The cloth first yields beneath him. Spread the normal impulse
       // across the dimple's first compression and release, keeping the
@@ -415,9 +440,10 @@ export class Impact {
     this.bodies = this.gear ? this.parts.concat(this.gear.parts) : this.parts
     if (!strike) {
       const obstacle = run.b ? run.b.hitSolid : run.contactY == null
-      if (liftHit && !liftHit.fabric) {
-        const obstacle = this.ropes.members.get(liftHit.id)?.collider
-        if (obstacle && sweepPose([obstacle], this.bodies, face, 1.8)) w.propagateModifiedBodyPositionsToColliders()
+      if (liftHit) {
+        // Do not rewind the pilot to a piece caught by the parachute.
+        const struck = !liftHit.fabric && this.ropes.members.get(liftHit.id)?.collider
+        if (struck && sweepPose([struck], this.bodies, face, 1.8)) w.propagateModifiedBodyPositionsToColliders()
       } else if (obstacle && velocity.lengthSq() > 0 && this.proxies.length) {
         const nearby = this.proxies.filter(c => {
           const point = c.projectPoint(zero, true)?.point
@@ -432,6 +458,7 @@ export class Impact {
       }
       if (land.height(origin.x, origin.z) > 0) placeOnSurface(this.ground, land, origin, this.bodies)
       w.propagateModifiedBodyPositionsToColliders()
+      if (this.ropes?.members.size) fitLift(this.ropes, this.bodies)
     }
     this.pelvis = byName.Pelvis
     this.center = pilot.root.position.clone()
@@ -526,7 +553,7 @@ export class Impact {
     // A smooth half-cycle over 0.20 seconds, integrated on fixed steps.
     const spring = this.spring && this.time < 0.2
     const release = spring ? smooth(0, 0.2, this.time + dt) - smooth(0, 0.2, this.time) : 0
-    let energy = 0
+    let energy = 0, fastest = 0
     const last = v.copy(this.pelvis.linvel()).length()
     for (const part of this.bodies) {
       const { body, mass } = part
@@ -547,18 +574,23 @@ export class Impact {
       const a = v.copy(body.angvel())
       const max = immersed > 0 ? 12 : 38
       if (a.lengthSq() > max * max) body.setAngvel(a.setLength(max), true)
-      energy += mass * (v.copy(body.linvel()).lengthSq() + 0.013 * v.copy(body.angvel()).lengthSq())
+      const speedSq = v.copy(body.linvel()).lengthSq()
+      fastest = Math.max(fastest, speedSq)
+      energy += mass * (speedSq + 0.013 * v.copy(body.angvel()).lengthSq())
     }
     // A single hard CCD sweep can stop the first hand or foot while the rest
     // of the rig travels a full frame. Advance all joints together with soft
     // predictive contacts and shorter solver steps during fast impacts.
     const byLift = this.ropes?.members.size > 0
-    const substeps = byLift ? clamp(Math.ceil(((this.speed + 10) * dt) / .062), 1, 10) :
+    const substeps = byLift ? clamp(Math.ceil(((Math.sqrt(fastest) + 10) * dt) / .062), 1, 16) :
       this.ground ? clamp(Math.ceil((this.speed * dt) / 0.085), 1, 6) : 1
+    // Keep contact stiffness in proportion to each short substep. The
+    // standard 30 Hz compliance can bury a fast helmet in thin glazing.
+    if (this.ropes) w.integrationParameters.contact_natural_frequency = byLift ? 70 * substeps : 30
     w.timestep = dt / substeps
     for (let n = 0; n < substeps; n++) {
-      if (byLift) this.ropes.move(this.time + (n + 1) * dt / substeps)
-      w.step()
+      if (byLift) this.ropes.step(this.time + (n + 1) * dt / substeps)
+      else w.step()
       // A glancing impulse into a light glove can spin the forearm more
       // than a full turn before the next joint-limit update.
       for (const { body } of this.bodies) {
@@ -569,6 +601,7 @@ export class Impact {
     this.speed = v.copy(this.pelvis.linvel()).length()
     if (!spring) this.sound = Math.max(this.sound, last - this.speed)
     this.time = ++this.steps * dt
+    if (byLift && this.ropes.impacts.size) this.ropes.respond(this.time, this.bodies)
     this.rest = energy < 7 ? this.rest + dt : 0
   }
   sync() {
@@ -597,6 +630,7 @@ export class Impact {
     this.gear?.sync(this.origin)
   }
   dispose() {
+    this.ropes?.dispose()
     this.gear?.clear()
     this.world.free()
   }

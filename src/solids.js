@@ -63,11 +63,11 @@ export class Solids {
     return o
   }
   // `eye` looks over furniture, as a camera may.
-  hit(x, y, z, eye = false) {
+  hit(x, y, z, eye = false, skipLift = false) {
     const near = this.boxes.get(key(Math.floor(x / CELL), Math.floor(z / CELL)))
     if (!near) return null
     for (const o of near) {
-      if (y > o.top || y < o.y || o.open || (eye && o.soft)) continue
+      if (y > o.top || y < o.y || o.open || (eye && o.soft) || (skipLift && o.lift)) continue
       const dx = x - o.x,
         dz = z - o.z
       const u = Math.abs(dx * o.cos - dz * o.sin)
@@ -83,7 +83,7 @@ export class Solids {
   }
   // Usually one empty cell. Reusing the point-query grid also covers the
   // two side cells when the step cuts diagonally across a grid corner.
-  sweep(x, y, z, x1, y1, z1) {
+  sweep(x, y, z, x1, y1, z1, skipLift = false) {
     const left = Math.floor(Math.min(x, x1) / CELL), right = Math.floor(Math.max(x, x1) / CELL)
     const back = Math.floor(Math.min(z, z1) / CELL), front = Math.floor(Math.max(z, z1) / CELL)
     const low = Math.min(y, y1), high = Math.max(y, y1)
@@ -93,7 +93,7 @@ export class Solids {
       const near = this.boxes.get(key(i, j))
       if (!near) continue
       for (const o of near) {
-        if (o.open || o.top < low || o.y > high) continue
+        if (o.open || o.top < low || o.y > high || (skipLift && o.lift)) continue
         const a = x - o.x, b = z - o.z
         if (o.ridge) first = Math.min(first, entry(o, a, y, b, dx, dy, dz, -1), entry(o, a, y, b, dx, dy, dz, 1))
         else first = Math.min(first, entry(o, a, y, b, dx, dy, dz))
