@@ -59,6 +59,30 @@ test('the curve leaves room for a close pass and the first rope wins on a fast c
   assert.equal(lift.strike({ ...edge, y: origin.y + 1 }, { ...edge, y: origin.y - 1 }, 25, .01), null)
 })
 
+test('glancing approaches at 155 m/s distinguish a strike from five millimetres of clearance', () => {
+  const lift = new Lift(route), dt = 1 / 120, arm = .139, radius = arm + ROPE_RADIUS
+  for (const wire of lift.wires) for (const o of wire) {
+    const mid = new Vector3().lerpVectors(o.u, o.w, .5)
+    const axis = new Vector3().subVectors(o.w, o.u).normalize()
+    const across = new Vector3(axis.z, 0, -axis.x).normalize()
+    for (const roll of [0, .66, 2, 2.76, Math.PI, 4, 5.24, 5.89]) {
+      const normal = across.clone().applyAxisAngle(axis, roll)
+      const tangent = normal.clone().cross(axis)
+      for (const angle of [.028, .184, .65, 1.1]) {
+        const half = axis.clone().multiplyScalar(Math.cos(angle)).addScaledVector(normal, -Math.sin(angle))
+          .multiplyScalar(155 * dt / 2)
+        // Touch the exact midpoint halfway through the tick, even when
+        // travelling almost parallel. Then pass just outside the radius.
+        const point = mid.clone().addScaledVector(normal, radius)
+        const hit = lift.strike(point.clone().sub(half), point.clone().add(half), 51, arm, dt, [o])
+        close(hit.t, .5)
+        const clear = mid.clone().addScaledVector(tangent, radius + .005)
+        assert.equal(lift.strike(clear.clone().sub(half), clear.add(half), 51, arm, dt, [o]), null)
+      }
+    }
+  }
+})
+
 test('vibration stays on the struck span and replay seeks restore both rope vertices and contact poses', () => {
   const lift = new Lift(route)
   const { geometry } = ropeMesh(lift.strands, { value: null })

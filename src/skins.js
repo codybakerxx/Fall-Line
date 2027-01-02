@@ -247,7 +247,7 @@ export async function makeSkins(scene, world, maps, shadows) {
         float dry=meadowAt(P.xz,P.y,site.z,0.).y;
         float deck=smoothstep(.12,.16,C.r);
         float rolled=deck*clamp(.94+.64*clod.g,0.,1.);
-        Earth bed=earthAt(P.xz,length(fwidth(P)),n.y,clod,dry,0.,0.,0.,1.,rolled,1.-deck);
+        Earth bed=earthAt(P.xz,length(fwidth(P)),n,clod,dry,0.,0.,0.,1.,rolled,1.-deck);
         vec3 color=bed.color*mix(vec3(.70,.74,.72),vec3(1.),deck);
         // On a steep flank, project crushed stone into the bank as well.
         float flank=1.-smoothstep(.35,.72,n.y);

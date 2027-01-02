@@ -468,12 +468,30 @@ vec3 earthRelief(float layer,vec2 uv,mat2 rotation,float bias){
 }
 
 struct Earth {vec3 color;vec3 relief;float shade;float roughness;};
-Earth earthAt(vec2 p,float px,float up,vec4 clod,float dry,float high,float wood,
+Earth earthAt(vec2 p,float px,vec3 bank,vec4 clod,float dry,float high,float wood,
               float road,float path,float packed_,float shoulder){
   vec2 q=p+.071*clod.rg;
   float damp=clamp(1.-dry+.66*clod.a-.13*packed_,0.,1.);
-  float loose=clamp(.09+.44*shoulder+.39*road+.22*high+.24*(1.-up)-.20*packed_+1.18*clod.b,0.,1.);
+  float loose=clamp(.09+.44*shoulder+.39*road+.22*high+.24*(1.-bank.y)-.20*packed_+1.18*clod.b,0.,1.);
   vec2 gravelUV=earthTurn*q/1.37+.21,clayUV=earthBank*q/2.27;
+  #if LEVEL>1
+    // Bounded parallax on the nearest earth. Offset all the material
+    // channels together. Keep the contact plane fixed for boots and debris.
+    vec3 sight=cameraPosition-P;
+    float weight=(1.-smoothstep(4.,36.,dot(sight,sight)))*(1.-smoothstep(.004,.018,px));
+    if(weight>0.){
+      sight/=max(.001,length(sight));
+      float facing=dot(sight,bank);
+      vec2 ray=(sight-facing*bank).xz*(weight/max(.48,facing));
+      float gritHeight=textureLod(relief,vec3(gravelUV,4.),1.).b;
+      float clayHeight=textureLod(relief,vec3(clayUV,6.),1.).b;
+      float height=mix(clayHeight,gritHeight,loose);
+      vec2 shift=ray*clamp((height-.5)*.014,-.004,.004);
+      gravelUV+=earthTurn*shift/1.37;
+      clayUV+=earthBank*shift/2.27;
+      p+=shift;
+    }
+  #endif
   vec3 rock=earthRelief(4.,gravelUV,earthTurn,.01);
   vec3 mud=earthRelief(6.,clayUV,earthBank,-.06);
   // Blend with height so a chip has a lit face and a shaded foot even
@@ -596,7 +614,7 @@ vec3 pasture(vec3 p,float dist,float px,vec3 flatN,vec3 grass,vec3 field,float w
   float path=1.-smoothstep(-width,width,rim);
   float packed_=1.-smoothstep(mix(-.88,-.34,high),-.04,rim+.33*clod.g);
   float shoulder=pocket*(1.-smoothstep(.01,.34+width,abs(rim)));
-  Earth bed=earthAt(p.xz,px,flatN.y,clod,field.y,high,wood,road,path,packed_,shoulder);
+  Earth bed=earthAt(p.xz,px,flatN,clod,field.y,high,wood,road,path,packed_,shoulder);
   float bike=(1.-max(high,road))*(1.-smoothstep(25.,85.,dist))*smoothstep(.34,.82,-rim);
   if(bike>0.)bikeWear(p.xz,to,px,bike,clod,bed);
   float contact=.77*field.x+.08+.67*(bed.relief.z-moss.z)+.73*clod.g;

@@ -390,6 +390,9 @@ export function ropeMesh(strands, size) {
         vec4 a=projectionMatrix*p,b=projectionMatrix*q;
         vec2 d=normalize((b.xy/max(b.w,.01)-a.xy/max(a.w,.01))*size+1e-5);
         float px=${2 * ROPE_RADIUS}*projectionMatrix[1][1]*size.y*.5/max(a.w,.05),w=max(px,1.1);solid=min(1.,px/1.1);across=edge;
+        // Keep both ropes legible against a bright hillside on approach.
+        // Fade the contrast floor away before the distant spans.
+        solid=max(solid,.42*(1.-smoothstep(105.,275.,a.w)));
         a.xy+=vec2(-d.y,d.x)*edge*(w+.6)/size*a.w;gl_Position=a;}`,
       fragmentShader: `varying vec3 P;varying float solid,across;${airGLSL}
         void main(){vec3 s=siteLight(P.xz);vec3 c=vec3(.075,.078,.08)*(sunColor*.42*cloudShade(P)+skyColor*.7);

@@ -208,6 +208,9 @@ uniform float shadowStrength,clearance,airTime,pixel,range;
 uniform sampler2D ground,cover,ways,drift,lightMap;
 varying vec3 P,C,N,site;
 varying float tip;
+#ifdef CLOSE
+  varying vec2 petalUV;
+#endif
 ${targetGLSL}${redGLSL}${frostGLSL}${soilGLSL}
 
 vec4 noise4(uint seed){
@@ -311,7 +314,7 @@ void main(){
       len=max(.17,tall*1.14);
       lean=.085;
       d=vec2(cos(6.2832*r.y),sin(6.2832*r.y));
-      width=.0033;
+      width=.0019;
       shape=.95;
     }
   #endif
@@ -364,7 +367,7 @@ void main(){
   vec2 offset=spread+len*curl*bend;
   float up=len*t*(1.-.47*lean*t*t)*lift;
   vec3 v=vec3(offset.x,up+dot(spread,root.yz),offset.y);
-  v.xz+=across*side*footprint*shape;
+  if(!petal)v.xz+=across*side*footprint*shape;
   tip=t*(1.-.48*thin);
   float straw=smoothstep(.53,1.09,.66*dry+.25*e.y+.51*leaf.x);
   vec3 fresh_=mix(vec3(.064,.111,.045),vec3(.126,.141,.053),dry);
@@ -374,24 +377,35 @@ void main(){
   tint*=mix(vec3(.55,.58,.45),vec3(1.32,1.28,1.08),t);
   if(low)tint*=.86;
   tint*=1.+.15*side*(1.-thin);
+  vec3 bank=vec3(-root.y,1.,-root.z);
+  float fold=weed&&!flower?.49:.19;
+  vec2 blade=d*(.43-.27*t)+across*(fold*side);
+  N=normalize(bank+vec3(blade.x,0.,blade.y)*(1.-.74*thin));
   #ifdef CLOSE
+    petalUV=vec2(0.,-1.);
     if(petal){
-      float a=6.2832*r.y+1.256637*b;
-      vec2 radial=vec2(cos(a),sin(a));
-      float size=.013+.011*e.y;
-      v.xz+=size*(radial*(.06+.87*h)+vec2(-radial.y,radial.x)*side*(.09+1.57*h*(1.-h)));
-      v.y+=size*(.25*h+1.08*h*h);
-      vec3 hue=e.z<.69?vec3(.136,.063,.41):e.z<.87?vec3(.49,.305,.028):vec3(.55,.52,.43);
-      tint=mix(vec3(.43,.28,.04),hue*(.63+.85*h),smoothstep(.0,.40,h));
+      // Reuse the leaf joints. Shorten the last interval to round the
+      // rim, tilt the whole cup and curl its two edges up independently.
+      float a=6.2832*r.y+1.256637*b+.14*(leaf.x-.5);
+      vec2 radial=vec2(cos(a),sin(a)),edge=vec2(-radial.y,radial.x);
+      float size=(.009+.009*e.y)*(.92+.16*leaf.w);
+      float reach_=h*(1.57-.57*h);
+      float rim=side*(.06+.50*sqrt(max(0.,4.*h*(1.-h))));
+      float cup=.32+.38*r.x+.14*leaf.y;
+      vec2 disk=radial*reach_+edge*rim;
+      v.xz+=size*disk;
+      v.y+=size*(.23*h+cup*h*h+.39*dot(disk,d)+.27*rim*rim+.08*rim);
+      vec2 slope=radial*(.23+1.7*cup*h)+.39*d+edge*(.59*rim+.08);
+      N=normalize(vec3(-slope.x,1.,-slope.y));
+      vec3 violet=mix(vec3(.026,.019,.178),vec3(.123,.033,.248),r.z);
+      vec3 hue=e.z<.69?violet:e.z<.87?vec3(.49,.249,.018):vec3(.47,.45,.37);
+      tint=mix(vec3(.26,.157,.016),hue*(.58+.94*h),smoothstep(.0,.38,h));
+      petalUV=vec2(side,h);
     }
   #endif
   // Thin silhouettes tend back to the soil colour before they vanish.
   C=mix(soil,tint,show*(.60+.40*width/footprint)*(1.-(petal?.26:.65)*thin));
   C=mix(C,mark.rgb*.87,mark.a);
-  vec3 bank=vec3(-root.y,1.,-root.z);
-  float fold=weed&&!flower?.49:.19;
-  vec2 blade=d*(.43-.27*t)+across*(fold*side);
-  N=normalize(bank+vec3(blade.x,0.,blade.y)*(1.-.74*thin));
   site=light.rgb;
   #if LEVEL==0
     site.x*=mix(1.,light.a,1.-.65*high*smoothstep(.3,.8,site.z));
@@ -403,6 +417,9 @@ void main(){
 const fragmentShader = /* glsl */ `
 varying vec3 P,C,N,site;
 varying float tip;
+#ifdef CLOSE
+  varying vec2 petalUV;
+#endif
 ${airGLSL}
 void main(){
   vec3 n=normalize(N),v=cameraPosition-P;
@@ -415,6 +432,14 @@ void main(){
     skyColor*(.35+.65*site.y)*(.63+.37*tip)+
     sunColor*vec3(.19,.21,.12)*site.z*(1.-site.x));
   if(late.y>.02)c+=C*lampLight(P,n);
+  #ifdef CLOSE
+    // Fine radial ridges only resolve within arm's reach.
+    if(petalUV.y>=0.&&dist<1.15){
+      float u=petalUV.x,h=petalUV.y;
+      float rib=cos(17.*u+1.8*h)*.065-.23*exp(-55.*u*u)+.09*abs(u);
+      c*=1.+rib*(1.-smoothstep(.44,1.15,dist))*smoothstep(.06,.32,h);
+    }
+  #endif
   gl_FragColor=vec4(haze(c*bootShade(P),P,cameraPosition),1.);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
